@@ -923,6 +923,12 @@ udi_channel_close(udi_channel_t channel)
 /*
  * ------------------------------------------------------------------
  * Callback queuing and executing
+ *
+ * LOCAL FIX: called with the region locked, returns with it unlocked.
+ * A callback run here may end in the region's destruction, for instance
+ * when it fails the bind.  That is deferred to the frame that made the
+ * region active, which is this one, as in _udi_run_inactive_region.
+ * Nothing did it, so each such bind leaked its regions.
  */
 void
 _udi_queue_callback_l(_udi_cb_t *cb)
@@ -944,7 +950,13 @@ _udi_queue_callback_l(_udi_cb_t *cb)
 	 */
 	if (_udi_set_region_active(rgn)) {
 		UDI_RUN_REGION_QUEUE(rgn);
+		if (rgn->reg_self_destruct) {
+			REGION_UNLOCK(rgn);
+			_udi_do_region_destroy(rgn);
+			return;
+		}
 	}
+	REGION_UNLOCK(rgn);
 }
 
 void
@@ -954,7 +966,6 @@ _udi_queue_callback(_udi_cb_t *cb)
 
 	REGION_LOCK(rgn);
 	_udi_queue_callback_l(cb);
-	REGION_UNLOCK(rgn);
 }
 
 STATIC void

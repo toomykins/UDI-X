@@ -222,11 +222,10 @@ _udi_alloc_daemon_work(void)
 
 	/*
 	 * Queue the callback to the region and run the region queue
-	 * if the region is not currently active. 
+	 * if the region is not currently active. This unlocks the region,
+	 * which may be gone afterwards.
 	 */
 	_udi_queue_callback_l(cb);
-
-	REGION_UNLOCK(region);
 
 	return TRUE;
 
