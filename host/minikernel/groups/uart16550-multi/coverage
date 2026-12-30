@@ -1,0 +1,4 @@
+archs     x86_64 rv64 arm64
+variants  crossed
+targets   check-serial
+package   udi_uart16550

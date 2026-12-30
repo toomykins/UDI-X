@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Minikernel test client for several serial ports
+supplier 1
+contact 2
+name 3
+shortname portsmap
+release 3 0.1
+requires udi 0x101
+requires udi_x_serial 0x091
+module portsmap
+source_files portsmap.c ports.h ../../mapper/region_callback.h
+region 0
+meta 1 udi_x_serial
+parent_bind_ops 1 0 1 1
+# No attributes: any udi_x_serial provider. The group skips serialmap.
+message 101 Serial port
+device 101 1
