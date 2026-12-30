@@ -15,6 +15,8 @@ typedef struct {
 	int		is_meta;
 	const char	*sprops;	/* NUL-separated property lines */
 	unsigned int	sprops_len;
+	const char	*groups;	/* 0: ordinary; else the drop-in groups
+					 * that load it, space separated */
 } mk_module_t;
 
 extern const mk_module_t	mk_modules[];

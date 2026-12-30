@@ -14,6 +14,7 @@
 #define UART_FR   REG32(VIRT_UART + 0x18)
 #define UART_CR   REG32(VIRT_UART + 0x30)
 #define UART_BUSY (1U << 3)
+#define UART_RXFE (1U << 4)
 #define UART_TXFF (1U << 5)
 
 void
@@ -24,8 +25,10 @@ mk_console_init(void)
 	REG32(VIRT_UART + 0x24) = 13;   /* 115200 baud */
 	REG32(VIRT_UART + 0x28) = 1;
 	REG32(VIRT_UART + 0x2c) = 0x60; /* 8N1 */
-	UART_CR = 0x101;                /* UARTEN | TXE */
+	UART_CR = 0x301;                /* UARTEN | TXE | RXE */
 }
+
+int mk_getc(void) { return UART_FR & UART_RXFE ? -1 : (int)(UART_DR & 0xff); }
 
 static void
 putc_raw(char c)
@@ -36,6 +39,7 @@ putc_raw(char c)
 }
 #elif defined(__riscv)
 void mk_console_init(void) { REG8(VIRT_UART + 1) = 0; }
+int mk_getc(void) { return REG8(VIRT_UART + 5) & 1 ? REG8(VIRT_UART) : -1; }
 
 static void
 putc_raw(char c)
@@ -58,6 +62,8 @@ mk_console_init(void)
 	mk_outb(COM1 + 2, 0xC7);	/* FIFO */
 	mk_outb(COM1 + 4, 0x03);
 }
+
+int mk_getc(void) { return mk_inb(COM1 + 5) & 1 ? mk_inb(COM1) : -1; }
 
 static void
 putc_raw(char c)

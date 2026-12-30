@@ -50,7 +50,7 @@ mk_partition_boot(void)
 	for (i = 0; i < mk_pci_count(); i++)
 		if (is_virtio_disk(mk_pci_dev(i)))
 			n++;
-	return n >= 2;
+	return !mk_group() && n >= 2;
 }
 
 static int

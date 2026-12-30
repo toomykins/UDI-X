@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# gio_client in build.sh appends a device line for each gio_type.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Minikernel generic I/O test client
+supplier 1
+contact 2
+name 3
+shortname giomap
+release 3 0.1
+requires udi 0x101
+requires udi_gio 0x101
+module giomap_mk
+source_files giomap_mk.c mk_gio.h region_callback.h
+region 0
+meta 1 udi_gio
+parent_bind_ops 1 0 1 1
+message 101 Generic I/O device

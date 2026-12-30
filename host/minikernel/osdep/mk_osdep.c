@@ -14,6 +14,7 @@
 #include "mk.h"
 #include "mk_udi.h"
 #include "mk_modules.h"
+#include "group.h"
 
 /* ================================================== (a) memory ====== */
 /*
@@ -384,10 +385,31 @@ _udi_MA_osdep_init(void)
  * scsimap and udi_sd match the same SCSI devices, so a boot gets one of
  * them. The firmware's VGA and IDE functions are present on unrelated
  * boots too. Load their drivers only for the corresponding tests.
+ *
+ * A drop-in group also gets its own modules, and those it names in `use'.
+ * It loses those in `skip', and an ordinary module that has the name of one
+ * of its own.
  */
 static int
-selected(const char *name)
+selected(const mk_module_t *m)
 {
+	const mk_group_t *g = mk_group();
+	const char *name = m->name;
+	unsigned int i;
+
+	if (m->groups != NULL)
+		return g != NULL && mk_word_in(g->name, m->groups);
+	if (g != NULL && !m->is_meta) {
+		if (mk_word_in(name, g->skip))
+			return 0;
+		for (i = 0; i < mk_nmodules; i++)
+			if (mk_modules[i].groups != NULL &&
+			    udi_strcmp(mk_modules[i].name, name) == 0 &&
+			    selected(&mk_modules[i]))
+				return 0;
+		if (mk_word_in(name, g->use))
+			return 1;
+	}
 	if (udi_strcmp(name, "scsimap") == 0)
 		return !mk_partition_boot();
 	if (udi_strcmp(name, "udi_sd") == 0)
@@ -399,11 +421,35 @@ selected(const char *name)
 	return 1;
 }
 
+/* A misspelt name in a group's lists must not go unnoticed. */
+static void
+check_names(const char *list)
+{
+	const char *end;
+	unsigned int i;
+
+	for (; list != NULL && *list; list = *end ? end + 1 : end) {
+		for (end = list; *end && *end != ' '; end++)
+			;
+		for (i = 0; i < mk_nmodules; i++)
+			if (mk_modules[i].groups == NULL &&
+			    udi_strlen(mk_modules[i].name) == (udi_size_t)(end - list) &&
+			    udi_memcmp(mk_modules[i].name, list, (udi_size_t)(end - list)) == 0)
+				break;
+		if (i == mk_nmodules)
+			mk_panic("group %s: no module named in \"%s\"", mk_group()->name, list);
+	}
+}
+
 int
 mk_udi_start(void)
 {
 	unsigned int i;
 
+	if (mk_group() != NULL) {
+		check_names(mk_group()->use);
+		check_names(mk_group()->skip);
+	}
 	heap_init();
 	UDI_QUEUE_INIT(&run_q);
 	_udi_alloc_init();
@@ -411,11 +457,13 @@ mk_udi_start(void)
 	for (i = 1; i < mk_nmodules; i++) {
 		const mk_module_t *m = &mk_modules[i];
 
+		if (!selected(m))
+			continue;
 		if (m->is_meta) {
 			if (_udi_MA_meta_load(m->name, (udi_mei_init_t *)m->info,
 					      props(m)) == NULL)
 				return -1;
-		} else if (selected(m->name)) {
+		} else {
 			_udi_driver_t *drv = _udi_MA_driver_load(m->name,
 					(udi_init_t *)m->info, props(m));
 
@@ -426,6 +474,37 @@ mk_udi_start(void)
 		}
 	}
 	return 0;
+}
+
+/* ---- group.h: driver instances ---- */
+int
+mk_bound(const char *driver)
+{
+	_udi_driver_t *drv = _udi_driver_lookup_by_name(driver);
+	udi_queue_t *e, *t;
+	int n = 0;
+
+	if (drv != NULL)
+		UDI_QUEUE_FOREACH(&drv->node_list, e, t)
+			n++;
+	return n;
+}
+
+extern void _udi_MA_unbind(_udi_dev_node_t *, _udi_generic_call_t *, void *);
+static int unbinding;
+static void unbound(void *arg) { (void)arg; unbinding = 0; }
+int mk_unbind_done(void) { return !unbinding; }
+
+int
+mk_unbind_start(const char *driver)
+{
+	if (mk_bound(driver) == 0 || unbinding)
+		return 0;
+	unbinding = 1;
+	_udi_MA_unbind(UDI_BASE_STRUCT(UDI_FIRST_ELEMENT(
+			&_udi_driver_lookup_by_name(driver)->node_list),
+			_udi_dev_node_t, drv_node_list), unbound, NULL);
+	return 1;
 }
 
 /* Boot log: every driver and the nodes it is bound to. */
@@ -439,7 +518,7 @@ mk_udi_report(void)
 		udi_queue_t *e, *t;
 		unsigned int k = 0;
 
-		if (mk_modules[i].is_meta ||
+		if (mk_modules[i].is_meta || !selected(&mk_modules[i]) ||
 		    (drv = _udi_driver_lookup_by_name(mk_modules[i].name)) == NULL)
 			continue;
 		UDI_QUEUE_FOREACH(&drv->node_list, e, t) {

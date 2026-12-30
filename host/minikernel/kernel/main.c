@@ -7,6 +7,7 @@
  */
 #include "mk.h"
 #include "mk_udi.h"
+#include "group.h"
 
 void mk_console_init(void);
 void mk_mm_init(mk_u32 mmap_addr, mk_u32 mmap_len);
@@ -74,12 +75,13 @@ kmain(mk_u32 mbi_pa)
 	mk_printf("mk: %lu KiB free\n", mk_pages_free_count() * 4);
 	mk_intr_init();
 	mk_pci_scan();
+	mk_group_init();
 #ifdef __x86_64__
 	if (pc)
 		mk_pc_devices();
 #elif defined(__aarch64__)
 	/* Only the HD Audio boot uses -icount with sleep disabled. */
-	for (i = 0; i < mk_pci_count(); i++) {
+	for (i = 0; !mk_group() && i < mk_pci_count(); i++) {
 		const mk_pci_dev_t *p = mk_pci_dev(i);
 
 		if (p->cls == 4 && p->sub == 3)

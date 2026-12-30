@@ -9,6 +9,7 @@ Build a static UDI module table from udiprops.txt files.
 
 List the environment first, then metalanguages, mappers and drivers.
 Use the name of the linked module's info object for SYMBOL.
+PATH:SYMBOL@GROUP,GROUP marks a module for those minikernel test groups only.
 
 Per module the table gets:
 
@@ -220,8 +221,11 @@ def main(targets=None, default=None):
     mods = []
     for spec in a.modules:
         path, sep, sym = spec.rpartition(":")
-        if not sep or not path or not re.fullmatch(r"[A-Za-z_]\w*", sym):
-            ap.error(f"bad module spec {spec!r}; want PATH:SYMBOL")
+        sym, at, groups = sym.partition("@")
+        if (not sep or not path or not re.fullmatch(r"[A-Za-z_]\w*", sym) or
+                at and (a.target != "mk" or not re.fullmatch(r"[a-z0-9,-]+", groups))):
+            ap.error(f"bad module spec {spec!r}; want PATH:SYMBOL or, for mk, "
+                     f"PATH:SYMBOL@GROUP,GROUP")
         try:
             data, info = reduce_props(path, a.posix_test_frame)
         except (OSError, PropsError) as e:
@@ -230,7 +234,7 @@ def main(targets=None, default=None):
         is_meta = bool(info["provides"])
         name = info["provides"][0] if is_meta else info["shortname"]
         mods.append(dict(path=path, sym=sym, data=data, info=info,
-                         is_meta=is_meta, name=name))
+                         is_meta=is_meta, name=name, groups=groups.split(",") if at else None))
 
     if a.section:
         with open(a.section, "wb") as f:
@@ -275,6 +279,8 @@ def main(targets=None, default=None):
         o.append(f"\t\t{1 if m['is_meta'] else 0},")
         o.append(c_string(m["data"]) + ",")
         o.append(f"\t\t{len(m['data'])}")
+        if m["groups"]:
+            o.append(f"\t\t, \"{' '.join(m['groups'])}\"")
         o.append("\t},")
     o.append("};\n")
     o.append(f"const unsigned int {a.target}_nmodules = {len(mods)};\n")

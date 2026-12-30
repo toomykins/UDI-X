@@ -2,7 +2,8 @@
 # host/minikernel/run-qemu.sh -- boot one minikernel device group and check it.
 #
 #   host/minikernel/run-qemu.sh [group]    default group is all
-#   See README.md for the devices and checks in each group.
+#   See README.md for the devices and checks in each group, and
+#   groups/README.md for the drop-in groups, which run-group.sh boots.
 #
 # All three guests use PCI virtio-blk, virtio-net, e1000 and ICH9 AHCI.
 # x86-64 uses SeaBIOS and multiboot. RV64 and AArch64 boot directly on virt.
@@ -39,6 +40,9 @@ case ${MK_ARCH:-x86_64} in
   *) echo "MK_ARCH must be x86_64, rv64 or arm64" >&2; exit 2 ;;
 esac
 SET=${1:-all}
+if [ -f "$HERE/groups/${SET%%.*}/coverage" ]; then
+  . "$HERE/run-group.sh"
+fi
 case "$SET" in
   all|virtio|em|ahci|nvme|ramdisk|sdcard|partitions|gpt-backup) ;;
   ata|pc)
@@ -53,7 +57,7 @@ esac
 if [ "$SET" = usb-rndis ]; then
   IMAGE=$OUT/mk-rndis.${IMAGE##*.}
 fi
-[ -f "$IMAGE" ] || "$HERE/build.sh"
+[ "$(cat "$OUT/status" 2>/dev/null)" = ok ] || "$HERE/build.sh"
 RUN=$OUT/run-$SET; mkdir -p "$RUN"
 rm -f "$RUN/boot.log" "$RUN/disk1.img" "$RUN/disk2.img"
 DEV= NDISK=0 NNIC=0

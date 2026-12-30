@@ -20,7 +20,7 @@ mk_ramdisk_boot(void)
 {
 	const mk_pci_dev_t *p = mk_pci_find(6 * 8);
 
-	return p && p->vendor == 0x1b36 && p->device == 0x0005;
+	return !mk_group() && p && p->vendor == 0x1b36 && p->device == 0x0005;
 }
 
 /* Place different data at the same byte offset in every unit. Read

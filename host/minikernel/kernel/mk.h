@@ -24,6 +24,7 @@ typedef unsigned long		mk_uptr;
 
 /* ---- serial console and exit --------------------------------------- */
 void	mk_write(const char *s, unsigned long len);
+int	mk_getc(void);				/* -1: no input */
 int	mk_printf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 int	mk_vsnprintf(char *buf, unsigned long n, const char *fmt,
 		     __builtin_va_list ap);
@@ -91,6 +92,9 @@ mk_u32	mk_irq_take(void);			/* pending lines (masked), cleared */
 void	mk_irq_unmask(int line);
 mk_u64	mk_irq_count(int line);			/* interrupts taken */
 void	mk_idle(void);				/* sleep until any interrupt */
+
+/* ---- drop-in test groups (group.h) ----------------------------------- */
+const struct mk_group *mk_group(void);		/* 0 in every boot below */
 
 /* ---- USB test boot --------------------------------------------------- */
 int mk_usb_tests(unsigned irq);

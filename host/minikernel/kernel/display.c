@@ -50,7 +50,7 @@ mk_display_boot(void)
 	unsigned t;
 	int i;
 
-	for (i = 0; (p = mk_pci_dev(i)) != 0; i++)
+	for (i = 0; !mk_group() && (p = mk_pci_dev(i)) != 0; i++)
 		for (t = 0; t < sizeof targets / sizeof targets[0]; t++)
 			if (p->vendor == targets[t].vendor && p->device == targets[t].device &&
 			    p->cls == targets[t].cls && p->sub == targets[t].sub) {

@@ -7,6 +7,12 @@
 #
 #   MK_ARCH=arm64 host/minikernel/build.sh -> build/minikernel-arm64/mk.elf
 #
+#   MK_ONLY=edu host/minikernel/build.sh -> build/minikernel/mk+edu.bin
+#       only the common modules and the drop-in group groups/edu
+#
+# This script declares objects. make then compiles what changed, MK_JOBS (4)
+# at a time. Use a new build directory after changing the compiler.
+#
 # Each image contains the kernel (kernel/), the UDI environment (env/common + the
 # minikernel osdep, osdep/), the interface libraries, the common PCI bridge
 # mapper, OS-side mappers (NICs, SCSI disks, udi_x_blk, input, entropy,
@@ -31,6 +37,7 @@
 #   drivers/udi_i8042, udi_rtc                                  PS/2 input and CMOS clock (x86-64)
 # Every module is linked statically; the module table comes from each
 # selected property file. Drivers are built freestanding with -std=c90 -pedantic.
+# groups/*/build.sh adds the drop-in groups. See groups/README.md.
 #
 # Copyright (c) 2026 the UDI-X port authors.
 # SPDX-License-Identifier: BSD-2-Clause
@@ -65,31 +72,46 @@ case ${MK_ARCH:-x86_64} in
 esac
 ARCH="$ARCH -fno-pie -fno-stack-protector"
 mkdir -p "$OUT/o" "$OUT/p"
-rm -f "$OUT"/o/*.o "$OUT"/p/*.o "$OUT/mk.bin" "$OUT/mk.elf" "$OUT/mk-rndis.bin" "$OUT/mk-rndis.elf"
+# Builds in one directory take turns.
+if command -v flock >/dev/null 2>&1; then exec 9>"$OUT/lock"; flock 9; fi
+SUFFIX=${MK_ONLY:++$MK_ONLY}
+[ -z "$MK_ONLY" ] || [ -f "$HERE/groups/$MK_ONLY/coverage" ] ||
+  { echo "MK_ONLY: no drop-in group '$MK_ONLY'" >&2; exit 2; }
+# run-qemu.sh refuses the image of an earlier build if this one fails.
+echo failed > "$OUT/status$SUFFIX"
 FREE="-ffreestanding -fno-builtin -nostdinc -isystem $($CC -print-file-name=include) -fno-tree-loop-distribute-patterns"
 CFLAGS="$ARCH $FREE -O2 -g -Wall -Wno-unused -DSTATIC=static -DUDI_VERSION=0x101 -fno-common ${MK_CFLAGS:-}"
 INC="-I$HERE/osdep -I$HERE/kernel -I$T/env/common -I$T/pub_include"
-LOG=$OUT/warnings.log; : > "$LOG"
-cc1() { o=$1; s=$2; shift 2
-  $CC $CFLAGS $INC "$@" -c -o "$OUT/o/$o.o" "$s" 2>>"$LOG" || { cat "$LOG"; exit 1; }; }
-# Only public UDI headers and driver-local headers are on this path.
-# drv <name> "<sources>" <flags>: one relocatable module object
+
+# Objects are declared one per line, tab separated (see rules.awk). Two groups
+# may declare the same object as long as they build it the same way.
+DECL=$OUT/objects$SUFFIX.txt; : > "$DECL"
+MODS=$OUT/modules$SUFFIX.txt; : > "$MODS"
+COMMON=
+compile() { printf 'cc\t%s\t%s\t%s\n' "$1" "$2" "$3" >> "$DECL"; }
+# cc1 <name> <source> <flags>: one object, its symbols visible to the kernel
+cc1() { o=$1 s=$2; shift 2
+  compile "o/$o.o" "$s" "$CC $CFLAGS $INC $*"
+  COMMON="$COMMON $o "; }
+# drv <name> "<sources>" <flags>: one relocatable module object. Only public
+# UDI headers and driver-local headers are on its path. A driver's globals are
+# private to it (each virtio driver links its own transport).
 drv() { n=$1 srcs=$2; shift 2; objs=
-  for s in $srcs; do b=$(basename $s .c)
-    $CC $CFLAGS -I"$T/pub_include" "$@" -c -o "$OUT/p/${n}_$b.o" "$s" 2>>"$LOG" || { cat "$LOG"; exit 1; }
-    objs="$objs $OUT/p/${n}_$b.o"; done
-  "${CROSS}ld" -m "$MACHINE" -r -o "$OUT/o/drv_$n.o" $objs; }
+  for s in $srcs; do b=$(basename "$s" .c)
+    compile "p/${n}_$b.o" "$s" "$CC $CFLAGS -I$T/pub_include $*"
+    objs="$objs p/${n}_$b.o"; done
+  printf 'driver\to/drv_%s.o\t%s\n' "$n" "$objs" >> "$DECL"; }
 
 # the kernel
-$CC $ARCH -c -o "$OUT/o/k_boot.o" "$PLATFORM/boot.S"
+compile o/k_boot.o "$PLATFORM/boot.S" "$CC $ARCH"
 if [ "$MACHINE" = aarch64elf ]; then
-  $CC $ARCH -c -o "$OUT/o/k_vectors.o" "$PLATFORM/vectors.S"
+  compile o/k_vectors.o "$PLATFORM/vectors.S" "$CC $ARCH"
 fi
 cc1 k_intr "$PLATFORM/intr.c" -std=gnu99 -Wextra
 if [ "$MACHINE" != elf_x86_64 ]; then
   cc1 k_ecam "$HERE/kernel/virt_pci.c" -std=gnu99 -Wextra
 fi
-for f in console mm pci main; do cc1 k_$f "$HERE/kernel/$f.c" -std=gnu99 -Wextra; done
+for f in console mm pci group main; do cc1 k_$f "$HERE/kernel/$f.c" -std=gnu99 -Wextra; done
 for f in test usb input nvme rng sdcard partitions display ramdisk ata hda vioscsi; do
   cc1 k_$f "$HERE/kernel/$f.c" -std=gnu99 -Wextra -I$HERE/mapper -I$T/mapper/common/disk -I$T/meta/blk
 done
@@ -193,8 +215,58 @@ drv blkpart "$D/udi_blkpart/blkpart.c" -std=c90 -pedantic -I$T/meta/blk -Dudi_in
 drv bochs "$D/udi_bochs_display/bochs.c" -std=c90 -pedantic -I$T/meta/display -Dudi_init_info=bochs_init_info
 drv hda "$D/udi_hda/hda.c" -std=c90 -pedantic -I$T/meta/audio -Dudi_init_info=hda_init_info
 
+# ---- drop-in groups: groups/README.md describes these helpers ----
+# meta <name> [flags]: a metalanguage from udiref-2001-09-30/meta
+meta() { m=$1; shift
+  case $COMMON in *" meta_$m "*) return ;; esac
+  cc1 "meta_$m" "$T/meta/$m/udi_x_$m.c" "-I$T/meta/$m" "-Dudi_meta_info=udi_x_${m}_meta_info" "$@"
+  register 1 "$T/meta/$m/udiprops.txt:udi_x_${m}_meta_info"; }
+# mapper <name> [flags]: a shared OS-side mapper from mapper/
+mapper() { m=$1; shift
+  case $COMMON in *" map_$m "*) return ;; esac
+  cc1 "map_$m" "$HERE/mapper/${m}map_mk.c" -std=c90 -Wextra "-Dudi_init_info=${m}map_init_info" "$@"
+  register 2 "$HERE/mapper/$m.txt:${m}map_init_info"; }
+# module <manifest>:<init_info>: a driver or a private mapper of this group
+module() { case $1 in /*) register 3 "$1" ;; *) register 3 "$G/$1" ;; esac; }
+# gio_client <gio_type>...: the shared udi_gio client (mapper/mk_gio.h)
+gio_client() {
+  cc1 map_gio "$HERE/mapper/giomap_mk.c" -std=c90 -Wextra -Dudi_init_info=giomap_init_info
+  f=$OUT/gio_$(echo "$*" | tr ' ' +).txt
+  { cat "$HERE/mapper/gio.txt"
+    for t in "$@"; do echo "device 101 1 gio_type string $t"; done; } > "$f"
+  register 2 "$f:giomap_init_info"; }
+register() { printf '%s\t%s\t%s\n' "$1" "$2" "$GROUP" >> "$MODS"; }
+# guest "<sources>" [flags]: the group's test code, and its private mappers.
+# Only *_init_info symbols and the MK_GROUP entry are visible outside.
+guest() { srcs=$1; shift
+  for s in $srcs; do b=$(basename "$s" .c)
+    case $s in /*) ;; *) s=$G/$s ;; esac
+    compile "p/$GROUP+$b.o" "$s" "$CC $CFLAGS $INC -std=gnu99 -Wextra -I$HERE/mapper -I$G $*"
+    GUEST="$GUEST p/$GROUP+$b.o"; done; }
+
+for G in "$HERE"/groups/${MK_ONLY:-*}; do
+  [ -f "$G/coverage" ] || continue
+  GROUP=${G##*/}
+  case " $(sed -n 's/^archs[[:space:]]*//p' "$G/coverage") " in
+    *" ${MK_ARCH:-x86_64} "*) ;;
+    *) [ -z "$MK_ONLY" ] || { echo "group $GROUP does not support ${MK_ARCH:-x86_64}" >&2; exit 2; }
+       continue ;;
+  esac
+  # A subshell, so that groups cannot see each other's variables.
+  ( GUEST=
+    . "$G/build.sh"
+    [ -n "$GUEST" ] || { echo "groups/$GROUP/build.sh declares no guest code" >&2; exit 1; }
+    printf 'group\to/group_%s.o\t%s\n' "$GROUP" "$GUEST" >> "$DECL" )
+done
+# Metalanguages, mappers, then the rest in the order given. Each module names
+# the groups it is for (path:symbol@group,group).
+EXTRA=$(sort -s -k1,1n "$MODS" | awk -F'\t' '
+  !($2 in groups) { order[++n] = $2; groups[$2] = $3; next }
+  !index("," groups[$2] ",", "," $3 ",") { groups[$2] = groups[$2] "," $3 }
+  END { for (i = 1; i <= n; i++) print order[i] "@" groups[order[i]] }')
+
 # the static module table: env first, metas, mappers (parents), drivers
-python3 -I "$R/tools/gen_sprops.py" --target mk -o "$OUT/mk_modules.c" \
+python3 -I "$R/tools/gen_sprops.py" --target mk -o "$OUT/mk_modules$SUFFIX.new" \
   $HERE/osdep/udiprops.txt:udi_meta_info \
   $T/meta/bridge/udiprops.txt:udi_bridge_meta_info \
   $T/meta/gio/udiprops.txt:udi_gio_meta_info \
@@ -244,26 +316,15 @@ python3 -I "$R/tools/gen_sprops.py" --target mk -o "$OUT/mk_modules.c" \
   $D/udi_uhci/udiprops.txt:uhci_init_info \
   $D/udi_ohci/udiprops.txt:ohci_init_info \
   $D/udi_ehci/udiprops.txt:ehci_init_info \
-  $D/udi_xhci/udiprops.txt:xhci_init_info $PC_DRV
-cc1 os_modules "$OUT/mk_modules.c"
+  $D/udi_xhci/udiprops.txt:xhci_init_info $PC_DRV $EXTRA
+cmp -s "$OUT/mk_modules$SUFFIX.new" "$OUT/mk_modules$SUFFIX.c" ||
+  cp "$OUT/mk_modules$SUFFIX.new" "$OUT/mk_modules$SUFFIX.c"
+cc1 "os_modules$SUFFIX" "$OUT/mk_modules$SUFFIX.c"
 
-# a driver's globals are private to it (each virtio driver links its own transport)
-for o in "$OUT"/o/drv_*.o; do
-  ii=$("${CROSS}nm" "$o" | awk '$2 ~ /^[DRB]$/ && $3 ~ /_init_info$/ {print $3}')
-  [ "$(echo "$ii" | grep -c .)" = 1 ] || { echo "$o: want one *_init_info, got: $ii"; exit 1; }
-  "${CROSS}objcopy" -G "$ii" "$o"
-done
-
-# Both bus profiles export usbd_init_info. Link exactly one into each image.
-mv "$OUT/o/drv_usbd.o" "$OUT/p/bus.o"
-mv "$OUT/o/drv_usbd_rndis.o" "$OUT/p/bus-rndis.o"
-link_kernel() {
-  base="$OUT/mk$1"
-  "${CROSS}ld" -m "$MACHINE" -nostdlib -z max-page-size=4096 --no-warn-rwx-segments \
-    -T "$PLATFORM/kernel.ld" -o "$base.elf" "$OUT"/o/*.o "$OUT/p/bus$1.o"
-  "${CROSS}objcopy" -O binary "$base.elf" "$base.bin"
-  "${CROSS}nm" -u "$base.elf" | grep . && { echo "undefined symbols"; exit 1; }
-  echo "built $base.bin ($(stat -c %s "$base.bin") bytes); warnings: $(grep -c 'warning:' "$LOG")"
-}
-link_kernel ""
-link_kernel "-rndis"
+# Compile and link. Both bus profiles export usbd_init_info: each image gets one.
+IMAGES=mk$SUFFIX
+[ -n "$MK_ONLY" ] || IMAGES="mk mk-rndis"
+LC_ALL=C sort -u "$DECL" | awk -v out="$OUT" -v images="$IMAGES" -v prefix="$CROSS" \
+  -v ldflags="-m $MACHINE" -v script="$PLATFORM/kernel.ld" -f "$HERE/rules.awk" > "$OUT/rules$SUFFIX.mk"
+env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL make -r -s -j"${MK_JOBS:-4}" -f "$OUT/rules$SUFFIX.mk"
+echo ok > "$OUT/status$SUFFIX"

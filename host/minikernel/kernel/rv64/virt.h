@@ -7,6 +7,7 @@
 #define VIRT_RAM    0x80000000UL
 #define VIRT_LIMIT  0x8fe00000UL  /* reserve the top 2 MiB for the FDT */
 #define VIRT_UART   0x10000000UL
+#define VIRT_FW_CFG 0x10100000UL
 #define VIRT_TEST   0x00100000UL
 #define VIRT_ECAM   0x30000000UL
 #define VIRT_IO     0x03000000UL

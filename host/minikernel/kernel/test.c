@@ -20,6 +20,7 @@
 #include "mk_udi.h"
 #include "mk_nic.h"
 #include "smap_disk.h"
+#include "group.h"
 
 static int passes, fails;
 
@@ -595,6 +596,8 @@ mk_tests(void)
 	unsigned u, units;
 	int i, r;
 
+	if (mk_group())
+		return mk_group_run();
 	if (mk_ramdisk_boot())
 		return mk_ramdisk_tests();
 #ifdef __x86_64__
