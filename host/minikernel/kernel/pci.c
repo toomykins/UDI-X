@@ -7,13 +7,13 @@
  */
 #include "mk.h"
 
-#define MAX_DEVS	64
+#define MAX_DEVS	258			/* a full root bus, two PC devices */
 static mk_pci_dev_t devs[MAX_DEVS];
 static int ndevs;
 
 #ifdef MK_VIRT
 #define NUM_BUSES 1
-void virt_assign_pci(mk_pci_dev_t *d);
+void virt_assign_pci(mk_pci_dev_t *devs, int n);
 #else
 #define NUM_BUSES 256
 static void
@@ -97,10 +97,26 @@ size_bars(mk_pci_dev_t *d)
 	mk_pci_write(d->bdf, 0x04, 2, cmd);
 }
 
+static void
+report(const mk_pci_dev_t *d)
+{
+	int i;
+
+	mk_printf("pci %02x:%02x.%x %04x:%04x class %02x%02x%02x irq %d",
+		  d->bdf >> 8, (d->bdf >> 3) & 31, d->bdf & 7, d->vendor, d->device,
+		  d->cls, d->sub, d->progif, d->irq == 0xFF ? -1 : d->irq);
+	for (i = 0; i < 6; i++)
+		if (d->bar[i].size)
+			mk_printf(" bar%d %s %lx+%lx", i, d->bar[i].io ? "io" : "mem",
+				  d->bar[i].base, d->bar[i].size);
+	mk_printf("\n");
+}
+
 void
 mk_pci_scan(void)
 {
 	mk_u32 bus, dev, fn;
+	int i;
 
 	for (bus = 0; bus < NUM_BUSES; bus++)
 		for (dev = 0; dev < 32; dev++)
@@ -108,7 +124,6 @@ mk_pci_scan(void)
 				mk_u32 bdf = bus << 8 | dev << 3 | fn;
 				mk_u32 id = mk_pci_read(bdf, 0, 4), c, s;
 				mk_pci_dev_t *d;
-				int i;
 
 				if ((id & 0xFFFF) == 0xFFFF) {
 					if (fn == 0)
@@ -131,25 +146,16 @@ mk_pci_scan(void)
 				d->sid = (mk_u16)(s >> 16);
 				d->irq = mk_pci_read(bdf, 0x3D, 1) ?
 					 (mk_u8)mk_pci_read(bdf, 0x3C, 1) : 0xFF;
-				if ((mk_pci_read(bdf, 0x0E, 1) & 0x7F) == 0) {
+				if ((mk_pci_read(bdf, 0x0E, 1) & 0x7F) == 0)
 					size_bars(d);
-#ifdef MK_VIRT
-					virt_assign_pci(d);
-#endif
-				}
-				mk_printf("pci %02x:%02x.%x %04x:%04x class %02x%02x%02x irq %d",
-					  bus, dev, fn, d->vendor, d->device,
-					  d->cls, d->sub, d->progif,
-					  d->irq == 0xFF ? -1 : d->irq);
-				for (i = 0; i < 6; i++)
-					if (d->bar[i].size)
-						mk_printf(" bar%d %s %lx+%lx", i,
-							  d->bar[i].io ? "io" : "mem",
-							  d->bar[i].base, d->bar[i].size);
-				mk_printf("\n");
 				if (fn == 0 && !(mk_pci_read(bdf, 0x0E, 1) & 0x80))
 					break;		/* single-function */
 			}
+#ifdef MK_VIRT
+	virt_assign_pci(devs, ndevs);
+#endif
+	for (i = 0; i < ndevs; i++)
+		report(&devs[i]);
 }
 
 int mk_pci_count(void) { return ndevs; }

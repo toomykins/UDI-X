@@ -590,7 +590,7 @@ osdep_dma_buf_map_discard(struct _udi_alloc_marshal *allocm)
  * device's interrupt -- then unmasks it.  Lines may be shared.  An IDE
  * function with both channels in compatibility mode has two lines.
  */
-#define NISR	16
+#define NISR	64
 static struct {
 	int	used;
 	mk_u32	lines;			/* bit per line */

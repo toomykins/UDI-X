@@ -38,39 +38,53 @@ mk_pci_write(mk_u32 bdf, mk_u32 off, mk_u32 width, mk_u32 val)
 	mk_io_fence();
 }
 
-void
-virt_assign_pci(mk_pci_dev_t *d)
+static void
+assign_bar(mk_pci_dev_t *d, int i, mk_u64 *next, mk_u64 limit)
 {
-	static mk_u64 mem = VIRT_MMIO, io = 0x1000;
-	mk_u32 pin = mk_pci_read(d->bdf, 0x3d, 1);
-	mk_u32 cmd = mk_pci_read(d->bdf, 4, 2);
+	mk_u32 cmd = mk_pci_read(d->bdf, 4, 2), off = 0x10 + 4 * i;
+	mk_u64 size = d->bar[i].size, base = (*next + size - 1) & ~(size - 1);
+
+	if (size > limit || base > limit - size)
+		mk_panic("PCI window full: %02x.%x bar%d needs %lx bytes",
+			 d->bdf >> 3, d->bdf & 7, i, size);
+	*next = base + size;
+	d->bar[i].base = base;
+	mk_pci_write(d->bdf, 4, 2, cmd & ~3U);
+	mk_pci_write(d->bdf, off, 4, (mk_u32)base);
+	if ((mk_pci_read(d->bdf, off, 4) & 7) == 4)
+		mk_pci_write(d->bdf, off + 4, 4, 0);
+	mk_pci_write(d->bdf, 4, 2, cmd);
+}
+
+/* Route INTx and assign every BAR. The largest go first, so the powers of two
+ * pack without gaps and a big BAR fits next to any number of small ones. */
+void
+virt_assign_pci(mk_pci_dev_t *devs, int n)
+{
+	mk_u64 mem = VIRT_MMIO, io = 0x1000, size, largest = 0;
+	mk_pci_dev_t *d;
 	int i;
 
-	/* Swizzle INTx by slot number on the root bus. */
-	if (pin) {
-		d->irq = PCI_IRQ + (((d->bdf >> 3) + pin - 1) & 3);
-		mk_pci_write(d->bdf, 0x3c, 1, d->irq);
-	}
-	mk_pci_write(d->bdf, 4, 2, cmd & ~3U);
-	for (i = 0; i < 6; i++) {
-		mk_u64 size = d->bar[i].size;
-		mk_u64 *next = d->bar[i].io ? &io : &mem;
-		mk_u64 limit = d->bar[i].io ? 0x10000UL : VIRT_MMIO_END;
-		mk_u32 off = 0x10 + 4 * i;
-		mk_u64 base;
+	for (d = devs; d < devs + n; d++) {
+		mk_u32 pin = mk_pci_read(d->bdf, 0x3d, 1);
 
-		if (!size)
-			continue;
-		if ((size & (size - 1)) || size > limit)
-			mk_panic("bad BAR size %lx", size);
-		base = (*next + size - 1) & ~(size - 1);
-		if (base > limit - size)
-			mk_panic("PCI address space exhausted");
-		*next = base + size;
-		d->bar[i].base = base;
-		mk_pci_write(d->bdf, off, 4, (mk_u32)base);
-		if ((mk_pci_read(d->bdf, off, 4) & 7) == 4)
-			mk_pci_write(d->bdf, off + 4, 4, 0);
+		/* Swizzle by slot number on the root bus. */
+		if (pin) {
+			d->irq = PCI_IRQ + (((d->bdf >> 3) + pin - 1) & 3);
+			mk_pci_write(d->bdf, 0x3c, 1, d->irq);
+		}
+		for (i = 0; i < 6; i++) {
+			size = d->bar[i].size;
+			if (size & (size - 1))
+				mk_panic("bad BAR size %lx", size);
+			if (size > largest)
+				largest = size;
+		}
 	}
-	mk_pci_write(d->bdf, 4, 2, cmd);
+	for (size = largest; size; size >>= 1)
+		for (d = devs; d < devs + n; d++)
+			for (i = 0; i < 6; i++)
+				if (d->bar[i].size == size)
+					assign_bar(d, i, d->bar[i].io ? &io : &mem,
+						   d->bar[i].io ? 0x10000UL : VIRT_MMIO_END);
 }
