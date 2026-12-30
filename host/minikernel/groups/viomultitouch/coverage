@@ -1,0 +1,5 @@
+# The format is in groups/README.md.
+archs     x86_64 rv64 arm64
+variants  pcie wrong
+targets   check-virtio
+package   udi_vioinput
