@@ -314,7 +314,8 @@ static udi_mei_op_template_t udi_scsi_pd_op_templates[] = {
 		0,	/* exception_vec_idx */
 		udi_scsi_ctl_ack_direct,
 		udi_scsi_ctl_ack_backend,
-		udi_scsi_ctl_visible_layout
+		udi_scsi_ctl_visible_layout,
+		udi_scsi_ctl_ack_marshal_layout
 	},
 
 	/* udi_scsi_event_ind_template */
