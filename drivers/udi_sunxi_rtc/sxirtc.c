@@ -727,6 +727,7 @@ sr_bus_unbind_ack(udi_bus_bind_cb_t *cb)
 	udi_mgmt_cb_t *m = rd->unbind_mgmt;
 
 	rd->unbind_mgmt = NULL;
+	udi_cb_free(UDI_GCB(cb));
 	if (m != NULL)
 		udi_devmgmt_ack(m, 0, UDI_OK);
 }
