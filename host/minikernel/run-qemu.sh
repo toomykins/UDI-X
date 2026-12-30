@@ -33,8 +33,12 @@ case ${MK_ARCH:-x86_64} in
 esac
 SET=${1:-all}
 case "$SET" in
-  all|virtio|em|ahci|nvme|sdcard|partitions|gpt-backup) ;;
-  viorng|vioinput|viotablet) ;;
+  all|virtio|em|ahci|nvme|ramdisk|sdcard|partitions|gpt-backup) ;;
+  ata)
+    # The driver's PIIX3 is part of the pc board; virt has no such device.
+    [ "${MK_ARCH:-x86_64}" = x86_64 ] || { echo "group ata needs MK_ARCH=x86_64" >&2; exit 2; }
+    MACHINE=pc ;;
+  viorng|vioinput|viotablet|bochs|hda) ;;
   usb|usb-ehci|usb-uhci|usb-ohci|usb-net|usb-rndis) ;;
   *) echo "unknown group '$SET' (see host/minikernel/README.md)" >&2; exit 2 ;;
 esac
@@ -45,6 +49,9 @@ fi
 RUN=$OUT/run-$SET; mkdir -p "$RUN"
 rm -f "$RUN/boot.log" "$RUN/disk1.img" "$RUN/disk2.img"
 DEV= NDISK=0 NNIC=0
+if [ "$SET" = ramdisk ]; then
+  DEV="-device pci-testdev,addr=6"
+fi
 disk() { python3 -I "$HERE/disk_image.py" make "$RUN/disk$1.img" "$1" "${2:-2048}"; NDISK=$((NDISK + 1)); }
 case $SET in usb|usb-ehci|usb-uhci|usb-ohci)
   # The guest uses a read-only mapper path and a separate boot for hot-plug.
@@ -55,6 +62,11 @@ case $SET in usb|usb-ehci|usb-uhci|usb-ohci|vioinput|viotablet)
   exec timeout "${MK_TIMEOUT:-120}" python3 -I "$HERE/run_qmp.py" "$SET" "$RUN" "$SUCCESS" \
     "$QEMU" -M "$MACHINE" -m 256M -display none -no-reboot $OPTIONS -net none -kernel "$IMAGE" ;;
 esac
+if [ "$SET" = bochs ]; then
+  # bochs-display alone, without the default VGA. Screendumps are compared.
+  exec timeout "${MK_TIMEOUT:-120}" python3 -I "$HERE/run_display.py" "$SET" "$RUN" "$SUCCESS" \
+    "$QEMU" -M "$MACHINE" -m 256M -display none -no-reboot $OPTIONS -net none -kernel "$IMAGE"
+fi
 if [ "$SET" = sdcard ]; then
   # tag:blocks as in kernel/sdcard.c: a 16 MiB SDSC and a sparse 4 GiB SDHC
   # card, one per controller. sd-card refuses read-only media, so each runs on
@@ -66,7 +78,7 @@ if [ "$SET" = sdcard ]; then
   for c in $SDCARDS; do
     t=${c%:*}
     rm -f "$RUN/sd$t.img"
-    python3 -I "$HERE/sdcard_image.py" make "$RUN/sd$t.img" "$t" "${c#*:}"
+    python3 -I "$HERE/sparse_image.py" make "$RUN/sd$t.img" sd "$t:512:${c#*:}"
     DEV="$DEV -device sdhci-pci,id=sdhc$t,addr=$slot"
     DEV="$DEV -drive file=$RUN/sd$t.img,format=raw,if=none,snapshot=on,id=sd$t"
     DEV="$DEV -device sd-card,drive=sd$t,bus=$ROOT/sdhc$t/sd-bus"
@@ -103,6 +115,25 @@ if [ "$SET" = nvme ]; then
     nsid=$((nsid - 1))
   done
 fi
+if [ "$SET" = ata ]; then
+  # tag:block size:blocks as in kernel/ata.c. Disk 2 is sparse and just past
+  # 128 GiB. pci-testdev selects the test (mk_ata_boot()); -nodefaults leaves
+  # out QEMU's own CD drive. ide-hd refuses read-only media, so the disks
+  # could be written: the contents are checked again after the run.
+  ATADISKS="1:512:4099 2:512:268439555 3:2048:1031"
+  DEV="-nodefaults -device pci-testdev,addr=4"
+  for c in $ATADISKS; do
+    t=${c%%:*}
+    rm -f "$RUN/ata$t.img"
+    python3 -I "$HERE/sparse_image.py" make "$RUN/ata$t.img" ata "$c"
+  done
+  for t in 1 2; do
+    DEV="$DEV -drive file=$RUN/ata$t.img,format=raw,if=none,id=ata$t"
+    DEV="$DEV -device ide-hd,drive=ata$t,bus=ide.0,unit=$((t - 1))"
+  done
+  DEV="$DEV -drive file=$RUN/ata3.img,format=raw,if=none,readonly=on,id=ata3"
+  DEV="$DEV -device ide-cd,drive=ata3,bus=ide.1,unit=0 -device ide-cd,bus=ide.1,unit=1"
+fi
 if [ "$SET" = viorng ]; then
   # A regular file of known bytes backs the device. The guest computes the
   # same bytes (source() in kernel/rng.c) and checks every read against them.
@@ -119,6 +150,12 @@ with open(sys.argv[1], "xb") as f:
     f.write(bytes(source(i) for i in range(256 * 1024)))
 EOF
   DEV="-object rng-random,id=rng0,filename=$RUN/source.bin -device virtio-rng-pci,rng=rng0"
+fi
+if [ "$SET" = hda ]; then
+  # An output-only codec plays into a WAV file. No host sound device is opened.
+  rm -f "$RUN/hda.wav"
+  DEV="-audiodev wav,id=wav0,path=$RUN/hda.wav,out.frequency=48000,out.channels=2,out.format=s16"
+  DEV="$DEV -device ${MK_HDA_MODEL:-intel-hda},id=hda -device hda-output,bus=hda.0,audiodev=wav0"
 fi
 if [ "$SET" = usb-net ] || [ "$SET" = usb-rndis ]; then
   # The guest selects this test by the NEC controller's PCI ID. QEMU
@@ -158,6 +195,15 @@ bindings() {
   count=$(grep -Ec "^udi: bound $1 +#[0-9]+" "$RUN/boot.log" || true)
   [ "$count" = "$2" ] || { echo "FAIL: $count of $2 expected bindings for $1"; rc=1; }
 }
+if [ "$SET" = ramdisk ]; then
+  bindings ramdisk 1
+  bindings blkpart 4
+  bindings blkmap 4
+  tr -d '\r' < "$RUN/boot.log" | grep -qx "MK RAMDISK RESULT: 6 passed, 0 failed" ||
+    { echo "FAIL: no passing RAM disk result"; rc=1; }
+  [ "$rc" = 0 ] && echo "RUN-QEMU ramdisk: PASS" || echo "RUN-QEMU ramdisk: FAIL"
+  exit "$rc"
+fi
 if [ "$SET" = sdcard ]; then
   tr -d '\r' < "$RUN/boot.log" | grep -qx "MK SDCARD RESULT: 8 passed, 0 failed" ||
     { echo "FAIL: no passing SD card result"; rc=1; }
@@ -168,7 +214,7 @@ if [ "$SET" = sdcard ]; then
   done
   for c in $SDCARDS; do
     t=${c%:*}
-    python3 -I "$HERE/sdcard_image.py" check "$RUN/sd$t.img" "$t" "${c#*:}" || rc=1
+    python3 -I "$HERE/sparse_image.py" check "$RUN/sd$t.img" sd "$t:512:${c#*:}" || rc=1
   done
   [ "$rc" = 0 ] && echo "RUN-QEMU sdcard: PASS" || echo "RUN-QEMU sdcard: FAIL"
   exit "$rc"
@@ -211,12 +257,44 @@ if [ "$SET" = nvme ]; then
     echo "RUN-QEMU nvme: FAIL"
   exit "$rc"
 fi
+if [ "$SET" = ata ]; then
+  tr -d '\r' < "$RUN/boot.log" > "$RUN/log"
+  grep -qx "MK ATA RESULT: 16 passed, 0 failed" "$RUN/log" ||
+    { echo "FAIL: no passing ATA result"; rc=1; }
+  for d in "disk 1" "disk 2" "CD 3"; do
+    n=$(grep -c "^PASS: ATA $d: " "$RUN/log" || true)
+    [ "$n" = 5 ] || { echo "FAIL: ATA $d passed $n of 5 checks"; rc=1; }
+  done
+  bindings udi_ata 1
+  for driver in scsimap scsimap_cd; do bindings "$driver" 2; done
+  for msg in "ata: 8086:7010 .* primary legacy, secondary legacy, bus master IDE DMA" \
+      "ata: 4 devices, interrupts, read-only" "ata0.0: 4099 sectors, .*DMA" \
+      "ata0.1: 268439555 sectors, LBA48, .*DMA"; do
+    grep -q "^$msg" "$RUN/log" || { echo "FAIL: no \"$msg\" in the log"; rc=1; }
+  done
+  for c in $ATADISKS; do
+    python3 -I "$HERE/sparse_image.py" check "$RUN/ata${c%%:*}.img" ata "$c" || rc=1
+  done
+  [ "$rc" = 0 ] && echo "RUN-QEMU ata: PASS (no disk or CD image changed)" ||
+    echo "RUN-QEMU ata: FAIL"
+  exit "$rc"
+fi
 if [ "$SET" = viorng ]; then
   tr -d '\r' < "$RUN/boot.log" | grep -qx "MK RNG RESULT: 6 passed, 0 failed" ||
     { echo "FAIL: no passing viorng result"; rc=1; }
   n=$(grep -c "^PASS: viorng round .* guards intact" "$RUN/boot.log" || true)
   [ "$n" = 3 ] || { echo "FAIL: $n of 3 viorng read rounds passed"; rc=1; }
   [ "$rc" = 0 ] && echo "RUN-QEMU viorng: PASS" || echo "RUN-QEMU viorng: FAIL"
+  exit "$rc"
+fi
+if [ "$SET" = hda ]; then
+  tr -d '\r' < "$RUN/boot.log" | grep -qx "MK HDA RESULT: 7 passed, 0 failed" ||
+    { echo "FAIL: no passing HD Audio result"; rc=1; }
+  for driver in udi_hda audiomap; do bindings "$driver" 1; done
+  n=$(grep -c "^PASS: hda play .* [1-9][0-9]* interrupts" "$RUN/boot.log" || true)
+  [ "$n" = 4 ] || { echo "FAIL: $n of 4 streams played"; rc=1; }
+  python3 -I "$HERE/hda_wave.py" "$RUN/hda.wav" || { echo "FAIL: hda.wav is not what the guest played"; rc=1; }
+  [ "$rc" = 0 ] && echo "RUN-QEMU hda: PASS" || echo "RUN-QEMU hda: FAIL"
   exit "$rc"
 fi
 if [ "$SET" = usb-net ] || [ "$SET" = usb-rndis ]; then

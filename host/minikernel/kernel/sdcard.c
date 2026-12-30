@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 the UDI-X port authors. */
 
 /* SD card boot: two SDHCI controllers, one with an SDSC and one with an SDHC
- * card. sdcard_image.py fills three areas of each card; a block names its
+ * card. sparse_image.py fills three areas of each card; a block names its
  * card and LBA. The guest only reads. Units are told apart by contents. */
 #include "mk.h"
 #include "mk_udi.h"
@@ -27,7 +27,7 @@ static mk_u8 data[(MAX_BLOCKS + 1) * BS] __attribute__((aligned(4096)));
 static mk_u32 lines;		/* the controllers' interrupt lines */
 static int passes;
 
-/* Keep in step with sdcard_image.py. */
+/* Keep in step with sparse_image.py. */
 static mk_u32
 word(unsigned tag, mk_u32 lba, unsigned i)
 {

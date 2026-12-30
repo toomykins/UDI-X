@@ -7,17 +7,20 @@
 #
 # Each image contains the kernel (kernel/), the UDI environment (env/common + the
 # minikernel osdep, osdep/), the interface libraries, the common PCI bridge
-# mapper, five OS-side mappers (NICs, SCSI disks, udi_x_blk, input and entropy)
-# and the drivers:
+# mapper, seven OS-side mappers (NICs, SCSI disks, udi_x_blk, input, entropy and
+# display and audio) and the drivers:
+#   drivers/udi_bochs_display                                   QEMU bochs-display
 #   drivers/udi_vionet, udi_vioblk, udi_vioinput, udi_viorng   virtio
 #   drivers/udi_em                                              e1000
 #   drivers/udi_nvme                                            NVMe
 #   drivers/udi_ahci (+ drivers/common/sat)                     AHCI
+#   drivers/udi_ata (+ drivers/common/sat)                      PCI IDE
 #   drivers/udi_xhci, udi_ehci, udi_uhci, udi_ohci             USB controllers
 #   drivers/udi_usbd, udi_umass, udi_uhid                      USB bus and devices
 #   drivers/udi_cdce (+ drivers/usbnet)                         USB Ethernet
 #   drivers/udi_sdhci, udi_sdmmc                                SD controller and cards
 #   drivers/udi_sd, udi_blkpart                                 SCSI disk and partitions
+#   drivers/udi_hda                                             HD Audio
 # Every module is linked statically; the module table comes from each
 # udiprops.txt. Drivers are built freestanding with -std=c90 -pedantic.
 #
@@ -69,7 +72,7 @@ if [ "$MACHINE" = elf64lriscv ]; then
   cc1 k_ecam "$PLATFORM/pci.c" -std=gnu99 -Wextra
 fi
 for f in console mm pci main; do cc1 k_$f "$HERE/kernel/$f.c" -std=gnu99 -Wextra; done
-for f in test usb input nvme rng sdcard partitions; do
+for f in test usb input nvme rng sdcard partitions display ramdisk ata hda; do
   cc1 k_$f "$HERE/kernel/$f.c" -std=gnu99 -Wextra -I$HERE/mapper -I$T/mapper/common/disk -I$T/meta/blk
 done
 
@@ -93,6 +96,10 @@ cc1 meta_usbdi  $T/meta/usbdi/udi_usbdi.c -I$T/meta/usbdi -Dudi_meta_info=udi_us
 cc1 meta_input  $T/meta/input/udi_x_input.c -I$T/meta/input -Dudi_meta_info=udi_x_input_meta_info -DUDI_X_INPUT_VERSION=0x091
 cc1 meta_blk    $T/meta/blk/udi_x_blk.c -I$T/meta/blk -Dudi_meta_info=udi_x_blk_meta_info
 cc1 meta_mmc    $T/meta/mmc/udi_x_mmc.c -I$T/meta/mmc -Dudi_meta_info=udi_x_mmc_meta_info
+cc1 meta_display $T/meta/display/udi_x_display.c -I$T/meta/display -Dudi_meta_info=udi_x_display_meta_info
+cc1 map_display "$HERE/mapper/displaymap_mk.c" -I$T/meta/display -std=c90 -Wextra -Dudi_init_info=displaymap_init_info
+cc1 meta_audio  $T/meta/audio/udi_x_audio.c -I$T/meta/audio -Dudi_meta_info=udi_x_audio_meta_info -DUDI_X_AUDIO_VERSION=0x091
+cc1 map_audio "$HERE/mapper/audiomap_mk.c" -I$T/meta/audio -std=c90 -Wextra -Dudi_init_info=audiomap_init_info
 cc1 map_blk "$HERE/mapper/blkmap_mk.c" -I$T/meta/blk -std=c90 -Wextra -Dudi_init_info=blkmap_init_info
 cc1 map_rng "$HERE/mapper/rngmap_mk.c" -std=c90 -Wextra -Dudi_init_info=rngmap_init_info
 cc1 map_input $HERE/mapper/inputmap_mk.c -I$T/meta/input -std=c90 -pedantic -Wextra -Dudi_init_info=inputmap_init_info
@@ -102,9 +109,9 @@ cc1 map_netmap  $HERE/mapper/netmap_mk.c -I$HERE/mapper -I$T/mapper/common/net \
   -Dudi_init_info=netmap_init_info -DNSRMAP_CTRL_IDX=1 -DNSRMAP_TX_IDX=2 -DNSRMAP_RX_IDX=3 \
   -DNSRMAP_GIO_TX_CLIENT_IDX=4 -DNSRMAP_GIO_TX_PROV_IDX=5 -DNSRMAP_NIC_META=1 -DNSRMAP_GIO_META=2 \
   -DNSRMAP_TX_REG_IDX=1 -DNSR_LINKUP_SECS=0 -DNSR_LINKUP_NSECS=0 -DTX_TIMER_REMV=1
-# Allow writes to QEMU scratch images.
+# Allow writes to QEMU scratch images. The ATA test sends CDBs of its own.
 cc1 map_scsimap "$HERE/mapper/scsimap_mk.c" -std=c90 -I"$T/mapper/common/disk" \
-  -Dudi_init_info=scsimap_init_info -DSCSIMAP_ARM
+  -Dudi_init_info=scsimap_init_info -DSCSIMAP_ARM -DSCSIMAP_PASSTHRU
 
 # the drivers, unmodified
 VIO=$D/virtio
@@ -112,6 +119,7 @@ drv viorng "$VIO/virtio.c $D/udi_viorng/viorng.c" -std=c90 -pedantic -I$VIO -Dud
 drv vioinput "$VIO/virtio.c $D/udi_vioinput/vioinput.c" -std=c90 -pedantic -I$VIO -I$T/meta/input \
   -Dudi_init_info=vioinput_init_info
 drv vionet "$VIO/virtio.c $D/udi_vionet/vionet.c" -std=c90 -pedantic -I$VIO -Dudi_init_info=vionet_init_info
+drv ramdisk "$D/udi_ramdisk/ramdisk.c" -std=c90 -pedantic -I$T/meta/blk -Dudi_init_info=ramdisk_init_info
 drv sd "$D/udi_sd/sd.c" -std=c90 -pedantic -I$T/meta/blk -Dudi_init_info=sd_init_info
 drv vioblk "$VIO/virtio.c $D/udi_vioblk/vioblk.c $D/udi_vioblk/vioblk_scsi.c" -std=c90 -pedantic \
   -I$VIO -I$D/udi_vioblk -Dudi_init_info=vioblk_init_info -DUDI_SCSI_VERSION=0x101
@@ -120,6 +128,8 @@ drv nvme "$D/udi_nvme/nvme.c $D/udi_nvme/nvme_scsi.c" -std=c90 -pedantic \
   -I$D/udi_nvme -Dudi_init_info=nvme_init_info
 drv ahci "$D/udi_ahci/ahci.c $D/common/sat/sat.c" -std=c90 -pedantic -I$D/udi_ahci -I$D/common/sat \
   -Dudi_init_info=ahci_init_info -DUDI_SCSI_VERSION=0x101 -DUDI_PCI_VERSION=0x101 -DUDI_PHYSIO_VERSION=0x101
+drv ata "$D/udi_ata/ata.c $D/common/sat/sat.c" -std=c90 -pedantic -I$D/common/sat \
+  -Dudi_init_info=ata_init_info
 
 for hc in xhci ehci uhci ohci; do
   drv "$hc" "$D/udi_$hc/$hc.c" -std=c90 -pedantic -I$T/meta/usbhc -Dudi_init_info=${hc}_init_info
@@ -138,6 +148,8 @@ drv cdce "$D/udi_cdce/cdce.c" -std=c90 -pedantic -I$T/meta/usbdi -I$D/usbnet -Du
 drv sdhci "$D/udi_sdhci/sdhci.c" -std=c90 -pedantic -I$T/meta/mmc -Dudi_init_info=sdhci_init_info
 drv sdmmc "$D/udi_sdmmc/sdmmc.c" -std=c90 -pedantic -I$T/meta/mmc -I$T/meta/blk -Dudi_init_info=sdmmc_init_info
 drv blkpart "$D/udi_blkpart/blkpart.c" -std=c90 -pedantic -I$T/meta/blk -Dudi_init_info=blkpart_init_info
+drv bochs "$D/udi_bochs_display/bochs.c" -std=c90 -pedantic -I$T/meta/display -Dudi_init_info=bochs_init_info
+drv hda "$D/udi_hda/hda.c" -std=c90 -pedantic -I$T/meta/audio -Dudi_init_info=hda_init_info
 
 # the static module table: env first, metas, mappers (parents), drivers
 python3 -I "$R/tools/gen_sprops.py" --target mk -o "$OUT/mk_modules.c" \
@@ -151,20 +163,29 @@ python3 -I "$R/tools/gen_sprops.py" --target mk -o "$OUT/mk_modules.c" \
   $T/meta/input/udiprops.txt:udi_x_input_meta_info \
   $T/meta/blk/udiprops.txt:udi_x_blk_meta_info \
   $T/meta/mmc/udiprops.txt:udi_x_mmc_meta_info \
+  $T/meta/display/udiprops.txt:udi_x_display_meta_info \
+  $T/meta/audio/udiprops.txt:udi_x_audio_meta_info \
   $T/mapper/common/bridge/udiprops.txt:bridge_mapper_init_info \
+  $HERE/mapper/display.txt:displaymap_init_info \
   $HERE/mapper/blk.txt:blkmap_init_info \
   $HERE/mapper/rng.txt:rngmap_init_info \
   $HERE/mapper/input.txt:inputmap_init_info \
+  $HERE/mapper/audio.txt:audiomap_init_info \
   $HERE/mapper/net.txt:netmap_init_info \
   $HERE/mapper/scsi.txt:scsimap_init_info \
+  $D/udi_bochs_display/udiprops.txt:bochs_init_info \
+  $HERE/mapper/scsi_cd.txt:scsimap_init_info \
   $D/udi_viorng/udiprops.txt:viorng_init_info \
   $D/udi_vioinput/udiprops.txt:vioinput_init_info \
   $D/udi_vionet/udiprops.txt:vionet_init_info \
+  $D/udi_ramdisk/udiprops.txt:ramdisk_init_info \
   $D/udi_sd/udiprops.txt:sd_init_info \
   $D/udi_vioblk/udiprops.txt:vioblk_init_info \
   $D/udi_em/udiprops.txt:em_init_info \
   $D/udi_nvme/udiprops.txt:nvme_init_info \
   $D/udi_ahci/udiprops.txt:ahci_init_info \
+  $D/udi_ata/udiprops.txt:ata_init_info \
+  $D/udi_hda/udiprops.txt:hda_init_info \
   $D/udi_blkpart/udiprops.txt:blkpart_init_info \
   $D/udi_sdmmc/udiprops.txt:sdmmc_init_info \
   $D/udi_sdhci/udiprops.txt:sdhci_init_info \

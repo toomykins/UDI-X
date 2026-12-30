@@ -595,8 +595,14 @@ mk_tests(void)
 	unsigned u, units;
 	int i, r;
 
+	if (mk_ramdisk_boot())
+		return mk_ramdisk_tests();
 	if (mk_partition_boot())
 		return mk_partition_tests();
+	if (mk_display_boot())		/* before its virtio keyboard is seen */
+		return mk_display_tests();
+	if (mk_ata_boot())
+		return mk_ata_tests();
 	for (i = 0; i < mk_pci_count(); i++) {
 		const mk_pci_dev_t *p = mk_pci_dev(i);
 		/* The NEC xHCI controller is reserved for the USB Ethernet boot. */
@@ -615,6 +621,8 @@ mk_tests(void)
 			return mk_nvme_tests(p->irq);
 		if (p->cls == 8 && p->sub == 5)
 			return mk_sdcard_tests();
+		if (p->cls == 4 && p->sub == 3)
+			return mk_hda_tests(p->irq);
 	}
 
 	/* let the disks come up (INQUIRY, READ CAPACITY) */

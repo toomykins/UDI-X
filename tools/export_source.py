@@ -13,12 +13,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REF = "udiref-2001-09-30"
-DEMO_DRIVERS = ("common/sat", "virtio", "udi_ahci", "udi_nvme", "udi_em",
-                "udi_vioblk", "udi_vionet", "udi_vioinput", "udi_viorng",
-                "udi_xhci", "udi_ehci", "udi_uhci", "udi_ohci", "udi_usbd", "udi_umass", "udi_uhid",
-                "usbnet", "udi_cdce", "udi_sdhci", "udi_sdmmc", "udi_blkpart", "udi_sd")
-DEMO_METAS = ("mgmt", "bridge", "network", "gio", "scsi", "usbhc", "usbdi", "input",
-              "mmc", "blk")
+DEMO_DRIVERS = ("common/sat", "usbnet", "virtio", "udi_ahci", "udi_ata", "udi_blkpart",
+                "udi_bochs_display", "udi_cdce", "udi_ehci", "udi_em", "udi_hda", "udi_nvme",
+                "udi_ohci", "udi_ramdisk", "udi_sd", "udi_sdhci", "udi_sdmmc", "udi_uhci",
+                "udi_uhid", "udi_umass", "udi_usbd", "udi_vioblk", "udi_vioinput", "udi_vionet",
+                "udi_viorng", "udi_xhci")
+DEMO_METAS = ("audio", "blk", "bridge", "display", "gio", "input", "mmc", "network", "scsi",
+              "usbdi", "usbhc")
 
 
 def selection(full):
@@ -27,12 +28,13 @@ def selection(full):
         "LICENSE", "LICENSES/BSD-2-Clause.txt", "THIRD_PARTY.md",
         "Makefile", "tools/gen_sprops.py", f"{REF}/tools/copyrights/msgs/udi_reference",
         "host/minikernel/build.sh", "host/minikernel/run-qemu.sh",
-        "host/minikernel/sdcard_image.py",
-        "host/minikernel/partition_image.py",
-        "host/minikernel/disk_image.py", "host/minikernel/mapper/net.txt",
-        "host/minikernel/mapper/scsi.txt", "host/minikernel/mapper/input.txt",
-        "host/minikernel/mapper/blk.txt",
-        "host/minikernel/mapper/rng.txt", "host/minikernel/run_qmp.py",
+        "host/minikernel/disk_image.py", "host/minikernel/hda_wave.py",
+        "host/minikernel/mapper/audio.txt", "host/minikernel/mapper/blk.txt",
+        "host/minikernel/mapper/display.txt", "host/minikernel/mapper/input.txt",
+        "host/minikernel/mapper/net.txt", "host/minikernel/mapper/rng.txt",
+        "host/minikernel/mapper/scsi.txt", "host/minikernel/mapper/scsi_cd.txt",
+        "host/minikernel/partition_image.py", "host/minikernel/run_display.py",
+        "host/minikernel/run_qmp.py", "host/minikernel/sparse_image.py",
     }
     folders = ["host/minikernel", f"{REF}/pub_include", f"{REF}/env/common",
                f"{REF}/mapper/common/bridge", f"{REF}/mapper/common/net",

@@ -382,12 +382,26 @@ _udi_MA_osdep_init(void)
  * first and enumerates every PCI function.
  *
  * scsimap and udi_sd match the same SCSI devices, so a boot gets one of
- * them: udi_sd on the partition boot, scsimap on every other.
+ * them. The firmware's VGA and IDE functions are present on unrelated
+ * boots too. Load their drivers only for the corresponding tests.
  */
+static int
+selected(const char *name)
+{
+	if (udi_strcmp(name, "scsimap") == 0)
+		return !mk_partition_boot();
+	if (udi_strcmp(name, "udi_sd") == 0)
+		return mk_partition_boot();
+	if (udi_strcmp(name, "bochsfb") == 0)
+		return mk_display_boot();
+	if (udi_strcmp(name, "udi_ata") == 0 || udi_strcmp(name, "scsimap_cd") == 0)
+		return mk_ata_boot();
+	return 1;
+}
+
 int
 mk_udi_start(void)
 {
-	const char *skip = mk_partition_boot() ? "scsimap" : "udi_sd";
 	unsigned int i;
 
 	heap_init();
@@ -401,7 +415,7 @@ mk_udi_start(void)
 			if (_udi_MA_meta_load(m->name, (udi_mei_init_t *)m->info,
 					      props(m)) == NULL)
 				return -1;
-		} else if (udi_strcmp(m->name, skip) != 0) {
+		} else if (selected(m->name)) {
 			_udi_driver_t *drv = _udi_MA_driver_load(m->name,
 					(udi_init_t *)m->info, props(m));
 

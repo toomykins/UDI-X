@@ -3,8 +3,9 @@
 #ifndef MK_BLOCK_H
 #define MK_BLOCK_H
 
-/* Read-only test client of udi_x_blk. Call only from the kernel main loop. */
+/* Test client of udi_x_blk. Call only from the kernel main loop. */
 struct mk_block_info {
+	int ramdisk;
 	unsigned blocks_lo, blocks_hi, block_size, max_transfer, flags, media_gen;
 };
 
@@ -15,4 +16,7 @@ int mk_block_info(unsigned unit, struct mk_block_info *info);
 /* Return blocks read, -3 on provider RANGE, or another negative error.
  * The caller supplies space for count blocks of the reported block size. */
 int mk_block_read(unsigned unit, unsigned lba, unsigned count, unsigned char *buf);
+/* Mutating operations are available on the RAM disk fixture only. */
+int mk_ramdisk_op(unsigned unit, unsigned op, unsigned lba, unsigned count,
+		  unsigned char *buf);
 #endif

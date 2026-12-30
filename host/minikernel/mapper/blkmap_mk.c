@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /* Copyright (c) 2026 the UDI-X port authors. */
 
-/* Read-only udi_x_blk client for whole disks and partitions, serving
+/* The udi_x_blk client for whole disks and partitions, serving
  * mk_block.h. Every range check is left to the provider. */
 #define UDI_X_BLK_VERSION 0x091
 #include <udi_env.h>
@@ -32,6 +32,7 @@ typedef struct {
 	udi_channel_event_cb_t *channel;	/* until the bind is settled */
 	udi_x_blk_info_cb_t *info;	/* bind, info and unbind */
 	udi_x_blk_io_cb_t *io;
+	udi_buf_path_t path;
 	udi_mgmt_cb_t *unbind;
 	struct mk_block_info media;
 	int bound, gone;
@@ -48,7 +49,7 @@ static unsigned nunits;
 /* The one request. A late answer to an abandoned one finds another owner. */
 static struct {
 	blk_region_t *owner;
-	unsigned lba, count;
+	unsigned op, lba, count;
 	udi_size_t bytes;
 	unsigned char *out;
 	int result;
@@ -78,6 +79,22 @@ finish(blk_region_t *r, int result)
 }
 
 static void
+write_ready(udi_cb_t *gcb, udi_buf_t *buf)
+{
+	blk_region_t *r = gcb->context;
+
+	if (buf == NULL || req.owner != r || !r->bound || r->unbind != NULL ||
+	    !r->media.ramdisk || r->io->media_gen != r->media.media_gen) {
+		if (buf != NULL)
+			udi_buf_free(buf);
+		finish(r, E_IO);
+		return;
+	}
+	r->io->data_buf = buf;
+	udi_x_blk_io_req(r->io);
+}
+
+static void
 issue(udi_cb_t *gcb)
 {
 	blk_region_t *r = gcb->context;
@@ -87,7 +104,7 @@ issue(udi_cb_t *gcb)
 		finish(r, E_UNAVAILABLE);
 		return;
 	}
-	cb->op = UDI_X_BLK_OP_READ;
+	cb->op = req.op;
 	cb->flags = 0;
 	cb->reserved = 0;
 	cb->lba_lo = req.lba;
@@ -95,8 +112,11 @@ issue(udi_cb_t *gcb)
 	cb->count = req.count;
 	cb->media_gen = r->media.media_gen;
 	cb->done = cb->detail = 0;
-	cb->data_buf = NULL;		/* the provider allocates it */
-	udi_x_blk_io_req(cb);
+	cb->data_buf = NULL;
+	if (req.op == UDI_X_BLK_OP_WRITE)
+		udi_buf_write(write_ready, gcb, req.out, req.bytes, NULL, 0, 0, r->path);
+	else
+		udi_x_blk_io_req(cb);
 }
 
 unsigned
@@ -116,8 +136,8 @@ mk_block_info(unsigned unit, struct mk_block_info *info)
 	return 0;
 }
 
-int
-mk_block_read(unsigned unit, unsigned lba, unsigned count, unsigned char *buf)
+static int
+transfer(unsigned unit, unsigned op, unsigned lba, unsigned count, unsigned char *buf)
 {
 	blk_region_t *r = available(unit);
 	mk_u64 until = mk_ticks + TIMEOUT;
@@ -126,6 +146,11 @@ mk_block_read(unsigned unit, unsigned lba, unsigned count, unsigned char *buf)
 		return E_UNAVAILABLE;
 	if (req.owner != NULL || r->io_busy)
 		return E_BUSY;
+	if (op != UDI_X_BLK_OP_READ && (!r->media.ramdisk || !mk_ramdisk_boot()))
+		return E_UNAVAILABLE;
+	if (!r->media.block_size || count > UDI_X_BLK_MAX_XFER_BYTES / r->media.block_size)
+		return E_IO;
+	req.op = op;
 	req.owner = r;
 	req.lba = lba;
 	req.count = count;
@@ -145,6 +170,21 @@ mk_block_read(unsigned unit, unsigned lba, unsigned count, unsigned char *buf)
 	return req.result;
 }
 
+int
+mk_block_read(unsigned unit, unsigned lba, unsigned count, unsigned char *buf)
+{
+	return transfer(unit, UDI_X_BLK_OP_READ, lba, count, buf);
+}
+
+int
+mk_ramdisk_op(unsigned unit, unsigned op, unsigned lba, unsigned count, unsigned char *buf)
+{
+	if (op < UDI_X_BLK_OP_WRITE || op > UDI_X_BLK_OP_WRITE_ZEROES ||
+	    (op == UDI_X_BLK_OP_WRITE && buf == NULL))
+		return E_IO;
+	return transfer(unit, op, lba, count, buf);
+}
+
 /* ---- udi_x_blk client ops ---------------------------------------------- */
 
 static void
@@ -160,9 +200,16 @@ io_ack(udi_x_blk_io_cb_t *cb, udi_status_t status)
 		   status == UDI_X_BLK_STAT_MEDIA_CHANGED) {
 		result = E_MEDIA;
 	} else if (status == UDI_OK && req.owner == r && cb->count == req.count &&
-		   cb->done == req.count && buf != NULL && buf->buf_size == req.bytes) {
-		udi_buf_read(buf, 0, req.bytes, req.out);
-		result = (int)cb->count;
+		   cb->op == req.op && cb->done == req.count) {
+		if (req.op == UDI_X_BLK_OP_READ || req.op == UDI_X_BLK_OP_WRITE) {
+			if (buf != NULL && buf->buf_size == req.bytes) {
+				if (req.op == UDI_X_BLK_OP_READ)
+					udi_buf_read(buf, 0, req.bytes, req.out);
+				result = (int)cb->count;
+			}
+		} else if (buf == NULL) {
+			result = (int)cb->count;
+		}
 	}
 	if (buf != NULL)
 		udi_buf_free(buf);
@@ -175,6 +222,7 @@ save_info(blk_region_t *r)
 {
 	const udi_x_blk_info_cb_t *cb = r->info;
 
+	r->media.ramdisk = udi_memcmp(cb->ident, "UDI RAMDISK ", 12) == 0;
 	r->media.blocks_lo = cb->blocks_lo;
 	r->media.blocks_hi = cb->blocks_hi;
 	r->media.block_size = cb->block_size;
@@ -245,13 +293,11 @@ settle(blk_region_t *r, udi_status_t status)
 }
 
 static void
-got_io(udi_cb_t *gcb, udi_cb_t *new_cb)
+got_path(udi_cb_t *gcb, udi_buf_path_t path)
 {
 	blk_region_t *r = gcb->context;
 
-	new_cb->context = r;
-	r->io = UDI_MCB(new_cb, udi_x_blk_io_cb_t);
-	r->io->data_buf = NULL;
+	r->path = path;
 	r->info_busy = 0;
 	if (nunits == MAX_UNITS) {
 		udi_debug_printf("blkmap: more than %d units\n", MAX_UNITS);
@@ -262,6 +308,20 @@ got_io(udi_cb_t *gcb, udi_cb_t *new_cb)
 	if (r->stale)
 		refresh(r);
 	settle(r, UDI_OK);
+}
+
+static void
+got_io(udi_cb_t *gcb, udi_cb_t *new_cb)
+{
+	blk_region_t *r = gcb->context;
+
+	new_cb->context = r;
+	r->io = UDI_MCB(new_cb, udi_x_blk_io_cb_t);
+	r->io->data_buf = NULL;
+	if (r->media.ramdisk)
+		udi_buf_path_alloc(got_path, gcb);
+	else
+		got_path(gcb, UDI_NULL_BUF_PATH);
 }
 
 static void
@@ -366,6 +426,8 @@ cleanup(udi_mgmt_cb_t *cb)
 	blk_region_t *r = UDI_GCB(cb)->context;
 
 	forget(r);
+	if (r->path != UDI_NULL_BUF_PATH)
+		udi_buf_path_free(r->path);
 	if (r->io != NULL && !r->io_busy)
 		udi_cb_free(UDI_GCB(r->io));
 	if (r->info != NULL && !r->info_busy)

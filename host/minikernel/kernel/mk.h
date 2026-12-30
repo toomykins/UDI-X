@@ -95,10 +95,23 @@ int mk_nvme_disk(unsigned unit);		/* the namespace's tag, 0: failed */
 
 /* ---- SD card test boot ----------------------------------------------- */
 int mk_sdcard_tests(void);
+int mk_ramdisk_boot(void);
+int mk_ramdisk_tests(void);
+
+/* ---- display test boot ----------------------------------------------- */
+int mk_display_boot(void);
+int mk_display_tests(void);
+
+/* ---- HD Audio test boot ---------------------------------------------- */
+int mk_hda_tests(unsigned irq);
 
 /* ---- partition test boot --------------------------------------------- */
 int mk_partition_boot(void);
 int mk_partition_tests(void);
+
+/* ---- ATA test boot --------------------------------------------------- */
+int mk_ata_boot(void);
+int mk_ata_tests(void);
 
 /* ---- tiny libc (also what GCC may call) ------------------------------ */
 void	*memset(void *d, int c, unsigned long n);

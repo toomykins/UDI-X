@@ -51,6 +51,12 @@ osdep_enumerate_pci_device(bridge_mapper_child_data_t *cd,
 	enum_next++;
 	cd->pci_vendor_id = d->vendor;
 	cd->pci_device_id = d->device;
+	/* pci-testdev in slot 6 selects a software provider. It does
+	 * no I/O against the marker device. */
+	if (d->bdf == 6 * 8 && mk_ramdisk_boot()) {
+		cd->pci_vendor_id = 0x4b58;
+		cd->pci_device_id = 0x0b10;
+	}
 	cd->pci_revision_id = d->rev;
 	cd->pci_prog_if = d->progif;
 	cd->pci_sub_class = d->sub;
@@ -251,9 +257,20 @@ POPS(port)
 POPS(cfg)
 
 /*
+ * An IDE channel in compatibility mode has no BARs of its own: it decodes
+ * the ISA ports and interrupts on ISA line 14 or 15.
+ */
+static int
+ide_compat(const mk_pci_dev_t *d, udi_ubit32_t channel)
+{
+	return d->cls == 1 && d->sub == 1 && !(d->progif & (1U << (2 * channel)));
+}
+
+/*
  * udi_pio_map: regset UDI_PCI_CONFIG_SPACE or BAR 0-5 of the node's
  * function.  The PCI binding owns the command register (drivers never
- * write it): turn on the BAR's decode and bus mastering here.
+ * write it): turn on the BAR's decode and bus mastering here.  BARs 0-3 of
+ * a compatibility mode IDE function are its ISA command and control ports.
  */
 void
 osdep_get_pio_mapping(void *handle, struct _udi_dev_node *node)
@@ -262,7 +279,9 @@ osdep_get_pio_mapping(void *handle, struct _udi_dev_node *node)
 	int bdf = mk_udi_node_bdf(node);
 	const mk_pci_dev_t *d = bdf < 0 ? NULL : mk_pci_find((mk_u32)bdf);
 	udi_ubit32_t r = pio->regset_idx;
+	mk_u64 base, size;
 	mk_u32 cmd;
+	int io;
 
 	_OSDEP_ASSERT(d != NULL && "PIO map on a node that is no PCI function");
 	pio->pio_osinfo.bdf = d->bdf;
@@ -273,18 +292,29 @@ osdep_get_pio_mapping(void *handle, struct _udi_dev_node *node)
 		pio->pio_ops = &cfg_pops;
 		return;
 	}
-	_OSDEP_ASSERT(r <= UDI_PCI_BAR_5 && d->bar[r].size != 0);
-	_OSDEP_ASSERT(pio->length <= d->bar[r].size &&
-		      pio->offset <= d->bar[r].size - pio->length);
+	_OSDEP_ASSERT(r <= UDI_PCI_BAR_5);
+	if (r <= UDI_PCI_BAR_3 && ide_compat(d, r / 2)) {
+		static const mk_u16 ports[4] = { 0x1F0, 0x3F6, 0x170, 0x376 };
+
+		base = ports[r];
+		size = r & 1 ? 1 : 8;
+		io = 1;
+	} else {
+		base = d->bar[r].base;
+		size = d->bar[r].size;
+		io = d->bar[r].io;
+	}
+	_OSDEP_ASSERT(size != 0);
+	_OSDEP_ASSERT(pio->length <= size && pio->offset <= size - pio->length);
 	cmd = mk_pci_read(d->bdf, 0x04, 2);
-	cmd |= 0x4 | (d->bar[r].io ? 0x1 : 0x2);	/* master + decode */
+	cmd |= 0x4 | (io ? 0x1 : 0x2);		/* master + decode */
 	mk_pci_write(d->bdf, 0x04, 2, cmd);
-	if (d->bar[r].io) {
-		pio->pio_osinfo.addr = (unsigned long)(d->bar[r].base + pio->offset);
+	if (io) {
+		pio->pio_osinfo.addr = (unsigned long)(base + pio->offset);
 		pio->address_type = _UDI_PIO_IO_SPACE;
 		pio->pio_ops = &port_pops;
 	} else {
-		void *va = mk_mmio_map(d->bar[r].base, d->bar[r].size);
+		void *va = mk_mmio_map(base, size);
 
 		_OSDEP_ASSERT(va != NULL && "no memory for MMIO page tables");
 		pio->pio_osinfo.addr = (unsigned long)va + pio->offset;
@@ -554,11 +584,13 @@ osdep_dma_buf_map_discard(struct _udi_alloc_marshal *allocm)
  * The kernel masks a claimed line and flags it; mk_udi_run_isrs (from
  * the main loop) runs every ISR on the line -- the bridge mapper's,
  * which runs the driver's preprocessing trans list, which clears the
- * device's interrupt -- then unmasks it.  Lines may be shared.
+ * device's interrupt -- then unmasks it.  Lines may be shared.  An IDE
+ * function with both channels in compatibility mode has two lines.
  */
 #define NISR	16
 static struct {
-	int	used, line;
+	int	used;
+	mk_u32	lines;			/* bit per line */
 	int	(*isr)(void *);
 	void	*ctx;
 } isrs[NISR];
@@ -568,21 +600,28 @@ osdep_register_isr(int (*isr)(void *), udi_cb_t *gcb, void *ctx,
 		   void *enum_osinfo, void *attach_osinfo)
 {
 	const mk_pci_dev_t *d = mk_pci_find(((osdep_bridge_child_t *)enum_osinfo)->bdf);
-	int i;
+	mk_u32 lines;
+	int i, line;
 
 	(void)gcb;
-	if (d == NULL || d->irq == 0 || d->irq > 15)
+	if (d != NULL && ide_compat(d, 0) && ide_compat(d, 1))
+		lines = 1U << 14 | 1U << 15;
+	else if (d == NULL || d->irq == 0 || d->irq > 15)
 		return UDI_STAT_RESOURCE_UNAVAIL;
+	else
+		lines = 1U << d->irq;
 	for (i = 0; i < NISR && isrs[i].used; i++)
 		;
 	if (i == NISR)
 		return UDI_STAT_RESOURCE_UNAVAIL;
 	isrs[i].used = 1;
-	isrs[i].line = d->irq;
+	isrs[i].lines = lines;
 	isrs[i].isr = isr;
 	isrs[i].ctx = ctx;
 	((osdep_intr_t *)attach_osinfo)->slot = i;
-	mk_irq_claim(d->irq);
+	for (line = 1; line < 16; line++)
+		if (lines & (1U << line))
+			mk_irq_claim(line);
 	return UDI_OK;
 }
 
@@ -594,12 +633,16 @@ osdep_unregister_isr(int (*isr)(void *), udi_cb_t *gcb, void *ctx,
 
 	(void)isr; (void)gcb; (void)ctx; (void)enum_osinfo;
 	_OSDEP_ASSERT(i >= 0 && i < NISR && isrs[i].used);
-	line = isrs[i].line;
 	isrs[i].used = 0;
-	for (j = 0; j < NISR; j++)
-		if (isrs[j].used && isrs[j].line == line)
-			return UDI_OK;		/* still shared */
-	mk_irq_release(line);
+	for (line = 1; line < 16; line++) {
+		if (!(isrs[i].lines & (1U << line)))
+			continue;
+		for (j = 0; j < NISR; j++)
+			if (isrs[j].used && (isrs[j].lines & (1U << line)))
+				break;		/* still shared */
+		if (j == NISR)
+			mk_irq_release(line);
+	}
 	return UDI_OK;
 }
 
@@ -620,7 +663,7 @@ mk_udi_run_isrs(void)
 		if (!(lines & 1))
 			continue;
 		for (i = 0; i < NISR; i++)
-			if (isrs[i].used && isrs[i].line == line) {
+			if (isrs[i].used && (isrs[i].lines & (1U << line))) {
 				int slot = i;
 
 				if (!(isrs[i].isr(&slot) & UDI_INTR_UNCLAIMED))
