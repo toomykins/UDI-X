@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (experimental)
+
+The minikernel now runs **633 guest checks in 65 QEMU boots** across
+x86-64, RV64 and AArch64. The collection grows from 54 to 57 packages.
+
+### Drivers and tests
 
 - Boot the minikernel on AArch64 with `make check-arm64`. Run 202 checks
   in 21 boots on QEMU `virt` and cross-compile the full driver collection.
@@ -20,6 +25,18 @@
 - Add focused Make targets and share boots between overlapping checks.
   The public suite now exercises 28 drivers on emulated hardware and
   runs code from 38 of the 57 packages overall.
+
+### Known limitations
+
+- [19 packages](DRIVERS.md#compile-only-packages) have compile checks only.
+  Hardware reports are historical. No physical devices were retested for
+  this release.
+- The Arm guest targets a fixed QEMU `virt` configuration with a Cortex-A57
+  and GICv2. Board discovery and 32-bit Arm guests remain outside its scope.
+- The three new virtio drivers use PCI. SCSI supports one read-only disk,
+  the console supports one port and the GPU provides one 640×480 2D output.
+- The AC100 RT3070 frame test covers the codec only. Earlier board tests
+  lost the Wi-Fi link after one to two minutes.
 
 ## 0.1.0 (experimental)
 
