@@ -145,7 +145,8 @@ next_xfer(vr_rdata_t *rd)
 {
 	udi_gio_xfer_cb_t *cb;
 
-	if (rd->cur != NULL || rd->q_n == 0 || !rd->v.running)
+	if (rd->cur != NULL || rd->in_flight || rd->q_n == 0 ||
+	    !rd->v.running)
 		return;
 	cb = rd->q[rd->q_head];
 	rd->q_head = (udi_ubit8_t)((rd->q_head + 1) % VR_QLEN);
@@ -173,8 +174,10 @@ vr_queue_intr(vio_dev_t *v)
 	if (!rd->in_flight || vio_vq_used(v, &v->vq[0], &n) == NULL)
 		return;
 	rd->in_flight = FALSE;
-	if (rd->cur == NULL)
+	if (rd->cur == NULL) {		/* its client unbound meanwhile */
+		next_xfer(rd);
 		return;
+	}
 	want = rd->len - rd->done;
 	if (want > VIO_PAGE)
 		want = VIO_PAGE;
@@ -198,12 +201,14 @@ static void
 vr_config_changed(vio_dev_t *v)
 {
 	vr_rdata_t *rd = RD(v);
+	udi_boolean_t lost = rd->in_flight;
 
-	if ((v->gone || v->broken) && rd->in_flight && rd->cur != NULL) {
-		rd->in_flight = FALSE;
+	if (!v->gone && !v->broken)
+		return;
+	rd->in_flight = FALSE;
+	if (lost && rd->cur != NULL)
 		cur_done(rd, v->gone ? UDI_STAT_NOT_RESPONDING :
 			 UDI_STAT_HW_PROBLEM);
-	}
 }
 
 static void
@@ -285,16 +290,23 @@ vr_gio_unbind_req(udi_gio_bind_cb_t *cb)
 {
 	vr_chan_t *ch = UDI_GCB(cb)->context;
 	vr_rdata_t *rd = ch->rdata;
+	udi_gio_xfer_cb_t *x;
 
+	/* A dry source keeps a request for as long as it likes, so do not
+	 * wait for it.  The page stays the device's until it answers
+	 * (vr_queue_intr drops that) or is reset. */
+	if (rd->in_flight && (x = rd->cur) != NULL) {
+		rd->cur = NULL;
+		udi_gio_xfer_nak(x, UDI_STAT_TERMINATED);
+	}
 	while (rd->q_n > 0) {
-		udi_gio_xfer_cb_t *x = rd->q[rd->q_head];
-
+		x = rd->q[rd->q_head];
 		rd->q_head = (udi_ubit8_t)((rd->q_head + 1) % VR_QLEN);
 		rd->q_n--;
-		udi_gio_xfer_nak(x, UDI_STAT_ABORTED);
+		udi_gio_xfer_nak(x, UDI_STAT_TERMINATED);
 	}
 	rd->child_bound = FALSE;
-	if (rd->cur != NULL) {
+	if (rd->cur != NULL) {		/* being copied: nearly done */
 		rd->unbind_wait = cb;
 		return;
 	}
