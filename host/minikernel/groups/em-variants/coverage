@@ -1,0 +1,6 @@
+# Read by the Makefile, build.sh, run-group.sh, tools/driver_matrix.py and
+# tools/export_source.py. The format is in groups/README.md.
+archs     x86_64 rv64 arm64
+variants  82544gc 82545em e1000e badmac corrupt
+package   udi_em
+category  Networking and radio

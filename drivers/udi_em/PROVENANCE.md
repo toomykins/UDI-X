@@ -12,7 +12,35 @@ FreeBSD tree: `https://github.com/freebsd/freebsd-src`, branch `main` at
 commit `6f20030f51e890ae2bf653ec420bb57d91e2bcaa` (fetched 2026-12-15),
 directory `sys/dev/e1000`.  No code was copied: the sequences were
 re-expressed as this driver's register scripts.  No Linux source was
-read or used.  No firmware.
+read or used.  No firmware.  QEMU's device models (GPL) were read to
+write the tests: how they count missed frames and treat long ones.
+
+## Tests
+
+QEMU 8.2.2 on x86-64, RV64 and AArch64 guests:
+
+| Device | Chip | Test group |
+|---|---|---|
+| `e1000` | 82540EM, 100E | `em` |
+| `e1000-82544gc` | 82544GC, 100C | `em-variants` |
+| `e1000-82545em` | 82545EM, 100F | `em-variants` |
+| `e1000e` | 82574L, 10D3; on `q35` for x86-64 | `em-variants` |
+
+[`em-variants`](../../host/minikernel/groups/em-variants/README.md) compares
+all frames at the other end of the cable. It covers receive overruns, a lost
+link, a stalled transmitter, missing interrupts, an invalid MAC address and
+unbind under load.
+
+Limits:
+
+- No other device ID has run, and none on physical hardware.
+- Legacy descriptors, one queue, INTx only. No checksum, segmentation or
+  VLAN offload, no jumbo frames, no MSI or MSI-X.
+- The multicast filter, promiscuous mode and `UDI_NIC_HW_RESET` are untested:
+  the minikernel's NIC client does not send control requests.
+- QEMU has no frames with receive errors, drops those above 1518 bytes
+  itself and keeps its registers through a reset of an 8254x. The code for
+  these cases is untested.
 
 The Intel BSD-3-Clause notice (reproduced in the header of `em.c`):
 
