@@ -6,7 +6,6 @@
 #define QT_HOST_H
 #include "qtest.h"
 
-
 #define BOARD (qt_case->board)
 
 /* qemu.c: the process, its clock and its interrupt lines */
@@ -16,6 +15,8 @@ void qt_qemu_stop(void);
 void qt_clock_step(uint64_t ns);
 bool qt_line_level(unsigned line);
 bool qt_line_edge(unsigned line);		/* and forget it */
+void qt_line_check(unsigned line, const char *user);	/* that QEMU has it */
+extern int qt_fatal_status;			/* see main.c */
 
 /* An access on the bus. bytes are in the order of increasing addresses. */
 void qt_bus_access(uint64_t address, bool port, uint8_t *bytes, unsigned width, bool write);

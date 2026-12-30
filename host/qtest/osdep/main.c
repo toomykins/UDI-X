@@ -3,13 +3,16 @@
 
 /*
  * One case of a test, from start to end: "test CASE DIR". run.py starts it.
- * Exit status 0: passed, 1: a check failed, anything else: a crash.
+ * Exit status 0: passed, 1: a check failed, 3: QEMU was lost, anything else:
+ * a crash.
  */
 #include <errno.h>
+#include <signal.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/prctl.h>
 #include <unistd.h>
 #include <sanitizer/lsan_interface.h>
 #include "host.h"
@@ -43,6 +46,8 @@ void qt_log(const char *format, ...)
 	printf("\n");
 }
 
+int qt_fatal_status = 1;
+
 /* The kernel ends QEMU with us. */
 void qt_fatal(const char *format, ...)
 {
@@ -55,7 +60,7 @@ void qt_fatal(const char *format, ...)
 	printf(" (at %llu.%06llu ms)\n", (unsigned long long)(qt_now() / 1000000),
 	       (unsigned long long)(qt_now() % 1000000));
 	fflush(stdout);
-	_exit(1);
+	_exit(qt_fatal_status);
 }
 
 bool qt_fault(const char *name)
@@ -169,6 +174,7 @@ int __lsan_is_turned_off(void) { return leaks_checked; }	/* not again at the exi
 int main(int argc, char **argv)
 {
 	const uint16_t probe = 1;
+	unsigned long unclaimed;
 
 	setvbuf(stdout, NULL, _IOLBF, 0);
 	if (!*(const uint8_t *)&probe) {
@@ -177,7 +183,7 @@ int main(int argc, char **argv)
 	}
 	if (argc == 2 && !strcmp(argv[1], "--list")) {
 		for (qt_case = qt_cases; qt_case->name; qt_case++)
-			printf("%s %s\n", qt_case->name, BOARD->qemu);
+			printf("%s %s %s\n", qt_case->name, BOARD->qemu, BOARD->machine);
 		return 0;
 	}
 	if (argc != 3) {
@@ -190,6 +196,7 @@ int main(int argc, char **argv)
 		fprintf(stderr, "no case %s\n", argv[1]);
 		return 2;
 	}
+	prctl(PR_SET_PDEATHSIG, SIGKILL);	/* never outlives run.py */
 	directory = argv[2];
 	if (qt_case->prepare)
 		qt_case->prepare();
@@ -204,6 +211,8 @@ int main(int argc, char **argv)
 	qt_udi_start();
 	qt_case->run();
 	qt_udi_stop();
+	unclaimed = qt_unclaimed();
+	qt_check(!unclaimed, "every interrupt was claimed (%lu were not)", unclaimed);
 	/* Control blocks, memory and channels: nothing refers to them any more. */
 	qt_check(!__lsan_do_recoverable_leak_check(), "no driver or client lost memory");
 	leaks_checked = 1;

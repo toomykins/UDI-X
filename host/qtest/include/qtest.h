@@ -203,6 +203,9 @@ bool qt_fault(const char *name);
 
 /* Interrupts delivered to the driver so far, for one device or all (NULL). */
 unsigned long qt_interrupts(const char *device);
+/* Times that a line was asserted and every handler on it said "not mine",
+ * since the last call. At the end of the run it must be 0. */
+unsigned long qt_unclaimed(void);
 /* Keep interrupts from the drivers, or let them through again. */
 void qt_hold_interrupts(bool hold);
 /* The next count driver reads at this offset of a register set return value.

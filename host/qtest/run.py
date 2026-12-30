@@ -10,6 +10,8 @@ Build and run the tests in tests/qtest/. host/qtest/README.md explains them.
     run.py --faults [NAME ...] show that the tests fail on the faults they list
     run.py NAME --case CASE [--fault FAULT] [--keep]
                                one run, with its output
+    run.py --qemu TARGET ARGS...
+                               QEMU's monitor on a machine as the tests have it
 """
 import argparse
 import concurrent.futures
@@ -183,14 +185,16 @@ class Test:
             key, values = words[0], words[1:]
             if key == "driver" and 1 <= len(values) <= 2:
                 self.drivers.append(ROOT / "drivers" / values[0] / (values[1] if values[1:] else "udiprops.txt"))
-            elif key == "client" and (len(values) > 1) == (values[0] == "gio"):
+            elif key == "client" and values and (len(values) > 1) == (values[0] == "gio"):
                 self.clients.append(self.client(*values))
             elif key == "fault" and len(values) == 2:
                 self.faults.append(tuple(values))
-            elif key == "timeout" and len(values) == 1:
+            elif key == "timeout" and len(values) == 1 and values[0].isdigit():
                 self.timeout = int(values[0])
             else:
                 fail(f"{conf}:{number}: cannot read: {line}")
+        if not self.faults:
+            fail(f"{conf} lists no fault")
 
     def client(self, name, *gio_types):
         own, mini = HOST / "mapper" / f"{name}.txt", MINI / "mapper" / f"{name}.txt"
@@ -255,13 +259,29 @@ class Test:
         if stale(self.binary, " ".join(map(str, objects)), objects):
             replace(self.binary, [CC, *SANITIZE, *objects, "-o"])
             self.binary.with_name("test.cmd").write_text(" ".join(map(str, objects)))
-        listing = run_tool([self.binary, "--list"])
-        self.cases = [tuple(line.split()) for line in listing.splitlines()]
+        listing = [line.split() for line in run_tool([self.binary, "--list"]).splitlines()]
+        self.cases = [case for case, _, _ in listing]
+        if not self.cases or len(set(self.cases)) != len(self.cases):
+            fail(f"{self.name}: qt_cases is empty or has a name twice")
         for fault, case in self.faults:
-            if case not in [c for c, _ in self.cases]:
+            if case not in self.cases:
                 fail(f"{self.name}: fault {fault} names the unknown case {case}")
-        for target in sorted({q for _, q in self.cases}):
+        self.check_coverage({machine.split(",")[0] for _, _, machine in listing})
+        for target in sorted({target for _, target, _ in listing}):
             prepare_qemu(target)
+
+    def check_coverage(self, machines):
+        """The driver list must not claim more or less than runs here. tools/driver_matrix.py checks the rest."""
+        path = self.directory / "coverage"
+        if not path.is_file():
+            fail(f"{path} is missing")
+        lines = [line.split("#")[0].split() for line in path.read_text().splitlines()]
+        boards = {board for words in lines if words[:1] == ["boards"] for board in words[1:]}
+        if boards != machines:
+            fail(f"{path}: boards are {' '.join(sorted(boards))}, the cases use {' '.join(sorted(machines))}")
+        for package in [words[1] for words in lines if len(words) == 2 and words[0] == "package"]:
+            if package not in [d.parent.name for d in self.drivers]:
+                fail(f"{path}: {package} is not a driver of test.conf")
 
 
 def common_objects(out, metas, wanted):
@@ -319,6 +339,17 @@ def prepare_qemu(target):
         module.with_name(module.name + ".cmd").write_text(shlex.join(command))
 
 
+def explore(target, arguments):
+    """Replace this process with QEMU as the tests start it, and its monitor."""
+    OUT.mkdir(parents=True, exist_ok=True)
+    with open(OUT / ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        prepare_qemu(target)
+    qemu = f"qemu-system-{target}"
+    os.environ["QEMU_MODULE_DIR"] = str(OUT / "accel")
+    os.execvp(qemu, [qemu, "-accel", "qtest", "-nodefaults", "-display", "none", "-monitor", "stdio", *arguments])
+
+
 def run_case(test, case, fault=None, keep=False):
     """One process. Returns its exit status (None: timeout), its output and its directory."""
     runs = OUT / "runs"
@@ -350,7 +381,13 @@ def run_case(test, case, fault=None, keep=False):
 
 
 def describe(status):
-    return {None: "timeout", 0: "passed", 1: "failed a check", 99: "sanitizer report"}.get(status, f"exit status {status}")
+    return {None: "timeout", 0: "passed", 1: "failed a check", 3: "QEMU was lost", 99: "sanitizer report"}.get(status, f"exit status {status}")
+
+
+def report(text):
+    """The failed checks, which a sanitizer report may push out of sight, and the end of the log."""
+    lines = text.splitlines()
+    print("\n".join("    " + l for l in [*(l for l in lines[:-25] if l.startswith("FAIL ")), *lines[-25:]]))
 
 
 def main():
@@ -362,8 +399,14 @@ def main():
     parser.add_argument("--keep", action="store_true", help="keep the directories of all runs")
     parser.add_argument("--build", action="store_true", help="only build")
     parser.add_argument("-j", type=int, default=4, metavar="N", help="runs at a time (default 4)")
+    parser.add_argument("--qemu", nargs=argparse.REMAINDER, metavar="TARGET ARGS",
+                        help="run qemu-system-TARGET as the tests do, with its monitor")
     options = parser.parse_args()
-    names = options.names or sorted(p.parent.name for p in TESTS.glob("*/test.conf"))
+    if options.qemu is not None:
+        if not options.qemu:
+            parser.error("--qemu needs a target such as arm")
+        explore(options.qemu[0], options.qemu[1:])
+    names = options.names or sorted(p.name for p in TESTS.iterdir() if p.is_dir())
     if options.case and len(names) != 1:
         parser.error("--case needs one test")
     if not names:
@@ -392,21 +435,22 @@ def main():
         return status != 0
 
     if options.faults:
-        jobs = [(t, c, f) for t in tests for f, c in t.faults]
-        for test in tests:
-            if not test.faults:
-                print(f"FAIL qtest {test.name}: lists no fault")
-                bad += 1
+        # A case that fails anyway demonstrates nothing, so it first runs without a fault.
+        jobs = [(t, c, f) for t in tests for c in t.cases if c in [case for _, case in t.faults]
+                for f in [None, *(fault for fault, case in t.faults if case == c)]]
     else:
-        jobs = [(t, c, None) for t in tests for c, _ in t.cases]
-    passed = 0
+        jobs = [(t, c, None) for t in tests for c in t.cases]
+    passed, broken = 0, set()
     with concurrent.futures.ThreadPoolExecutor(max(1, options.j)) as pool:
         futures = [(job, pool.submit(run_case, *job, options.keep)) for job in jobs]
         for (test, case, fault), future in futures:
             status, text, directory = future.result()
             label = f"qtest {test.name}/{case}" + (f" with fault {fault}" if fault else "")
             first = next((l for l in text.splitlines() if l.startswith("FAIL ")), "")
-            if fault and status == 1 and first:
+            if fault and (test.name, case) in broken:
+                bad += 1
+                print(f"FAIL {label}: shows nothing, as the case also fails without it")
+            elif fault and status == 1 and first:
                 print(f"PASS {label}: detected: {first[5:]}")
                 passed += 1
             elif not fault and status == 0 and not first:
@@ -414,8 +458,10 @@ def main():
                 passed += 1
             else:
                 bad += 1
-                print(f"FAIL {label}: {describe(status)}, see {directory}")
-                print("\n".join("    " + l for l in text.splitlines()[-25:]))
+                if not fault:
+                    broken.add((test.name, case))
+                print(f"FAIL {label}: {describe(status)}{f', see {directory}' if directory else ''}")
+                report(text)
             sys.stdout.flush()
     print(f"QEMU qtest: {passed} passed, {bad} failed")
     return bad != 0

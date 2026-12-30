@@ -635,6 +635,8 @@ udi_status_t osdep_register_isr(int (*isr)(void *), udi_cb_t *gcb, void *context
 
 	if (irq == NULL)
 		return UDI_STAT_RESOURCE_UNAVAIL;
+	if (irq->kind == QT_IRQ_LINE)
+		qt_line_check(irq->line, qt_child_name(c));
 	for (i = 0; i < HANDLERS && handlers[i].isr; i++)
 		;
 	if (i == HANDLERS)
@@ -673,14 +675,35 @@ void qt_child_holds(const struct qt_child *c, unsigned *maps, unsigned *isrs, un
 }
 
 int osdep_in_isr;
+static unsigned long unclaimed;
+
+unsigned long qt_unclaimed(void)
+{
+	unsigned long n = unclaimed;
+
+	unclaimed = 0;
+	return n;
+}
+
+/* Whether two handlers wait for the same interrupt. */
+static bool shared(int a, int b)
+{
+	return handlers[a].isr && handlers[b].isr &&
+	       (handlers[a].irq == handlers[b].irq ||
+		(handlers[a].irq->kind == QT_IRQ_LINE && handlers[b].irq->kind == QT_IRQ_LINE &&
+		 handlers[a].irq->line == handlers[b].irq->line));
+}
 
 /* Every handler of an asserted interrupt runs, as on a shared line. One that
- * stays asserted runs again in the next pass. */
+ * stays asserted runs again in the next pass. One that no handler claims
+ * would be switched off by a real system. An edge does not count: the driver
+ * may have served its device before the edge is delivered. */
 int qt_run_isrs(void)
 {
 	static unsigned long calls;
 	static uint64_t since;
-	int i, did = 0, result;
+	enum { SILENT, REFUSED, CLAIMED } answer[HANDLERS] = { SILENT };
+	int i, k, did = 0, result;
 
 	if (since != qt_now()) {
 		since = qt_now();
@@ -694,10 +717,20 @@ int qt_run_isrs(void)
 		osdep_in_isr = 1;
 		result = handlers[i].isr(&i);
 		osdep_in_isr = 0;
-		if (result & UDI_INTR_UNCLAIMED)
+		if (result & UDI_INTR_UNCLAIMED) {
+			answer[i] = handlers[i].irq->edge ? SILENT : REFUSED;
 			continue;
+		}
+		answer[i] = CLAIMED;
 		qt_count_interrupt(handlers[i].child);
 		did = 1;
+	}
+	for (i = 0; i < HANDLERS; i++) {
+		if (answer[i] != REFUSED)
+			continue;
+		for (k = 0; k < HANDLERS && !(answer[k] == CLAIMED && shared(i, k)); k++)
+			;
+		unclaimed += k == HANDLERS;
 	}
 	return did;
 }

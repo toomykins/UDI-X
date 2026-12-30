@@ -55,6 +55,14 @@ bool qt_line_edge(unsigned line)
 	return seen;
 }
 
+/* The end of QEMU is not the failure of a check. */
+static void lost(const char *what) __attribute__((noreturn));
+static void lost(const char *what)
+{
+	qt_fatal_status = 3;
+	qt_fatal("QEMU %s, see %s", what, qt_path("qemu.log"));
+}
+
 /* ---- streams -------------------------------------------------------------- */
 
 /* Take what has arrived. Reading the links here too keeps QEMU from blocking
@@ -74,7 +82,7 @@ static void take(struct stream *s)
 		s->used += (size_t)n;
 	else if (n == 0 || (errno != EAGAIN && errno != EINTR)) {
 		if (s == &qtest || s == &qmp)
-			qt_fatal("QEMU exited, see %s", qt_path("qemu.log"));
+			lost("exited");
 		s->fd = -1;		/* poll ignores it */
 	}
 }
@@ -96,7 +104,7 @@ static void wait_for(struct stream *s)
 		int r = poll(p, n, ANSWER_MS);
 
 		if (r == 0)
-			qt_fatal("QEMU did not answer on %s", s->name);
+			lost("does not answer");
 		for (i = 0; r > 0 && i < n; i++)
 			if (p[i].revents) {
 				take(all[i]);
@@ -142,7 +150,7 @@ static void put(int fd, const void *data, size_t size)
 		if (n < 0 && errno == EINTR)
 			continue;
 		if (n <= 0)
-			qt_fatal("QEMU closed a socket, see %s", qt_path("qemu.log"));
+			lost("closed a socket");
 		p += n;
 		size -= (size_t)n;
 	}
@@ -330,6 +338,21 @@ const char *qt_qmp(const char *format, ...)
 	if (strncmp(line, "{\"return\"", 9))
 		qt_fatal("QMP: %.*s: %s", n, text, line);
 	return line;
+}
+
+/* qtest accepts any device as the one to intercept, even without lines. A
+ * wrong one would only be noticed as a driver that never sees an interrupt. */
+void qt_line_check(unsigned line, const char *user)
+{
+	const struct qt_intercept *tap = qt_case->intercept.path ? &qt_case->intercept : &BOARD->intercept;
+	char want[128];
+
+	if (!tap->path)
+		qt_fatal("%s has an interrupt line, but there is no .intercept", user);
+	snprintf(want, sizeof want, "\"name\": \"%s[%u]\"", tap->output ? tap->output : "unnamed-gpio-in", line);
+	if (line >= QT_LINES ||
+	    !strstr(qt_qmp("{\"execute\": \"qom-list\", \"arguments\": {\"path\": \"%s\"}}", tap->path), want))
+		qt_fatal("%s: %s has no %s line %u", user, tap->path, tap->output ? tap->output : "input", line);
 }
 
 const char *qt_qmp_event(const char *name)
