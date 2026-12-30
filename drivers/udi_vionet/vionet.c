@@ -513,6 +513,15 @@ start_status(vio_dev_t *v, udi_status_t st)
 	vio_start_done(v, UDI_OK);
 }
 
+/* a tx cb we hold, with its frame if it was not given back */
+static void
+tx_cb_free(udi_nic_tx_cb_t *t)
+{
+	if (t->tx_buf != NULL)
+		udi_buf_free(t->tx_buf);
+	udi_cb_free(UDI_GCB(t));
+}
+
 /* the device is reset: free what we hold */
 static void
 vn_release(vio_dev_t *v)
@@ -525,15 +534,15 @@ vn_release(vio_dev_t *v)
 	for (i = 0; i < VNET_NTX; i++)
 		if ((t = rd->slot_cb[i]) != NULL) {
 			rd->slot_cb[i] = NULL;
-			udi_cb_free(UDI_GCB(t));
+			tx_cb_free(t);
 		}
 	while ((t = rd->txq_head) != NULL) {
 		rd->txq_head = t->chain;
-		udi_cb_free(UDI_GCB(t));
+		tx_cb_free(t);
 	}
 	while ((t = rd->tx_free) != NULL) {
 		rd->tx_free = t->chain;
-		udi_cb_free(UDI_GCB(t));
+		tx_cb_free(t);
 	}
 	while ((r = rd->rx_head) != NULL) {
 		nrx++;
@@ -652,6 +661,7 @@ nic_bind_tx_cb(udi_cb_t *gcb, udi_cb_t *new_cb)
 	udi_nic_tx_cb_t *t = UDI_MCB(new_cb, udi_nic_tx_cb_t);
 	udi_nic_bind_cb_t *cb;
 
+	t->tx_buf = NULL;
 	t->chain = rd->tx_free;
 	rd->tx_free = t;
 	if (++rd->n_tx_cbs < VNET_NTX) {
