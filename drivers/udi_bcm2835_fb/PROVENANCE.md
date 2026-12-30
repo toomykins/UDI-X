@@ -81,8 +81,8 @@ channel: a property message builder and a non-blocking request engine.
    - If the attach fails, the polling tick does the work and a message
      says so.
 5. Get EDID block 0. If the firmware has one, the modes come from it.
-6. Allocate the framebuffer **pool**: max_w x 2·max_h at 32 bpp, or one
-   page if the firmware cannot give two.
+6. Allocate the framebuffer **pool**: 2·max_h lines of the driver's own
+   pitch for max_w at 32 bpp, or one page if the firmware cannot give two.
    - The pool's bus address is converted to an offset in register set 1:
      bus → ARM physical → minus the window base.
    - The window base is `plat_reg1_base` if the platform gives it, else
@@ -156,7 +156,22 @@ mode are kept.
 live in separately allocated memory: the PIO trans memory and the DMA
 buffer.
 
-## Tests (QEMU 8.2.2, raspi1ap)
+## Public test
+
+`make check-qtest GROUP=bcm2835-fb` runs this driver against the models of QEMU 8.2.2
+on `raspi0` and `raspi2b`, and against a firmware that the test plays itself.
+Its [README](../../tests/qtest/bcm2835-fb/README.md) lists the checks and what they
+leave out. It found these defects, now corrected:
+
+- The pool had lines of max_w pixels, but the driver's own pitch is longer. So
+  the second page of the largest 32-bit mode did not fit and its flip was refused.
+- Unbind left the interrupt channel and the bus bind control block allocated.
+- A modeset accepted as much memory as the firmware's answer named, which could
+  be more than the pool that the client maps.
+
+## Earlier tests (QEMU 8.2.2, raspi1ap)
+
+These ran in a harness outside this tree, before the corrections above.
 
 The external framebuffer tests used both plain and sanitized builds
 with the following settings.
@@ -250,23 +265,29 @@ Other checks:
   can deliver IRQs during the display mapper's blocking calls.
 - A log hook lets a test read the driver's catalog messages.
 
-## What QEMU does not emulate (so it is untested)
+## What QEMU does not emulate
+
+The public test covers the points marked (fake) with its own firmware, which
+shows that the driver follows the documentation, not that real firmware does.
 
 - **Blank** (0x00040002): QEMU answers with the request's value and
   changes nothing on screen.
 - **Allocate.**
   - QEMU ignores the alignment and always answers with its fixed address
     (vcram + 1 MiB), without any cache-alias bits.
-  - The firmware never moves the buffer, so the "moved framebuffer" path
-    is untested. So is the one-page pool fallback.
+  - The firmware never moves the buffer and never lacks memory: the "moved
+    framebuffer" path and the one-page pool fallback (fake).
   - Release does nothing.
-- **EDID block** (0x00030020): unhandled. The response length is 0, so
-  the EDID mode path (HDMI) is untested.
+- **EDID block** (0x00030020): unhandled. The response length is 0: the
+  EDID mode path (HDMI) (fake).
 - **Board model and serial** return 0. Power state "succeeds" for any
   device.
 - **Firmware timing.** QEMU answers within one mailbox write. Mailbox 1
-  is never FULL, so the mailbox-full retry is untested. No call ever times
-  out, so the dead-engine path is untested.
+  is never FULL and no call times out. The public test injects FULL into the
+  status register, and has its own firmware fall silent (fake).
+- **A call that times out after it was posted.** Unbind then frees the property
+  buffer although the firmware could still write to it. UDI has no way to keep
+  it, and the mailbox none to take a message back.
 - **Scanout timing.** There is no vblank. A virtual-offset flip shows on
   QEMU's next redraw.
 - **Cache coherency.** QEMU has none: neither for the ARM caches on the

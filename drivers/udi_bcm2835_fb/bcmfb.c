@@ -22,8 +22,8 @@
  *            serial, ARM and VC memory, the display's size (logged through
  *            the message catalog); then the interrupt; then the EDID
  *            block (if the firmware has one, HDMI) and the framebuffer
- *            POOL: one allocation of max_w x (2 * max_h) at 32 bpp (one
- *            page if the firmware cannot give two).  The pool's bus
+ *            POOL: one allocation of 2 * max_h lines of max_w at 32 bpp
+ *            (one page if the firmware cannot give two).  The pool's bus
  *            address becomes an offset in register set 1 (bus -> ARM
  *            physical -> minus the window's base); a pool outside the
  *            window is released and the display refused.
@@ -413,6 +413,18 @@ fmt_bpp(udi_ubit8_t fmt)
 	       fmt == UDI_X_DISPLAY_FMT_RGB565 ? 16 : 0;
 }
 
+/*
+ * Our pitch for lines of w pixels: at least one pixel more than the width,
+ * so that the virtual screen is wider than the physical one and offsets
+ * (page flips) apply; see voff_of.
+ */
+static udi_ubit32_t
+own_pitch(udi_ubit32_t w, udi_ubit32_t Bpp)
+{
+	return ((w + 1) * Bpp + BF_PITCH_ALIGN - 1) &
+	       ~(udi_ubit32_t)(BF_PITCH_ALIGN - 1);
+}
+
 /* ---- client requests: queue ---------------------------------------------- */
 
 static void q_serve(bf_rdata_t *rd);
@@ -708,6 +720,9 @@ modeset_done(void *owner, udi_status_t st)
 		modeset_ack(rd, UDI_STAT_HW_PROBLEM);
 		return;
 	}
+	/* the client maps, and flushes write, the pool and no more */
+	if (size > rd->pool_size)
+		size = rd->pool_size;
 	rd->ms_vh = (udi_ubit16_t)bcm_get32(mb, v + 4);
 	if (pitch != rd->ms_pitch) {
 		/* the firmware padded the lines: the offset as x, y moves */
@@ -771,12 +786,7 @@ serve_modeset(bf_rdata_t *rd, udi_x_display_modeset_cb_t *cb)
 		modeset_ack(rd, UDI_STAT_NOT_SUPPORTED);
 		return;
 	}
-	/* our pitch: at least one pixel more than the width, so that the
-	   virtual screen is wider than the physical one and offsets (page
-	   flips) apply; see voff_of */
-	pitch = cb->pitch != 0 ? cb->pitch :
-		((m->hdisplay + 1UL) * Bpp + BF_PITCH_ALIGN - 1) &
-		~(udi_ubit32_t)(BF_PITCH_ALIGN - 1);
+	pitch = cb->pitch != 0 ? cb->pitch : own_pitch(m->hdisplay, Bpp);
 	vw = pitch / Bpp;
 	vh = rd->pool_size / pitch;
 	if (vh > 0xFFFF)
@@ -1259,8 +1269,8 @@ irq_off_done(void *owner, udi_status_t st)
 
 /*
  * UDI_DMGMT_UNBIND: once no request, property call, flush or log
- * message is in flight: mailbox interrupt off, detach (the bridge closes
- * the interrupt channel and frees the event cbs), free everything, unbind
+ * message is in flight: mailbox interrupt off, detach (the bridge frees
+ * the event cbs), close the interrupt channel, free everything, unbind
  * from the bus; devmgmt_ack at bus_unbind_ack.  The pool stays allocated
  * in the firmware (the scanout stays as it is).
  */
@@ -1301,6 +1311,8 @@ bf_intr_detach_ack(udi_intr_detach_cb_t *cb)
 	bf_rdata_t *rd = UDI_GCB(cb)->context;
 
 	udi_cb_free(UDI_GCB(cb));
+	udi_channel_close(rd->intr_chan);
+	rd->intr_chan = UDI_NULL_CHANNEL;
 	rd->intr_attached = FALSE;
 	rd->detaching = FALSE;
 	teardown_try(rd);
@@ -1313,6 +1325,7 @@ bf_bus_unbind_ack(udi_bus_bind_cb_t *cb)
 	udi_mgmt_cb_t *m = rd->unbind_mgmt;
 
 	rd->unbind_mgmt = NULL;
+	udi_cb_free(UDI_GCB(cb));
 	if (m != NULL)
 		udi_devmgmt_ack(m, 0, UDI_OK);
 }
@@ -1819,8 +1832,9 @@ pool_retry(bf_rdata_t *rd, udi_status_t st)
 }
 
 /*
- * The pool: max_w x (2 max_h) at 32 bpp, which every mode fits in, with
- * a second page at the largest mode (one page if the firmware cannot).
+ * The pool: 2 max_h lines of our pitch for max_w at 32 bpp, which every
+ * mode fits in, with a second page at the largest mode (one page if the
+ * firmware cannot).
  */
 static void
 pool_done(void *owner, udi_status_t st)
@@ -1844,7 +1858,7 @@ pool_done(void *owner, udi_status_t st)
 	pitch = bcm_get32(mb, p);
 	vh = bcm_get32(mb, v + 4);
 	phys = MBOX_BUS_TO_PHYS(bus);
-	want = (udi_ubit32_t)rd->max_w * 4 * rd->pool_pages * rd->max_h;
+	want = own_pitch(rd->max_w, 4) * rd->pool_pages * rd->max_h;
 	if (rd->win_size == 0 || phys < rd->win_base ||
 	    phys - rd->win_base > rd->win_size ||
 	    size > rd->win_size - (phys - rd->win_base)) {
@@ -1863,7 +1877,7 @@ pool_done(void *owner, udi_status_t st)
 		bcm_mbox_call(mb, release_done);
 		return;
 	}
-	if (size < want || pitch < (udi_ubit32_t)rd->max_w * 4 ||
+	if (size < want || pitch < own_pitch(rd->max_w, 4) ||
 	    vh < (udi_ubit32_t)rd->pool_pages * rd->max_h) {
 		pool_retry(rd, UDI_STAT_RESOURCE_UNAVAIL);
 		return;
@@ -1876,7 +1890,7 @@ pool_done(void *owner, udi_status_t st)
 	rd->blanked = FALSE;
 	rd->w = rd->max_w;
 	rd->h = rd->max_h;
-	rd->vw = rd->max_w;
+	rd->vw = (udi_ubit16_t)(own_pitch(rd->max_w, 4) / 4);
 	rd->vh = (udi_ubit16_t)(vh > 0xFFFF ? 0xFFFF : vh);
 	rd->fmt = UDI_X_DISPLAY_FMT_XRGB8888;
 	rd->pitch = pitch;
@@ -1984,8 +1998,9 @@ bind_step(bf_rdata_t *rd)
 		rd->tag[T_PHYS] = bcm_prop_tag2(mb, TAG_FB_SET_PHYS,
 						rd->max_w, rd->max_h);
 		rd->tag[T_VIRT] = bcm_prop_tag2(mb, TAG_FB_SET_VIRT,
-						rd->max_w, (udi_ubit32_t)
-						rd->pool_pages * rd->max_h);
+						own_pitch(rd->max_w, 4) / 4,
+						(udi_ubit32_t)rd->pool_pages *
+						rd->max_h);
 		rd->tag[T_DEPTH] = bcm_prop_tag1(mb, TAG_FB_SET_DEPTH, 4, 32);
 		rd->tag[T_ORDER] = bcm_prop_tag1(mb, TAG_FB_SET_PIXEL_ORDER, 4,
 						 BF_ORDER_32);
