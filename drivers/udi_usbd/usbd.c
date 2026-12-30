@@ -231,6 +231,9 @@ typedef struct usbd_rdata {
 	int		queue_kid[USBD_QUEUE];
 	int		q_head, q_len;
 
+	udi_usbhc_bind_cb_t *bind_cb;	/* the HC bind, for its unbind */
+	udi_mgmt_cb_t	*unbind_mgmt;	/* UNBIND in progress */
+
 	udi_enumerate_cb_t *enum_new;	/* parked UDI_ENUMERATE_NEW */
 	int		enum_pos;
 	udi_boolean_t	enum_scan;	/* a START walk is in progress */
@@ -245,6 +248,7 @@ static void engine_next(usbd_rdata_t *rd);
 static void engine_kick(usbd_rdata_t *rd);
 static void enum_notify(usbd_rdata_t *rd);
 static void pool_kick(usbd_rdata_t *rd);
+static int engine_stopped(usbd_rdata_t *rd);
 static void kid_intfc_step(usbd_rdata_t *rd, usbd_kid_t *k);
 static void kid_setif_done(usbd_rdata_t *rd, usbd_kid_t *k);
 static void claims_release(usbd_rdata_t *rd, usbd_kid_t *k);
@@ -718,6 +722,8 @@ cfg_got(usbd_rdata_t *rd, void *mem)
 	usbd_dev_t *d = &rd->devs[rd->e_dev];
 
 	d->cfg = mem;
+	if (engine_stopped(rd))
+		return;
 	udi_memcpy(d->cfg, rd->e_buf, d->cfg_len);
 #ifdef USBD_HUBS_ONLY
 	if (!inventory_hub(d)
@@ -1238,6 +1244,8 @@ engine(usbd_rdata_t *rd)
 	udi_ubit32_t n;
 	int i;
 
+	if (engine_stopped(rd))
+		return;
 	switch (rd->e_step) {
 	case E_STATUS:
 		e_port_read(rd);
@@ -1666,6 +1674,8 @@ hub_xfer_done(usbd_rdata_t *rd, usbd_dev_t *d)
 	int p;
 
 	d->hub_armed = FALSE;
+	if (rd->unbind_mgmt != NULL)
+		return;			/* the HC unbind's abort */
 	if (d->dying) {			/* the slot waited for this */
 		if (xc->data_buf != NULL)
 			udi_buf_free(xc->data_buf);
@@ -1762,7 +1772,8 @@ engine_next(usbd_rdata_t *rd)
 static void
 engine_kick(usbd_rdata_t *rd)
 {
-	if (rd->e_step == E_IDLE && rd->e_xfer_cb != NULL)
+	if (rd->e_step == E_IDLE && rd->e_xfer_cb != NULL &&
+	    rd->unbind_mgmt == NULL)
 		engine_next(rd);
 }
 
@@ -1906,6 +1917,7 @@ usbd_hc_bind_ack(udi_usbhc_bind_cb_t *cb, udi_status_t st)
 		rd->bound_cb = NULL;
 		return;
 	}
+	rd->bind_cb = cb;
 	rd->hc_type = cb->hc_type;
 	rd->hc_flags = cb->hc_flags;
 	rd->max_xfer = cb->max_xfer;
@@ -1924,10 +1936,79 @@ usbd_hc_bind_ack(udi_usbhc_bind_cb_t *cb, udi_status_t st)
 	bind_alloc_step(rd, UDI_GCB(cb));
 }
 
+/*
+ * UNBIND.  The class drivers are gone.  The engine ends with the request
+ * it has out: every one of them is acked, the control transfers after
+ * their timeout at the latest.  The HC's unbind then aborts the hubs'
+ * status-change transfers and acks them before unbind_ack, and after that
+ * nothing of ours is out.
+ */
+static int
+engine_stopped(usbd_rdata_t *rd)
+{
+	udi_usbhc_event_cb_t *ev;
+	int p;
+
+	if (rd->unbind_mgmt == NULL)
+		return 0;
+	rd->e_step = E_IDLE;
+	for (p = 0; p <= USBD_MAX_PORTS; p++)
+		if ((ev = rd->ev_cb[p]) != NULL) {
+			rd->ev_cb[p] = NULL;
+			udi_usbhc_event_res(ev);
+		}
+	udi_usbhc_unbind_req(rd->bind_cb);
+	return 1;
+}
+
+static void
+xfer_cb_free(udi_usbhc_xfer_cb_t *xc)
+{
+	if (xc->data_buf != NULL)
+		udi_buf_free(xc->data_buf);
+	udi_cb_free(UDI_GCB(xc));
+}
+
 static void
 usbd_hc_unbind_ack(udi_usbhc_bind_cb_t *cb)
 {
+	usbd_rdata_t *rd = UDI_GCB(cb)->context;
+	udi_mgmt_cb_t *m = rd->unbind_mgmt;
+	usbd_kid_t *k;
+	usbd_dev_t *d;
+	int i;
+
 	udi_cb_free(UDI_GCB(cb));
+	rd->bind_cb = NULL;
+	for (i = 0; i < USBD_MAX_KIDS; i++) {
+		k = &rd->kids[i];
+		if (!k->in_use)
+			continue;
+		if (k->ep_cb != NULL)
+			udi_cb_free(UDI_GCB(k->ep_cb));
+		if (k->ctl_cb != NULL)
+			xfer_cb_free(k->ctl_cb);
+	}
+	for (i = 0; i < USBD_MAX_DEV; i++) {
+		d = &rd->devs[i];
+		if (!d->in_use)
+			continue;
+		if (d->cfg != NULL)
+			udi_mem_free(d->cfg);
+		if (d->hub_cb != NULL)
+			xfer_cb_free(d->hub_cb);
+	}
+	for (i = 0; i < rd->n_pool; i++)
+		xfer_cb_free(rd->pool[i]);
+	xfer_cb_free(rd->e_xfer_cb);
+	udi_cb_free(UDI_GCB(rd->e_port_cb));
+	udi_cb_free(UDI_GCB(rd->e_ep_cb));
+	udi_cb_free(rd->e_timer);
+	udi_buf_path_free(rd->buf_path);
+	udi_mem_free(rd->e_buf);
+	udi_mem_free(rd->devs);
+	udi_mem_free(rd->kids);
+	udi_devmgmt_ack(m, 0, UDI_OK);
 }
 
 static void
@@ -2246,7 +2327,7 @@ usbd_enumerate_req(udi_enumerate_cb_t *cb, udi_ubit8_t level)
 		udi_enumerate_ack(cb, UDI_ENUMERATE_DONE, 0);
 		return;
 	case UDI_ENUMERATE_NEW:
-		if (rd->enum_new != NULL) {
+		if (rd->enum_new != NULL || rd->unbind_mgmt != NULL) {
 			udi_enumerate_ack(cb, UDI_ENUMERATE_FAILED, 0);
 			return;
 		}
@@ -3270,11 +3351,26 @@ usbd_usage_ind(udi_usage_cb_t *cb, udi_ubit8_t level)
 static void
 usbd_devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t op, udi_ubit8_t parent_id)
 {
+	usbd_rdata_t *rd = UDI_GCB(cb)->context;
+
 	(void)parent_id;
 	if (op == UDI_DMGMT_PREPARE_TO_SUSPEND || op == UDI_DMGMT_SUSPEND) {
 		/* udi_usbdi/udi_usbhc 0.91 "Power": no USB suspend yet */
 		udi_devmgmt_ack(cb, 0, UDI_STAT_NOT_SUPPORTED);
 		return;
+	}
+	if (op == UDI_DMGMT_UNBIND && rd->bind_cb != NULL &&
+	    rd->unbind_mgmt == NULL) {
+		rd->unbind_mgmt = cb;
+		if (rd->enum_new != NULL) {
+			udi_enumerate_cb_t *e = rd->enum_new;
+
+			rd->enum_new = NULL;
+			udi_enumerate_ack(e, UDI_ENUMERATE_FAILED, 0);
+		}
+		if (rd->e_step == E_IDLE)
+			(void)engine_stopped(rd);
+		return;			/* else the engine's next ack */
 	}
 	udi_devmgmt_ack(cb, 0, UDI_OK);
 }
