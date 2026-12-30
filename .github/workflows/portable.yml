@@ -41,7 +41,7 @@ jobs:
         run: |
           make source
           tar -xzf build/udi-x.tar.gz -C "$RUNNER_TEMP"
-          make -C "$RUNNER_TEMP/udi-x" drivers components
+          make -C "$RUNNER_TEMP/udi-x" drivers components usb-models
       - name: Run optional Linux mock
         if: github.event_name == 'workflow_dispatch'
         run: |

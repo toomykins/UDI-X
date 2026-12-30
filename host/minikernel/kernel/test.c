@@ -1,13 +1,14 @@
 /*
  * host/minikernel/kernel/test.c -- what the boot log must show: each
- * device bound, sectors read and written correctly on every disk, a
+ * device bound, sectors verified on scratch and read-only disks, a
  * packet exchange on every NIC.
  *
  * Disks: run-qemu.sh fills each image so that sector n starts with
  * "MK-UDI-DISK <tag> LBA <n>" and continues with pattern(tag, n, i).  The
  * test reads and checks sectors 0-127 (one 64 KiB transfer, then 8 small
  * ones), writes sectors 100-103 with the "MK-UDI-WRITE" variant, reads
- * them back, flushes; run-qemu.sh then checks the image file itself.
+ * them back and flushes. After stress writes the host replays the block
+ * choices and checks every sector in the image.
  *
  * NICs (QEMU user networking, gateway 10.0.2.2): ARP for the gateway,
  * then an ICMP echo to it; PASS needs the ARP reply and the echo reply.
@@ -98,6 +99,27 @@ check(const mk_u8 *buf, unsigned tag, mk_u32 lba0, unsigned count, int written)
 
 static mk_u8 big[65536] __attribute__((aligned(4096)));
 
+int
+mk_usb_disk(unsigned unit, unsigned tag)
+{
+	mk_u32 bs, lo, hi, flags, sense;
+
+	if (smap_info(unit, &bs, &lo, &hi, &flags) != 0 || bs != 512 ||
+	    hi || lo != 2048 || !(flags & SMAP_READ_ONLY) ||
+	    smap_read(unit, 0, 0, 128, big, &sense) != 128 ||
+	    check(big, tag, 0, 128, 0) ||
+	    smap_read(unit, lo - 1, 0, 1, big, &sense) != 1 ||
+	    check(big, tag, lo - 1, 1, 0) ||
+	    smap_read(unit, lo, 0, 1, big, &sense) != -3 ||
+	    smap_write(unit, 0, 0, 1, big, &sense) != -5) {
+		mk_printf("FAIL: USB disk %u expected tag %u, bounds and write refusal\n",
+			  unit, tag);
+		return 0;
+	}
+	mk_printf("PASS: USB disk %u tag %u reads, bounds and write refusal\n", unit, tag);
+	return 1;
+}
+
 static void
 disk_test(unsigned unit)
 {
@@ -131,6 +153,12 @@ disk_test(unsigned unit)
 		  unit, tag);
 	passes++;
 
+	/* Only the two patterned scratch images can be armed for writes. */
+	if ((tag != 1 && tag != 2) || hi || lo != 2048 ||
+	    smap_arm_write(unit, lo, hi, ident) != 0) {
+		result(0, "disk", (int)unit, "cannot arm scratch disk");
+		return;
+	}
 	for (k = 0; k < 4; k++)
 		make_sector(big + 512 * k, (unsigned)tag, 100 + (mk_u32)k, 1);
 	r = smap_write(unit, 100, 0, 4, big, &sense);
@@ -147,6 +175,10 @@ disk_test(unsigned unit)
 		return;
 	}
 	r = smap_flush(unit, &sense);
+	if (r) {
+		result(0, "disk", (int)unit, "flush failed");
+		return;
+	}
 	mk_printf("PASS: disk %u (tag %d): LBA 100-103 written, read back, flushed (rc %d)\n",
 		  unit, tag, r);
 	passes++;
@@ -275,23 +307,31 @@ nic_test(int nic)
 
 /* ----------------------------------------------------------- stress */
 
-static mk_u32 rng = 12345;
-static mk_u32 rnd(mk_u32 n) { rng = rng * 1103515245U + 12345U; return (rng >> 8) % n; }
+static mk_u32
+rnd(mk_u32 *state, mk_u32 n)
+{
+	*state = *state * 1103515245U + 12345U;
+	return (*state >> 8) % n;
+}
 
 /* Random-size writes then read-backs over LBA 200-1999 (64 rounds). */
 static void
-disk_stress(unsigned unit)
+disk_stress(unsigned unit, unsigned round)
 {
-	mk_u32 bs, lo, hi, fl, sense, lba, cnt;
+	mk_u32 bs, lo, hi, fl, sense, lba, cnt, state;
 	int k, r, tag;
 
 	if (smap_info(unit, &bs, &lo, &hi, &fl) != 0 ||
 	    smap_read(unit, 0, 0, 1, big, &sense) != 1 ||
 	    (tag = disk_tag(big)) < 0)
 		goto bad;
+	/* Keep each disk reproducible regardless of PCI order or NIC count. */
+	if (tag != 1 && tag != 2)
+		goto bad;
+	state = 12345U * (unsigned)tag + round;
 	for (k = 0; k < 64; k++) {
-		cnt = 1 + rnd(128);
-		lba = 200 + rnd(1800 - cnt);
+		cnt = 1 + rnd(&state, 128);
+		lba = 200 + rnd(&state, 1800 - cnt);
 		for (r = 0; r < (int)cnt; r++)
 			make_sector(big + 512 * r, (unsigned)tag, lba + (mk_u32)r, 1);
 		if (smap_write(unit, lba, 0, cnt, big, &sense) != (int)cnt)
@@ -301,6 +341,8 @@ disk_stress(unsigned unit)
 		    check(big, (unsigned)tag, lba, cnt, 1) != 0)
 			goto bad;
 	}
+	if (smap_flush(unit, &sense) != 0)
+		goto bad;
 	mk_printf("PASS: disk %u stress: 64 random writes + read-backs of 1-128 blocks\n", unit);
 	passes++;
 	return;
@@ -313,13 +355,14 @@ bad:
 static void
 nic_stress(int nic)
 {
+	static mk_u32 rng = 12345;
 	mk_u8 mac[6], f[1600], gw_mac[6] = { 0x52, 0x55, 10, 0, 2, 2 };
 	int k, r, ok = 0;
 
 	if (mk_nic_mac(nic, mac) != 0)
 		goto out;
 	for (k = 0; k < 100; k++) {
-		unsigned plen = rnd(1401), n;
+		unsigned plen = rnd(&rng, 1401), n;
 		mk_u16 seq = (mk_u16)(0x100 + k);
 		int got = 0, attempt;
 
@@ -365,6 +408,13 @@ mk_tests(void)
 	unsigned u, units;
 	int i, r;
 
+	for (i = 0; i < mk_pci_count(); i++) {
+		const mk_pci_dev_t *p = mk_pci_dev(i);
+		if (p->cls == 0x0c && p->sub == 3 &&
+		    (p->progif == 0 || p->progif == 0x20 || p->progif == 0x30))
+			return mk_usb_tests(p->irq);
+	}
+
 	/* let the disks come up (INQUIRY, READ CAPACITY) */
 	for (;;) {
 		units = smap_units();
@@ -387,7 +437,7 @@ mk_tests(void)
 #endif
 	for (r = 0; r < MK_STRESS_ROUNDS; r++) {
 		for (u = 0; u < smap_units(); u++)
-			disk_stress(u);
+			disk_stress(u, (unsigned)r);
 		for (i = 0; i < mk_nic_count(); i++)
 			nic_stress(i);
 		mk_udi_run(100);

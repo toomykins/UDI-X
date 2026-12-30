@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Minikernel input mapper
+supplier 1
+contact 2
+name 3
+shortname inputmap
+release 3 0.1
+requires udi 0x101
+requires udi_x_input 0x091
+module inputmap_mk
+source_files inputmap_mk.c mk_input.h
+region 0
+parent_bind_ops 1 0 1 1
+meta 1 udi_x_input
+message 101 USB keyboard
+message 102 USB mouse
+message 103 USB wheel mouse
+device 101 1 input_kinds ubit32 1
+device 102 1 input_kinds ubit32 2
+device 103 1 input_kinds ubit32 6

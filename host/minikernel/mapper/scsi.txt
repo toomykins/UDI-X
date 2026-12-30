@@ -1,7 +1,7 @@
 #
 # host/minikernel/mapper/scsi.txt -- minikernel SCSI disk mapper (udi_scsi PD
 # for direct-access devices; block API in smap_disk.h).  Read-only
-# unless built with -DSCSIMAP_WRITABLE (QEMU scratch images only).
+# until explicitly armed by the test for a patterned scratch disk.
 #
 properties_version 0x101
 message 1 UDI-X

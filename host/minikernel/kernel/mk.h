@@ -79,6 +79,10 @@ void	mk_irq_unmask(int line);
 mk_u64	mk_irq_count(int line);			/* interrupts taken */
 void	mk_idle(void);				/* sleep until any interrupt */
 
+/* ---- USB test boot --------------------------------------------------- */
+int mk_usb_tests(unsigned irq);
+int mk_usb_disk(unsigned unit, unsigned tag);
+
 /* ---- tiny libc (also what GCC may call) ------------------------------ */
 void	*memset(void *d, int c, unsigned long n);
 void	*memcpy(void *d, const void *s, unsigned long n);

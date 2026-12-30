@@ -1,8 +1,7 @@
 #!/bin/sh
-# host/minikernel/run-qemu.sh -- boot the minikernel in QEMU with every
-# device it has a driver for, and check the result.
+# host/minikernel/run-qemu.sh -- boot one minikernel device group and check it.
 #
-#   host/minikernel/run-qemu.sh [all|virtio|em|ahci]      (default: all)
+#   host/minikernel/run-qemu.sh [all|virtio|em|ahci|usb|usb-ehci|usb-uhci]      (default: all)
 #
 # Both guests use PCI virtio-blk, virtio-net, e1000 and ICH9 AHCI.
 # x86-64 uses SeaBIOS and multiboot. MK_ARCH=rv64 uses virt in M-mode.
@@ -33,14 +32,21 @@ case ${MK_ARCH:-x86_64} in
 esac
 SET=${1:-all}
 case "$SET" in
-  all|virtio|em|ahci) ;;
-  *) echo "usage: $0 [all|virtio|em|ahci]" >&2; exit 2 ;;
+  all|virtio|em|ahci|usb|usb-ehci|usb-uhci) ;;
+  *) echo "usage: $0 [all|virtio|em|ahci|usb|usb-ehci|usb-uhci]" >&2; exit 2 ;;
 esac
 [ -f "$IMAGE" ] || "$HERE/build.sh"
 RUN=$OUT/run-$SET; mkdir -p "$RUN"
 rm -f "$RUN/boot.log" "$RUN/disk1.img" "$RUN/disk2.img"
 DEV= NDISK=0 NNIC=0
 disk() { python3 -I "$HERE/disk_image.py" make "$RUN/disk$1.img" "$1"; NDISK=$((NDISK + 1)); }
+case $SET in usb*)
+  disk 3
+  disk 4
+  # The guest uses a read-only mapper path and a separate boot for hot-plug.
+  exec timeout "${MK_TIMEOUT:-120}" python3 -I "$HERE/run_usb.py" "$SET" "$RUN" "$SUCCESS" \
+    "$QEMU" -M "$MACHINE" -m 256M -display none -no-reboot $OPTIONS -net none -kernel "$IMAGE" ;;
+esac
 case $SET in all|virtio)
   disk 1
   DEV="$DEV -drive file=$RUN/disk1.img,format=raw,if=none,id=vd -device virtio-blk-pci,drive=vd"
@@ -74,10 +80,11 @@ if [ "${MK_ARCH:-x86_64}" = rv64 ]; then
   n=$(grep -Ec '^mk: IRQ (8|9|10|11): [1-9][0-9]* interrupts' "$RUN/boot.log" || true)
   [ "$n" = "$((NDISK + NNIC))" ] || { echo "FAIL: missing PCI interrupts ($n lines)"; rc=1; }
 fi
+rounds=$(grep -c '^mk: UDI heap .* after stress round ' "$RUN/boot.log" || true)
 for img in "$RUN"/disk1.img "$RUN"/disk2.img; do
   [ -f "$img" ] || continue
   t=$(basename "$img" .img); t=${t#disk}
-  python3 -I "$HERE/disk_image.py" check "$img" "$t" || rc=1
+  python3 -I "$HERE/disk_image.py" check "$img" "$t" 2048 "$rounds" || rc=1
 done
 [ $rc = 0 ] && echo "RUN-QEMU $SET: PASS" || echo "RUN-QEMU $SET: FAIL"
 exit $rc

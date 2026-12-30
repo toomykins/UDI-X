@@ -13,8 +13,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REF = "udiref-2001-09-30"
-DEMO_DRIVERS = ("common/sat", "virtio", "udi_ahci", "udi_em", "udi_vioblk", "udi_vionet")
-DEMO_METAS = ("mgmt", "bridge", "network", "gio", "scsi")
+DEMO_DRIVERS = ("common/sat", "virtio", "udi_ahci", "udi_em", "udi_vioblk", "udi_vionet",
+                "udi_xhci", "udi_ehci", "udi_uhci", "udi_usbd", "udi_umass", "udi_uhid")
+DEMO_METAS = ("mgmt", "bridge", "network", "gio", "scsi", "usbhc", "usbdi", "input")
 
 
 def selection(full):
@@ -24,7 +25,8 @@ def selection(full):
         "Makefile", "tools/gen_sprops.py", f"{REF}/tools/copyrights/msgs/udi_reference",
         "host/minikernel/build.sh", "host/minikernel/run-qemu.sh",
         "host/minikernel/disk_image.py", "host/minikernel/mapper/net.txt",
-        "host/minikernel/mapper/scsi.txt",
+        "host/minikernel/mapper/scsi.txt", "host/minikernel/mapper/input.txt",
+        "host/minikernel/run_usb.py",
     }
     folders = ["host/minikernel", f"{REF}/pub_include", f"{REF}/env/common",
                f"{REF}/mapper/common/bridge", f"{REF}/mapper/common/net",
@@ -61,6 +63,9 @@ def selection(full):
             if not path.is_file():
                 continue
             name = path.relative_to(ROOT).as_posix()
+            if not full and (path.name == "test.c" and name.startswith("drivers/") or
+                             name == "drivers/udi_ehci/TEGRA.md"):
+                continue
             if (path.suffix in (".h", ".c", ".S") or
                     path.name in ("PROVENANCE.md", "udiprops.txt", "kernel.ld") or
                     (name.startswith("drivers/") and path.suffix == ".txt") or
