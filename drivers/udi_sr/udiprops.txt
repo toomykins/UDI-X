@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# drivers/udi_sr: CD, DVD and Blu-ray drives (scsi_dev_type 5) on any udi_scsi
+# host adapter. One udi_x_blk child reads the disc, one udi_gio child moves
+# the tray (sr_tray.h).
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 SCSI CD/DVD drive (udi_x_blk provider)
+supplier 1
+contact 2
+name 3
+shortname udi_sr
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_scsi 0x101
+requires udi_x_blk 0x091
+requires udi_gio 0x101
+
+meta 1 udi_scsi
+meta 2 udi_x_blk
+meta 3 udi_gio
+
+parent_bind_ops 1 0 1 1	# udi_scsi PD: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_blk provider: the disc
+child_bind_ops 3 0 3	# udi_gio provider: the tray
+
+message 101 SCSI CD/DVD drive
+device 101 1 scsi_dev_type ubit32 5
+
+module udi_sr
+region 0
+
+source_files sr.c sr_tray.h
