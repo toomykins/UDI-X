@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# RealTek RTL8139 family Fast Ethernet, driven through its receive ring and
+# four transmit descriptors. Tested as QEMU's rtl8139, an RTL8139C+ (revision
+# 0x20). Not matched by revision: all revisions have this programming model.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 RealTek RTL8139 Fast Ethernet driver
+supplier 1
+contact 2
+name 3
+shortname udi_rtl8139
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_nic 0x101
+
+meta 1 udi_bridge
+meta 2 udi_nic
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# NIC control (Tx and Rx are spawned from it)
+
+message 101 RealTek RTL8139 Fast Ethernet
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x10EC pci_device_id ubit32 0x8139
+
+module udi_rtl8139
+region 0
+
+source_files rtl8139.c rtl8139_hw.h
