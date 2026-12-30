@@ -148,6 +148,7 @@ static udi_pio_trans_t ctl_list[] = {
 	ENDI(0),
 	LABEL(L_STOP),
 	IN(R0, R_ICR),
+	CMD(CMD_GET, GET_STATS),	/* the next start clears them */
 	CMD(CMD_SET, SET_QUIESCE),
 	ENDI(0),
 	LABEL(L_START),
@@ -295,7 +296,7 @@ typedef struct {
 
 	/* counters */
 	udi_ubit32_t	tx_packets, rx_packets, rx_errors, tx_discards;
-	udi_ubit32_t	base_tx_errors, base_rx_nobuf;	/* of the device's */
+	udi_ubit32_t	base_tx_errors, base_rx_nobuf;	/* the device's, at our 0 */
 	udi_ubit32_t	n_intr, n_resets;
 } rdata_t;
 
@@ -660,6 +661,23 @@ mac_high(const rdata_t *rd)
 	return (udi_ubit32_t)rd->mac[4] | (udi_ubit32_t)rd->mac[5] << 8;
 }
 
+/* The device's counters, as of the last L_STATS or L_STOP. */
+static udi_ubit32_t
+dev_tx_errors(rdata_t *rd)
+{
+	udi_ubit8_t *q = SHARED_VA(rd) + TX_QUEUE;
+
+	barrier(rd, PG_SHARED);
+	return le32(q + TQ_STAT_ERROR) + le32(q + TQ_STAT_DISCARD);
+}
+
+static udi_ubit32_t
+dev_rx_nobuf(rdata_t *rd)
+{
+	barrier(rd, PG_SHARED);
+	return le32(SHARED_VA(rd) + RX_QUEUE + RQ_STAT_NOBUF);
+}
+
 /* Is the device still to be started, or did a disable or unbind come in? */
 static udi_boolean_t
 wanted(const rdata_t *rd)
@@ -684,21 +702,26 @@ start_step(rdata_t *rd, udi_status_t st)
 		ctl_mask(rd);
 		return;
 	case 1:
-		ctl(rd, L_OFF, 0, 0);
+		ctl(rd, L_STATS, 0, 0);
 		return;
 	case 2:
+		ctl(rd, L_OFF, 0, 0);
+		return;
+	case 3:
 		tx_ring_drop(rd);
 		if (!wanted(rd)) {
 			op_end(rd);
 			return;
 		}
 		rd->req = 0;		/* this start answers them all */
+		/* The device counts from 0 again. Our totals go on. */
+		rd->base_tx_errors -= dev_tx_errors(rd);
+		rd->base_rx_nobuf -= dev_rx_nobuf(rd);
 		rings_init(rd);
 		shared_init(rd);
-		rd->base_tx_errors = rd->base_rx_nobuf = 0;
 		ctl(rd, L_START, rd->pg[PG_SHARED].bus, 0);
 		return;
-	case 3:
+	case 4:
 		if (st == UDI_OK && rd->ctl_mem[M_A] == 0) {
 			ctl(rd, L_FILTER, mac_low(rd), mac_high(rd));
 			return;
@@ -707,7 +730,7 @@ start_step(rdata_t *rd, udi_status_t st)
 				 (unsigned)rd->ctl_mem[M_A]);
 		st = UDI_STAT_HW_PROBLEM;
 		break;
-	case 4:
+	case 5:
 		ctl(rd, L_EVENT, 0, 0);
 		return;
 	default:
@@ -1799,14 +1822,9 @@ static void
 info_answer(rdata_t *rd)
 {
 	udi_nic_info_cb_t *cb = rd->info_cb;
-	udi_ubit8_t *s = SHARED_VA(rd);
-	udi_ubit32_t tx_errors, rx_nobuf;
+	udi_ubit32_t tx_errors = dev_tx_errors(rd), rx_nobuf = dev_rx_nobuf(rd);
 
 	rd->info_cb = NULL;
-	barrier(rd, PG_SHARED);
-	tx_errors = le32(s + TX_QUEUE + TQ_STAT_ERROR) +
-		    le32(s + TX_QUEUE + TQ_STAT_DISCARD);
-	rx_nobuf = le32(s + RX_QUEUE + RQ_STAT_NOBUF);
 	cb->interface_is_active = rd->enabled;
 	cb->link_is_active = rd->link_up;
 	cb->is_full_duplex = TRUE;
