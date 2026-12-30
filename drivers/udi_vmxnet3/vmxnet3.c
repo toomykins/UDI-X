@@ -282,8 +282,7 @@ typedef struct {
 	udi_nic_tx_cb_t	*tx_cb[N_TX];
 	udi_ubit16_t	tx_prod, tx_cons, tx_rung, tx_comp;
 	udi_ubit8_t	tx_gen, tx_comp_gen;
-	udi_ubit16_t	tx_cons_seen;
-	udi_ubit8_t	tx_stall;
+	udi_ubit8_t	tx_stall;	/* ticks since the last completion */
 
 	/* receive */
 	udi_nic_rx_cb_t	*rx_head, *rx_tail;	/* the NSR's, empty */
@@ -463,7 +462,6 @@ rings_init(rdata_t *rd)
 	rd->rx_ring_bell = FALSE;
 	rd->tx_prod = rd->tx_cons = rd->tx_rung = rd->tx_comp = 0;
 	rd->tx_gen = rd->tx_comp_gen = 1;
-	rd->tx_cons_seen = 0;
 	rd->tx_stall = 0;
 	barrier(rd, PG_RINGS);
 }
@@ -926,6 +924,7 @@ tx_reclaim(rdata_t *rd)
 			request(rd, REQ_RESET);
 			break;
 		}
+		rd->tx_stall = 0;
 		if (++rd->tx_comp == N_TX) {
 			rd->tx_comp = 0;
 			rd->tx_comp_gen ^= 1;
@@ -1214,14 +1213,12 @@ tick(void *context, udi_ubit32_t missed)
 		return;
 	}
 	look(rd);
-	if (!rd->up || rd->tx_cons == rd->tx_prod ||
-	    rd->tx_cons != rd->tx_cons_seen)
+	if (!rd->up || rd->tx_cons == rd->tx_prod)
 		rd->tx_stall = 0;
 	else if (++rd->tx_stall >= TX_STALL_TICKS) {
 		udi_debug_printf("udi_vmxnet3: transmit timeout\n");
 		request(rd, REQ_RESET);
 	}
-	rd->tx_cons_seen = rd->tx_cons;
 }
 
 /* ---- bus bind, in the order of the functions ---------------------------- */
