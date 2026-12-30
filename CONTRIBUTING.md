@@ -17,6 +17,9 @@ Use the supplied QEMU launcher with its disposable disks.
 | Runtime, storage, network or minikernel | `make check` and `make check-rv64` |
 | Virtio block, network, RNG or input | `make check-virtio` and `make check-virtio-rv64` |
 | NVMe | `make check-nvme` and `make check-nvme-rv64` |
+| SDHCI or SD card handling | `make check-sdcard` and `make check-sdcard-rv64` |
+| SCSI disk driver or partition tables | `make check-partitions` and `make check-partitions-rv64` |
+| USB Ethernet | `make check-usbnet` and `make check-usbnet-rv64` |
 | USB hot-plug or HID | `make check-usb` and `make check-usb-rv64` |
 | USB device model | `make usb-models` and `make usb-models CC=clang` |
 | AC100 component or USB mouse parser | `make components` |

@@ -23,7 +23,8 @@ GROUPS = {
 
 # A component test exercises a part of a driver, not a UDI binding.
 COVERAGE = {
-    **dict.fromkeys(("ahci", "em", "nvme", "vioblk", "vioinput", "vionet", "viorng",
+    **dict.fromkeys(("ahci", "blkpart", "cdce", "em", "nvme", "sd", "sdhci", "sdmmc",
+                     "vioblk", "vioinput", "vionet", "viorng",
                      "xhci", "ehci", "ohci", "uhci", "usbd", "umass", "uhid"), "QEMU × 2"),
     "rtl8168": "Linux mock",
     **dict.fromkeys(("f3307", "ramoops", "tegra_i2c", "tegra_pwm", "tegra_rtc"), "UDI fixture"),
@@ -186,10 +187,13 @@ interfaces refer to that manifest. Tests may exercise a different profile.
 
 * **QEMU × 2** runs the same driver on x86-64 and RV64 with `make check`
   and `make check-rv64`. Each target exercises disk I/O, network packets,
-  input reports, entropy transfers and USB hot-plug. For a subset use
-  `make check-usb`, `make check-nvme` or `make check-virtio`. Append
+  input reports, entropy transfers and USB hot-plug. Focused targets include
+  `make check-usb`, `make check-usbnet`, `make check-sdcard`,
+  `make check-partitions`, `make check-nvme` and `make check-virtio`. Append
   `-rv64` to any of these targets for RISC-V. See the
   [minikernel tests](host/minikernel/README.md) for the scope of each check.
+  USB Ethernet covers CDC-ECM and RNDIS. The SD and partition tests issue
+  reads only, including recovery from a damaged primary GPT.
 * **Linux mock** uses `make mock` to run a UDI driver against a NIC model.
 * **UDI fixture** uses a [synchronous test host](tests/ac100/host.c) to call
   driver entry points with modeled registers or USB transfers. Run

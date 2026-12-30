@@ -380,10 +380,14 @@ _udi_MA_osdep_init(void)
  * drivers).  Installing a driver binds it to every node it matches and
  * returns when those binds are done; the PCI bridge mapper is installed
  * first and enumerates every PCI function.
+ *
+ * scsimap and udi_sd match the same SCSI devices, so a boot gets one of
+ * them: udi_sd on the partition boot, scsimap on every other.
  */
 int
 mk_udi_start(void)
 {
+	const char *skip = mk_partition_boot() ? "scsimap" : "udi_sd";
 	unsigned int i;
 
 	heap_init();
@@ -397,7 +401,7 @@ mk_udi_start(void)
 			if (_udi_MA_meta_load(m->name, (udi_mei_init_t *)m->info,
 					      props(m)) == NULL)
 				return -1;
-		} else {
+		} else if (udi_strcmp(m->name, skip) != 0) {
 			_udi_driver_t *drv = _udi_MA_driver_load(m->name,
 					(udi_init_t *)m->info, props(m));
 

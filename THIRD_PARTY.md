@@ -19,6 +19,11 @@ license names match.
   Intel notice in [em.c](drivers/udi_em/em.c).
 * The [AHCI notes](drivers/udi_ahci/PROVENANCE.md) explain the origins of the
   transport and shared translation code.
+* The [USB Ethernet core](drivers/usbnet/PROVENANCE.md) and
+  [CDC Ethernet driver](drivers/udi_cdce/PROVENANCE.md) have separate notices.
+* The [SDHCI controller](drivers/udi_sdhci/PROVENANCE.md) and
+  [card driver](drivers/udi_sdmmc/PROVENANCE.md) list their specification
+  references and the origins of the register definitions.
 
 ## Additional material in the full collection
 

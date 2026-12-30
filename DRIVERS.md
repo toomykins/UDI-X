@@ -1,17 +1,17 @@
 # UDI-X driver coverage
 
 This tree has **54 driver packages** and 9 additional property files.
-The public suite runs code from **23 packages**. The scope ranges from
+The public suite runs code from **28 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
 | Public suite | Packages |
 |---|---:|
-| QEMU on two architectures | 14 |
+| QEMU on two architectures | 19 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
 | Component test | 3 |
-| Compile only | 31 |
+| Compile only | 26 |
 
 ## How to read the tables
 
@@ -34,10 +34,13 @@ interfaces refer to that manifest. Tests may exercise a different profile.
 
 * **QEMU × 2** runs the same driver on x86-64 and RV64 with `make check`
   and `make check-rv64`. Each target exercises disk I/O, network packets,
-  input reports, entropy transfers and USB hot-plug. For a subset use
-  `make check-usb`, `make check-nvme` or `make check-virtio`. Append
+  input reports, entropy transfers and USB hot-plug. Focused targets include
+  `make check-usb`, `make check-usbnet`, `make check-sdcard`,
+  `make check-partitions`, `make check-nvme` and `make check-virtio`. Append
   `-rv64` to any of these targets for RISC-V. See the
   [minikernel tests](host/minikernel/README.md) for the scope of each check.
+  USB Ethernet covers CDC-ECM and RNDIS. The SD and partition tests issue
+  reads only, including recovery from a damaged primary GPT.
 * **Linux mock** uses `make mock` to run a UDI driver against a NIC model.
 * **UDI fixture** uses a [synchronous test host](tests/ac100/host.c) to call
   driver entry points with modeled registers or USB transfers. Run
@@ -61,12 +64,12 @@ Draft interfaces can change. Each package remains experimental.
 |---|---|---|---|---|
 | [`udi_ahci`](drivers/udi_ahci/udiprops.txt) · [notes](drivers/udi_ahci/PROVENANCE.md)<br>AHCI SATA host adapter | **QEMU × 2** | QEMU SATA disk I/O | — | — |
 | [`udi_ata`](drivers/udi_ata/udiprops.txt) · [notes](drivers/udi_ata/PROVENANCE.md)<br>PCI IDE ATA/ATAPI host adapter | **Compile only** | Model ATA and ATAPI reads | 901 SSD reads | — |
-| [`udi_blkpart`](drivers/udi_blkpart/udiprops.txt)<br>Partition component (MBR, GPT) | **Compile only** | QEMU USB disk partitions | — | `udi_x_blk` |
+| [`udi_blkpart`](drivers/udi_blkpart/udiprops.txt)<br>Partition component (MBR, GPT) | **QEMU × 2** | QEMU USB disk partitions | — | `udi_x_blk` |
 | [`udi_nvme`](drivers/udi_nvme/udiprops.txt) · [notes](drivers/udi_nvme/PROVENANCE.md)<br>NVM Express controller (PCIe) | **QEMU × 2** | QEMU two namespaces and read-only I/O | — | — |
 | [`udi_ramdisk`](drivers/udi_ramdisk/udiprops.txt)<br>RAM disk (udi_x_blk test provider) | **Compile only** | Model block I/O round trips | — | `udi_x_blk` |
-| [`udi_sd`](drivers/udi_sd/udiprops.txt)<br>SCSI disk (udi_x_blk provider) | **Compile only** | QEMU USB disk reads and flushes | — | `udi_x_blk` |
-| [`udi_sdhci`](drivers/udi_sdhci/udiprops.txt) · [notes](drivers/udi_sdhci/PROVENANCE.md)<br>SD Host Controller (SDHCI) | **Compile only** | QEMU PCI SDSC and SDHC | AC100 1-bit and 8-bit eMMC reads | `udi_x_mmc` |
-| [`udi_sdmmc`](drivers/udi_sdmmc/udiprops.txt) · [notes](drivers/udi_sdmmc/PROVENANCE.md)<br>SD/MMC card (udi_x_blk provider) | **Compile only** | QEMU SD I/O and removal | AC100 1-bit and 8-bit eMMC reads | `udi_x_mmc`, `udi_x_blk` |
+| [`udi_sd`](drivers/udi_sd/udiprops.txt)<br>SCSI disk (udi_x_blk provider) | **QEMU × 2** | QEMU USB disk reads and flushes | — | `udi_x_blk` |
+| [`udi_sdhci`](drivers/udi_sdhci/udiprops.txt) · [notes](drivers/udi_sdhci/PROVENANCE.md)<br>SD Host Controller (SDHCI) | **QEMU × 2** | QEMU PCI SDSC and SDHC | AC100 1-bit and 8-bit eMMC reads | `udi_x_mmc` |
+| [`udi_sdmmc`](drivers/udi_sdmmc/udiprops.txt) · [notes](drivers/udi_sdmmc/PROVENANCE.md)<br>SD/MMC card (udi_x_blk provider) | **QEMU × 2** | QEMU SD I/O and removal | AC100 1-bit and 8-bit eMMC reads | `udi_x_mmc`, `udi_x_blk` |
 | [`udi_sunxi_mmc`](drivers/udi_sunxi_mmc/udiprops.txt) · [notes](drivers/udi_sunxi_mmc/PROVENANCE.md)<br>Allwinner SD/MMC host controller | **Compile only** | QEMU Orange Pi SDHC | — | `udi_x_mmc` |
 | [`udi_vioblk`](drivers/udi_vioblk/udiprops.txt)<br>virtio block device driver | **QEMU × 2** | QEMU disk I/O and flushes | — | — |
 
@@ -75,7 +78,7 @@ Draft interfaces can change. Each package remains experimental.
 | Package and function | Public suite | Earlier run | Hardware | Draft interfaces |
 |---|---|---|---|---|
 | [`udi_atl1e`](drivers/udi_atl1e/udiprops.txt) · [notes](drivers/udi_atl1e/PROVENANCE.md)<br>Atheros L1E/L2E Ethernet driver | **Compile only** | Model frame exchange | 901 bring-up | — |
-| [`udi_cdce`](drivers/udi_cdce/udiprops.txt) · [notes](drivers/udi_cdce/PROVENANCE.md)<br>USB CDC Ethernet (ECM, NCM, RNDIS) | **Compile only** | Model NCM and ECM traffic | — | `udi_usbdi` |
+| [`udi_cdce`](drivers/udi_cdce/udiprops.txt) · [notes](drivers/udi_cdce/PROVENANCE.md)<br>USB CDC Ethernet (ECM, NCM, RNDIS) | **QEMU × 2** | Model NCM and ECM traffic | — | `udi_usbdi` |
 | [`udi_em`](drivers/udi_em/udiprops.txt) · [notes](drivers/udi_em/PROVENANCE.md)<br>Intel PRO/1000 Ethernet driver | **QEMU × 2** | QEMU ARP and ICMP | — | — |
 | [`udi_rt2800`](drivers/udi_rt2800/udiprops.txt) · [notes](drivers/udi_rt2800/PROVENANCE.md)<br>Ralink RT2860 family wireless LAN driver | **Compile only** | Model TX/RX without radio | — | `udi_x_wlan` |
 | [`udi_rtl8168`](drivers/udi_rtl8168/udiprops.txt) · [notes](drivers/udi_rtl8168/PROVENANCE.md)<br>Realtek RTL8168 Ethernet driver | **Linux mock** | Model frames and interrupts | RTL8168H MAC loopback | — |

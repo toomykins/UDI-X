@@ -93,6 +93,13 @@ int mk_rng_tests(unsigned irq);
 int mk_nvme_tests(unsigned irq);
 int mk_nvme_disk(unsigned unit);		/* the namespace's tag, 0: failed */
 
+/* ---- SD card test boot ----------------------------------------------- */
+int mk_sdcard_tests(void);
+
+/* ---- partition test boot --------------------------------------------- */
+int mk_partition_boot(void);
+int mk_partition_tests(void);
+
 /* ---- tiny libc (also what GCC may call) ------------------------------ */
 void	*memset(void *d, int c, unsigned long n);
 void	*memcpy(void *d, const void *s, unsigned long n);

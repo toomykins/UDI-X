@@ -446,45 +446,52 @@ bad:
 	fails++;
 }
 
+/* One echo of plen payload bytes, up to 3 tries: 1 if it came back intact. */
+static int
+nic_echo(int nic, const mk_u8 *mac, mk_u16 seq, unsigned plen)
+{
+	static const mk_u8 gw_mac[6] = { 0x52, 0x55, 10, 0, 2, 2 };
+	mk_u8 f[1600];
+	unsigned n;
+	int r, got = 0, attempt;
+
+	for (attempt = 0; attempt < 3 && !got; attempt++) {
+		mk_u64 end = mk_ticks + 1000;
+
+		n = icmp_echo(f, mac, gw_mac, (mk_u16)(0x4d00 + nic), seq, plen);
+		if (mk_nic_tx(nic, f, n) != 0)
+			mk_udi_run(5);
+		while (!got && mk_ticks < end) {
+			mk_udi_poll();
+			while ((r = mk_nic_rx(nic, f, sizeof f)) > 0) {
+				unsigned i;
+
+				if (r < 42 + (int)plen || f[23] != 1 || f[34] != 0 ||
+				    f[40] != (mk_u8)(seq >> 8) || f[41] != (mk_u8)seq)
+					continue;
+				for (i = 0; i < plen && f[42 + i] == (mk_u8)(seq + i * 3); i++)
+					;
+				got = i == plen;
+			}
+			if (!got)
+				mk_idle();
+		}
+	}
+	return got;
+}
+
 /* 100 echoes of 0-1400 payload bytes; each must come back intact. */
 static void
 nic_stress(int nic)
 {
 	static mk_u32 rng = 12345;
-	mk_u8 mac[6], f[1600], gw_mac[6] = { 0x52, 0x55, 10, 0, 2, 2 };
-	int k, r, ok = 0;
+	mk_u8 mac[6];
+	int k, ok = 0;
 
 	if (mk_nic_mac(nic, mac) != 0)
 		goto out;
-	for (k = 0; k < 100; k++) {
-		unsigned plen = rnd(&rng, 1401), n;
-		mk_u16 seq = (mk_u16)(0x100 + k);
-		int got = 0, attempt;
-
-		for (attempt = 0; attempt < 3 && !got; attempt++) {
-			mk_u64 end = mk_ticks + 1000;
-
-			n = icmp_echo(f, mac, gw_mac, (mk_u16)(0x4d00 + nic), seq, plen);
-			if (mk_nic_tx(nic, f, n) != 0)
-				mk_udi_run(5);
-			while (!got && mk_ticks < end) {
-				mk_udi_poll();
-				while ((r = mk_nic_rx(nic, f, sizeof f)) > 0) {
-					unsigned i;
-
-					if (r < 42 + (int)plen || f[23] != 1 || f[34] != 0 ||
-					    f[40] != (mk_u8)(seq >> 8) || f[41] != (mk_u8)seq)
-						continue;
-					for (i = 0; i < plen && f[42 + i] == (mk_u8)(seq + i * 3); i++)
-						;
-					got = i == plen;
-				}
-				if (!got)
-					mk_idle();
-			}
-		}
-		ok += got;
-	}
+	for (k = 0; k < 100; k++)
+		ok += nic_echo(nic, mac, (mk_u16)(0x100 + k), rnd(&rng, 1401));
 out:
 	if (ok == 100) {
 		mk_printf("PASS: nic %d (%s) stress: 100/100 echoes of 0-1400 bytes intact\n",
@@ -496,6 +503,91 @@ out:
 	}
 }
 
+#ifndef MK_STRESS_ROUNDS
+#define MK_STRESS_ROUNDS 2
+#endif
+
+/* --------------------------------------------------- USB Ethernet */
+
+/*
+ * Frame lengths around multiples of the 64-byte bulk packet, where a
+ * transfer needs a zero-length packet to end it, and the largest frame.
+ * Every echo must be answered on the first try.
+ */
+static void
+usbnet_lengths(int nic)
+{
+	static const mk_u16 len[] = { 63, 64, 65, 128, 512, 1024, 1472, 1513, 1514 };
+	const unsigned count = sizeof len / sizeof len[0];
+	unsigned long tx0, tx, rx;
+	mk_u8 mac[6];
+	unsigned k;
+
+	if (mk_nic_mac(nic, mac) != 0) {
+		result(0, "USB nic", nic, "no MAC address");
+		return;
+	}
+	mk_nic_stats(nic, &tx0, &rx);
+	for (k = 0; k < count; k++)
+		if (!nic_echo(nic, mac, (mk_u16)(0x200 + k), len[k] - 42U)) {
+			mk_printf("FAIL: USB nic %d: no intact echo of a %u-byte frame\n",
+				  nic, len[k]);
+			fails++;
+			return;
+		}
+	mk_nic_stats(nic, &tx, &rx);
+	if (tx - tx0 != count) {
+		mk_printf("FAIL: USB nic %d: %lu frames sent for %u echoes\n",
+			  nic, tx - tx0, count);
+		fails++;
+		return;
+	}
+	result(1, "USB nic", nic, "63-1514 byte frames echoed intact without a retry");
+}
+
+/* USB Ethernet boot: one usb-net device behind the NEC xHCI controller. */
+static int
+usbnet_tests(unsigned irq)
+{
+	mk_u64 end = mk_ticks + 15000, irqs;
+	const char *drv;
+	int r;
+
+	while (mk_nic_link(0) != 1 && mk_ticks < end)
+		mk_udi_run(10);
+	mk_udi_run(100);		/* let an unexpected second NIC show up */
+	mk_udi_report();
+	drv = mk_nic_driver(0);
+	if (mk_nic_count() != 1 || strlen(drv) != 8 || memcmp(drv, "udi_cdce", 8) != 0) {
+		mk_printf("FAIL: USB Ethernet: %d NIC(s), driver %s, expected one udi_cdce\n",
+			  mk_nic_count(), drv);
+		return 1;
+	}
+	result(1, "USB nic", 0, "bound to udi_cdce");
+
+	irqs = irq < 16 ? mk_irq_count((int)irq) : 0;
+	nic_test(0);
+	if (fails)
+		return fails;
+	usbnet_lengths(0);
+	for (r = 0; r < MK_STRESS_ROUNDS; r++) {
+		nic_stress(0);
+		mk_udi_run(100);
+		mk_printf("mk: UDI heap %lu bytes in use after stress round %d\n",
+			  mk_udi_heap_used(), r + 1);
+	}
+	if (irq >= 16 || mk_irq_count((int)irq) == irqs) {
+		mk_printf("FAIL: no USB interrupt on line %u during the traffic\n", irq);
+		fails++;
+	} else {
+		mk_printf("PASS: USB IRQ %u delivered %lu interrupts during the traffic\n",
+			  irq, mk_irq_count((int)irq) - irqs);
+		passes++;
+	}
+	mk_printf("MK USBNET RESULT: %d passed, %d failed\n", passes, fails);
+	return fails;
+}
+
 int
 mk_tests(void)
 {
@@ -503,8 +595,13 @@ mk_tests(void)
 	unsigned u, units;
 	int i, r;
 
+	if (mk_partition_boot())
+		return mk_partition_tests();
 	for (i = 0; i < mk_pci_count(); i++) {
 		const mk_pci_dev_t *p = mk_pci_dev(i);
+		/* The NEC xHCI controller is reserved for the USB Ethernet boot. */
+		if (p->vendor == 0x1033 && p->device == 0x0194)
+			return usbnet_tests(p->irq);
 		if (p->cls == 0x0c && p->sub == 3 &&
 		    (p->progif == 0 || p->progif == 0x10 ||
 		     p->progif == 0x20 || p->progif == 0x30))
@@ -516,6 +613,8 @@ mk_tests(void)
 			return mk_rng_tests(p->irq);
 		if (p->cls == 1 && p->sub == 8 && p->progif == 2)
 			return mk_nvme_tests(p->irq);
+		if (p->cls == 8 && p->sub == 5)
+			return mk_sdcard_tests();
 	}
 
 	/* let the disks come up (INQUIRY, READ CAPACITY) */
@@ -535,9 +634,6 @@ mk_tests(void)
 	for (i = 0; i < mk_nic_count(); i++)
 		nic_test(i);
 	mk_printf("mk: UDI heap %lu KiB in use after the tests\n", mk_udi_heap_used() / 1024);
-#ifndef MK_STRESS_ROUNDS
-#define MK_STRESS_ROUNDS 2
-#endif
 	for (r = 0; r < MK_STRESS_ROUNDS; r++) {
 		for (u = 0; u < smap_units(); u++)
 			disk_stress(u, (unsigned)r);

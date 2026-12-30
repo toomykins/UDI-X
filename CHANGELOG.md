@@ -3,10 +3,13 @@
 ## Unreleased
 
 - Exercise PCI OHCI USB hot-plug, two read-only NVMe namespaces, virtio
-  input and virtio RNG on both x86-64 and RV64. The public suite now
-  runs 14 drivers in QEMU and checks code from 23 of the 54 packages.
-- Add focused virtio and NVMe test targets and extend the USB tests to
-  four controllers.
+  input and virtio RNG on both x86-64 and RV64.
+- Read SDSC and SDHC cards through PCI SDHCI. Use the same block client
+  for MBR, extended partitions, GPT and backup GPT recovery on virtio disks.
+- Test USB Ethernet traffic in both CDC-ECM and RNDIS configurations.
+- Add focused targets for virtio, NVMe, SD cards, partitions and USB
+  Ethernet. The public suite runs 19 drivers in QEMU and checks code from
+  28 of the 54 packages.
 
 ## 0.1.0 (experimental)
 

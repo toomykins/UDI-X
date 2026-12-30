@@ -1,8 +1,8 @@
 #!/bin/sh
 # host/minikernel/run-qemu.sh -- boot one minikernel device group and check it.
 #
-#   host/minikernel/run-qemu.sh [all|virtio|em|ahci|nvme|viorng|usb|usb-ehci|usb-uhci|usb-ohci|vioinput|viotablet]
-#                                                                (default: all)
+#   host/minikernel/run-qemu.sh [group]    default group is all
+#   See README.md for the devices and checks in each group.
 #
 # Both guests use PCI virtio-blk, virtio-net, e1000 and ICH9 AHCI.
 # x86-64 uses SeaBIOS and multiboot. MK_ARCH=rv64 uses virt in M-mode.
@@ -33,22 +33,61 @@ case ${MK_ARCH:-x86_64} in
 esac
 SET=${1:-all}
 case "$SET" in
-  all|virtio|em|ahci|nvme|viorng|usb|usb-ehci|usb-uhci|usb-ohci|vioinput|viotablet) ;;
-  *) echo "usage: $0 [all|virtio|em|ahci|nvme|viorng|usb|usb-ehci|usb-uhci|usb-ohci|vioinput|viotablet]" >&2; exit 2 ;;
+  all|virtio|em|ahci|nvme|sdcard|partitions|gpt-backup) ;;
+  viorng|vioinput|viotablet) ;;
+  usb|usb-ehci|usb-uhci|usb-ohci|usb-net|usb-rndis) ;;
+  *) echo "unknown group '$SET' (see host/minikernel/README.md)" >&2; exit 2 ;;
 esac
+if [ "$SET" = usb-rndis ]; then
+  IMAGE=$OUT/mk-rndis.${IMAGE##*.}
+fi
 [ -f "$IMAGE" ] || "$HERE/build.sh"
 RUN=$OUT/run-$SET; mkdir -p "$RUN"
 rm -f "$RUN/boot.log" "$RUN/disk1.img" "$RUN/disk2.img"
 DEV= NDISK=0 NNIC=0
 disk() { python3 -I "$HERE/disk_image.py" make "$RUN/disk$1.img" "$1" "${2:-2048}"; NDISK=$((NDISK + 1)); }
-case $SET in usb*)
+case $SET in usb|usb-ehci|usb-uhci|usb-ohci)
   # The guest uses a read-only mapper path and a separate boot for hot-plug.
   disk 3
   disk 4 ;;
 esac
-case $SET in usb*|vioinput|viotablet)
+case $SET in usb|usb-ehci|usb-uhci|usb-ohci|vioinput|viotablet)
   exec timeout "${MK_TIMEOUT:-120}" python3 -I "$HERE/run_qmp.py" "$SET" "$RUN" "$SUCCESS" \
     "$QEMU" -M "$MACHINE" -m 256M -display none -no-reboot $OPTIONS -net none -kernel "$IMAGE" ;;
+esac
+if [ "$SET" = sdcard ]; then
+  # tag:blocks as in kernel/sdcard.c: a 16 MiB SDSC and a sparse 4 GiB SDHC
+  # card, one per controller. sd-card refuses read-only media, so each runs on
+  # a temporary snapshot. Slots 4 and 5 are free on pc and virt.
+  SDCARDS="7:32768 8:8388608"
+  export TMPDIR="$RUN"
+  case $MACHINE in virt|*q35*) ROOT=pcie.0 ;; *) ROOT=pci.0 ;; esac
+  slot=4
+  for c in $SDCARDS; do
+    t=${c%:*}
+    rm -f "$RUN/sd$t.img"
+    python3 -I "$HERE/sdcard_image.py" make "$RUN/sd$t.img" "$t" "${c#*:}"
+    DEV="$DEV -device sdhci-pci,id=sdhc$t,addr=$slot"
+    DEV="$DEV -drive file=$RUN/sd$t.img,format=raw,if=none,snapshot=on,id=sd$t"
+    DEV="$DEV -device sd-card,drive=sd$t,bus=$ROOT/sdhc$t/sd-bus"
+    slot=$((slot + 1))
+  done
+fi
+case $SET in partitions|gpt-backup)
+  # Tag 7 has an MBR, tag 8 a GPT. Two virtio disks select the partition test
+  # and udi_sd in the guest (mk_partition_boot() in kernel/partitions.c).
+  gpt=gpt
+  [ "$SET" = partitions ] || gpt=gpt-backup
+  rm -f "$RUN/disk7.img" "$RUN/disk8.img"
+  python3 -I "$HERE/partition_image.py" make "$gpt" "$RUN/disk8.img"
+  python3 -I "$HERE/partition_image.py" make mbr "$RUN/disk7.img"
+  slot=4
+  for t in 8 7; do
+    cp "$RUN/disk$t.img" "$RUN/disk$t.orig"
+    DEV="$DEV -drive file=$RUN/disk$t.img,format=raw,if=none,readonly=on,id=part$t"
+    DEV="$DEV -device virtio-blk-pci,drive=part$t,addr=$slot"
+    slot=$((slot + 1))
+  done ;;
 esac
 if [ "$SET" = nvme ]; then
   # Separate read-only boot. Namespace IDs run against the tag order: the
@@ -81,6 +120,16 @@ with open(sys.argv[1], "xb") as f:
 EOF
   DEV="-object rng-random,id=rng0,filename=$RUN/source.bin -device virtio-rng-pci,rng=rng0"
 fi
+if [ "$SET" = usb-net ] || [ "$SET" = usb-rndis ]; then
+  # The guest selects this test by the NEC controller's PCI ID. QEMU
+  # uses 40 for the first octet in its CDC string and the given MAC for RNDIS.
+  case $SET in
+    usb-net) protocol=CDC-ECM; first=40 ;;
+    usb-rndis) protocol=RNDIS; first=52 ;;
+  esac
+  DEV="-device nec-usb-xhci,id=hc -netdev user,id=n1"
+  DEV="$DEV -device usb-net,bus=hc.0,netdev=n1,mac=52:54:00:55:44:58"
+fi
 case $SET in all|virtio)
   disk 1
   DEV="$DEV -drive file=$RUN/disk1.img,format=raw,if=none,id=vd -device virtio-blk-pci,drive=vd"
@@ -103,6 +152,53 @@ cat "$RUN/boot.log"
 rc=0
 [ $QRC = "$SUCCESS" ] || { echo "FAIL: QEMU exit $QRC (expected $SUCCESS)"; rc=1; }
 if grep -q '^FAIL' "$RUN/boot.log"; then rc=1; fi
+
+# A passing I/O result must come through the expected driver stack.
+bindings() {
+  count=$(grep -Ec "^udi: bound $1 +#[0-9]+" "$RUN/boot.log" || true)
+  [ "$count" = "$2" ] || { echo "FAIL: $count of $2 expected bindings for $1"; rc=1; }
+}
+if [ "$SET" = sdcard ]; then
+  tr -d '\r' < "$RUN/boot.log" | grep -qx "MK SDCARD RESULT: 8 passed, 0 failed" ||
+    { echo "FAIL: no passing SD card result"; rc=1; }
+  for driver in sdhci sdmmc blkpart blkmap; do bindings "$driver" 2; done
+  for t in SDSC SDHC; do
+    n=$(grep -c "^PASS: $t[ :]" "$RUN/boot.log" || true)
+    [ "$n" = 4 ] || { echo "FAIL: $t passed $n of 4 checks"; rc=1; }
+  done
+  for c in $SDCARDS; do
+    t=${c%:*}
+    python3 -I "$HERE/sdcard_image.py" check "$RUN/sd$t.img" "$t" "${c#*:}" || rc=1
+  done
+  [ "$rc" = 0 ] && echo "RUN-QEMU sdcard: PASS" || echo "RUN-QEMU sdcard: FAIL"
+  exit "$rc"
+fi
+case $SET in partitions|gpt-backup)
+  tr -d '\r' < "$RUN/boot.log" > "$RUN/log"
+  grep -qx "MK PARTITIONS RESULT: 20 passed, 0 failed" "$RUN/log" ||
+    { echo "FAIL: no passing partition result"; rc=1; }
+  for driver in vioblk udi_sd blkpart; do bindings "$driver" 2; done
+  bindings blkmap 9
+  for t in 7 8; do
+    # two checks for the whole disk and for each partition
+    [ $t = 7 ] && want=10 || want=8
+    n=$(grep -c "^PASS: partition disk $t start " "$RUN/log" || true)
+    [ "$n" = $want ] || { echo "FAIL: disk $t passed $n of $want checks"; rc=1; }
+    crc=$(python3 -I "$HERE/partition_image.py" crc "$RUN/disk$t.orig")
+    grep -qx "mk: partition disk $t crc32 $crc" "$RUN/log" ||
+      { echo "FAIL: the guest did not read disk $t as written (crc32 $crc)"; rc=1; }
+    cmp "$RUN/disk$t.orig" "$RUN/disk$t.img" || { echo "FAIL: disk$t.img changed"; rc=1; }
+  done
+  # udi_blkpart says which GPT it took
+  [ "$SET" = partitions ] && want=0 || want=1
+  for msg in "primary GPT: header CRC mismatch" "using the backup GPT"; do
+    n=$(grep -c "^udi_blkpart: .*: $msg" "$RUN/log" || true)
+    [ "$n" = $want ] || { echo "FAIL: \"$msg\" logged $n times, expected $want"; rc=1; }
+  done
+  [ "$rc" = 0 ] && echo "RUN-QEMU $SET: PASS (both read-only disks unchanged)" ||
+    echo "RUN-QEMU $SET: FAIL"
+  exit "$rc" ;;
+esac
 if [ "$SET" = nvme ]; then
   tr -d '\r' < "$RUN/boot.log" | grep -qx "MK NVME RESULT: 7 passed, 0 failed" ||
     { echo "FAIL: no passing NVMe result"; rc=1; }
@@ -121,6 +217,24 @@ if [ "$SET" = viorng ]; then
   n=$(grep -c "^PASS: viorng round .* guards intact" "$RUN/boot.log" || true)
   [ "$n" = 3 ] || { echo "FAIL: $n of 3 viorng read rounds passed"; rc=1; }
   [ "$rc" = 0 ] && echo "RUN-QEMU viorng: PASS" || echo "RUN-QEMU viorng: FAIL"
+  exit "$rc"
+fi
+if [ "$SET" = usb-net ] || [ "$SET" = usb-rndis ]; then
+  want() { tr -d '\r' < "$RUN/boot.log" | grep -Eq "$1" || { echo "FAIL: no $2"; rc=1; }; }
+  rounds=$(grep -c '^mk: UDI heap .* after stress round ' "$RUN/boot.log" || true)
+  [ "$rounds" -gt 0 ] || { echo "FAIL: no stress round"; rc=1; }
+  want "^MK USBNET RESULT: $((rounds + 4)) passed, 0 failed\$" "passing USB Ethernet result"
+  for d in udi_xhci udi_usbd udi_cdce netmap; do
+    bindings "$d" 1
+  done
+  want "^cdce: $protocol function" "$protocol function"
+  want "^nic 0 \(udi_cdce\): link up, MAC $first:54:00:55:44:58\$" "MAC address from the device"
+  want "^PASS: nic 0 \(udi_cdce\): ARP \+ ICMP" "ARP and ICMP exchange"
+  want "^PASS: USB nic 0: 63-1514 byte frames" "frame length check"
+  want "^PASS: USB IRQ [0-9]+ delivered [1-9][0-9]* interrupts" "USB interrupt"
+  n=$(grep -c "^PASS: nic 0 (udi_cdce) stress: 100/100" "$RUN/boot.log" || true)
+  [ "$n" = "$rounds" ] || { echo "FAIL: $n of $rounds stress rounds passed"; rc=1; }
+  [ "$rc" = 0 ] && echo "RUN-QEMU $SET: PASS ($protocol)" || echo "RUN-QEMU $SET: FAIL"
   exit "$rc"
 fi
 grep -Eq "^MK RESULT: [1-9][0-9]* passed, 0 failed" "$RUN/boot.log" || { echo "FAIL: kernel reported failures"; rc=1; }

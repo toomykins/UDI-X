@@ -1,8 +1,8 @@
 # How UDI-X runs a driver
 
 The [minikernel](host/minikernel/README.md) is the smallest working host.
-It discovers PCI devices and runs the same 14 C drivers on x86-64 and
-RV64 across nine QEMU boots per target. Start with a disk read to see where the
+It discovers PCI devices and runs the same 19 C drivers on x86-64 and
+RV64 across 14 QEMU boots per target. Start with a disk read to see where the
 operating system ends and the driver begins.
 
 ## Trace a disk read
@@ -43,10 +43,38 @@ runs [a second check](host/minikernel/disk_image.py) outside the guest
 to detect changes outside the expected sectors. Never attach a real disk
 to this test kernel.
 
+## Follow a partition read
+
+The [partition test](host/minikernel/kernel/partitions.c) uses
+`mk_block_read` to read a whole disk or a partition. The
+[block client](host/minikernel/mapper/blkmap_mk.c) submits a
+`udi_x_blk` request. [udi_blkpart](drivers/udi_blkpart/) checks the
+range and translates the partition offset to a disk block number.
+[udi_sd](drivers/udi_sd/) then issues a SCSI request to virtio block.
+
+Both `scsimap` and `udi_sd` match SCSI disks. The
+[module loader](host/minikernel/osdep/mk_osdep.c) selects `udi_sd` when
+it sees the two virtio disks used for the partition boots. It installs
+`scsimap` on all other boots. This choice belongs to the test host.
+
+The [SD test](host/minikernel/kernel/sdcard.c) uses the same block client
+and `udi_blkpart` on two unpartitioned cards. [udi_sdmmc](drivers/udi_sdmmc/)
+translates block requests to `udi_x_mmc` commands for the
+[PCI SDHCI controller](drivers/udi_sdhci/).
+
+## Send a packet
+
 Network I/O follows a similar path. The [network mapper](host/minikernel/mapper/netmap_mk.c)
 connects the kernel's packet interface to `udi_nic`. The virtio network and
 Intel e1000 drivers transmit ARP requests and ICMP echoes through separate
 QEMU user networks.
+
+For USB Ethernet, [udi_cdce](drivers/udi_cdce/) uses the same network
+mapper and sends frames through the USB bus and NEC xHCI. QEMU exposes
+two configurations on one device. The [build](host/minikernel/build.sh)
+links a second kernel with `USBD_RNDIS_FIRST` enabled in `udi_usbd`.
+Every other object is shared. The launcher checks the selected protocol
+and MAC address for each boot.
 
 ## Follow a USB device
 
@@ -121,7 +149,7 @@ device. The minikernel provides an example of each host responsibility.
 | Initialization, allocation, timers and scheduling | [mk_osdep.c](host/minikernel/osdep/mk_osdep.c). The poll loop runs deferred allocations, regions, timers and interrupt work. |
 | Device I/O, DMA and interrupt dispatch | [mk_physio.c](host/minikernel/osdep/mk_physio.c). Review its address and coherency assumptions before adapting it. |
 | Bus discovery and resource assignment | [x86-64 PCI](host/minikernel/kernel/pci.c) and [RV64 PCI](host/minikernel/kernel/rv64/pci.c). The two guests get BAR assignments differently. |
-| Host class API | [Storage](host/minikernel/mapper/scsimap_mk.c), [network](host/minikernel/mapper/netmap_mk.c), [input](host/minikernel/mapper/inputmap_mk.c) and [RNG](host/minikernel/mapper/rngmap_mk.c) adapters. |
+| Host class API | [SCSI](host/minikernel/mapper/scsimap_mk.c), [block](host/minikernel/mapper/blkmap_mk.c), [network](host/minikernel/mapper/netmap_mk.c), [input](host/minikernel/mapper/inputmap_mk.c) and [RNG](host/minikernel/mapper/rngmap_mk.c) adapters. |
 | Selecting modules | The explicit source and property lists in [build.sh](host/minikernel/build.sh). |
 
 The [Linux userspace host](udiref-2001-09-30/env/linux-vfio/) provides

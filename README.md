@@ -4,10 +4,10 @@ UDI-X is a collection of portable C device drivers, a runtime and tools
 for the Uniform Driver Interface. It targets UDI 1.01 and adds experimental
 device interfaces for storage, networking, USB, display, input and more.
 
-**Experimental.** The public suite runs code from **23 of 54 packages**.
-Fourteen drivers run on both QEMU targets, one runs against a Linux NIC model
+**Experimental.** The public suite runs code from **28 of 54 packages**.
+Nineteen drivers run on both QEMU targets, one runs against a Linux NIC model
 and eight AC100 packages have driver fixtures or component tests. The
-remaining 31 packages have compile checks here. The [inventory](DRIVERS.md)
+remaining 26 packages have compile checks here. The [inventory](DRIVERS.md)
 lists earlier runs for all 54 packages, including hardware reports for 20.
 
 [Driver coverage](DRIVERS.md) · [Architecture](ARCHITECTURE.md) ·
@@ -27,15 +27,15 @@ cd udi-x
 make check
 ```
 
-The [minikernel](host/minikernel/README.md) boots nine times in QEMU.
-The first boot checks virtio block, AHCI, virtio network and Intel e1000.
-Four USB boots exercise storage, keyboard and mouse hot-plug through
-xHCI, EHCI, UHCI and OHCI. The other four boots check two NVMe namespaces,
-virtio entropy transfers, a virtio keyboard and mouse, and a virtio tablet.
-Expect **70 guest checks** and nine `RUN-QEMU` passes per architecture.
+The [minikernel](host/minikernel/README.md) runs **130 guest checks in
+14 QEMU boots** per architecture. The first boot checks virtio block, AHCI,
+virtio network and Intel e1000. The rest cover USB hot-plug on four
+controllers, USB Ethernet over CDC-ECM and RNDIS, MBR and GPT partitions,
+SD cards, NVMe, virtio RNG and virtio input. Expect 14 `RUN-QEMU` passes.
 
-The launcher creates disposable SATA and virtio disks and verifies every
-sector after the guest writes to them. USB and NVMe images stay read-only.
+The launcher verifies every sector of the disposable SATA and virtio disks
+after write tests. USB, NVMe and partition disks open read-only. SD cards
+use temporary snapshots, including a sparse 4 GiB image.
 **Never attach a real disk or an image you want to keep.** No guest OS,
 root privileges, physical devices or additional OS checkout are needed.
 
@@ -57,7 +57,10 @@ has a separate build directory with one serial log per boot.
 
 | Command | Coverage | Additional host requirements |
 |---|---|---|
-| `make check-usb` or `make check-usb-rv64` | Run the four USB boots on the selected architecture | Same as the corresponding kernel build |
+| `make check-usb` or `make check-usb-rv64` | Test hot-plug on four controllers and both USB Ethernet modes | Same as the corresponding kernel build |
+| `make check-usbnet` or `make check-usbnet-rv64` | Check USB Ethernet with CDC-ECM and RNDIS | Same as the corresponding kernel build |
+| `make check-sdcard` or `make check-sdcard-rv64` | Read SDSC and SDHC cards through PCI SDHCI | Same as the corresponding kernel build |
+| `make check-partitions` or `make check-partitions-rv64` | Verify MBR, logical partitions, GPT and recovery using the backup GPT | Same as the corresponding kernel build |
 | `make check-virtio` or `make check-virtio-rv64` | Test all four virtio drivers in this tree | Same as the corresponding kernel build |
 | `make check-nvme` or `make check-nvme-rv64` | Read two NVMe namespaces and verify both disk images | Same as the corresponding kernel build |
 | `make usb-models` | Test six simulated USB controllers and peripherals in isolation | GCC or Clang with ASan and UBSan |
