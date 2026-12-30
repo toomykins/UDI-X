@@ -702,7 +702,7 @@ typedef struct ehci_rdata {
 	udi_channel_t	intr_channel;
 	udi_index_t	n_intr_event_cb;
 	udi_boolean_t	intr_on;	/* interrupt attached */
-	udi_mgmt_cb_t	*detach_mgmt;	/* UNBIND, acked after the detach */
+	udi_mgmt_cb_t	*detach_mgmt;	/* UNBIND, acked when all is freed */
 	udi_cb_t	*tick_gcb;
 	ehci_page_t	pg[EHCI_NPAGE];
 
@@ -1447,7 +1447,7 @@ static void ep_kick(ehci_rdata_t *rd, udi_ubit8_t ei);
 static void kick_all(ehci_rdata_t *rd);
 static void chunk_after(ehci_rdata_t *rd, ehci_xfer_t *x);
 static void unbind_continue(ehci_rdata_t *rd);
-static void unbind_finish(ehci_rdata_t *rd, udi_mgmt_cb_t *m);
+static void unbind_finish(ehci_rdata_t *rd);
 static void attach_continue(ehci_rdata_t *rd, udi_status_t st);
 static void bind_finish(ehci_rdata_t *rd, udi_status_t st);
 static void ul_finish(ehci_rdata_t *rd, udi_ubit8_t ei);
@@ -1699,8 +1699,11 @@ flush_end(ehci_rdata_t *rd, ehci_walk_t *w)
 	}
 	w->busy = FALSE;
 	if (w->async) {
-		/* waiting for this: a doorbell, isochronous entries */
+		/* waiting for this: a doorbell, isochronous entries,
+		   an UNBIND */
 		ctrl_sched(rd);
+		if (rd->ep == NULL)
+			return FALSE;		/* unbound */
 		for (i = 0; i < EHCI_NEP; i++)
 			if (rd->ep[i].iso != NULL) {
 				sweep_req(rd, SW_ISO);
@@ -1767,6 +1770,8 @@ sweep_end(ehci_rdata_t *rd, ehci_walk_t *w)
 		iso_run(rd, FALSE);
 	if (want & SW_ISO)
 		unbind_continue(rd);
+	if (w->async && rd->dmgmt_cb != NULL)
+		ctrl_sched(rd);			/* an UNBIND waits for this */
 	return FALSE;
 }
 
@@ -3693,7 +3698,6 @@ stop_step(ehci_rdata_t *rd, udi_status_t st)
 {
 	ehci_eng_t *e = &rd->eng;
 	udi_ubit32_t op = rd->caplen;
-	udi_mgmt_cb_t *m;
 	udi_ubit8_t i;
 
 	if (rd->cstep++ == 0) {
@@ -3721,10 +3725,6 @@ stop_step(ehci_rdata_t *rd, udi_status_t st)
 		if (rd->ep[i].ul != UL_NONE)
 			ul_finish(rd, i);
 	sweep_req(rd, SW_ISO);		/* halted: rings drain at once */
-	if ((m = rd->dmgmt_cb) != NULL) {
-		rd->dmgmt_cb = NULL;
-		unbind_finish(rd, m);
-	}
 	unbind_continue(rd);
 	ctrl_sched(rd);
 }
@@ -4083,6 +4083,9 @@ ctrl_sched(ehci_rdata_t *rd)
 	} else if (rd->want_poll && rd->attached) {
 		rd->want_poll = FALSE;
 		ctrl_start(rd, C_POLL);
+	} else if (rd->dmgmt_cb != NULL && !rd->hc_running &&
+		   links_published(rd) && !rd->w_sweep.busy) {
+		unbind_finish(rd);
 	}
 }
 
@@ -4789,19 +4792,21 @@ ehci_devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t mgmt_op,
 
 	(void)parent_id;
 	if (mgmt_op == UDI_DMGMT_UNBIND) {
-		if (rd->tick_gcb != NULL && rd->attached) {
+		if (rd->bind_gcb == NULL || rd->dmgmt_cb != NULL) {
+			udi_devmgmt_ack(cb, 0, UDI_OK);
+			return;
+		}
+		if (rd->attached) {
 			udi_timer_cancel(rd->tick_gcb);
 			rd->attached = FALSE;
 		}
-		if (rd->hc_running && rd->dmgmt_cb == NULL) {
-			/* no DMA into our pages once they are gone;
-			   CONFIGFLAG 0 gives the ports to the companions */
-			rd->dmgmt_cb = cb;
-			rd->want_stop = TRUE;
-			ctrl_sched(rd);
-			return;
-		}
-		unbind_finish(rd, cb);
+		/* no DMA into our pages once they are gone; CONFIGFLAG 0
+		   gives the ports to the companions.  ctrl_sched goes on
+		   once the engine and the syncs are idle. */
+		rd->dmgmt_cb = cb;
+		rd->want_init = FALSE;
+		rd->want_stop = rd->hc_running;
+		ctrl_sched(rd);
 		return;
 	}
 	if (mgmt_op == UDI_DMGMT_PREPARE_TO_SUSPEND ||
@@ -5216,8 +5221,9 @@ bind_event_cb(udi_cb_t *gcb, udi_cb_t *new_cb)
 }
 
 /*
- * UNBIND, the controller halted: detach the interrupt before the ack.
- * The bridge mapper's ISR otherwise keeps delivering intr_event_inds to
+ * UNBIND, the controller halted and nothing running: detach the
+ * interrupt, unbind from the bridge, free everything, ack.  Without the
+ * detach the bridge mapper's ISR keeps delivering intr_event_inds to
  * a region the MA is destroying (a double free of the region data, seen
  * in about one usbnet-on-ehci run in five).  As drivers/udi_ohci.
  */
@@ -5232,32 +5238,59 @@ unbind_detach(udi_cb_t *gcb, udi_cb_t *new_cb)
 }
 
 static void
-unbind_finish(ehci_rdata_t *rd, udi_mgmt_cb_t *m)
+unbind_finish(ehci_rdata_t *rd)
 {
-	if (!rd->intr_on || rd->detach_mgmt != NULL) {
-		udi_devmgmt_ack(m, 0, UDI_OK);
-		return;
-	}
-	rd->detach_mgmt = m;
-	udi_cb_alloc(unbind_detach, rd->bind_gcb, EHCI_CB_INTR_DETACH,
-		     rd->bind_gcb->channel);
+	rd->detach_mgmt = rd->dmgmt_cb;
+	rd->dmgmt_cb = NULL;
+	if (rd->intr_on)
+		udi_cb_alloc(unbind_detach, rd->bind_gcb, EHCI_CB_INTR_DETACH,
+			     rd->bind_gcb->channel);
+	else
+		udi_bus_unbind_req(UDI_MCB(rd->bind_gcb, udi_bus_bind_cb_t));
 }
 
 static void
 ehci_intr_detach_ack(udi_intr_detach_cb_t *cb)
 {
 	ehci_rdata_t *rd = UDI_GCB(cb)->context;
-	udi_mgmt_cb_t *m = rd->detach_mgmt;
 
 	udi_cb_free(UDI_GCB(cb));
-	rd->intr_on = FALSE;
+	rd->intr_on = FALSE;	/* the event cbs came back with the detach */
+	udi_bus_unbind_req(UDI_MCB(rd->bind_gcb, udi_bus_bind_cb_t));
+}
+
+static void
+ehci_bus_unbind_ack(udi_bus_bind_cb_t *cb)
+{
+	ehci_rdata_t *rd = UDI_GCB(cb)->context;
+	udi_mgmt_cb_t *m = rd->detach_mgmt;
+	unsigned i;
+
 	rd->detach_mgmt = NULL;
-	/* the event cbs came back with the detach; the channel we
-	   spawned for them is ours to close */
+	rd->bind_gcb = NULL;
+	udi_cb_free(UDI_GCB(cb));
 	udi_channel_close(rd->intr_channel);
 	rd->intr_channel = UDI_NULL_CHANNEL;
-	if (m != NULL)
-		udi_devmgmt_ack(m, 0, UDI_OK);
+	for (i = 0; i < EHCI_NPAGE; i++)
+		udi_dma_free(rd->pg[i].dmah);
+	udi_dma_constraints_free(rd->constraints);
+	udi_buf_path_free(rd->buf_path);
+	/* (rd->isr went to the bridge with udi_intr_attach_req) */
+	udi_pio_unmap(rd->mmio);
+	if (!rd->platform)
+		udi_pio_unmap(rd->cfg);
+	udi_mem_free(rd->eng.mem);
+	udi_cb_free(rd->eng.gcb);
+	udi_cb_free(rd->tick_gcb);
+	udi_cb_free(rd->w_sweep.gcb);
+	udi_cb_free(rd->w_flush.gcb);
+	rd->step = S_CMD;		/* ctrl_sched: nothing runs now */
+	rd->w_sweep.gcb = rd->w_flush.gcb = NULL;
+	udi_mem_free(rd->ep);
+	udi_mem_free(rd->xf);
+	rd->ep = NULL;
+	rd->xf = NULL;
+	udi_devmgmt_ack(m, 0, UDI_OK);
 }
 
 #endif /* !EHCI_HANDOFF_ONLY */
@@ -5277,11 +5310,13 @@ ehci_final_cleanup_req(udi_mgmt_cb_t *cb)
 	udi_final_cleanup_ack(cb);
 }
 
+#ifdef EHCI_HANDOFF_ONLY
 static void
 ehci_bus_unbind_ack(udi_bus_bind_cb_t *cb)
 {
 	(void)cb;
 }
+#endif
 
 /* ---- init tables -------------------------------------------------------- */
 

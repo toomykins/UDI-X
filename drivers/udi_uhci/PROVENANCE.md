@@ -45,7 +45,8 @@ retains the upstream attribution from OpenBSD `sys/dev/usb`.
     `drivers/udi_atl1e/atl1e.c`, this project's own driver);
   - the `udi_usbhc` provider ops;
   - child enumeration;
-  - devmgmt. Unbind halts the controller, then detaches the interrupt.
+  - devmgmt. Unbind halts the controller, detaches the interrupt and
+    frees everything.
 - The register-script PIO interpreter (`vm_list`) and its engine. Both
   come from `drivers/udi_atl1e`, extended with 16-bit read, poll and
   read-modify-write ops.
@@ -96,6 +97,8 @@ Not tested:
 - Low speed: QEMU 8.2.2 has no low-speed device.
 - Isochronous transfers.
 - The ICH7 IDs 8086:27c8 to 27cb: QEMU has no such model.
+- `vt82c686b-usb-uhci`, 1106:3038. It exists only on MIPS and PowerPC boards of
+  QEMU and is not matched here.
 
 Limits:
 

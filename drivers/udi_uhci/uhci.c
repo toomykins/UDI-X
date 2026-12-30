@@ -475,7 +475,7 @@ typedef struct uhci_rdata {
 	udi_ubit8_t	port_tries;
 	udi_ubit16_t	portsc[UHCI_NPORT];
 	udi_mgmt_cb_t	*dmgmt_cb;	/* UNBIND waiting for the stop */
-	udi_mgmt_cb_t	*detach_mgmt;	/* UNBIND, acked after the detach */
+	udi_mgmt_cb_t	*detach_mgmt;	/* UNBIND, acked when all is freed */
 	udi_boolean_t	intr_on;	/* interrupt attached */
 
 	/* controller */
@@ -2388,11 +2388,12 @@ stop_step(uhci_rdata_t *rd, udi_status_t st)
 	rd->stopping = FALSE;
 	q_flush(rd);
 	iso_run(rd, FALSE);		/* halted: rings drain at once */
+	unbind_continue(rd);
 	if ((m = rd->dmgmt_cb) != NULL) {
 		rd->dmgmt_cb = NULL;
 		unbind_finish(rd, m);
+		return;
 	}
-	unbind_continue(rd);
 	ctrl_sched(rd);
 }
 
@@ -2635,6 +2636,8 @@ hc_error(uhci_rdata_t *rd, udi_ubit16_t sts)
 			 (unsigned)sts);
 	rd->want_stop = TRUE;
 	ctrl_sched(rd);
+	if (rd->ep == NULL)
+		return;			/* that finished an UNBIND */
 	for (i = 0; i < UHCI_NEP; i++)
 		if (rd->ep[i].state == EP_OPEN)
 			(void)ep_abort_all(rd, i, UDI_USB_ERROR);
@@ -3174,10 +3177,12 @@ uhci_devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t mgmt_op, udi_ubit8_t parent_id)
 	uhci_rdata_t *rd = UDI_GCB(cb)->context;
 
 	(void)parent_id;
-	if (mgmt_op == UDI_DMGMT_UNBIND && rd->hc_running &&
-	    rd->dmgmt_cb == NULL) {
-		/* no DMA into our pages after they are gone */
+	if (mgmt_op == UDI_DMGMT_UNBIND && rd->bind_gcb != NULL &&
+	    rd->dmgmt_cb == NULL && rd->detach_mgmt == NULL) {
+		/* halted or not, this waits until the CTRL engine is idle:
+		   no DMA into our pages after they are gone */
 		rd->dmgmt_cb = cb;
+		rd->want_init = FALSE;
 		rd->want_stop = TRUE;
 		ctrl_sched(rd);
 		return;
@@ -3186,10 +3191,6 @@ uhci_devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t mgmt_op, udi_ubit8_t parent_id)
 	    mgmt_op == UDI_DMGMT_SUSPEND) {
 		/* udi_usbhc 0.91 "Power": no suspend yet, keep us running */
 		udi_devmgmt_ack(cb, 0, UDI_STAT_NOT_SUPPORTED);
-		return;
-	}
-	if (mgmt_op == UDI_DMGMT_UNBIND) {
-		unbind_finish(rd, cb);
 		return;
 	}
 	udi_devmgmt_ack(cb, 0, UDI_OK);
@@ -3467,17 +3468,12 @@ bind_event_cb(udi_cb_t *gcb, udi_cb_t *new_cb)
 				   udi_channel_event_cb_t), UDI_OK);
 }
 
-static void
-uhci_bus_unbind_ack(udi_bus_bind_cb_t *cb)
-{
-	(void)cb;
-}
-
 /*
- * UNBIND, the controller halted: end the tick and detach the interrupt
- * before the ack.  Otherwise the bridge mapper keeps running isr_list for
- * every interrupt on a line that others share, with a handle that is freed
- * with this region.  As drivers/udi_ehci.
+ * UNBIND, the controller halted and the CTRL engine idle: end the tick,
+ * detach the interrupt, unbind from the bridge, free everything, ack.
+ * Without the detach the bridge mapper keeps running isr_list for every
+ * interrupt on a line that others share, with a handle that is freed with
+ * this region.  As drivers/udi_em.
  */
 static void
 unbind_detach(udi_cb_t *gcb, udi_cb_t *new_cb)
@@ -3493,32 +3489,54 @@ static void
 unbind_finish(uhci_rdata_t *rd, udi_mgmt_cb_t *m)
 {
 	/* the repeating tick must not outlive the region */
-	if (rd->tick_gcb != NULL)
-		udi_timer_cancel(rd->tick_gcb);
-	if (!rd->intr_on || rd->detach_mgmt != NULL) {
-		udi_devmgmt_ack(m, 0, UDI_OK);
-		return;
-	}
+	udi_timer_cancel(rd->tick_gcb);
 	rd->detach_mgmt = m;
-	udi_cb_alloc(unbind_detach, rd->bind_gcb, UHCI_CB_INTR_DETACH,
-		     rd->bind_gcb->channel);
+	if (rd->intr_on)
+		udi_cb_alloc(unbind_detach, rd->bind_gcb, UHCI_CB_INTR_DETACH,
+			     rd->bind_gcb->channel);
+	else
+		udi_bus_unbind_req(UDI_MCB(rd->bind_gcb, udi_bus_bind_cb_t));
 }
 
 static void
 uhci_intr_detach_ack(udi_intr_detach_cb_t *cb)
 {
 	uhci_rdata_t *rd = UDI_GCB(cb)->context;
-	udi_mgmt_cb_t *m = rd->detach_mgmt;
 
 	udi_cb_free(UDI_GCB(cb));
-	rd->intr_on = FALSE;
+	rd->intr_on = FALSE;	/* the event cbs came back with the detach */
+	udi_bus_unbind_req(UDI_MCB(rd->bind_gcb, udi_bus_bind_cb_t));
+}
+
+static void
+uhci_bus_unbind_ack(udi_bus_bind_cb_t *cb)
+{
+	uhci_rdata_t *rd = UDI_GCB(cb)->context;
+	udi_mgmt_cb_t *m = rd->detach_mgmt;
+	unsigned i;
+
 	rd->detach_mgmt = NULL;
-	/* the event cbs came back with the detach; the channel we spawned
-	   for them is ours to close */
+	rd->bind_gcb = NULL;
+	udi_cb_free(UDI_GCB(cb));
 	udi_channel_close(rd->intr_channel);
 	rd->intr_channel = UDI_NULL_CHANNEL;
-	if (m != NULL)
-		udi_devmgmt_ack(m, 0, UDI_OK);
+	for (i = 0; i < UHCI_NPAGE; i++)
+		udi_dma_free(rd->pg[i].dmah);
+	udi_dma_constraints_free(rd->constraints);
+	udi_buf_path_free(rd->buf_path);
+	/* (rd->isr went to the bridge with udi_intr_attach_req) */
+	udi_pio_unmap(rd->io);
+	udi_pio_unmap(rd->cfg);
+	udi_mem_free(rd->eng.mem);
+	udi_cb_free(rd->eng.gcb);
+	rd->eng.gcb = NULL;		/* ctrl_sched: nothing runs now */
+	udi_cb_free(rd->tick_gcb);
+	rd->tick_gcb = NULL;
+	udi_mem_free(rd->ep);
+	udi_mem_free(rd->xf);
+	rd->ep = NULL;
+	rd->xf = NULL;
+	udi_devmgmt_ack(m, 0, UDI_OK);
 }
 
 /* ---- init tables -------------------------------------------------------- */
