@@ -7,8 +7,8 @@
  * (HD).  Transport, initialisation and virtqueues are the shared library
  * in drivers/virtio.  Strict ISO C90, one region.
  *
- * Scope: read-only, target 0 LUN 0, a direct-access device.  At bind the
- * driver sends its own INQUIRY; only a connected device of type 0 is
+ * Scope: read-only, target 0 LUN 0, a disk or a CD/DVD drive.  At bind the
+ * driver sends its own INQUIRY; only a connected device of type 0 or 5 is
  * enumerated.  The PD's commands run one at a time, in order, on the
  * first request queue.  The control and event queues are set up, as the
  * device wants, but not used: no task management (ctl requests are
@@ -106,6 +106,8 @@
 #define SCSI_ASC_WP		0x27	/* write protected */
 #define SCSI_FIXED_SENSE	18
 #define SCSI_INQ_LEN		36
+#define SCSI_TYPE_DISK		0x00	/* peripheral qualifier 0: connected */
+#define SCSI_TYPE_CDROM		0x05
 
 /* ---- the driver --------------------------------------------------------- */
 
@@ -376,8 +378,8 @@ probe_done(vs_rdata_t *rd, udi_boolean_t ok)
 
 	if (ok)
 		udi_memcpy(rd->inq, rd->pg[1].va, SCSI_INQ_LEN);
-	/* peripheral qualifier 0 (connected), type 0 (direct access) */
-	rd->present = ok && rd->inq[0] == 0;
+	rd->present = ok && (rd->inq[0] == SCSI_TYPE_DISK ||
+			     rd->inq[0] == SCSI_TYPE_CDROM);
 	rd->probed = TRUE;
 	if (!rd->present)
 		udi_debug_printf("vioscsi: no disk at target 0 LUN 0\n");
@@ -471,14 +473,27 @@ command_done(vs_rdata_t *rd, udi_ubit32_t used)
 	data_copy(rd);
 }
 
-/* 0 if the CDB may go to the device, else the ASC to refuse it with */
+/* 0 if the CDB may go to a device of this type, else the ASC to refuse it
+ * with */
 static udi_ubit8_t
-cdb_check(const udi_ubit8_t *c, udi_ubit8_t len)
+cdb_check(udi_ubit8_t type, const udi_ubit8_t *c, udi_ubit8_t len)
 {
 	udi_ubit8_t need;
 
 	if (len == 0)
 		return SCSI_ASC_FIELD;
+	if (type == SCSI_TYPE_CDROM)
+		switch (c[0]) {		/* MMC: none of these writes */
+		case 0x1B:		/* START STOP UNIT */
+		case 0x1E:		/* PREVENT ALLOW MEDIUM REMOVAL */
+			return len == 6 ? 0 : SCSI_ASC_FIELD;
+		case 0x43:		/* READ TOC/PMA/ATIP */
+		case 0x46:		/* GET CONFIGURATION */
+		case 0x4A:		/* GET EVENT STATUS NOTIFICATION */
+			return len == 10 ? 0 : SCSI_ASC_FIELD;
+		default:
+			break;
+		}
 	switch (c[0]) {
 	case 0x00:			/* TEST UNIT READY */
 	case 0x03:			/* REQUEST SENSE */
@@ -534,7 +549,7 @@ next_io(vs_rdata_t *rd)
 			UDI_STAT_HW_PROBLEM, 0);
 		return;
 	}
-	asc = cdb_check(io->cdb_ptr, io->cdb_len);
+	asc = cdb_check(rd->inq[0], io->cdb_ptr, io->cdb_len);
 	if (asc == 0 && (io->flags & UDI_SCSI_DATA_OUT))
 		asc = SCSI_ASC_FIELD;	/* none of these takes data */
 	if (asc != 0) {
@@ -824,7 +839,7 @@ enum_answer(vs_rdata_t *rd, udi_enumerate_cb_t *cb)
 	a->attr_length = 8;
 	a->attr_type = UDI_ATTR_ARRAY8;
 	a++;
-	attr32(a++, "scsi_dev_type", 0);
+	attr32(a++, "scsi_dev_type", rd->inq[0]);
 	attr32(a++, "scsi_dev_pqual", 0);
 	attr_str(a++, "scsi_vendor_id", rd->inq + 8, 8);
 	attr_str(a++, "scsi_product_id", rd->inq + 16, 16);

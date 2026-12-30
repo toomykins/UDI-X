@@ -12,7 +12,8 @@ follows the queue and teardown conventions of [udi_vioblk](../udi_vioblk/).
 * Read-only. Commands that write, and any command `cdb_check()` does not
   list (SYNCHRONIZE CACHE and REPORT LUNS among them), are refused with sense
   data and never reach the device.
-* Target 0, LUN 0, direct-access devices only. There is no bus scan.
+* Target 0, LUN 0 only, a disk or a CD/DVD drive. There is no bus scan. A
+  drive also gets the MMC commands that [udi_sr](../udi_sr/) uses.
 * One command at a time, at most 64 KiB, or less if the device's `seg_max`
   or `max_sectors` says so. The driver refuses larger requests.
 * No task management, aborts, hot-plug, capacity change events or
@@ -24,5 +25,5 @@ follows the queue and teardown conventions of [udi_vioblk](../udi_vioblk/).
   one, QEMU reports an impossible (negative) residual, and the driver fails the
   command with `UDI_STAT_HW_PROBLEM`.
 
-Tested with QEMU's `virtio-scsi-pci` and `scsi-hd` on x86-64, RV64 and AArch64.
+Tested with QEMU's `virtio-scsi-pci`, `scsi-hd` and `scsi-cd` on x86-64, RV64 and AArch64.
 The timeout and device removal paths have not been exercised.
