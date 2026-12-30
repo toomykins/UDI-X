@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# The test driver of this group. The identities are those of test.c: "PC"
+# (0x5043) and the PnP number.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 ISA bus test driver
+supplier 1
+contact 2
+name 3
+shortname isaprobe
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_gio 0x101
+
+meta 1 udi_bridge
+meta 2 udi_gio
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_gio provider: one child
+
+message 101 PC floppy controller
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x5043 pci_device_id ubit32 0x0700
+message 102 Sound Blaster 16
+device 102 1 bus_type string pci pci_vendor_id ubit32 0x5043 pci_device_id ubit32 0xB003
+message 103 VGA text window
+device 103 1 bus_type string pci pci_vendor_id ubit32 0x5043 pci_device_id ubit32 0x0900
+
+message 200 ISA resources
+message 201 Interrupt line
+message 202 The interrupt line that the card uses.
+message 203 DMA channel
+message 204 The lowest DMA channel that the card uses.
+message 205 Second DMA channel
+message 206 The other DMA channel, if the card has two.
+custom %isa_irq0 device_optional 201 202 200 ubit32 5 range 1 15 1 0
+custom %isa_dma0 device_optional 203 204 200 ubit32 2 mutex 0 1 2 3 5 6 7 end 0
+custom %isa_dma1 device_optional 205 206 200 ubit32 5 mutex 0 1 2 3 5 6 7 end 0
+
+module isaprobe
+region 0
+
+source_files probe.c probe.h ../../../../drivers/common/isadma/isadma.c

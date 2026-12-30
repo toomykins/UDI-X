@@ -137,6 +137,10 @@ mk_mmio_map(mk_u64 pa, mk_u64 len)
 {
 	mk_u64 a, *pdpt, *pd;
 
+	/* ISA memory shares its large page with the kernel. The MTRRs that the
+	 * firmware sets keep it uncached. */
+	if (pa + len <= 0x100000)
+		return (void *)pa;
 	for (a = pa & ~0x1FFFFFUL; a < pa + len; a += 0x200000UL) {
 		unsigned long i4 = (a >> 39) & 511, i3 = (a >> 30) & 511,
 			      i2 = (a >> 21) & 511;

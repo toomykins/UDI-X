@@ -1,0 +1,5 @@
+# Read by the Makefile, build.sh, run-group.sh, tools/driver_matrix.py and
+# tools/export_source.py. The format is in groups/README.md. No package: the
+# driver here is a test fixture.
+archs     x86_64
+variants  wrongdma

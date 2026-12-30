@@ -151,8 +151,10 @@ def read_coverage(path, where_key):
     archs = head.get(where_key, "").split()
     if (not archs or where_key == "archs" and not set(archs) <= ARCHS.keys() or
             len(set(archs)) != len(archs) or
-            not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name) or not packages):
-        raise SystemExit(f"{path}: want a lower-case name, {where_key} and at least one package")
+            not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name)):
+        raise SystemExit(f"{path}: want a lower-case name and {where_key}")
+    if where_key == "boards" and not packages:
+        raise SystemExit(f"{path}: want at least one package")
     if not (path.parent / "README.md").is_file():
         raise SystemExit(f"{path.parent} has no README.md")
     if where_key == "boards":
@@ -326,7 +328,7 @@ Draft interfaces can change. Each package remains experimental.
     for name, (archs, keys) in DROP_INS.items():
         lines.append(f"| [`{name}`](host/minikernel/groups/{name}/README.md) | "
                      f"{', '.join(ARCHS[arch] for arch in archs)} | "
-                     f"{', '.join(f'`udi_{key}`' for key in keys)} |")
+                     f"{', '.join(f'`udi_{key}`' for key in keys) or 'None'} |")
     lines.extend(["", "## QEMU qtest tests", "",
                   "Each directory under `tests/qtest/` is one test. Its README lists the checks.",
                   "Run it with `make check-qtest GROUP=NAME`.",
