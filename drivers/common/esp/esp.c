@@ -162,6 +162,7 @@ typedef struct esp {
 	udi_ubit32_t	len, done;
 	udi_ubit32_t	at, chunk;	/* the DMA transfer: window offset, length */
 	udi_boolean_t	surplus;	/* the target had more */
+	udi_boolean_t	odd;		/* the chunk's last byte is in ESP_M_ODD */
 	udi_ubit8_t	status;
 	udi_status_t	why;		/* recover(): fail it with this */
 
@@ -580,6 +581,8 @@ data_stored(udi_cb_t *gcb, udi_buf_t *buf)
 static void
 data_arrived(esp_t *e)
 {
+	if (e->odd)
+		e->window[e->at + e->chunk - 1] = (udi_ubit8_t)(e->mem[ESP_M_ODD] & 0xFF);
 	if (e->job != J_IO) {
 		e->done += e->chunk;
 		follow_phase(e);
@@ -596,12 +599,17 @@ data_arrived(esp_t *e)
  * chip and the DMA engine both count. Going out, the engine is ahead by what
  * the chip has in its FIFO. QEMU 8.2 clears the chip's counter even if there
  * was less data. So believe the one that has more left.
+ *
+ * Coming in, the last byte of an odd number can stay in the FIFO for good. It
+ * follows those that the engine moved. Sources differ on whether the chip has
+ * counted it.
  */
 static void
 transfer_over(esp_t *e)
 {
-	udi_ubit32_t left = e->mem[ESP_M_TC] + e->mem[ESP_M_FIFO];
-	udi_boolean_t in = e->mem[ESP_M_IN] != 0;
+	udi_ubit32_t tc = e->mem[ESP_M_TC], fifo = e->mem[ESP_M_FIFO];
+	udi_ubit32_t left = e->mem[ESP_M_LEFT];
+	udi_boolean_t in = e->mem[ESP_M_IN] != 0, ok = TRUE;
 
 	if (e->mem[ESP_M_DMA] != 0) {
 		udi_debug_printf("udi_esp: DMA error (%x)\n",
@@ -613,12 +621,19 @@ transfer_over(esp_t *e)
 		follow_phase(e);
 		return;
 	}
-	if (left < e->mem[ESP_M_LEFT])
-		left = e->mem[ESP_M_LEFT];
-	if (left > e->chunk || (in && e->mem[ESP_M_FIFO] > 1)) {
+	e->odd = in && fifo == 1;
+	if (e->odd) {
+		ok = left > 0 && (tc == left || tc + 1 == left);
+		if (ok)
+			left--;
+	} else {
+		ok = !in || fifo == 0;
+		if (left < tc + fifo)
+			left = tc + fifo;
+	}
+	if (!ok || left > e->chunk) {
 		udi_debug_printf("udi_esp: %u of %u bytes left, %u in the FIFO\n",
-				 (unsigned)left, (unsigned)e->chunk,
-				 (unsigned)e->mem[ESP_M_FIFO]);
+				 (unsigned)left, (unsigned)e->chunk, (unsigned)fifo);
 		recover(e, UDI_STAT_HW_PROBLEM);
 		return;
 	}

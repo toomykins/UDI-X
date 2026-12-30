@@ -14,10 +14,9 @@
  *                  ESP_M_IN (1: to memory), with the engine stopped
  *   FE_DMA_GO      start it. The chip already has its command
  *   FE_DMA_END     after the chip's interrupt: get everything it received into
- *                  memory and stop the engine. Leave the bytes that the
- *                  engine did not move in ESP_M_LEFT (0 if it cannot tell) and
- *                  its error bits, or 0, in ESP_M_DMA. R2 holds the chip's
- *                  transfer counter
+ *                  memory and stop the engine. Leave the number of bytes that
+ *                  the engine did not move in ESP_M_LEFT and its error bits,
+ *                  or 0, in ESP_M_DMA. R2 holds the chip's transfer counter
  *
  * They may use R0 to R6 and labels from 32 on. R4 keeps its value from
  * FE_DMA_SETUP to FE_DMA_GO. The two lists are then

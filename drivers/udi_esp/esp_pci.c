@@ -77,8 +77,9 @@
 /*
  * To memory, the chip's interrupt can come before the last bytes are there:
  *  - the chip's counter (R2) is 0: the engine finishes by itself. Wait for it;
- *  - else the target sent less. The engine does not know that this is the end
- *    and has to be told, once the chip has passed on all it can.
+ *  - else, or if it does not finish, the target sent less. The engine does not
+ *    know that this is the end and has to be told, once the chip has passed on
+ *    all it can.
  * Reading DMA_STAT clears it, so R5 collects the bits.
  */
 #define FE_DMA_END \
@@ -91,7 +92,7 @@
 	P_IN4(R0, DMA_STAT), P_ORR(R5, R0), \
 	P_AND(R0, STAT_DONE | STAT_BAD), P_SKIPZ(R0), P_BR(39), \
 	P_USEC(1), P_DEC(R3), P_SKIPZ(R3), P_BR(32), \
-	P_BR(39), \
+	P_IMM(R3, FLUSH_USEC), \
 	\
 	P_LABEL(34), \
 	P_IN(R0, ESP_FFLAGS), P_AND(R0, 0x1E), P_SKIPNZ(R0), P_BR(35), \

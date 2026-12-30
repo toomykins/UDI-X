@@ -15,9 +15,10 @@ Hardware facts come from:
 
 * the NCR 53C90 family hardware manual, a text copy named `NCR53C9X.txt`
 * the register definitions in NetBSD's `ncr53c9xreg.h` and `pcscpreg.h`, and
-  the order of the DMA commands in its `pcscp.c` (BSD licence)
-* the register definitions in Linux's `am53c974.c` and `esp_scsi.h` (GPL,
-  read for facts only)
+  the order of the DMA commands and the odd last byte in its `pcscp.c` (BSD
+  licence)
+* the register definitions in Linux's `am53c974.c` and `esp_scsi.h`, and what
+  `am53c974.c` says about the chip's flaws (GPL, read for facts only)
 * the behaviour of QEMU 8.2.2's `esp.c` and `esp-pci.c` (read for facts only)
 
 AMD's own data sheet was not available. SCSI-2 supplied the phases, messages
@@ -47,9 +48,13 @@ Never tested on real hardware.
 
 ## Not exercised
 
-* QEMU clears the chip's transfer counter after short data, so the normal
-  tests do not reach the DMA engine's BLAST command. The group passes with a
-  driver changed to use it for all input, which is not proof for a real chip.
-* The odd last byte that a real chip keeps in its FIFO.
-* 16-byte CDBs by DMA selection on a real chip.
+* QEMU accepts the DMA engine's BLAST command, which short input needs, but
+  has nothing to do for it. That is not proof for a real chip.
+* The odd last byte that a real chip can keep in its FIFO. The driver was
+  tried with changes that imitate it. NetBSD and Linux disagree on whether the
+  chip's counter includes that byte, and the driver accepts both.
+* CDBs by DMA selection on a real chip. NetBSD's driver does the same. Linux
+  loads the FIFO instead, because it sees spurious DMA completion interrupts.
+  This driver only looks at the chip's own interrupt bit and never enables
+  the engine's.
 * Parity, gross and DMA errors, and resets by another initiator.
