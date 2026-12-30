@@ -933,6 +933,11 @@ scsi_unbind_req(udi_scsi_bind_cb_t *cb)
 	udi_scsi_io_cb_t *io;
 	udi_ubit8_t n, k = 0;
 
+	if (!u->bound) {
+		/* A client whose bind was refused may send this too. */
+		udi_scsi_unbind_ack(cb);
+		return;
+	}
 	u->bound = FALSE;
 	e->n_bound--;
 	for (n = 0; n < e->q_n; n++) {
