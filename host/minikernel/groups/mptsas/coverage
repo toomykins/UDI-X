@@ -1,0 +1,5 @@
+archs     x86_64 rv64 arm64
+variants  badimage dead
+package   udi_mptsas
+category  Storage
+history   QEMU disks, CD, aborts and resets
