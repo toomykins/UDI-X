@@ -1,0 +1,6 @@
+# The format is in groups/README.md.
+archs     x86_64
+variants  piix3 badimage
+targets   check-ata
+package   udi_ata
+history   QEMU PIIX3 and PIIX4 IDE, CompactFlash

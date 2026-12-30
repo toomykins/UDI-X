@@ -37,3 +37,26 @@ The SCSI translation, read-only gate, ATAPI autosense and IDENTIFY
 parsing were moved (unchanged in behaviour) to `drivers/common/sat/sat.c`,
 shared with drivers/udi_ahci; ata.c keeps the channel engine and is the
 transport for that layer (see sat.h).
+
+## Tests in QEMU 8.2.2, x86-64
+
+| Device | Test |
+|---|---|
+| PIIX3 IDE of the `pc` machine (8086:7010), `ide-hd`, `ide-cd` | `make check-ata`, read-only build |
+| The same with `ide-cf` | `ata-pci.piix3`, writable build |
+| `-M q35 -device piix4-ide` (8086:7111), `ide-cf`, `ide-hd`, `ide-cd` | `ata-pci`, writable build |
+
+See [the group](../../host/minikernel/groups/ata-pci/README.md). A
+CompactFlash card identifies itself with 848Ah in word 0 of IDENTIFY DEVICE
+(ATA-7). `sat.c` rejects other devices with bit 15 set as no ATA disk.
+QEMU's `hw/ide` was read to learn what its models do.
+
+Not tested here:
+
+- The ICH7 IDs and native PCI mode with its interrupt masking. QEMU's PIIX
+  functions are always in compatibility mode.
+- PIO data transfers of disks, the change to PIO after bus master errors,
+  and ATAPI DMA, which the driver does not use.
+- CMD646 (1095:0646), VIA (1106:0571) and SiI3112 (1095:3112) are not
+  supported. QEMU 8.2.2 has them only for Alpha, SPARC64, HP-PA, PowerPC and
+  MIPS machines, where the minikernel does not run.
