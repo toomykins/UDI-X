@@ -1,0 +1,5 @@
+# The format is in groups/README.md. QEMU has no virtio-vga for AArch64.
+archs     x86_64 rv64
+variants  layout nomem silent
+targets   check-display check-virtio
+package   udi_viogpu
