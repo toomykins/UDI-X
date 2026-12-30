@@ -340,17 +340,18 @@ reset(void)
 static void
 strap(void)
 {
-	if (!ASK(START, SHORT, UDI_STAT_HW_PROBLEM, 0, SHORT) ||
-	    !ASK(RESET_NOW, 0, UDI_STAT_HW_PROBLEM, 0, SHORT) ||
-	    !ASK(SET_TIMEOUT, 3600, UDI_OK, 0, 3600) || !ASK(STOP, 0, UDI_OK, 0, 3600))
+	if (!ASK(START, SHORT, UDI_STAT_HW_PROBLEM, 0, SHORT) || !mk_host("halted 2", 0, 0) ||
+	    !ASK(RESET_NOW, 0, UDI_STAT_HW_PROBLEM, 0, SHORT) || !mk_host("halted 2", 0, 0))
 		return;
 	run_for(3500);
 	if (second_timeout())
 		mk_fail("tco: the timer runs in spite of the strap");
-	else if (mk_host("halted 3", 0, 0) && mk_host("quiet", 0, 0))
+	else if (ASK(SET_TIMEOUT, 3600, UDI_OK, 0, 3600) && ASK(STOP, 0, UDI_OK, 0, 3600) &&
+		 mk_host("halted 3", 0, 0) && mk_host("quiet", 0, 0))
 		mk_pass("tco START and RESET_NOW fail if No Reboot cannot be cleared");
 }
 
+/* One failed bind. The driver must notice before it touches the timer. */
 static int
 refuses(const char *what, unsigned long *grown)
 {
