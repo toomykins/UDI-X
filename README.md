@@ -4,14 +4,16 @@ UDI-X is a collection of portable C device drivers, a runtime and tools
 for the Uniform Driver Interface. It targets UDI 1.01 and adds experimental
 device interfaces for storage, networking, USB, display, input and more.
 
-**Experimental.** The public suite runs code from **38 of 57 packages**.
+**Experimental.** The public suite runs code from **46 of 58 packages**.
 
-* **28 drivers** run against QEMU devices. Of these, 25 run on x86-64,
-  RV64 and AArch64. Three require the x86 PC.
+* **29 drivers** run in a guest against QEMU devices. Of these, 26 run on
+  x86-64, RV64 and AArch64. Three require the x86 PC.
+* **7 drivers** for Arm boards run against QEMU's device models from a
+  [host process](host/qtest/README.md), without a guest CPU.
 * **10 packages** have other tests. Fixtures exercise the RAM disk and
   five AC100 drivers, a Linux mock runs one NIC driver and three AC100
   packages have component tests only.
-* **[19 packages are compile only](DRIVERS.md#compile-only-packages)**.
+* **[12 packages are compile only](DRIVERS.md#compile-only-packages)**.
   This checkout has no runtime tests for them.
 
 See the **Public suite** column in the [driver inventory](DRIVERS.md) for
@@ -91,6 +93,7 @@ Only `check-ata` and `check-pc` are exclusive to x86-64.
 | `make check-ata` | Test PIIX IDE disks and ATAPI drives | x86-64 guest and sparse file support |
 | `make check-pc` | Test PS/2 keyboard, mouse and CMOS clock | x86-64 guest |
 | `make check-group GROUP=edu` | Build and boot one [drop-in test group](host/minikernel/groups/README.md) | Same as the corresponding kernel build |
+| `make check-qtest` | Run drivers for Arm boards, and a PCI NIC behind four host bridges, in a [Linux process](host/qtest/README.md) against QEMU's device models. Add `GROUP=NAME` for one test | GCC with ASan and UBSan, and QEMU 8.2 for Arm, PowerPC, SPARC and x86 |
 | `make usb-models` | Test six simulated USB controllers and peripherals in isolation | GCC or Clang with ASan and UBSan |
 | `make drivers` | Check the inventory, draft interface versions and layouts, then compile default drivers and their variants for x86-64 and i686 | GCC with 32-bit target support |
 | `UDI_VARIANTS=1 sh tests/freestanding.sh arm64` | Cross-compile the full driver collection and variants | AArch64 GCC and binutils |

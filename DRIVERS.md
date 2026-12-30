@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
 This tree has **58 driver packages** and 10 additional property files.
-The public suite runs code from **39 packages**. The scope ranges from
+The public suite runs code from **46 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -9,24 +9,22 @@ appears once under its most extensive public check.
 |---|---:|
 | QEMU on three architectures | 26 |
 | QEMU on x86-64 only | 3 |
+| QEMU device model without a guest CPU (qtest) | 7 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
 | Component test | 3 |
-| [Compile only](#compile-only-packages) | 19 |
+| [Compile only](#compile-only-packages) | 12 |
 
 ## Compile-only packages
 
 The public suite builds these packages and has no runtime tests for them.
-For example, the AArch64 [test console](host/minikernel/kernel/console.c)
-accesses the PL011 directly. It never loads `udi_pl011`. The tables below
-list earlier QEMU, model and hardware results separately.
+The tables below list earlier QEMU, model and hardware results separately.
 
-* **Storage** `udi_sunxi_mmc`
-* **Networking and radio** `udi_atl1e`, `udi_rt2800`, `udi_smsc`, `udi_sun8i_emac`, `udi_ubt`, `udi_ure`
+* **Networking and radio** `udi_atl1e`, `udi_rt2800`, `udi_smsc`, `udi_ubt`, `udi_ure`
 * **USB bus and peripherals** `udi_dwc2`, `udi_uvc`
 * **Display, sound and input** `udi_bcm2835_fb`, `udi_gma950`
-* **Platform, serial and time** `udi_bcm2835_rng`, `udi_bcm2835_wdt`, `udi_ec`, `udi_pl011`, `udi_resnull`, `udi_sun8i_ccu`, `udi_sunxi_rtc`, `udi_sunxi_wdt`
+* **Platform, serial and time** `udi_ec`, `udi_resnull`, `udi_sun8i_ccu`
 
 ## How to read the tables
 
@@ -63,6 +61,10 @@ Its result covers that emulated card only.
 * **QEMU x86-64** covers devices on the emulated PC board. Use
   `make check-ata` for PIIX IDE and ATAPI, and `make check-pc` for
   the PS/2 controller and CMOS real-time clock.
+* **QEMU qtest** runs the driver in a Linux process against a real QEMU device
+  model on any of its boards. No guest code runs, and time is virtual. Use
+  `make check-qtest`, or `make check-qtest GROUP=NAME` for one test. The
+  [qtest host](host/qtest/README.md) explains what such a result means.
 * **Guest fixture** runs the RAM disk under the real UDI environment with
   `make check-ramdisk`, `make check-ramdisk-rv64` or `make check-ramdisk-arm64`.
   The storage is software.
@@ -95,7 +97,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_sd`](drivers/udi_sd/udiprops.txt)<br>SCSI disk (udi_x_blk provider) | **QEMU × 3** | QEMU USB disk reads and flushes | — | `udi_x_blk` |
 | [`udi_sdhci`](drivers/udi_sdhci/udiprops.txt) · [notes](drivers/udi_sdhci/PROVENANCE.md)<br>SD Host Controller (SDHCI) | **QEMU × 3** | QEMU PCI SDSC and SDHC | AC100 1-bit and 8-bit eMMC reads | `udi_x_mmc` |
 | [`udi_sdmmc`](drivers/udi_sdmmc/udiprops.txt) · [notes](drivers/udi_sdmmc/PROVENANCE.md)<br>SD/MMC card (udi_x_blk provider) | **QEMU × 3** | QEMU SD I/O and removal | AC100 1-bit and 8-bit eMMC reads | `udi_x_mmc`, `udi_x_blk` |
-| [`udi_sunxi_mmc`](drivers/udi_sunxi_mmc/udiprops.txt) · [notes](drivers/udi_sunxi_mmc/PROVENANCE.md)<br>Allwinner SD/MMC host controller | **Compile only** | QEMU Orange Pi SDHC | — | `udi_x_mmc` |
+| [`udi_sunxi_mmc`](drivers/udi_sunxi_mmc/udiprops.txt) · [notes](drivers/udi_sunxi_mmc/PROVENANCE.md)<br>Allwinner SD/MMC host controller | **QEMU qtest** | QEMU Orange Pi SDHC | — | `udi_x_mmc` |
 | [`udi_vioblk`](drivers/udi_vioblk/udiprops.txt)<br>virtio block device driver | **QEMU × 3** | QEMU disk I/O and flushes | — | — |
 | [`udi_vioscsi`](drivers/udi_vioscsi/udiprops.txt) · [notes](drivers/udi_vioscsi/PROVENANCE.md)<br>virtio SCSI host adapter driver (read-only) | **QEMU × 3** | — | — | — |
 
@@ -109,7 +111,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_rt2800`](drivers/udi_rt2800/udiprops.txt) · [notes](drivers/udi_rt2800/PROVENANCE.md)<br>Ralink RT2860 family wireless LAN driver | **Compile only** | Model TX/RX without radio | — | `udi_x_wlan` |
 | [`udi_rtl8168`](drivers/udi_rtl8168/udiprops.txt) · [notes](drivers/udi_rtl8168/PROVENANCE.md)<br>Realtek RTL8168 Ethernet driver | **Linux mock** | Model frames and interrupts | RTL8168H MAC loopback | — |
 | [`udi_smsc`](drivers/udi_smsc/udiprops.txt) · [notes](drivers/udi_smsc/PROVENANCE.md)<br>SMSC LAN95xx USB Ethernet | **Compile only** | Model LAN9512 on xHCI. One EHCI unbind failed. | — | `udi_usbdi` |
-| [`udi_sun8i_emac`](drivers/udi_sun8i_emac/udiprops.txt) · [notes](drivers/udi_sun8i_emac/PROVENANCE.md)<br>Allwinner sun8i EMAC Ethernet driver | **Compile only** | QEMU Orange Pi interrupts | — | — |
+| [`udi_sun8i_emac`](drivers/udi_sun8i_emac/udiprops.txt) · [notes](drivers/udi_sun8i_emac/PROVENANCE.md)<br>Allwinner sun8i EMAC Ethernet driver | **QEMU qtest** | QEMU Orange Pi interrupts | — | — |
 | [`udi_ubt`](drivers/udi_ubt/udiprops.txt) · [notes](drivers/udi_ubt/PROVENANCE.md)<br>Bluetooth HCI USB transport | **Compile only** | Model Bluetooth HCI and ACL echo | AC100 HCI commands and two discovery runs | `udi_usbdi`, `udi_x_bt` |
 | [`udi_ure`](drivers/udi_ure/udiprops.txt) · [notes](drivers/udi_ure/PROVENANCE.md)<br>Realtek RTL8152/RTL8153 USB Ethernet | **Compile only** | Model RTL8152 and RTL8153 | — | `udi_usbdi` |
 | [`udi_vionet`](drivers/udi_vionet/udiprops.txt)<br>virtio network device driver | **QEMU × 3** | QEMU ARP and ICMP | — | — |
@@ -144,16 +146,16 @@ Draft interfaces can change. Each package remains experimental.
 
 | Package and function | Public suite | Earlier run | Earlier hardware | Draft interfaces |
 |---|---|---|---|---|
-| [`udi_bcm2835_rng`](drivers/udi_bcm2835_rng/udiprops.txt) · [notes](drivers/udi_bcm2835_rng/PROVENANCE.md)<br>BCM2835 hardware random number generator driver | **Compile only** | QEMU Raspberry Pi entropy reads | — | — |
-| [`udi_bcm2835_wdt`](drivers/udi_bcm2835_wdt/udiprops.txt) · [notes](drivers/udi_bcm2835_wdt/PROVENANCE.md)<br>BCM2835 watchdog, reset and power-off driver | **Compile only** | QEMU Raspberry Pi watchdog | — | — |
+| [`udi_bcm2835_rng`](drivers/udi_bcm2835_rng/udiprops.txt) · [notes](drivers/udi_bcm2835_rng/PROVENANCE.md)<br>BCM2835 hardware random number generator driver | **QEMU qtest** | QEMU Raspberry Pi entropy reads | — | — |
+| [`udi_bcm2835_wdt`](drivers/udi_bcm2835_wdt/udiprops.txt) · [notes](drivers/udi_bcm2835_wdt/PROVENANCE.md)<br>BCM2835 watchdog, reset and power-off driver | **QEMU qtest** | QEMU Raspberry Pi watchdog | — | — |
 | [`udi_ec`](drivers/udi_ec/udiprops.txt)<br>ACPI Embedded Controller transport | **Compile only** | Model ownership and timeouts | 901 temperature and hotkey queries | `udi_x_ec` |
 | [`udi_edu`](drivers/udi_edu/udiprops.txt) · [notes](drivers/udi_edu/PROVENANCE.md)<br>QEMU edu teaching device driver | **QEMU × 3** | QEMU factorials and DMA | — | — |
-| [`udi_pl011`](drivers/udi_pl011/udiprops.txt) · [notes](drivers/udi_pl011/PROVENANCE.md)<br>ARM PrimeCell UART (PL011) | **Compile only** | QEMU Arm virt live unbind | — | `udi_x_serial` |
+| [`udi_pl011`](drivers/udi_pl011/udiprops.txt) · [notes](drivers/udi_pl011/PROVENANCE.md)<br>ARM PrimeCell UART (PL011) | **QEMU qtest** | QEMU Arm virt live unbind | — | `udi_x_serial` |
 | [`udi_resnull`](drivers/udi_resnull/udiprops.txt)<br>Resources-already-on clock and reset provider | **Compile only** | QEMU Orange Pi with resources already enabled | — | `udi_x_clk`, `udi_x_reset` |
 | [`udi_rtc`](drivers/udi_rtc/udiprops.txt) · [notes](drivers/udi_rtc/PROVENANCE.md)<br>PC real-time clock (MC146818A) | **QEMU x86-64** | Model CMOS time and alarm | — | `udi_x_rtc` |
 | [`udi_sun8i_ccu`](drivers/udi_sun8i_ccu/udiprops.txt) · [notes](drivers/udi_sun8i_ccu/PROVENANCE.md)<br>Allwinner H3 clock control unit (clocks and resets) | **Compile only** | QEMU Orange Pi clocks and resets | — | `udi_x_clk`, `udi_x_reset` |
-| [`udi_sunxi_rtc`](drivers/udi_sunxi_rtc/udiprops.txt) · [notes](drivers/udi_sunxi_rtc/PROVENANCE.md)<br>Allwinner A31/H3 real-time clock | **Compile only** | QEMU H3 clock reads | — | `udi_x_rtc` |
-| [`udi_sunxi_wdt`](drivers/udi_sunxi_wdt/udiprops.txt) · [notes](drivers/udi_sunxi_wdt/PROVENANCE.md)<br>Allwinner A31/H3 watchdog | **Compile only** | QEMU H3 watchdog reset | — | `udi_x_wdt` |
+| [`udi_sunxi_rtc`](drivers/udi_sunxi_rtc/udiprops.txt) · [notes](drivers/udi_sunxi_rtc/PROVENANCE.md)<br>Allwinner A31/H3 real-time clock | **QEMU qtest** | QEMU H3 clock reads | — | `udi_x_rtc` |
+| [`udi_sunxi_wdt`](drivers/udi_sunxi_wdt/udiprops.txt) · [notes](drivers/udi_sunxi_wdt/PROVENANCE.md)<br>Allwinner A31/H3 watchdog | **QEMU qtest** | QEMU H3 watchdog reset | — | `udi_x_wdt` |
 | [`udi_uart16550`](drivers/udi_uart16550/udiprops.txt) · [notes](drivers/udi_uart16550/PROVENANCE.md)<br>PC serial port (16550 family) | **QEMU × 3** | Model UART I/O | — | `udi_x_serial` |
 | [`udi_viorng`](drivers/udi_viorng/udiprops.txt)<br>virtio entropy device driver | **QEMU × 3** | QEMU entropy reads | — | — |
 | [`udi_vioserial`](drivers/udi_vioserial/udiprops.txt) · [notes](drivers/udi_vioserial/PROVENANCE.md)<br>virtio console device driver | **QEMU × 3** | — | — | `udi_x_serial` |
@@ -179,6 +181,22 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | Test | Architectures | Packages |
 |---|---|---|
 | [`edu`](host/minikernel/groups/edu/README.md) | x86-64, RV64, AArch64 | `udi_edu` |
+
+## QEMU qtest tests
+
+Each directory under `tests/qtest/` is one test. Its README lists the checks.
+Run it with `make check-qtest GROUP=NAME`.
+
+| Test | QEMU machines | Packages |
+|---|---|---|
+| [`bcm2835-rng`](tests/qtest/bcm2835-rng/README.md) | raspi0 | `udi_bcm2835_rng` |
+| [`bcm2835-wdt`](tests/qtest/bcm2835-wdt/README.md) | raspi0 | `udi_bcm2835_wdt` |
+| [`pci-hosts`](tests/qtest/pci-hosts/README.md) | virt, sun4u, g3beige, pc | `udi_em` |
+| [`pl011`](tests/qtest/pl011/README.md) | virt, raspi0 | `udi_pl011` |
+| [`sun8i-emac`](tests/qtest/sun8i-emac/README.md) | orangepi-pc | `udi_sun8i_emac` |
+| [`sunxi-mmc`](tests/qtest/sunxi-mmc/README.md) | orangepi-pc | `udi_sunxi_mmc` |
+| [`sunxi-rtc`](tests/qtest/sunxi-rtc/README.md) | orangepi-pc | `udi_sunxi_rtc` |
+| [`sunxi-wdt`](tests/qtest/sunxi-wdt/README.md) | orangepi-pc | `udi_sunxi_wdt` |
 
 ## Alternative manifests
 

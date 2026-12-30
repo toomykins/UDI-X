@@ -18,6 +18,7 @@ The `check-pc` and `check-ata` targets run on x86-64 only.
 | Portable driver or interface | `make drivers` and `UDI_VARIANTS=1 sh tests/freestanding.sh arm64` |
 | Runtime, storage, network or minikernel | `make check`, `make check-rv64` and `make check-arm64` |
 | Driver with a [drop-in test group](host/minikernel/groups/README.md) | `make check-group GROUP=NAME`, also with `-rv64` and `-arm64` |
+| Driver with a [qtest test](host/qtest/README.md), or its host | `make check-qtest GROUP=NAME`, or `make check-qtest`, and `make check-qtest-faults` |
 | Virtio driver or transport | `make check-virtio` |
 | Virtio SCSI fault handling | `make check-vioscsi-errors` |
 | Display | `make check-display` |
@@ -54,7 +55,8 @@ checks and why. Include the first failing log section for a regression.
 4. Add a focused test, including an error or removal path where possible.
    For a device that QEMU emulates this is a
    [drop-in group](host/minikernel/groups/README.md), a new directory that
-   also puts the package in the driver list.
+   also puts the package in the driver list. If the device exists only on
+   boards without a guest kernel, use the [qtest host](host/qtest/README.md).
    Record the exact hardware revision and profile if you tested a board.
 5. Add a package without such a group to
    [the inventory generator](tools/driver_matrix.py).

@@ -226,6 +226,11 @@ a second example. Its [mock suite](tests/linux-vfio/run-mock.sh) replaces
 the hardware with NIC models. The minikernel and the Linux mock test
 different driver sets.
 
+The [qtest host](host/qtest/README.md) is a third. It runs the environment
+in a Linux process and reaches the device models of any QEMU machine
+through the qtest protocol, without a guest CPU. It serves platform devices
+from board descriptions and PCI devices behind several host bridges.
+
 A real board also needs ownership of clocks, reset, pins, memory ranges
 and interrupts. Read the relevant [package notes](DRIVERS.md) before
 binding a platform driver. A successful build alone provides no evidence
