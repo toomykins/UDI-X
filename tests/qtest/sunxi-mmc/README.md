@@ -1,8 +1,16 @@
 # sunxi-mmc
 
-[`udi_sunxi_mmc`](../../../drivers/udi_sunxi_mmc/PROVENANCE.md) with `udi_sdmmc` on
-`orangepi-pc`: a 64 MiB SDSC card and a 4 GiB SDHC card. The controller moves all
-data by its own DMA from and to the RAM that QEMU and the test share.
+[`udi_sunxi_mmc`](../../../drivers/udi_sunxi_mmc/PROVENANCE.md) with `udi_sdmmc`:
+
+| Case | Board | Card |
+|---|---|---|
+| `sdsc`, `sdhc` | `orangepi-pc` (H3) | 64 MiB SDSC, 4 GiB SDHC |
+| `a10` | `cubieboard` (A10) | 64 MiB SDSC |
+| `r40` | `bpim2u` (R40, the A64's controller) | 4 GiB SDHC |
+| `r40-slots` | `bpim2u`, the second and fourth controller at once | 64 MiB and 128 MiB SDSC |
+
+The controller moves all data by its own DMA from and to the RAM that QEMU and the
+test share.
 
     make check-qtest GROUP=sunxi-mmc
 
@@ -15,9 +23,12 @@ data by its own DMA from and to the RAM that QEMU and the test share.
 * One injected data CRC error is repaired by a repeat. Repeated ones are
   reported, and the next read works.
 * Unbind ends a read that never completes.
+* On the R40 the new timing mode is set and DATA0 is not left masked.
+* `r40-slots` reads and writes both cards. Each controller has its own card and
+  interrupt.
 
-`make check-qtest-faults GROUP=sunxi-mmc` changes one bit on the card, changes one of
-what was written, and withholds the interrupts. Each run must fail.
+`make check-qtest-faults GROUP=sunxi-mmc` changes one bit on the card or of what was
+written, withholds the interrupts, and takes one card for the other. Each run must fail.
 
 Card removal and write protection are not modelled. The clock and voltage settings
 have no effect.
