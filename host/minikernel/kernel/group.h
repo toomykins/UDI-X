@@ -28,7 +28,8 @@ const char *mk_variant(void);		/* "" in the plain boot */
  * -1 if the launcher passed none. */
 int	mk_option(const char *name, char *buf, unsigned long size);
 /* Print "HOST: <request>" and wait for drive.py to answer with a line, which
- * goes to reply (may be 0). 0 after a timeout, which is also reported. */
+ * goes to reply (may be 0). 0 after a timeout, which is also reported. Not
+ * with -icount and sleep=off, where the guest's clock outruns the host. */
 int	mk_host(const char *request, char *reply, unsigned long size);
 
 /* ---- results ----------------------------------------------------------- */

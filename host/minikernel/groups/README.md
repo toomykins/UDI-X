@@ -14,9 +14,11 @@ new driver with its test is therefore only new files:
         drive.py                 optional: act on the running machine
         README.md                what is checked
 
-[`edu`](edu/README.md) is a complete example. Copy it. `NAME` consists of
-lower-case letters, digits and `-`. By habit it is the driver without
-`udi_`. It must differ from the older groups listed in `run-qemu.sh`.
+[`edu`](edu/README.md) is a complete example. Copy both directories and
+change the names in `udiprops.txt`, `coverage`, `build.sh`, `run.sh` and
+`MK_GROUP` in `test.c`. `NAME` consists of at most 31 lower-case letters,
+digits and `-`. By habit it is the driver without `udi_`. `make` stops if an
+older group in `run-qemu.sh` has the name.
 
 ## Run it
 
@@ -27,12 +29,14 @@ lower-case letters, digits and `-`. By habit it is the driver without
 
 These build an image with only this drop-in group and take seconds. The log
 is `build/minikernel[-rv64|-arm64]/run-NAME/boot.log`, next to the disk
-images and other files of the last run. `make check` and `make check-NAME`,
+images and other files of the last run. Each run empties that directory
+first. `make check` and `make check-NAME`,
 or the same with `-rv64` or `-arm64`, use the full image with every group.
 
-A second test in the same worktree and build directory waits for the first
-one's build. Do not run the same group twice at once. `MK_OUT=/some/dir`
-selects another build directory.
+Tests can run at the same time in one worktree. Builds in the same build
+directory take turns, and so do two runs of the same boot. Do not edit
+sources that a running test is about to boot. `MK_OUT=/some/dir` selects
+another build directory.
 
 Two rules for branches that are merged later: leave shared documents
 (`README.md`, `CHANGELOG.md`, `host/minikernel/README.md`) alone and do not
@@ -61,7 +65,7 @@ One field per line: a key, blanks, the value. `#` starts a comment.
 | `package` | A driver this group really exercises. Repeat it, with the keys below, for each |
 | `category` | Required for a driver that `tools/driver_matrix.py` does not list yet: one of its section titles, exactly |
 | `history` | The "Earlier run" column in a few words. Ignored if the tool has one |
-| `suite` | The public suite label. Leave it out: `archs` gives `QEMU × 3`, `QEMU x86-64` and so on. For a test without an emulated device use one of the other labels in `SUITES` in the tool |
+| `suite` | The public suite label. Leave it out: `archs` gives `QEMU × 3`, `QEMU x86-64` and so on, and another QEMU label is refused. For a test without an emulated device use one of the other labels in `SUITES` in the tool |
 
 If several groups or the tool itself cover a package, the widest coverage is
 listed. Only name packages whose behaviour is checked, not each one that
@@ -127,8 +131,8 @@ set, the table at the end of `build.sh`, with these exceptions:
 * `.skip` names ordinary modules to leave out. A group with `udi_sd` in
   `.use` needs `scsimap` here, as both match SCSI disks.
 
-Both are lists of manifest shortnames, separated by one blank. An unknown name
-stops the boot.
+Both are lists of manifest shortnames, separated by one blank. A name that is
+not an ordinary driver or mapper stops the boot.
 
 ## test.c
 
@@ -153,7 +157,7 @@ services, `osdep/mk_udi.h` those of the UDI host.
 | `mk_fail(fmt, ...)` | Prints `FAIL: ...`, counts it and returns 0 |
 | `mk_variant()` | The variant's name, or `""` |
 | `mk_option(name, buf, size)` | Copies the string that `run.sh` passed with `-fw_cfg name=opt/org.udi-x/NAME,string=...`. Returns its length, or -1 |
-| `mk_host(request, reply, size)` | Prints `HOST: request` and waits up to 30 s for `drive.py` to answer with a line. `reply` may be 0. Returns 0 on failure, which is then reported already |
+| `mk_host(request, reply, size)` | Prints `HOST: request` and waits up to 30 s for `drive.py` to answer with a line. `reply` may be 0. Returns 0 on failure, which is then reported already. Do not use it with `-icount` and `sleep=off`: the guest's clock then outruns the host |
 | `mk_wait(ready, ms)` | Runs UDI until `ready()` is not 0, or for `ms` milliseconds. Returns the last value |
 | `mk_udi_run(ms)`, `mk_udi_poll()` | Run UDI for a time, or for one pass |
 | `mk_udi_report()` | Prints the bindings. Call it first: `bindings` in `run.sh` reads them |
@@ -203,7 +207,7 @@ clocks.
 | `RUN` | An own directory for images, sockets and output |
 | `VARIANT` | Empty in the plain boot |
 | `ARCH` | `x86_64`, `rv64` or `arm64` |
-| `MACHINE` | QEMU's `-M`. The PCI bus is `pci.0` on x86-64, otherwise `pcie.0` |
+| `MACHINE` | QEMU's `-M`. The PCI bus is `pci.0` on x86-64, otherwise `pcie.0`. `run.sh` may set `MACHINE=q35` on x86-64. The bus is then `pcie.0` |
 | `OPTIONS` | The launcher's other arguments for this machine |
 | `G`, `HERE`, `OUT` | This directory, `host/minikernel`, the build directory |
 
@@ -221,6 +225,9 @@ clocks.
 
 The log is `$RUN/log`. The launcher itself checks QEMU's exit status, the
 number of `FAIL` lines and that the guest ran this group and variant.
+
+QEMU and `drive.py` run in `$RUN`. Name Unix sockets without a directory, as
+in `path=wire`: the full path can exceed the limit of 107 bytes.
 
 QEMU gets files in `$RUN` only, and `-netdev user` or sockets. It never gets
 devices or files of the host.
@@ -247,7 +254,7 @@ returns, the guest has 30 seconds to finish.
 | `guest.words(addr, count=1)` | 32-bit words at a guest physical address, device registers included. The read has its usual side effects |
 | `guest.memory(addr, size)` | Guest RAM as bytes |
 | `guest.screendump(id, head=0)` | Width, height and RGB bytes of a display |
-| `guest.connect(name)` | The socket `$RUN/name` of a `-chardev socket,path=...,server=on,wait=off` |
+| `guest.connect(name)` | The Unix socket of a `-chardev socket,path=name,server=on,wait=off` |
 | `guest.pattern(seed, start, count)` | Bytes of the `mk_pattern()` stream |
 | `guest.require(ok, text)`, `guest.passed(text)` | Fail unless `ok`; print a `PASS: host:` line |
 | `guest.run`, `guest.variant`, `guest.arch` | `$RUN` as a `Path`, the variant, QEMU's name of the architecture |
