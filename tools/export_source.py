@@ -18,6 +18,7 @@ DEMO_METAS = ("mgmt", "bridge", "network", "gio", "scsi")
 def selection(full):
     """Select source directories explicitly. Leave all downstream trees out."""
     files = {
+        "LICENSE", "LICENSES/BSD-2-Clause.txt", "THIRD_PARTY.md",
         "Makefile", "tools/gen_sprops.py", f"{REF}/tools/copyrights/msgs/udi_reference",
         "host/minikernel/build.sh", "host/minikernel/run-qemu.sh",
         "host/minikernel/disk_image.py", "host/minikernel/mapper/net.txt",

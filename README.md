@@ -88,3 +88,13 @@ experimental collection. Both use the current source files, including
 local edits, without relying on Git history. The archives exclude hardware
 dumps and firmware. Review contact information and redistribution terms
 before publication.
+
+## Licensing
+
+Use [BSD-3-Clause](LICENSE) for new original UDI-X code. Mark new source
+files with `SPDX-License-Identifier: BSD-3-Clause` and an accurate copyright
+notice. When changing an existing file, preserve its license and credits.
+
+Many existing UDI-X files use [BSD-2-Clause](LICENSES/BSD-2-Clause.txt).
+The UDI reference implementation and imported drivers have their own
+terms. See the [notice guide](THIRD_PARTY.md) for details.

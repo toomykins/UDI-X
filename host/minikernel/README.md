@@ -62,3 +62,10 @@ The x86-64 guest uses multiboot, firmware-assigned BARs and the PC PIC.
   See its original notice in `tools/copyrights/msgs/udi_reference` under that directory.
 * `drivers/` contains the unmodified driver sources and supporting code.
   Individual source notices and provenance files remain in place.
+
+## Licensing
+
+The source root contains `LICENSE` for new original UDI-X code,
+`LICENSES/BSD-2-Clause.txt` for existing two-clause project code and
+`THIRD_PARTY.md` for the reference implementation and imported material.
+Preserve the notices in the files you use.
