@@ -209,6 +209,7 @@ typedef struct sat_req {
 	udi_ubit8_t	x_mode;			/* 0 read, 1 write, 2 verify */
 	udi_boolean_t	in_sense;	/* ATAPI autosense running */
 	udi_ubit8_t	asense[SAT_SENSE_LEN];
+	udi_ubit8_t	sense_error;	/* ATA error if REQUEST SENSE fails */
 	sat_cmd_t	c;
 } sat_req_t;
 

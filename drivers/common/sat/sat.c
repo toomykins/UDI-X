@@ -768,12 +768,11 @@ static void
 atapi_sense_done(sat_req_t *r, int res)
 {
 	udi_ubit8_t s[SAT_SENSE_LEN];
-	udi_ubit8_t err = r->asense[SAT_SENSE_LEN - 1];
+	udi_ubit8_t err = r->sense_error;
 
 	if (res == SAT_A_OK && r->c.moved >= 14 &&
 	    (r->asense[0] & 0x7E) == 0x70) {
 		udi_memcpy(s, r->asense, SAT_SENSE_LEN);
-		s[SAT_SENSE_LEN - 1] = 0;
 	} else {
 		/* no sense data: the key from the Error register */
 		sat_build_sense(s, (udi_ubit8_t)(err >> 4), 0, 0, FALSE, 0);
@@ -799,16 +798,17 @@ atapi_io_done(sat_req_t *r, int res)
 		io_failed(r, res, FALSE);
 		return;
 	}
-	/* CHECK CONDITION: REQUEST SENSE (autosense) */
+	/* Request the full even-length response. ATAPI PIO transfers
+	 * words and some devices never finish an odd-length request. */
 	r->in_sense = TRUE;
 	sat_cmd_init(r, SAT_P_PACKET, AC_PACKET, atapi_sense_done);
 	r->c.pkt[0] = 0x03;
-	r->c.pkt[4] = SAT_SENSE_LEN - 1;
+	r->c.pkt[4] = SAT_SENSE_LEN;
 	r->c.dir = SAT_DIR_IN;
 	udi_memset(r->asense, 0, sizeof r->asense);
-	r->asense[SAT_SENSE_LEN - 1] = err;	/* kept past the data */
+	r->sense_error = err;
 	r->c.kbuf = r->asense;
-	r->c.nbytes = SAT_SENSE_LEN - 1;
+	r->c.nbytes = SAT_SENSE_LEN;
 	r->c.timeout_ms = 5000;
 	r->host->ops->start(r);
 }
