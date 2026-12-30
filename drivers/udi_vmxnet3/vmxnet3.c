@@ -141,9 +141,9 @@ static udi_pio_trans_t ctl_list[] = {
 	CMD(CMD_GET, GET_INTR_CONF), GET(M_C, R_CMD),
 	/* fall into L_OFF: firmware may have left the device running */
 	LABEL(L_OFF),
-	/* The cause first. QEMU leaves INTx asserted over a reset. */
-	IN(R0, R_ICR),
-	CMD(CMD_SET, SET_QUIESCE), CMD(CMD_SET, SET_RESET),
+	/* QEMU leaves INTx asserted over a reset. Clear the cause when no
+	 * traffic can raise a new one: firmware may not have masked it. */
+	CMD(CMD_SET, SET_QUIESCE), IN(R0, R_ICR), CMD(CMD_SET, SET_RESET),
 	IMM(R0, 0), OUT(R0, R_DSAL), OUT(R0, R_DSAH),
 	ENDI(0),
 	LABEL(L_STOP),
