@@ -155,6 +155,8 @@ def read_coverage(path):
         suite = fields.get("suite", label)
         if suite not in SUITES:
             raise SystemExit(f"{path}: unknown suite {suite!r}")
+        if suite.startswith("QEMU") and suite != label:
+            raise SystemExit(f"{path}: udi_{key} is {label}, not {suite}")
         COVERAGE[key] = min(COVERAGE.get(key, suite), suite,
                             key=lambda s: SUITES.index(s.partition(" (")[0]))
         if "history" in fields:

@@ -53,6 +53,9 @@ check-pc: boot-x86_64-pc
 # Drop-in groups. Each joins check, and has check-NAME, from its coverage file
 # (host/minikernel/groups/README.md).
 drop_files := $(wildcard host/minikernel/groups/*/coverage)
+taken := $(filter virtio em ahci group qtest $(common_groups) \
+           $(scsi_errors) $(pc_groups),$(drop_files:host/minikernel/groups/%/coverage=%))
+$(if $(taken),$(error host/minikernel/groups/$(firstword $(taken)): the name is taken))
 $(foreach rule,$(shell awk -f host/minikernel/groups.awk /dev/null $(drop_files)),\
   $(eval $(subst ~, ,$(rule))))
 

@@ -247,7 +247,7 @@ guest() { srcs=$1; shift
 for G in "$HERE"/groups/${MK_ONLY:-*}; do
   [ -f "$G/coverage" ] || continue
   GROUP=${G##*/}
-  case " $(sed -n 's/^archs[[:space:]]*//p' "$G/coverage") " in
+  case " $(sed -n 's/#.*//; s/^archs[[:space:]]\{1,\}//p' "$G/coverage") " in
     *" ${MK_ARCH:-x86_64} "*) ;;
     *) [ -z "$MK_ONLY" ] || { echo "group $GROUP does not support ${MK_ARCH:-x86_64}" >&2; exit 2; }
        continue ;;
