@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 the UDI-X port authors.
 
-.PHONY: drivers inventory components mock demo source
+.PHONY: drivers inventory components usb-models mock demo source
 drivers:
 	python3 -B tools/driver_matrix.py --check
 	sh tests/meta-check.sh
@@ -12,6 +12,9 @@ inventory:
 
 components:
 	sh tests/components.sh
+
+usb-models:
+	sh tests/models/usb/check.sh
 
 mock:
 	sh tests/linux-vfio/run-mock.sh

@@ -37,6 +37,7 @@ def selection(full):
             "tools/export_source.py", "tests/extra.mk", "tests/meta-check.sh",
             "tests/meta-layout.c", "tests/meta-layout.sh", "tests/freestanding.sh",
             "tests/components.sh", "tests/ac100/run.sh", "tests/linux-vfio/run-mock.sh",
+            "tests/models/usb/check.sh",
             f"{REF}/env/linux-vfio/build.sh", f"{REF}/driver/shrkudi/README",
             "third_party/acess2/COPYING", "third_party/acess2/PROVENANCE.md",
         })

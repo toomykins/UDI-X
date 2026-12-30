@@ -25,6 +25,9 @@ license names match.
 * The Acess2 NE2000 driver retains John Hodge’s terms in
   `third_party/acess2/COPYING`. The adjacent `PROVENANCE.md` records local
   changes. The test model in `tests/models/ne2k.c` has separate QEMU credits.
+* The UHCI and EHCI models and self-tests in `tests/models/usb/` refer to
+  the UDI reference terms. The other model sources carry their own
+  two-clause notices. Preserve the individual notices with each file.
 * Driver directories include source notices and, where available,
   `PROVENANCE.md` files. For example, `drivers/udi_rt2800/` documents
   OpenBSD code under ISC terms, and `drivers/udi_dwc2/` records the BSD
