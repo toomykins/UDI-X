@@ -135,6 +135,7 @@
 #define UHCI_CB_INTR_EVENT	3
 #define UHCI_CB_EVENT		4
 #define UHCI_CB_GCB		5
+#define UHCI_CB_INTR_DETACH	6
 
 /* ---- tunables ---------------------------------------------------------- */
 
@@ -474,6 +475,8 @@ typedef struct uhci_rdata {
 	udi_ubit8_t	port_tries;
 	udi_ubit16_t	portsc[UHCI_NPORT];
 	udi_mgmt_cb_t	*dmgmt_cb;	/* UNBIND waiting for the stop */
+	udi_mgmt_cb_t	*detach_mgmt;	/* UNBIND, acked after the detach */
+	udi_boolean_t	intr_on;	/* interrupt attached */
 
 	/* controller */
 	udi_boolean_t	hc_running, dead, stopping;
@@ -512,6 +515,7 @@ static void ep_kick(uhci_rdata_t *rd, udi_ubit8_t ei);
 static void kick_all(uhci_rdata_t *rd);
 static void chunk_after(uhci_rdata_t *rd, uhci_xfer_t *x);
 static void unbind_continue(uhci_rdata_t *rd);
+static void unbind_finish(uhci_rdata_t *rd, udi_mgmt_cb_t *m);
 static void attach_continue(uhci_rdata_t *rd, udi_status_t st);
 static void bind_finish(uhci_rdata_t *rd, udi_status_t st);
 static udi_boolean_t iso_abort_all(uhci_rdata_t *rd, udi_ubit8_t ei,
@@ -2386,10 +2390,7 @@ stop_step(uhci_rdata_t *rd, udi_status_t st)
 	iso_run(rd, FALSE);		/* halted: rings drain at once */
 	if ((m = rd->dmgmt_cb) != NULL) {
 		rd->dmgmt_cb = NULL;
-		/* the repeating tick must not outlive the region */
-		if (rd->tick_gcb != NULL)
-			udi_timer_cancel(rd->tick_gcb);
-		udi_devmgmt_ack(m, 0, UDI_OK);
+		unbind_finish(rd, m);
 	}
 	unbind_continue(rd);
 	ctrl_sched(rd);
@@ -3187,8 +3188,10 @@ uhci_devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t mgmt_op, udi_ubit8_t parent_id)
 		udi_devmgmt_ack(cb, 0, UDI_STAT_NOT_SUPPORTED);
 		return;
 	}
-	if (mgmt_op == UDI_DMGMT_UNBIND && rd->tick_gcb != NULL)
-		udi_timer_cancel(rd->tick_gcb);
+	if (mgmt_op == UDI_DMGMT_UNBIND) {
+		unbind_finish(rd, cb);
+		return;
+	}
 	udi_devmgmt_ack(cb, 0, UDI_OK);
 }
 
@@ -3437,6 +3440,7 @@ uhci_intr_attach_ack(udi_intr_attach_cb_t *cb, udi_status_t st)
 		bind_event_cb(rd->bind_gcb, NULL);
 		return;
 	}
+	rd->intr_on = TRUE;
 	rd->n_intr_event_cb = 0;
 	udi_cb_alloc(bind_event_cb, rd->bind_gcb, UHCI_CB_INTR_EVENT,
 		     rd->intr_channel);
@@ -3469,10 +3473,52 @@ uhci_bus_unbind_ack(udi_bus_bind_cb_t *cb)
 	(void)cb;
 }
 
+/*
+ * UNBIND, the controller halted: end the tick and detach the interrupt
+ * before the ack.  Otherwise the bridge mapper keeps running isr_list for
+ * every interrupt on a line that others share, with a handle that is freed
+ * with this region.  As drivers/udi_ehci.
+ */
+static void
+unbind_detach(udi_cb_t *gcb, udi_cb_t *new_cb)
+{
+	udi_intr_detach_cb_t *d = UDI_MCB(new_cb, udi_intr_detach_cb_t);
+
+	new_cb->context = gcb->context;
+	d->interrupt_idx = 0;
+	udi_intr_detach_req(d);
+}
+
+static void
+unbind_finish(uhci_rdata_t *rd, udi_mgmt_cb_t *m)
+{
+	/* the repeating tick must not outlive the region */
+	if (rd->tick_gcb != NULL)
+		udi_timer_cancel(rd->tick_gcb);
+	if (!rd->intr_on || rd->detach_mgmt != NULL) {
+		udi_devmgmt_ack(m, 0, UDI_OK);
+		return;
+	}
+	rd->detach_mgmt = m;
+	udi_cb_alloc(unbind_detach, rd->bind_gcb, UHCI_CB_INTR_DETACH,
+		     rd->bind_gcb->channel);
+}
+
 static void
 uhci_intr_detach_ack(udi_intr_detach_cb_t *cb)
 {
-	(void)cb;
+	uhci_rdata_t *rd = UDI_GCB(cb)->context;
+	udi_mgmt_cb_t *m = rd->detach_mgmt;
+
+	udi_cb_free(UDI_GCB(cb));
+	rd->intr_on = FALSE;
+	rd->detach_mgmt = NULL;
+	/* the event cbs came back with the detach; the channel we spawned
+	   for them is ours to close */
+	udi_channel_close(rd->intr_channel);
+	rd->intr_channel = UDI_NULL_CHANNEL;
+	if (m != NULL)
+		udi_devmgmt_ack(m, 0, UDI_OK);
 }
 
 /* ---- init tables -------------------------------------------------------- */
@@ -3533,6 +3579,8 @@ static udi_cb_init_t uhci_cb_init_list[] = {
 	{ UHCI_CB_INTR_EVENT, UHCI_META_BUS, UDI_BUS_INTR_EVENT_CB_NUM, 0, 0,
 	  NULL },
 	{ UHCI_CB_EVENT, UHCI_META_HC, UDI_USBHC_EVENT_CB_NUM, 0, 0, NULL },
+	{ UHCI_CB_INTR_DETACH, UHCI_META_BUS, UDI_BUS_INTR_DETACH_CB_NUM, 0,
+	  0, NULL },
 	{ 0 }
 };
 
