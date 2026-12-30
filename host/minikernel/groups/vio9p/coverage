@@ -1,0 +1,7 @@
+# The format is in groups/README.md.
+archs     x86_64 rv64 arm64
+variants  slow corrupt
+targets   check-virtio
+package   udi_vio9p
+category  Storage
+history   9P file sharing with QEMU
