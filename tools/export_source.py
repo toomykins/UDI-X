@@ -36,11 +36,12 @@ def selection(full):
             ".github/workflows/portable.yml", "tools/driver_matrix.py",
             "tools/export_source.py", "tests/extra.mk", "tests/meta-check.sh",
             "tests/meta-layout.c", "tests/meta-layout.sh", "tests/freestanding.sh",
-            "tests/components.sh", "tests/linux-vfio/run-mock.sh",
+            "tests/components.sh", "tests/ac100/run.sh", "tests/linux-vfio/run-mock.sh",
             f"{REF}/env/linux-vfio/build.sh", f"{REF}/driver/shrkudi/README",
             "third_party/acess2/COPYING", "third_party/acess2/PROVENANCE.md",
         })
-        folders.extend(["drivers", "tests/models", "third_party/acess2/UDI/drivers/net_ne2000",
+        folders.extend(["drivers", "tests/ac100", "tests/models",
+                        "third_party/acess2/UDI/drivers/net_ne2000",
                         f"{REF}/meta", f"{REF}/mapper/common/platform", f"{REF}/mapper/linux-vfio",
                         f"{REF}/env/linux-vfio", f"{REF}/driver/shrkudi"])
         for driver in ("udi_tegra_dc", "udi_tegra_gpio", "udi_nvec"):

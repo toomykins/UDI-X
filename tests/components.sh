@@ -9,6 +9,7 @@ for cc in gcc clang; do
         -fsanitize=address,undefined drivers/udi_rt3070usb/test.c \
         -o "build/components/rtframe-$cc"
     "build/components/rtframe-$cc"
+    CC="$cc" sh tests/ac100/run.sh
     for driver in tegra_dc tegra_gpio nvec; do
         CC="$cc" sh "drivers/udi_$driver/test.sh"
     done
