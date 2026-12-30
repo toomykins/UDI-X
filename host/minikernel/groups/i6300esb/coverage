@@ -1,0 +1,5 @@
+archs     x86_64 rv64 arm64
+variants  reset locked unpatted
+package   udi_i6300esb
+category  Platform, serial and time
+history   QEMU watchdog expiry and reset
