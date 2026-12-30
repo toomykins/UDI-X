@@ -532,6 +532,7 @@ bus_channel_event_ind(udi_channel_event_cb_t *cb)
 	}
 	rd->bound_cb = cb;
 	rd->regs = rd->intr_regs = UDI_NULL_PIO_HANDLE;
+	rd->intr_channel = UDI_NULL_CHANNEL;
 	udi_bus_bind_req(UDI_MCB(cb->params.parent_bound.bind_cb, udi_bus_bind_cb_t));
 }
 
@@ -740,7 +741,6 @@ intr_detach_ack(udi_intr_detach_cb_t *cb)
 
 	udi_cb_free(UDI_GCB(cb));
 	rd->intr_attached = FALSE;
-	udi_channel_close(rd->intr_channel);
 	leave_bus(rd);
 }
 
@@ -778,6 +778,9 @@ bus_unbind_ack(udi_bus_bind_cb_t *cb)
 		else
 			udi_dma_free(rd->page_dmah);
 	}
+	/* The environment closes only bind channels by itself. */
+	if (rd->intr_channel != UDI_NULL_CHANNEL)
+		udi_channel_close(rd->intr_channel);
 	if (rd->have_path)
 		udi_buf_path_free(rd->path);
 	udi_pio_unmap(rd->regs);
