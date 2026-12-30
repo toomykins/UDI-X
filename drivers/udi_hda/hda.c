@@ -553,6 +553,7 @@ typedef struct {
 #define SL_SPARE	0	/* silence; may still take data */
 #define SL_DATA		1	/* client data (capture: being filled) */
 #define SL_COMMIT	2	/* silence, committed: will play as is */
+#define SL_GAP		3	/* capture: frames before it were lost */
 
 #define S_FREE		0
 #define S_OPEN		1	/* stopped */
@@ -576,6 +577,8 @@ typedef struct {
 	udi_x_audio_data_cb_t *slot_cb[HDA_MAX_PERIODS];
 	udi_ubit8_t	slot_state[HDA_MAX_PERIODS];
 	udi_ubit8_t	done_slot;	/* next slot to complete */
+	udi_ubit8_t	base;		/* slot of the BDL's first entry */
+	udi_boolean_t	halted;		/* stopped: START begins a new BDL */
 	udi_x_audio_data_cb_t *q[HDA_SQ];
 	udi_ubit8_t	q_head, q_n;
 	udi_ubit32_t	pos_hi, pos_lo;	/* frames of completed periods */
@@ -3589,7 +3592,15 @@ hw_pos(hda_rdata_t *rd, hda_stream_t *st)
 	return p % (st->period_bytes * st->periods);
 }
 
-/* frames since START, at the hardware position */
+/* the slot the hardware is at */
+static int
+hw_slot(hda_rdata_t *rd, hda_stream_t *st)
+{
+	return (int)((hw_pos(rd, st) / st->period_bytes + st->base) %
+		     st->periods);
+}
+
+/* frames since the first START, at the hardware position */
 static void
 pos_now(hda_rdata_t *rd, hda_stream_t *st, udi_ubit32_t *hi, udi_ubit32_t *lo)
 {
@@ -3597,7 +3608,8 @@ pos_now(hda_rdata_t *rd, hda_stream_t *st, udi_ubit32_t *hi, udi_ubit32_t *lo)
 
 	if (st->state == S_RUNNING) {
 		p = hw_pos(rd, st);
-		if (p / st->period_bytes == st->done_slot)
+		if ((p / st->period_bytes + st->base) % st->periods ==
+		    st->done_slot)
 			in = (p % st->period_bytes) / st->frame_bytes;
 	}
 	l = st->pos_lo + in;
@@ -3686,7 +3698,7 @@ stream_advance(hda_rdata_t *rd, hda_stream_t *st)
 	udi_x_audio_data_cb_t *cb;
 	int cur, s, next;
 
-	cur = (int)(hw_pos(rd, st) / st->period_bytes);
+	cur = hw_slot(rd, st);
 	while (st->done_slot != cur) {
 		s = st->done_slot;
 		pos_add(st, st->period_frames);
@@ -3702,6 +3714,8 @@ stream_advance(hda_rdata_t *rd, hda_stream_t *st)
 			    (st->cap_busy ? 1 : 0)) {
 				/* copy-out fell behind: the hardware is about
 				 * to write over the oldest finished period */
+				st->slot_state[st->cap_q[st->cap_head]] =
+					SL_SPARE;
 				st->cap_head = (udi_ubit8_t)((st->cap_head + 1) %
 							     st->periods);
 				st->cap_n--;
@@ -3729,6 +3743,50 @@ stream_advance(hda_rdata_t *rd, hda_stream_t *st)
 		drain_check(rd, st);
 	} else
 		cap_kick(rd, st);
+}
+
+/*
+ * The hardware has stopped, probably inside a period.  The model in QEMU
+ * starts over at the first BDL entry when RUN is set again, other
+ * controllers may go on where they were.  So START always sets up the
+ * descriptor anew, and begins at the next period: this one ends here.  Its
+ * buffer goes back with the frames that were played.  For capture the
+ * frames are dropped and the slot is used again.
+ */
+static void
+stream_halt(hda_rdata_t *rd, hda_stream_t *st)
+{
+	udi_x_audio_data_cb_t *cb;
+	udi_ubit32_t in;
+	int i, s, data = 0;
+
+	stream_advance(rd, st);
+	in = (hw_pos(rd, st) % st->period_bytes) / st->frame_bytes;
+	st->state = S_OPEN;
+	st->halted = TRUE;
+	pos_add(st, in);
+	if (st->dir != UDI_X_AUDIO_DIR_PLAYBACK) {
+		if (in > 0)
+			st->slot_state[st->done_slot] = SL_GAP;
+		return;
+	}
+	if (in > 0) {
+		s = st->done_slot;
+		cb = st->slot_cb[s];
+		st->slot_cb[s] = NULL;
+		st->slot_state[s] = SL_SPARE;
+		silence(st, s);
+		st->done_slot = (udi_ubit8_t)((s + 1) % st->periods);
+		if (cb != NULL)
+			data_ack(rd, st, cb, UDI_OK, in < cb->frames ? in :
+				 cb->frames);
+	}
+	/* committed silence can take data again, unless data follows it */
+	for (i = 0; i < st->periods; i++)
+		if (st->slot_state[i] == SL_DATA)
+			data = 1;
+	for (i = 0; i < st->periods && !data; i++)
+		st->slot_state[i] = SL_SPARE;
 }
 
 static void
@@ -3829,6 +3887,10 @@ cap_kick(hda_rdata_t *rd, hda_stream_t *st)
 	s = st->cap_q[st->cap_head];
 	st->cap_head = (udi_ubit8_t)((st->cap_head + 1) % st->periods);
 	st->cap_n--;
+	if (st->slot_state[s] == SL_GAP) {
+		st->slot_state[s] = SL_SPARE;
+		st->discont = TRUE;
+	}
 	st->cap_busy = TRUE;
 	st->cap_cb = cb;
 	udi_dma_mem_barrier(st->slot[s].dmah);
@@ -3938,19 +4000,21 @@ stream_abort_data(hda_rdata_t *rd, hda_stream_t *st)
 	st->last_seen = FALSE;
 }
 
+/* the ring as the hardware sees it, from the next slot to complete on */
 static void
 bdl_build(hda_stream_t *st)
 {
 	udi_ubit8_t *b = st->bdl.va;
 	int i;
 
+	st->base = st->done_slot;
 	udi_memset(b, 0, HDA_BDLE_SIZE * st->periods);
 	for (i = 0; i < st->periods; i++) {
-		put_le32(b + HDA_BDLE_SIZE * i, st->slot[i].bus);
+		put_le32(b + HDA_BDLE_SIZE * i,
+			 st->slot[(st->base + i) % st->periods].bus);
 		put_le32(b + HDA_BDLE_SIZE * i + 4, 0);
 		put_le32(b + HDA_BDLE_SIZE * i + 8, st->period_bytes);
 		put_le32(b + HDA_BDLE_SIZE * i + 12, HDA_BDLE_IOC);
-		silence(st, i);
 	}
 	udi_dma_mem_barrier(st->bdl.dmah);
 }
@@ -3974,7 +4038,8 @@ s_sd_setup(hda_rdata_t *rd, hda_eng_t *e, hda_stream_t *st)
 	W32(e, sd + HDA_SD_BDPU, 0);
 	W8(e, sd + HDA_SD_CTL2, (udi_ubit32_t)st->tag << 4);
 	rd->e_tmp[8] = R16(e, sd + HDA_SD_FIFOS);
-	st->done_slot = 0;
+	st->done_slot = st->base;
+	st->halted = FALSE;
 	st->lpib = 0;
 	/* The controller writes the position only while the stream runs.  Until
 	 * then the entry holds where the descriptor's last stream stopped. */
@@ -3983,12 +4048,13 @@ s_sd_setup(hda_rdata_t *rd, hda_eng_t *e, hda_stream_t *st)
 }
 
 static void
-s_sd_stop(hda_eng_t *e, hda_stream_t *st)
+s_sd_stop(hda_rdata_t *rd, hda_eng_t *e, hda_stream_t *st)
 {
 	udi_ubit32_t sd = HDA_SD(st->sd);
 
 	W8(e, sd + HDA_SD_CTL0, 0);
 	POLL8(e, sd + HDA_SD_CTL0, HDA_SDCTL_RUN, 0);
+	rd->e_tmp[9] = R32(e, sd + HDA_SD_LPIB);
 	W8(e, sd + HDA_SD_STS, HDA_SDSTS_BCIS | HDA_SDSTS_FIFOE |
 	   HDA_SDSTS_DESE);
 	RMW32(e, HDA_INTCTL, ~(1UL << st->sd), 0);
@@ -4099,6 +4165,8 @@ stream_job_go(hda_rdata_t *rd, udi_status_t status)
 				return;
 			}
 			rd->js_step = SJ_VERBS;
+			for (i = 0; i < st->periods; i++)
+				silence(st, i);
 			bdl_build(st);
 			vb_reset(rd);
 			if (cw->caps & WC_POWER_CNTRL)
@@ -4154,12 +4222,16 @@ stream_job_go(hda_rdata_t *rd, udi_status_t status)
 			}
 			rd->js_step = 1;
 			s_begin(e);
+			if (st->halted) {
+				bdl_build(st);
+				s_sd_setup(rd, e, st);
+			}
 			W8(e, HDA_SD(st->sd) + HDA_SD_STS, HDA_SDSTS_BCIS |
 			   HDA_SDSTS_FIFOE | HDA_SDSTS_DESE);
 			RMW32(e, HDA_INTCTL, 0xFFFFFFFFU, 1UL << st->sd);
 			W8(e, HDA_SD(st->sd) + HDA_SD_CTL0, HDA_SDCTL_IOCE |
 			   HDA_SDCTL_FEIE | HDA_SDCTL_DEIE | HDA_SDCTL_RUN);
-			eng_run(e, rd->vm, 0, stream_job_go);
+			eng_run(e, rd->vm, 50, stream_job_go);
 			return;
 		}
 		st->state = S_RUNNING;
@@ -4205,11 +4277,13 @@ stream_job_go(hda_rdata_t *rd, udi_status_t status)
 			}
 			rd->js_step = 1;
 			s_begin(e);
-			s_sd_stop(e, st);
+			s_sd_stop(rd, e, st);
 			eng_run(e, rd->vm, 50, stream_job_go);
 			return;
 		}
-		st->state = S_OPEN;
+		if (rd->qflags & Q_LPIB)
+			st->lpib = s_val(e, rd->e_tmp[9]);
+		stream_halt(rd, st);
 		if (cb->op == UDI_X_AUDIO_ST_DRAIN) {
 			st->draining = FALSE;
 			st->drain_ready = FALSE;
@@ -4226,7 +4300,7 @@ stream_job_go(hda_rdata_t *rd, udi_status_t status)
 			rd->js_step = 1;
 			if (st->state == S_RUNNING) {
 				s_begin(e);
-				s_sd_stop(e, st);
+				s_sd_stop(rd, e, st);
 				eng_run(e, rd->vm, 50, stream_job_go);
 				return;
 			}
@@ -4453,7 +4527,7 @@ fclose_go(hda_rdata_t *rd, udi_status_t status)
 	case 0:
 		rd->js_step = 1;
 		s_begin(e);
-		s_sd_stop(e, st);
+		s_sd_stop(rd, e, st);
 		W8(e, HDA_SD(st->sd) + HDA_SD_CTL0, HDA_SDCTL_SRST);
 		POLL8(e, HDA_SD(st->sd) + HDA_SD_CTL0, HDA_SDCTL_SRST,
 		      HDA_SDCTL_SRST);
