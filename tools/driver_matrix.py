@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
 """Render DRIVERS.md from the default manifests and reviewed test coverage."""
 import argparse
+import re
 from pathlib import Path
 
 from gen_sprops import logical_lines
@@ -118,6 +119,56 @@ HARDWARE = {
     "tegra_rtc": "AC100 clock read",
 }
 
+# From the most to the least extensive public check.
+SUITES = ("QEMU × 3", "QEMU × 2", "QEMU x86-64", "QEMU RV64", "QEMU AArch64", "Guest fixture",
+          "Linux mock", "UDI fixture", "Component only")
+ARCHS = {"x86_64": "x86-64", "rv64": "RV64", "arm64": "AArch64"}
+DROP_INS = {}
+
+
+def read_coverage(path):
+    """Add a drop-in test group (host/minikernel/groups/README.md)."""
+    name = path.parent.name
+    head, package = {}, None
+    packages = {}
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        key, _, value = line.partition("#")[0].strip().partition(" ")
+        value = " ".join(value.split())
+        if not key:
+            continue
+        where = f"{path.relative_to(ROOT)}:{number}"
+        if not value or not (key in ("archs", "variants", "targets") if package is None
+                             else key in ("category", "suite", "history")) and key != "package":
+            raise SystemExit(f"{where}: unexpected {line.strip()!r}")
+        if key == "package":
+            package = packages.setdefault(value.removeprefix("udi_"), {})
+        else:
+            (head if package is None else package)[key] = value
+    archs = head.get("archs", "").split()
+    if (not archs or not set(archs) <= ARCHS.keys() or len(set(archs)) != len(archs) or
+            not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name) or not packages):
+        raise SystemExit(f"{path}: want a lower-case name, archs and at least one package")
+    if not (path.parent / "README.md").is_file():
+        raise SystemExit(f"{path.parent} has no README.md")
+    label = f"QEMU × {len(archs)}" if len(archs) > 1 else f"QEMU {ARCHS[archs[0]]}"
+    for key, fields in packages.items():
+        suite = fields.get("suite", label)
+        if suite not in SUITES:
+            raise SystemExit(f"{path}: unknown suite {suite!r}")
+        COVERAGE[key] = min(COVERAGE.get(key, suite), suite,
+                            key=lambda s: SUITES.index(s.partition(" (")[0]))
+        if "history" in fields:
+            HISTORY.setdefault(key, fields["history"])
+        listed = [title for title, keys in GROUPS.items() if key in keys.split()]
+        if "category" in fields and listed not in ([], [fields["category"]]):
+            raise SystemExit(f"{path}: udi_{key} is listed under {listed[0]}")
+        if not listed:
+            if fields.get("category") not in GROUPS:
+                raise SystemExit(f"{path}: udi_{key} needs a category: {', '.join(GROUPS)}")
+            GROUPS[fields["category"]] = " ".join(
+                sorted([key, *GROUPS[fields["category"]].split()]))
+    DROP_INS[name] = (archs, sorted(packages))
+
 
 def row(key):
     path = Path("drivers") / ("udi_" + key) / "udiprops.txt"
@@ -143,6 +194,8 @@ def row(key):
 
 
 def render():
+    for path in sorted((ROOT / "host/minikernel/groups").glob("*/coverage")):
+        read_coverage(path)
     manifests = list((ROOT / "drivers").glob("*/udiprops.txt"))
     actual = {f.parent.name for f in manifests}
     expected = ["udi_" + k for keys in GROUPS.values() for k in keys.split()]
@@ -152,6 +205,8 @@ def render():
         raise SystemExit("Coverage references an unknown package")
     qemu = list(COVERAGE.values()).count("QEMU × 3")
     x86 = list(COVERAGE.values()).count("QEMU x86-64")
+    other = sum(label.startswith("QEMU") for label in COVERAGE.values()) - qemu - x86
+    other_row = f"| QEMU on other architectures | {other} |\n" if other else ""
     guest = list(COVERAGE.values()).count("Guest fixture")
     mock = list(COVERAGE.values()).count("Linux mock")
     fixtures = list(COVERAGE.values()).count("UDI fixture")
@@ -167,10 +222,10 @@ appears once under its most extensive public check.
 |---|---:|
 | QEMU on three architectures | {qemu} |
 | QEMU on x86-64 only | {x86} |
-| Guest software fixture on three architectures | {guest} |
+{other_row}| Guest software fixture on three architectures | {guest} |
 | Linux NIC model | {mock} |
 | AC100 UDI fixture | {fixtures} |
-| Component test | {len(COVERAGE) - qemu - x86 - guest - mock - fixtures} |
+| Component test | {len(COVERAGE) - qemu - x86 - other - guest - mock - fixtures} |
 | [Compile only](#compile-only-packages) | {len(actual) - len(COVERAGE)} |
 
 ## Compile-only packages
@@ -246,6 +301,15 @@ Draft interfaces can change. Each package remains experimental.
                       "|---|---|---|---|---|"])
         lines.extend(f"| {row(key)} |" for key in keys.split())
         lines.append("")
+    lines.extend(["## Drop-in test groups", "",
+                  "Each directory under `host/minikernel/groups/` is one test. Its README lists",
+                  "the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.",
+                  "", "| Test | Architectures | Packages |", "|---|---|---|"])
+    for name, (archs, keys) in DROP_INS.items():
+        lines.append(f"| [`{name}`](host/minikernel/groups/{name}/README.md) | "
+                     f"{', '.join(ARCHS[arch] for arch in archs)} | "
+                     f"{', '.join(f'`udi_{key}`' for key in keys)} |")
+    lines.append("")
     lines.extend(["## Alternative manifests", "",
                   "These profiles are compile-tested. A result for one profile does not",
                   "establish support for the others.", ""])

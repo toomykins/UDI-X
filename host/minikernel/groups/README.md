@@ -1,0 +1,277 @@
+# Drop-in test groups
+
+A directory here is one test boot, or a few variants of it. It names the
+driver, the QEMU devices and the checks. The build, the launcher, the
+Makefile, the driver list and the source archives all find it by itself. A
+new driver with its test is therefore only new files:
+
+    drivers/udi_NAME/            the driver, udiprops.txt, PROVENANCE.md
+    host/minikernel/groups/NAME/
+        coverage                 what is tested where
+        build.sh                 which code goes into the image
+        test.c                   the guest's half of the test
+        run.sh                   the QEMU devices and the launcher's checks
+        drive.py                 optional: act on the running machine
+        README.md                what is checked
+
+[`edu`](edu/README.md) is a complete example. Copy it. `NAME` consists of
+lower-case letters, digits and `-`. By habit it is the driver without
+`udi_`. It must differ from the older groups listed in `run-qemu.sh`.
+
+## Run it
+
+    make check-group GROUP=NAME          x86-64: the boot and its variants
+    make check-group-rv64 GROUP=NAME
+    make check-group-arm64 GROUP=NAME
+    make check-group GROUP=NAME.VARIANT  one variant alone
+
+These build an image with only this drop-in group and take seconds. The log
+is `build/minikernel[-rv64|-arm64]/run-NAME/boot.log`, next to the disk
+images and other files of the last run. `make check` and `make check-NAME`,
+or the same with `-rv64` or `-arm64`, use the full image with every group.
+
+A second test in the same worktree and build directory waits for the first
+one's build. Do not run the same group twice at once. `MK_OUT=/some/dir`
+selects another build directory.
+
+Two rules for branches that are merged later: leave shared documents
+(`README.md`, `CHANGELOG.md`, `host/minikernel/README.md`) alone and do not
+commit `DRIVERS.md`. Whoever merges runs `make inventory`. Until then
+`make drivers` stops at the stale list, so run its parts:
+
+    python3 -B tools/driver_matrix.py --check      may only say "stale"
+    UDI_VARIANTS=1 sh tests/freestanding.sh x86_64 i686 arm64
+
+## coverage
+
+One field per line: a key, blanks, the value. `#` starts a comment.
+
+    archs     x86_64 rv64 arm64
+    variants  narrow
+    targets   check-dma
+    package   udi_edu
+    category  Platform, serial and time
+    history   QEMU factorials and DMA
+
+| Key | Meaning |
+|---|---|
+| `archs` | Required. Where the group runs: some of `x86_64 rv64 arm64` |
+| `variants` | More boots with the same image, run after the plain one |
+| `targets` | More `make` targets to join, such as `check-usb`. `check-NAME` and `check` are automatic. The suffixes `-rv64` and `-arm64` are added |
+| `package` | A driver this group really exercises. Repeat it, with the keys below, for each |
+| `category` | Required for a driver that `tools/driver_matrix.py` does not list yet: one of its section titles, exactly |
+| `history` | The "Earlier run" column in a few words. Ignored if the tool has one |
+| `suite` | The public suite label. Leave it out: `archs` gives `QEMU × 3`, `QEMU x86-64` and so on. For a test without an emulated device use one of the other labels in `SUITES` in the tool |
+
+If several groups or the tool itself cover a package, the widest coverage is
+listed. Only name packages whose behaviour is checked, not each one that
+happens to be bound.
+
+## build.sh
+
+`host/minikernel/build.sh` sources it with `set -e`, in a subshell. It
+declares what to build and runs no compiler itself.
+
+    drv edu "$D/udi_edu/edu.c" -std=c90 -pedantic -Wextra -Dudi_init_info=edu_init_info
+    module "$D/udi_edu/udiprops.txt:edu_init_info"
+    gio_client edu
+    guest test.c "-I$D/udi_edu"
+
+| Helper | Effect |
+|---|---|
+| `drv NAME "SOURCES" FLAGS...` | A driver from one or more C files. Only the public UDI headers are on its path. It must export exactly one symbol `*_init_info`; the `-Dudi_init_info=` flag names it. Its other globals stay private |
+| `module MANIFEST:SYMBOL` | Registers a manifest for this group. The path is absolute or relative to the group |
+| `meta NAME [FLAGS]` | Builds and registers the draft metalanguage `udiref-2001-09-30/meta/NAME` (`udi_x_NAME.c`) |
+| `mapper NAME [FLAGS]` | Builds and registers the shared client `mapper/NAMEmap_mk.c` with `mapper/NAME.txt` |
+| `gio_client TYPE...` | The shared `udi_gio` client, for children whose `gio_type` attribute is one of `TYPE` |
+| `guest "SOURCES" [FLAGS]` | The test code. Required. Repeat it for files that need other flags. Kernel, osdep, mapper and UDI headers are on the path, as is the group's directory. Only `*_init_info` symbols are visible to other groups |
+| `cc1 NAME SOURCE FLAGS` | One object whose symbols everything can see. Needed for shared code only |
+
+| Variable | Value |
+|---|---|
+| `D`, `T`, `R` | `drivers`, `udiref-2001-09-30`, the top of the tree |
+| `G`, `GROUP` | This directory and its name |
+| `HERE` | `host/minikernel` |
+| `VIO` | `drivers/virtio`, for `drv x "$VIO/virtio.c $D/udi_x/x.c" ... -I$VIO` |
+| `MK_ARCH` | Unset or `x86_64`, `rv64`, `arm64` |
+
+* All objects share one name space. Two groups may declare the same object
+  if they use the same recipe. It is then built once. Otherwise the build
+  stops with both recipes. For another build of an existing driver pick a
+  new `drv` name.
+* `meta` and `mapper` do nothing if the ordinary image has the module. Two
+  groups that ask for the same one share it. Both need the same flags. For a
+  draft interface these are `-I$T/meta/NAME` for `mapper` and `guest`, and
+  usually `-DUDI_X_..._VERSION` as in the metalanguage's header.
+* To load an existing driver with another manifest, name the driver's
+  existing symbol: `module "$D/udi_uart16550/other.txt:uart16550_init_info"`.
+  No `drv` line is needed, as the driver is in the image. The group's module
+  replaces the ordinary one with the same `shortname` in this boot.
+* A client that only this group needs lives in its directory. Compile it with
+  `guest xmap.c -std=c90 -Dudi_init_info=xmap_init_info` and register it with
+  `module xmap.txt:xmap_init_info`. `mapper/rngmap_mk.c` is a short model.
+* The compile flags must give no warnings: the build prints the number.
+* Name directories as `$D/dir/...` and `$T/dir/...`, literally. The demo
+  archive finds the needed sources by these names, by `meta` lines, by
+  `package` lines and by the `source_files` of the manifests.
+
+## Which modules a boot loads
+
+A module registered here is loaded in this group's boots only. Older boots
+and other groups never see it. A group's boot also gets the ordinary module
+set, the table at the end of `build.sh`, with these exceptions:
+
+* `udi_sd`, `bochsfb`, `udi_ata` and `scsimap_cd` are left out, because they
+  take devices that other tests use or that every PC has. `.use` in
+  `MK_GROUP` names those that this group wants.
+* `.skip` names ordinary modules to leave out. A group with `udi_sd` in
+  `.use` needs `scsimap` here, as both match SCSI disks.
+
+Both are lists of manifest shortnames, separated by one blank. An unknown name
+stops the boot.
+
+## test.c
+
+    #include "group.h"
+
+    static void test(void) { ... }
+    MK_GROUP = { .name = "edu", .test = test };
+
+`kernel/group.h` declares the following. `kernel/mk.h` has the kernel's
+services, `osdep/mk_udi.h` those of the UDI host.
+
+| Member of `MK_GROUP` | |
+|---|---|
+| `.name` | The directory name |
+| `.test` | Runs once UDI has started and the devices are bound. Reports with `mk_pass` and `mk_fail` |
+| `.setup` | Optional. Runs after the PCI scan and before UDI starts |
+| `.use`, `.skip` | Optional module lists, see above |
+
+| Function | |
+|---|---|
+| `mk_pass(fmt, ...)` | Prints `PASS: ...`, counts it and returns 1 |
+| `mk_fail(fmt, ...)` | Prints `FAIL: ...`, counts it and returns 0 |
+| `mk_variant()` | The variant's name, or `""` |
+| `mk_option(name, buf, size)` | Copies the string that `run.sh` passed with `-fw_cfg name=opt/org.udi-x/NAME,string=...`. Returns its length, or -1 |
+| `mk_host(request, reply, size)` | Prints `HOST: request` and waits up to 30 s for `drive.py` to answer with a line. `reply` may be 0. Returns 0 on failure, which is then reported already |
+| `mk_wait(ready, ms)` | Runs UDI until `ready()` is not 0, or for `ms` milliseconds. Returns the last value |
+| `mk_udi_run(ms)`, `mk_udi_poll()` | Run UDI for a time, or for one pass |
+| `mk_udi_report()` | Prints the bindings. Call it first: `bindings` in `run.sh` reads them |
+| `mk_bound(driver)` | The number of bound instances, by `shortname` |
+| `mk_unbind(driver, ms)` | Unbinds the first instance with its children. Returns 0 if there is none or it takes too long. `mk_unbind_start` and `mk_unbind_done` are the two halves |
+| `mk_udi_heap_used()` | Heap in use, to look for leaks |
+| `mk_pci_by_id(vendor, device, n)` | The nth such function: `bdf`, `irq`, `bar[]` |
+| `mk_pci_read`, `mk_pci_write` | Configuration space, for instance to switch off INTx (bit 10 of the command register) as a fault |
+| `mk_irq_count(line)` | Interrupts taken on `irq` |
+| `mk_mmio_map(pa, len)` | Device memory, for a check behind the driver's back |
+| `mk_pattern(seed, i)` | Byte `i` of a test stream. The host can make the same one |
+| `mk_idle_poll()` | Call it from `.setup` if `run.sh` uses `-icount` with `sleep=off`. AArch64 needs it to make time pass |
+
+The kernel and UDI share one thread, so UDI only makes progress inside these
+functions. Never spin without calling one of them, and give every wait a limit.
+
+The `udi_gio` client in `mapper/mk_gio.h` serves drivers that have no other
+interface. `mk_gio()` does one request and returns the driver's status.
+`mk_gio_start()` and `mk_gio_done()` keep up to twelve in flight, and
+`mk_gio_events()` counts event indications. It reports a driver that keeps
+requests at unbind. The other headers in `mapper/` do the same for block
+devices, NICs, input, serial ports, sound, displays, random numbers and
+clocks.
+
+## run.sh
+
+`run-group.sh` sources it. Set the devices, define `verify`, done.
+
+    DEV="-device edu,dma_mask=0xffffffff"
+    verify() {
+      bindings udi_edu 1
+      bindings giomap 1
+      result 10
+    }
+
+| Set | |
+|---|---|
+| `DEV` | QEMU arguments, split at blanks |
+| `DRIVE` | `drive.py`, to run that next to the guest |
+| `GUEST_FAILS` | Failures the guest must report, for a negative variant. Default 0 |
+| `MK_TIMEOUT` | Seconds for the whole boot. Default and limit 120 |
+| `prepare()` | Optional. Called before QEMU, for images |
+| `verify()` | Required. Called after QEMU. It must call `result` |
+
+| Given | |
+|---|---|
+| `RUN` | An own directory for images, sockets and output |
+| `VARIANT` | Empty in the plain boot |
+| `ARCH` | `x86_64`, `rv64` or `arm64` |
+| `MACHINE` | QEMU's `-M`. The PCI bus is `pci.0` on x86-64, otherwise `pcie.0` |
+| `OPTIONS` | The launcher's other arguments for this machine |
+| `G`, `HERE`, `OUT` | This directory, `host/minikernel`, the build directory |
+
+| Helper | |
+|---|---|
+| `result N` | The guest reported `N` passes and `GUEST_FAILS` failures |
+| `bindings NAME N` | `N` instances of the module `NAME` were bound |
+| `want REGEX TEXT` | The log has such a line. `TEXT` completes "FAIL: no ..." |
+| `reject REGEX TEXT` | It has none |
+| `count REGEX N TEXT` | It has exactly `N` |
+| `fail TEXT` | Any other failure |
+| `disk TAG [SECTORS]` | Makes `$RUN/diskTAG.img`. Each sector holds its number and the tag, see `disk_image.py` |
+| `pattern SEED BYTES` | Writes the `mk_pattern()` stream to standard output |
+| `keep FILE`, `unchanged FILE` | Copy a file, later check that it is still the same |
+
+The log is `$RUN/log`. The launcher itself checks QEMU's exit status, the
+number of `FAIL` lines and that the guest ran this group and variant.
+
+QEMU gets files in `$RUN` only, and `-netdev user` or sockets. It never gets
+devices or files of the host.
+
+## drive.py
+
+    def drive(guest):
+        guest.request("liveness (.*)")
+        guest.require(guest.words(bar + 4) == [value], "liveness register")
+        guest.passed("the liveness register holds the value")
+        guest.answer()
+
+It runs while the guest does, and an exception fails the test. After it
+returns, the guest has 30 seconds to finish.
+
+| | |
+|---|---|
+| `guest.wait_for(regex, timeout=30)` | The next console line that matches completely, as a match object. A `FAIL:` or `PANIC:` line before it raises |
+| `guest.request(regex)` | The same for the text of an `mk_host()` call |
+| `guest.answer(text="")` | Answers it. The guest waits until then |
+| `guest.command(name, **args)` | A QMP command, such as `guest.command("device_add", driver="usb-mouse", id="m")`. Write `_` for `-` in argument names |
+| `guest.event(name)` | Waits for a QMP event |
+| `guest.monitor(line)` | A monitor command's text |
+| `guest.words(addr, count=1)` | 32-bit words at a guest physical address, device registers included. The read has its usual side effects |
+| `guest.memory(addr, size)` | Guest RAM as bytes |
+| `guest.screendump(id, head=0)` | Width, height and RGB bytes of a display |
+| `guest.connect(name)` | The socket `$RUN/name` of a `-chardev socket,path=...,server=on,wait=off` |
+| `guest.pattern(seed, start, count)` | Bytes of the `mk_pattern()` stream |
+| `guest.require(ok, text)`, `guest.passed(text)` | Fail unless `ok`; print a `PASS: host:` line |
+| `guest.run`, `guest.variant`, `guest.arch` | `$RUN` as a `Path`, the variant, QEMU's name of the architecture |
+
+## A good test
+
+* Prove the data path from outside the driver: compare an image, a capture,
+  a register or guest memory, not only the driver's own answers.
+* Include an error and an unbind, if possible with requests outstanding.
+* Check that interrupts arrived. Drivers with a fallback timer look healthy
+  without them.
+* Show that the test can fail. A negative variant with `GUEST_FAILS` is best,
+  as in `edu`. Otherwise break the driver or the expected value for a
+  moment and see it fail.
+* Run it three times in a row on each architecture.
+
+## What the guests offer
+
+* PCI devices on bus 0, with several functions. RV64 and AArch64 do not scan
+  behind bridges. INTx only: slots share four lines there, two on x86-64
+  for most devices.
+* Memory BARs of 32 and 64 bits below 4 GiB, and I/O BARs. All BARs together
+  have to fit into 1 GiB on RV64 and 750 MiB on AArch64. On x86-64, SeaBIOS
+  assigns them.
+* DMA addresses are 32 bits or wider. 256 MiB of RAM. One CPU.
+* fw_cfg on all three, which is how the launcher names the group.
+* No interrupts from devices of the Arm and RISC-V boards outside PCI.

@@ -21,6 +21,26 @@ DEMO_DRIVERS = ("common/sat", "usbnet", "virtio", "udi_ahci", "udi_ata", "udi_bl
                 "udi_vioscsi", "udi_vioserial", "udi_xhci")
 DEMO_METAS = ("audio", "blk", "bridge", "display", "gio", "input", "mgmt", "mmc", "network",
               "rtc", "scsi", "serial", "usbdi", "usbhc")
+GROUPS = "host/minikernel/groups"
+
+
+def group_folders():
+    """The drivers and interfaces that the drop-in groups build."""
+    folders = set()
+    for path in (ROOT / GROUPS).glob("*/build.sh"):
+        text = path.read_text()
+        folders.update(f"drivers/{d}" for d in re.findall(r"\$D/([\w/-]+)[/\s\"]", text))
+        folders.update(f"{REF}/{d}" for d in re.findall(r"\$T/([\w/-]+)[/\s\"]", text))
+        folders.update(f"{REF}/meta/{m}" for m in re.findall(r"^\s*meta\s+(\w+)", text, re.M))
+    for path in (ROOT / GROUPS).glob("*/coverage"):
+        folders.update(f"drivers/{d}" for d in re.findall(r"^package\s+(\w+)", path.read_text(), re.M))
+    for folder in sorted(folders):
+        # What a manifest lists from elsewhere, such as ../virtio/virtio.c.
+        for path in (ROOT / folder).glob("*.txt"):
+            for line in re.findall(r"^source_files\s+(.*)", path.read_text(), re.M):
+                folders.update(posixpath.normpath(posixpath.join(folder, posixpath.dirname(s)))
+                               for s in line.partition("#")[0].split() if s.startswith("../"))
+    return folders
 
 
 def selection(full):
@@ -37,7 +57,9 @@ def selection(full):
         "host/minikernel/mapper/scsi_cd.txt", "host/minikernel/mapper/serial.txt",
         "host/minikernel/partition_image.py", "host/minikernel/run_display.py",
         "host/minikernel/run_qmp.py", "host/minikernel/run_serial.py",
-        "host/minikernel/sparse_image.py",
+        "host/minikernel/sparse_image.py", "host/minikernel/drive_group.py",
+        "host/minikernel/groups.awk", "host/minikernel/rules.awk", "host/minikernel/run-group.sh",
+        "host/minikernel/mapper/gio.txt",
     }
     folders = ["host/minikernel", f"{REF}/pub_include", f"{REF}/env/common",
                f"{REF}/mapper/common/bridge", f"{REF}/mapper/common/net",
@@ -63,6 +85,7 @@ def selection(full):
     else:
         folders.extend(f"drivers/{d}" for d in DEMO_DRIVERS)
         folders.extend(f"{REF}/meta/{m}" for m in DEMO_METAS)
+        folders.extend(sorted(group_folders() - set(folders)))
 
     for folder in folders:
         base = ROOT / folder
@@ -77,7 +100,8 @@ def selection(full):
             if not full and (path.name == "test.c" and name.startswith("drivers/") or
                              name == "drivers/udi_ehci/TEGRA.md"):
                 continue
-            if (path.suffix in (".h", ".c", ".S") or
+            if (name.startswith(GROUPS + "/") and "__pycache__" not in path.parts or
+                    path.suffix in (".h", ".c", ".S") or
                     path.name in ("PROVENANCE.md", "udiprops.txt", "kernel.ld") or
                     (name.startswith("drivers/") and path.suffix == ".txt") or
                     name == "drivers/udi_ehci/TEGRA.md"):

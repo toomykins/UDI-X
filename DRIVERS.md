@@ -1,13 +1,13 @@
 # UDI-X driver coverage
 
-This tree has **57 driver packages** and 10 additional property files.
-The public suite runs code from **38 packages**. The scope ranges from
+This tree has **58 driver packages** and 10 additional property files.
+The public suite runs code from **39 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
 | Public suite | Packages |
 |---|---:|
-| QEMU on three architectures | 25 |
+| QEMU on three architectures | 26 |
 | QEMU on x86-64 only | 3 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
@@ -34,7 +34,7 @@ list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  54 packages. QEMU means an emulated device. Model means a synthetic
+  55 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -147,6 +147,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_bcm2835_rng`](drivers/udi_bcm2835_rng/udiprops.txt) · [notes](drivers/udi_bcm2835_rng/PROVENANCE.md)<br>BCM2835 hardware random number generator driver | **Compile only** | QEMU Raspberry Pi entropy reads | — | — |
 | [`udi_bcm2835_wdt`](drivers/udi_bcm2835_wdt/udiprops.txt) · [notes](drivers/udi_bcm2835_wdt/PROVENANCE.md)<br>BCM2835 watchdog, reset and power-off driver | **Compile only** | QEMU Raspberry Pi watchdog | — | — |
 | [`udi_ec`](drivers/udi_ec/udiprops.txt)<br>ACPI Embedded Controller transport | **Compile only** | Model ownership and timeouts | 901 temperature and hotkey queries | `udi_x_ec` |
+| [`udi_edu`](drivers/udi_edu/udiprops.txt) · [notes](drivers/udi_edu/PROVENANCE.md)<br>QEMU edu teaching device driver | **QEMU × 3** | QEMU factorials and DMA | — | — |
 | [`udi_pl011`](drivers/udi_pl011/udiprops.txt) · [notes](drivers/udi_pl011/PROVENANCE.md)<br>ARM PrimeCell UART (PL011) | **Compile only** | QEMU Arm virt live unbind | — | `udi_x_serial` |
 | [`udi_resnull`](drivers/udi_resnull/udiprops.txt)<br>Resources-already-on clock and reset provider | **Compile only** | QEMU Orange Pi with resources already enabled | — | `udi_x_clk`, `udi_x_reset` |
 | [`udi_rtc`](drivers/udi_rtc/udiprops.txt) · [notes](drivers/udi_rtc/PROVENANCE.md)<br>PC real-time clock (MC146818A) | **QEMU x86-64** | Model CMOS time and alarm | — | `udi_x_rtc` |
@@ -169,6 +170,15 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_tegra_i2c`](drivers/udi_tegra_i2c/udiprops.txt) · [notes](drivers/udi_tegra_i2c/PROVENANCE.md)<br>Paz00 DVC RTC and temperature | **UDI fixture** | Model codec ID and DVC sensor faults | AC100 ALC5632 codec ID via [normal I²C](drivers/udi_tegra_i2c/normal.txt) | `udi_x_rtc` |
 | [`udi_tegra_pwm`](drivers/udi_tegra_pwm/udiprops.txt) · [notes](drivers/udi_tegra_pwm/PROVENANCE.md)<br>Paz00 inherited PWM backlight | **UDI fixture** | Model duty readback and restore | — | — |
 | [`udi_tegra_rtc`](drivers/udi_tegra_rtc/udiprops.txt) · [notes](drivers/udi_tegra_rtc/PROVENANCE.md)<br>Tegra20 real-time clock | **UDI fixture** | Model latch order and invalid samples | AC100 clock read | `udi_x_rtc` |
+
+## Drop-in test groups
+
+Each directory under `host/minikernel/groups/` is one test. Its README lists
+the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
+
+| Test | Architectures | Packages |
+|---|---|---|
+| [`edu`](host/minikernel/groups/edu/README.md) | x86-64, RV64, AArch64 | `udi_edu` |
 
 ## Alternative manifests
 

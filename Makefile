@@ -50,4 +50,32 @@ $(eval $(call kernel_checks,arm64,-arm64))
 check-ata: boot-x86_64-ata
 check-pc: boot-x86_64-pc
 
+# Drop-in groups. Each joins check, and has check-NAME, from its coverage file
+# (host/minikernel/groups/README.md).
+drop_files := $(wildcard host/minikernel/groups/*/coverage)
+$(foreach rule,$(shell awk -f host/minikernel/groups.awk /dev/null $(drop_files)),\
+  $(eval $(subst ~, ,$(rule))))
+
+# make check-group GROUP=edu builds and boots one group with its variants.
+# GROUP=edu.narrow boots that variant alone. Older groups work too, slower.
+group := $(firstword $(subst ., ,$(GROUP)))
+define group_checks
+.PHONY: check-group$2 $(drop_boots_$1)
+$(drop_boots_$1): kernel-$1
+	MK_ARCH=$1 sh host/minikernel/run-qemu.sh $$(@:boot-$1-%=%)
+check-group$2:
+	@test -n "$(group)" || { echo "usage: make $$@ GROUP=NAME" >&2; exit 2; }
+ifneq ($(filter host/minikernel/groups/$(group)/coverage,$(drop_files)),)
+	MK_ARCH=$1 MK_ONLY=$(group) sh host/minikernel/build.sh
+	set -e; for boot in $(if $(findstring .,$(GROUP)),$(GROUP),$(patsubst boot-$1-%,%,\
+	    $(filter boot-$1-$(group) boot-$1-$(group).%,$(drop_boots_$1)))); do \
+	  MK_ARCH=$1 MK_ONLY=$(group) sh host/minikernel/run-qemu.sh $$$$boot; done
+else
+	$$(MAKE) boot-$1-$(GROUP)
+endif
+endef
+$(eval $(call group_checks,x86_64,))
+$(eval $(call group_checks,rv64,-rv64))
+$(eval $(call group_checks,arm64,-arm64))
+
 -include tests/extra.mk
