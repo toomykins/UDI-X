@@ -872,7 +872,9 @@ sat_parse_identify(sat_dev_t *d, const udi_ubit8_t *id,
 		d->atapi_dma = allow_dma && (w49 & 0x0100) != 0;
 		return 1;
 	}
-	if (w0 & 0x8000)
+	/* Bit 15 set means that this is no ATA disk, but a CompactFlash card
+	 * has 848Ah here and is one. */
+	if ((w0 & 0x8000) && w0 != 0x848A)
 		return 0;
 	if (!(w49 & 0x0200)) {
 		udi_debug_printf("%s: \"%s\": no LBA: not supported\n", tag,
