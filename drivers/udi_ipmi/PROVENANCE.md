@@ -1,0 +1,82 @@
+# udi_ipmi
+
+A driver for the system interfaces through which a host talks to its board
+management controller (BMC): Keyboard Controller Style (KCS) and Block
+Transfer (BT). It supports the two that QEMU offers on PCI, `pci-ipmi-kcs` and
+`pci-ipmi-bt`. Both are 1234:1112 and differ in the programming interface,
+1 and 2.
+
+## Sources
+
+The code is original. The registers, the handshakes and the abort sequence
+come from the IPMI 2.0 specification, revision 1.1, chapters 9 (KCS) and
+11 (BT), and the App commands from its chapters on the BMC. Reading QEMU's
+`hw/ipmi` (version 9.2: `ipmi_kcs.c`, `ipmi_bt.c`, the two PCI files and both
+BMC back ends) supplied the behaviour of the device. Linux 6.17's
+`ipmi_kcs_sm.c` was read for its timeouts and for boards that leave out the
+last KCS byte. No QEMU or Linux code was copied.
+
+`kcs.c` and `bt.c` know nothing of PCI, so that a driver binding for the ISA
+interfaces can use them.
+
+## Interface
+
+[`ipmi_gio.h`](ipmi_gio.h) defines a `udi_gio` provider, version 0.9. One
+custom operation sends a request to the BMC and returns the response. One
+event reports the BMC's attention flag.
+
+Open questions:
+
+* UDI 1.01 has no interface for a BMC. The operation is private to this
+  driver, and a client has to know the `gio_type` attribute `ipmi` and this
+  header. A metalanguage could also carry IPMB addresses, message tags and
+  events.
+* Fetching queued messages and events after an attention is left to the
+  client. With several clients, someone would have to own that.
+
+## Behaviour
+
+* One request runs and eight wait. The next one gets `UDI_STAT_BUSY`. Each
+  has its own timeout, by default 5 seconds.
+* The driver turns on the BMC's interrupts and restores the setting at unbind.
+  KCS then takes one interrupt for each byte, BT one for each response.
+* If only the timer notices progress, the rest of the request is polled and
+  the interrupts are turned on again, once. This covers a BMC that has been
+  reset. Without an interrupt line, or if the BMC refuses, the driver polls.
+* It looks for the attention flag once a second as well, because a BMC may
+  set it without an interrupt.
+* A request that fails is never repeated, as the BMC may have acted on it. The
+  driver then aborts the transfer (KCS) or waits until the BMC is ready (BT).
+  After a second without success it fails the waiting requests and refuses new
+  ones, but keeps trying.
+* At bind it asks for the device ID. A BMC that is still starting gets ten
+  attempts in five seconds.
+* Unbind returns all requests with `UDI_STAT_TERMINATED`. It waits two seconds
+  at most for a silent BMC, and cannot restore the BMC's setting then.
+
+## Tests
+
+`make check-ipmi-pci` with QEMU 8.2.2, x86-64 only: QEMU's Arm and RISC-V
+programs do not have these devices. See the
+[test](../../host/minikernel/groups/ipmi-pci/README.md).
+
+## Limits
+
+* KCS reports an attention that is already set again if another device on the
+  same line interrupts. Its registers do not show whose interrupt it was.
+* QEMU cannot return more than 254 bytes through BT. It cuts the length
+  byte, so a longer response arrives short. A client has to ask for less.
+* The driver does not send Get BT Interface Capabilities. It uses one request
+  at a time and does not ask for the BMC's buffer sizes.
+* Interrupts use INTx. The devices have no MSI.
+* QEMU's KCS handles each byte at once. Real controllers take time for each,
+  so polling there would need at least 5 ms a byte. Nothing was tested on
+  hardware.
+* SMIC (programming interface 0) and SSIF are not supported, nor IDs other
+  than QEMU's. Other boards may space their registers differently.
+* Untested: a device that is missing (all ones), a KCS response that never
+  ends, an interface that is still not idle after two restarts, and a failing
+  register access.
+* If no BMC answers at bind, the driver refuses the device. This was seen in
+  a manual run, but it is no permanent test, as the minikernel stops when a
+  bind fails.

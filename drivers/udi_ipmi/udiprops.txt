@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# The IPMI system interfaces that QEMU offers on PCI: pci-ipmi-kcs (prog-if 1)
+# and pci-ipmi-bt (prog-if 2). A udi_gio provider with one custom operation
+# (ipmi_gio.h).
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 IPMI system interface driver
+supplier 1
+contact 2
+name 3
+shortname udi_ipmi
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_gio 0x101
+
+meta 1 udi_bridge
+meta 2 udi_gio
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_gio provider: one child
+
+message 101 QEMU PCI IPMI interface, KCS
+message 102 QEMU PCI IPMI interface, BT
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x1234 pci_device_id ubit32 0x1112 pci_prog_if ubit32 0x01
+device 102 1 bus_type string pci pci_vendor_id ubit32 0x1234 pci_device_id ubit32 0x1112 pci_prog_if ubit32 0x02
+
+module udi_ipmi
+region 0
+
+source_files ipmi.c kcs.c bt.c ipmi.h ipmi_gio.h
