@@ -1,7 +1,7 @@
 # drivers/udi_vioinput: UDI driver for the virtio input device (keyboard,
-# mouse, tablet) over virtio-PCI, a udi_x_input provider.  Written from
-# the OASIS VIRTIO 1.2 specification; shares drivers/virtio with the
-# other virtio drivers.
+# mouse, tablet, multitouch screen) over virtio-PCI, a udi_x_input provider.
+# Written from the OASIS VIRTIO 1.2 specification; shares drivers/virtio
+# with the other virtio drivers.
 #
 # Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
 properties_version 0x101
@@ -26,7 +26,7 @@ meta 2 udi_x_input
 parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
 child_bind_ops 2 0 2	# udi_x_input provider: one child (the device)
 
-message 101 virtio input device (keyboard, mouse, tablet)
+message 101 virtio input device (keyboard, mouse, tablet, touch screen)
 device 101 1 bus_type string pci pci_vendor_id ubit32 0x1af4 pci_device_id ubit32 0x1052
 # virtio-MMIO (a device-tree `virtio,mmio' node; the transport is chosen
 # at bind from bus_type).  Every virtio,mmio slot looks alike, so the

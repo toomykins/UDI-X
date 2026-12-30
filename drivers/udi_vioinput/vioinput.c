@@ -1,9 +1,10 @@
 /*
  * drivers/udi_vioinput/vioinput.c -- UDI driver for the virtio input
- * device (OASIS VIRTIO 1.2 §5.8: keyboards, mice, tablets) over
- * virtio-PCI, a udi_x_input provider (meta/input/udi_x_input.h).  The
- * transport, device initialisation and virtqueues are the shared library
- * in drivers/virtio (virtio.h).  Strict ISO C90, one region.
+ * device (OASIS VIRTIO 1.2 §5.8: keyboards, mice, tablets, multitouch
+ * screens) over virtio-PCI, a udi_x_input provider
+ * (meta/input/udi_x_input.h).  The transport, device initialisation and
+ * virtqueues are the shared library in drivers/virtio (virtio.h).  Strict
+ * ISO C90, one region.
  *
  * The device speaks evdev: (type, code, value) events, a report ending
  * with EV_SYN/SYN_REPORT.  This driver turns them into HID usages, the
@@ -15,13 +16,21 @@
  * device's ABS_INFO range to 0..UDI_X_INPUT_ABS_MAX.  Key repeat (value
  * 2) is dropped: repeat is OS policy.
  *
+ * Touch contacts (the evdev multitouch protocol B): ABS_MT_SLOT picks
+ * a slot, and ABS_MT_TRACKING_ID and ABS_MT_POSITION_X/Y change its
+ * contact.  A new contact is sent as page 0x0D Contact Identifier and
+ * Tip Switch 1 with its position, a lifted one as Tip Switch 0 and
+ * Contact Identifier -1, all with the event's slot field set.
+ *
  * Reports are kept as state (keys and buttons down, the absolute
- * position, summed relative motion) and the client is sent the
- * difference from what it last saw, once per SYN_REPORT: motion first,
- * then releases, then presses.  If no event cb is free the difference
- * simply grows (keys stay consistent, motion is summed) and the next
- * batch carries UDI_X_INPUT_DROPPED, as udi_x_input asks.  SYN_DROPPED
- * from the device is passed on the same way.
+ * position, the contacts, summed relative motion) and the client is sent
+ * the difference from what it last saw, once per SYN_REPORT: motion
+ * first, then releases, then presses.  What does not fit in one batch
+ * follows in more with UDI_X_INPUT_MORE.  If no event cb is free the
+ * difference waits.  If another report arrives before it is sent, the
+ * two merge (keys stay consistent, motion is summed) and the next batch
+ * carries UDI_X_INPUT_DROPPED, as udi_x_input asks.  SYN_DROPPED from
+ * the device is passed on the same way.
  *
  * LEDs: SET_LEDS becomes EV_LED events (and a SYN_REPORT) on the status
  * queue; the ack comes when the device has taken them.
@@ -68,6 +77,7 @@
 #define VI_CFG_U	8
 #define VIRTIO_INPUT_CFG_ID_NAME	0x01
 #define VIRTIO_INPUT_CFG_ID_DEVIDS	0x03
+#define VIRTIO_INPUT_CFG_PROP_BITS	0x10
 #define VIRTIO_INPUT_CFG_EV_BITS	0x11
 #define VIRTIO_INPUT_CFG_ABS_INFO	0x12
 
@@ -84,9 +94,14 @@
 #define REL_WHEEL	0x08
 #define ABS_X		0x00
 #define ABS_Y		0x01
+#define ABS_MT_SLOT	0x2F
+#define ABS_MT_POSITION_X 0x35
+#define ABS_MT_POSITION_Y 0x36
+#define ABS_MT_TRACKING_ID 0x39
 #define BTN_MISC	0x100
 #define BTN_LEFT	0x110	/* LEFT, RIGHT, MIDDLE, SIDE, EXTRA, ... */
 #define BTN_TASK	0x117
+#define BTN_TOUCH	0x14A
 #define VI_NBTN		(BTN_TASK - BTN_LEFT + 1)
 
 #define VI_Q_EVENT	0
@@ -96,6 +111,7 @@
 #define VI_ST_OFF	1024	/* status buffers in the page */
 #define VI_N_EV		4	/* event cbs to the client */
 #define VI_NLED		5
+#define VI_MAX_SLOTS	16	/* contacts tracked; higher slots are ignored */
 
 /*
  * evdev key code (0..195) -> HID keyboard usage (page 0x07), 0 none.
@@ -138,18 +154,46 @@ static const udi_ubit8_t key2hid[196] = {
 #define CF_LED		5
 #define CF_ABSX		6
 #define CF_ABSY		7
-#define CF_N		8
+#define CF_PROP		8
+#define CF_SLOT		9
+#define CF_MTX		10
+#define CF_MTY		11
+#define CF_N		12
 
 static const udi_ubit8_t cf_sel[CF_N][3] = {
 	{ VIRTIO_INPUT_CFG_ID_NAME, 0, 40 },
 	{ VIRTIO_INPUT_CFG_ID_DEVIDS, 0, 8 },
 	{ VIRTIO_INPUT_CFG_EV_BITS, EV_KEY, 64 },	/* codes < 512 */
 	{ VIRTIO_INPUT_CFG_EV_BITS, EV_REL, 2 },
-	{ VIRTIO_INPUT_CFG_EV_BITS, EV_ABS, 1 },
+	{ VIRTIO_INPUT_CFG_EV_BITS, EV_ABS, 8 },	/* codes < 64 */
 	{ VIRTIO_INPUT_CFG_EV_BITS, EV_LED, 1 },
 	{ VIRTIO_INPUT_CFG_ABS_INFO, ABS_X, 8 },	/* min, max */
-	{ VIRTIO_INPUT_CFG_ABS_INFO, ABS_Y, 8 }
+	{ VIRTIO_INPUT_CFG_ABS_INFO, ABS_Y, 8 },
+	{ VIRTIO_INPUT_CFG_PROP_BITS, 0, 1 },
+	{ VIRTIO_INPUT_CFG_ABS_INFO, ABS_MT_SLOT, 8 },
+	{ VIRTIO_INPUT_CFG_ABS_INFO, ABS_MT_POSITION_X, 8 },
+	{ VIRTIO_INPUT_CFG_ABS_INFO, ABS_MT_POSITION_Y, 8 }
 };
+
+/* evdev INPUT_PROP_* bit -> udi_x_input props */
+static const udi_ubit16_t prop_map[7] = {
+	UDI_X_INPUT_PROP_POINTER, UDI_X_INPUT_PROP_DIRECT,
+	UDI_X_INPUT_PROP_BUTTONPAD, 0, UDI_X_INPUT_PROP_TOPBUTTONPAD, 0,
+	UDI_X_INPUT_PROP_ACCEL
+};
+
+/* the ranges in abs_min and abs_max */
+#define AX_X		0		/* ABS_X, ABS_Y */
+#define AX_MT		2		/* ABS_MT_POSITION_X, _Y */
+#define AX_N		4
+
+/* a touch slot: the contact in it, and what the client was told */
+typedef struct {
+	udi_sbit32_t	id, seen_id;	/* tracking id, -1: no contact */
+	udi_ubit16_t	pos[2], seen_pos[2];	/* scaled */
+	udi_boolean_t	fresh;		/* a contact the client does not know,
+					   even if seen_id has its id */
+} vi_contact_t;
 
 typedef struct {
 	void		*rdata;		/* udi_child_chan_context_t */
@@ -168,11 +212,13 @@ typedef struct {
 	udi_ubit8_t	cfg[64];
 	udi_ubit8_t	cf_i, cf_size;
 	char		name[41];
-	udi_ubit16_t	vendor, product;
+	udi_ubit16_t	vendor, product, version, props;
 	udi_ubit8_t	keybits[64];	/* EV_KEY codes the device has */
-	udi_ubit8_t	relbits, absbits, ledbits;
+	udi_ubit8_t	relbits, ledbits;
+	udi_ubit8_t	absbits[8];	/* EV_ABS codes the device has */
 	udi_boolean_t	rel_wheel;
-	udi_sbit32_t	abs_min[2], abs_max[2];
+	udi_sbit32_t	abs_min[AX_N], abs_max[AX_N];
+	udi_sbit32_t	slot_max;
 	udi_ubit8_t	kinds, n_buttons, leds;
 
 	/* state: now, and as the client last saw it */
@@ -180,9 +226,14 @@ typedef struct {
 	udi_ubit16_t	btns, seen_btns;
 	udi_ubit16_t	abs[2], seen_abs[2];
 	udi_boolean_t	abs_valid, seen_abs_valid;
+	vi_contact_t	contact[VI_MAX_SLOTS];
+	udi_ubit8_t	n_slots;	/* 0: not a multitouch device */
+	udi_ubit8_t	slot;		/* the current one; n_slots: none */
 	udi_sbit32_t	rel[4];		/* X, Y, wheel, pan: not yet sent */
 	udi_boolean_t	dropped;	/* reports lost before the next batch */
-	udi_boolean_t	report_pending;	/* events since the last flush */
+	udi_boolean_t	in_report;	/* changes since the last SYN_REPORT */
+	udi_boolean_t	behind;		/* a report waits for a free event cb */
+	udi_boolean_t	frame_open;	/* the last batch had MORE */
 	udi_boolean_t	gone_sent, gone_pending;
 	udi_ubit16_t	frame_seq;	/* udi_x_input frame counter */
 
@@ -260,6 +311,41 @@ abs_scale(vi_rdata_t *rd, int a, udi_sbit32_t val)
 			      (span / (span / 0x8000UL + 1)));
 }
 
+/* a multitouch event into the state; the device's slot is not trusted */
+static void
+mt_apply(vi_rdata_t *rd, udi_ubit16_t code, udi_sbit32_t val)
+{
+	vi_contact_t *c;
+
+	if (code == ABS_MT_SLOT) {
+		rd->slot = val >= 0 && val < rd->n_slots ? (udi_ubit8_t)val :
+			   rd->n_slots;
+		return;
+	}
+	if (rd->slot >= rd->n_slots)
+		return;
+	c = &rd->contact[rd->slot];
+	switch (code) {
+	case ABS_MT_TRACKING_ID:
+		if (val < 0)
+			val = -1;
+		else if (val != c->id)
+			c->fresh = TRUE;
+		c->id = val;
+		break;
+	case ABS_MT_POSITION_X:
+	case ABS_MT_POSITION_Y:
+		/* it stays with the slot: evdev may not repeat a value that
+		 * the next contact shares */
+		c->pos[code - ABS_MT_POSITION_X] =
+			abs_scale(rd, AX_MT + code - ABS_MT_POSITION_X, val);
+		break;
+	default:
+		return;
+	}
+	rd->in_report = TRUE;
+}
+
 /* one evdev event into the state */
 static void
 ev_apply(vi_rdata_t *rd, udi_ubit16_t type, udi_ubit16_t code,
@@ -268,9 +354,14 @@ ev_apply(vi_rdata_t *rd, udi_ubit16_t type, udi_ubit16_t code,
 	rd->n_events++;
 	switch (type) {
 	case EV_SYN:
-		if (code == SYN_REPORT)
+		if (code == SYN_REPORT) {
+			if (rd->in_report && rd->behind) {
+				rd->dropped = TRUE;	/* the two merge */
+				rd->n_drops++;
+			}
+			rd->in_report = FALSE;
 			flush(rd);
-		else if (code == SYN_DROPPED)
+		} else if (code == SYN_DROPPED)
 			rd->dropped = TRUE;
 		return;
 	case EV_KEY:
@@ -285,13 +376,14 @@ ev_apply(vi_rdata_t *rd, udi_ubit16_t type, udi_ubit16_t code,
 			else
 				rd->btns &= (udi_ubit16_t)~(1U << (code -
 								    BTN_LEFT));
-		} else if (code == 0x14A) {	/* BTN_TOUCH: as button 1 */
+		} else if (code == BTN_TOUCH && rd->n_slots == 0) {
+			/* as button 1; contacts have their tip switches */
 			if (val)
 				rd->btns |= 1;
 			else
 				rd->btns &= (udi_ubit16_t)~1U;
 		}
-		rd->report_pending = TRUE;
+		rd->in_report = TRUE;
 		return;
 	case EV_REL:
 		if (code == REL_X)
@@ -302,14 +394,15 @@ ev_apply(vi_rdata_t *rd, udi_ubit16_t type, udi_ubit16_t code,
 			rd->rel[2] += val;
 		else if (code == REL_HWHEEL)
 			rd->rel[3] += val;
-		rd->report_pending = TRUE;
+		rd->in_report = TRUE;
 		return;
 	case EV_ABS:
 		if (code == ABS_X || code == ABS_Y) {
 			rd->abs[code] = abs_scale(rd, code, val);
 			rd->abs_valid = TRUE;
-			rd->report_pending = TRUE;
-		}
+			rd->in_report = TRUE;
+		} else if (rd->n_slots != 0)
+			mt_apply(rd, code, val);
 		return;
 	default:
 		return;				/* EV_MSC and the rest */
@@ -335,61 +428,153 @@ ev_collect(vi_rdata_t *rd)
 
 /* ---- batches to the client ------------------------------------------------- */
 
-static void
-put_ev(udi_x_input_event_t *e, udi_ubit16_t page, udi_ubit16_t usage,
-       udi_ubit8_t flags, udi_sbit32_t val)
+typedef struct {
+	udi_x_input_event_t *ev;	/* [UDI_X_INPUT_MAX_EVENTS] */
+	int		n;
+	udi_boolean_t	full;		/* something did not fit */
+} vi_batch_t;
+
+/* room for n more events?  Once there was none, never: what follows must
+ * not overtake what was left out */
+static udi_boolean_t
+room(vi_batch_t *b, int n)
 {
+	if (b->n + n > UDI_X_INPUT_MAX_EVENTS)
+		b->full = TRUE;
+	return !b->full;
+}
+
+static void
+put_ev(vi_batch_t *b, udi_ubit16_t page, udi_ubit16_t usage,
+       udi_ubit8_t flags, int slot, udi_sbit32_t val)
+{
+	udi_x_input_event_t *e = &b->ev[b->n++];
+
 	e->page = page;
 	e->usage = usage;
 	e->flags = flags;
-	e->slot = 0;
+	e->slot = (udi_ubit8_t)slot;
 	e->reserved[0] = e->reserved[1] = 0;
 	e->value = val;
 }
 
+static void
+put_pos(vi_batch_t *b, int slot, vi_contact_t *c, int k)
+{
+	put_ev(b, 0x01, (udi_ubit16_t)(0x30 + k), UDI_X_INPUT_ABS, slot,
+	       c->pos[k]);
+	c->seen_pos[k] = c->pos[k];
+}
+
+/* contacts that moved */
+static void
+put_moves(vi_rdata_t *rd, vi_batch_t *b)
+{
+	vi_contact_t *c;
+	int i, k;
+
+	for (i = 0; i < rd->n_slots; i++) {
+		c = &rd->contact[i];
+		if (c->id < 0 || c->id != c->seen_id || c->fresh)
+			continue;
+		for (k = 0; k < 2; k++)
+			if (c->pos[k] != c->seen_pos[k] && room(b, 1))
+				put_pos(b, i, c, k);
+	}
+}
+
+/* contacts that were lifted; also one whose slot has a new contact */
+static void
+put_lifts(vi_rdata_t *rd, vi_batch_t *b)
+{
+	vi_contact_t *c;
+	int i;
+
+	for (i = 0; i < rd->n_slots; i++) {
+		c = &rd->contact[i];
+		if (c->seen_id < 0 || (c->id == c->seen_id && !c->fresh))
+			continue;
+		if (room(b, 2)) {
+			put_ev(b, 0x0D, 0x42, 0, i, 0);
+			put_ev(b, 0x0D, 0x51, 0, i, -1);
+			c->seen_id = -1;
+		}
+	}
+}
+
+/* new contacts */
+static void
+put_touches(vi_rdata_t *rd, vi_batch_t *b)
+{
+	vi_contact_t *c;
+	int i;
+
+	for (i = 0; i < rd->n_slots; i++) {
+		c = &rd->contact[i];
+		if (c->id < 0 || c->seen_id >= 0)
+			continue;
+		if (room(b, 4)) {
+			put_ev(b, 0x0D, 0x51, 0, i, c->id);
+			put_ev(b, 0x0D, 0x42, 0, i, 1);
+			put_pos(b, i, c, 0);
+			put_pos(b, i, c, 1);
+			c->seen_id = c->id;
+			c->fresh = FALSE;
+		}
+	}
+}
+
 /*
- * The difference between the state and what the client saw, at most
- * UDI_X_INPUT_MAX_EVENTS events; what is put is marked seen.  Order:
- * motion, releases, presses.
+ * The difference between the state and what the client saw, as much as
+ * fits in the batch; what is put is marked seen.  Order: motion,
+ * releases, presses.
  */
-static int
-build_batch(vi_rdata_t *rd, udi_x_input_event_t *ev)
+static void
+build_batch(vi_rdata_t *rd, vi_batch_t *b)
 {
 	static const udi_ubit16_t rel_page[4] = { 0x01, 0x01, 0x01, 0x0C };
 	static const udi_ubit16_t rel_usage[4] = { 0x30, 0x31, 0x38, 0x238 };
-	int n = 0, k, pass;
+	int k, pass;
 	unsigned u;
 
-	for (k = 0; k < 4 && n < UDI_X_INPUT_MAX_EVENTS; k++)
-		if (rd->rel[k] != 0) {
-			put_ev(&ev[n++], rel_page[k], rel_usage[k],
-			       UDI_X_INPUT_REL, rd->rel[k]);
+	b->n = 0;
+	b->full = FALSE;
+	for (k = 0; k < 4; k++)
+		if (rd->rel[k] != 0 && room(b, 1)) {
+			put_ev(b, rel_page[k], rel_usage[k], UDI_X_INPUT_REL,
+			       0, rd->rel[k]);
 			rd->rel[k] = 0;
 		}
-	for (k = 0; k < 2 && rd->abs_valid && n < UDI_X_INPUT_MAX_EVENTS; k++)
-		if (rd->abs[k] != rd->seen_abs[k] || !rd->seen_abs_valid) {
-			put_ev(&ev[n++], 0x01, (udi_ubit16_t)(0x30 + k),
-			       UDI_X_INPUT_ABS, rd->abs[k]);
+	for (k = 0; k < 2 && rd->abs_valid; k++)
+		if ((rd->abs[k] != rd->seen_abs[k] || !rd->seen_abs_valid) &&
+		    room(b, 1)) {
+			put_ev(b, 0x01, (udi_ubit16_t)(0x30 + k),
+			       UDI_X_INPUT_ABS, 0, rd->abs[k]);
 			rd->seen_abs[k] = rd->abs[k];
 		}
-	if (rd->abs_valid && n < UDI_X_INPUT_MAX_EVENTS)
-		rd->seen_abs_valid = TRUE;
+	if (rd->abs_valid)
+		rd->seen_abs_valid = TRUE;	/* (these six always fit) */
+	put_moves(rd, b);
 	for (pass = 0; pass < 2; pass++) {	/* 0: releases, 1: presses */
-		for (u = 0; u < 256 && n < UDI_X_INPUT_MAX_EVENTS; u++)
+		for (u = 0; u < 256; u++)
 			if (bit(rd->keys, u) != bit(rd->seen_keys, u) &&
-			    bit(rd->keys, u) == pass) {
-				put_ev(&ev[n++], 0x07, (udi_ubit16_t)u, 0, pass);
+			    bit(rd->keys, u) == pass && room(b, 1)) {
+				put_ev(b, 0x07, (udi_ubit16_t)u, 0, 0, pass);
 				set_bit(rd->seen_keys, u, pass);
 			}
-		for (u = 0; u < VI_NBTN && n < UDI_X_INPUT_MAX_EVENTS; u++)
+		for (u = 0; u < VI_NBTN; u++)
 			if ((((rd->btns ^ rd->seen_btns) >> u) & 1) &&
-			    ((rd->btns >> u) & 1) == (unsigned)pass) {
-				put_ev(&ev[n++], 0x09, (udi_ubit16_t)(u + 1), 0,
+			    ((rd->btns >> u) & 1) == (unsigned)pass &&
+			    room(b, 1)) {
+				put_ev(b, 0x09, (udi_ubit16_t)(u + 1), 0, 0,
 				       pass);
 				rd->seen_btns ^= (udi_ubit16_t)(1U << u);
 			}
+		if (pass == 0)
+			put_lifts(rd, b);
+		else
+			put_touches(rd, b);
 	}
-	return n;
 }
 
 static udi_x_input_event_cb_t *
@@ -421,39 +606,45 @@ send_gone(vi_rdata_t *rd)
 	udi_x_input_event_ind(cb);
 }
 
-/* send what the client has not seen, while cbs last */
+/*
+ * Send what the client has not seen, while cbs last.  This is one frame,
+ * in as many batches as it needs.  A frame that was begun is always
+ * ended, with an empty batch if a later report undid the rest of it.
+ */
 static void
 flush(vi_rdata_t *rd)
 {
 	udi_x_input_event_t ev[UDI_X_INPUT_MAX_EVENTS];
 	udi_x_input_event_cb_t *cb;
-	int n;
+	vi_batch_t b;
 
 	if (rd->child != C_BOUND || rd->gone_sent)
 		return;
-	for (;;) {
+	b.ev = ev;
+	do {
 		if (rd->n_ev_free == 0) {
-			if (rd->report_pending && !rd->dropped) {
-				rd->dropped = TRUE;	/* it waits: lost */
-				rd->n_drops++;
-			}
+			rd->behind = TRUE;	/* vi_in_event_res goes on */
 			return;
 		}
-		n = build_batch(rd, ev);
-		if (n == 0) {
-			rd->report_pending = FALSE;
-			return;
-		}
+		build_batch(rd, &b);
+		if (b.n == 0 && !rd->frame_open)
+			break;
 		cb = ev_take(rd);
-		udi_memcpy(cb->ev, ev, (udi_size_t)n * sizeof ev[0]);
-		cb->count = (udi_ubit8_t)n;
-		cb->flags = rd->dropped ? UDI_X_INPUT_DROPPED : 0;
-		cb->frame_seq = rd->frame_seq++;
+		udi_memcpy(cb->ev, ev, (udi_size_t)b.n * sizeof ev[0]);
+		cb->count = (udi_ubit8_t)b.n;
+		cb->flags = (udi_ubit8_t)((rd->dropped ?
+					   UDI_X_INPUT_DROPPED : 0) |
+					  (b.full ? UDI_X_INPUT_MORE : 0));
+		cb->frame_seq = rd->frame_seq;
+		if (!b.full)
+			rd->frame_seq++;
 		cb->ev_time.sec = cb->ev_time.nsec = 0;	/* no env clock */
+		rd->frame_open = b.full;
 		rd->dropped = FALSE;
 		rd->n_batches++;
 		udi_x_input_event_ind(cb);
-	}
+	} while (rd->frame_open);
+	rd->behind = FALSE;
 }
 
 /* ---- LEDs: the status queue ----------------------------------------------- */
@@ -533,14 +724,12 @@ ev_got(udi_cb_t *gcb, udi_cb_t *new_cb)
 	b->kinds = rd->kinds;
 	b->n_buttons = rd->n_buttons;
 	b->leds = rd->leds;
-	b->max_contacts = 0;
+	b->max_contacts = rd->n_slots;
 	b->vendor_id = rd->vendor;
 	b->product_id = rd->product;
-	b->version = 0;
+	b->version = rd->version;
 	b->bus_type = UDI_X_INPUT_BUS_VIRTUAL;
-	b->props = (udi_ubit16_t)((rd->kinds & UDI_X_INPUT_KIND_ABSOLUTE) ?
-		UDI_X_INPUT_PROP_DIRECT : (rd->kinds & UDI_X_INPUT_KIND_POINTER) ?
-		UDI_X_INPUT_PROP_POINTER : 0);
+	b->props = rd->props;
 	b->n_desc = 0;
 	rd->frame_seq = 0;
 	udi_x_input_bind_ack(b, UDI_OK);
@@ -553,6 +742,7 @@ vi_in_bind_req(udi_x_input_bind_cb_t *cb)
 {
 	vi_chan_t *ch = UDI_GCB(cb)->context;
 	vi_rdata_t *rd = ch->rdata;
+	int i;
 
 	if (cb->meta_version != UDI_X_INPUT_VERSION) {
 		cb->meta_version = UDI_X_INPUT_VERSION;
@@ -571,6 +761,9 @@ vi_in_bind_req(udi_x_input_bind_cb_t *cb)
 	udi_memset(rd->seen_keys, 0, sizeof rd->seen_keys);
 	rd->seen_btns = 0;
 	rd->seen_abs_valid = FALSE;
+	for (i = 0; i < VI_MAX_SLOTS; i++)
+		rd->contact[i].seen_id = -1;
+	rd->behind = rd->frame_open = FALSE;
 	rd->n_ev = rd->n_ev_free = 0;
 	ev_got(rd->v.d_gcb, NULL);	/* (its context is the region's) */
 }
@@ -654,8 +847,9 @@ vi_in_event_res(udi_x_input_event_cb_t *cb)
 		send_gone(rd);
 		return;
 	}
-	if (rd->dropped || rd->report_pending)
-		flush(rd);		/* catch the client up */
+	/* catch the client up, but not with half of a report */
+	if (rd->behind && !rd->in_report)
+		flush(rd);
 }
 
 /* ---- the library's hooks ------------------------------------------------------ */
@@ -724,6 +918,22 @@ cf_next(vio_dev_t *v, udi_status_t st)
 }
 
 static void
+range_got(vi_rdata_t *rd, int a)
+{
+	rd->abs_min[a] = (udi_sbit32_t)vio_le32(rd->cfg);
+	rd->abs_max[a] = (udi_sbit32_t)vio_le32(rd->cfg + 4);
+}
+
+/* two axes that the device has, with a range */
+static udi_boolean_t
+has_axes(vi_rdata_t *rd, unsigned code, int a)
+{
+	return bit(rd->absbits, code) && bit(rd->absbits, code + 1) &&
+	       rd->abs_max[a] > rd->abs_min[a] &&
+	       rd->abs_max[a + 1] > rd->abs_min[a + 1];
+}
+
+static void
 cf_got(vio_dev_t *v, udi_status_t st)
 {
 	vi_rdata_t *rd = RD(v);
@@ -742,6 +952,7 @@ cf_got(vio_dev_t *v, udi_status_t st)
 	case CF_DEVIDS:
 		rd->vendor = vio_le16(rd->cfg + 2);
 		rd->product = vio_le16(rd->cfg + 4);
+		rd->version = vio_le16(rd->cfg + 6);
 		break;
 	case CF_KEY:
 		udi_memcpy(rd->keybits, rd->cfg, sizeof rd->keybits);
@@ -751,16 +962,26 @@ cf_got(vio_dev_t *v, udi_status_t st)
 		rd->rel_wheel = (rd->cfg[1] & 1) != 0;	/* REL_WHEEL 8 */
 		break;
 	case CF_ABS:
-		rd->absbits = rd->cfg[0];
+		udi_memcpy(rd->absbits, rd->cfg, sizeof rd->absbits);
 		break;
 	case CF_LED:
 		rd->ledbits = rd->cfg[0];
 		break;
 	case CF_ABSX:
 	case CF_ABSY:
-		rd->abs_min[rd->cf_i - CF_ABSX] = (udi_sbit32_t)vio_le32(rd->cfg);
-		rd->abs_max[rd->cf_i - CF_ABSX] =
-			(udi_sbit32_t)vio_le32(rd->cfg + 4);
+		range_got(rd, AX_X + rd->cf_i - CF_ABSX);
+		break;
+	case CF_PROP:
+		for (c = 0; c < sizeof prop_map / sizeof prop_map[0]; c++)
+			if (bit(rd->cfg, c))
+				rd->props |= prop_map[c];
+		break;
+	case CF_SLOT:
+		rd->slot_max = (udi_sbit32_t)vio_le32(rd->cfg + 4);
+		break;
+	case CF_MTX:
+	case CF_MTY:
+		range_got(rd, AX_MT + rd->cf_i - CF_MTX);
 		break;
 	}
 	if (++rd->cf_i < CF_N) {
@@ -777,9 +998,26 @@ cf_got(vio_dev_t *v, udi_status_t st)
 		rd->kinds |= UDI_X_INPUT_KIND_POINTER;
 	if (rd->rel_wheel || (rd->relbits & (1U << REL_HWHEEL)))
 		rd->kinds |= UDI_X_INPUT_KIND_WHEEL;
-	if ((rd->absbits & 3) == 3 && rd->abs_max[0] > rd->abs_min[0] &&
-	    rd->abs_max[1] > rd->abs_min[1])
+	if (has_axes(rd, ABS_X, AX_X))
 		rd->kinds |= UDI_X_INPUT_KIND_ABSOLUTE;
+	/* protocol B only: without slots and tracking ids nobody says which
+	 * contact is which */
+	if (has_axes(rd, ABS_MT_POSITION_X, AX_MT) && rd->slot_max >= 0 &&
+	    bit(rd->absbits, ABS_MT_SLOT) &&
+	    bit(rd->absbits, ABS_MT_TRACKING_ID)) {
+		rd->kinds |= UDI_X_INPUT_KIND_TOUCH;
+		rd->n_slots = (udi_ubit8_t)(rd->slot_max < VI_MAX_SLOTS ?
+					    rd->slot_max + 1 : VI_MAX_SLOTS);
+		for (c = 0; c < VI_MAX_SLOTS; c++)
+			rd->contact[c].id = rd->contact[c].seen_id = -1;
+	}
+	if (rd->props == 0)		/* the device does not say */
+		rd->props = (udi_ubit16_t)
+			((rd->kinds & (UDI_X_INPUT_KIND_ABSOLUTE |
+				       UDI_X_INPUT_KIND_TOUCH)) ?
+			 UDI_X_INPUT_PROP_DIRECT :
+			 (rd->kinds & UDI_X_INPUT_KIND_POINTER) ?
+			 UDI_X_INPUT_PROP_POINTER : 0);
 	for (c = 0; c < VI_NBTN; c++)
 		if (bit(rd->keybits, BTN_LEFT + c))
 			rd->n_buttons = (udi_ubit8_t)(c + 1);
@@ -787,16 +1025,25 @@ cf_got(vio_dev_t *v, udi_status_t st)
 	s = rd->kinds;
 	udi_debug_printf("vioinput: \"%s\" %04x:%04x\n", rd->name,
 			 (unsigned)rd->vendor, (unsigned)rd->product);
-	udi_debug_printf("vioinput: %s%s%s%s, %d buttons, leds 0x%02x\n",
+	udi_debug_printf("vioinput: %s%s%s%s%s, %d buttons, leds 0x%02x\n",
 			 s & UDI_X_INPUT_KIND_KEYBOARD ? " keyboard" : "",
 			 s & UDI_X_INPUT_KIND_POINTER ? " pointer" : "",
 			 s & UDI_X_INPUT_KIND_WHEEL ? " wheel" : "",
 			 s & UDI_X_INPUT_KIND_ABSOLUTE ? " absolute" : "",
+			 s & UDI_X_INPUT_KIND_TOUCH ? " touch" : "",
 			 (int)rd->n_buttons, (unsigned)rd->leds);
 	if (rd->kinds & UDI_X_INPUT_KIND_ABSOLUTE)
 		udi_debug_printf("vioinput: X %d..%d, Y %d..%d\n",
 				 (int)rd->abs_min[0], (int)rd->abs_max[0],
 				 (int)rd->abs_min[1], (int)rd->abs_max[1]);
+	if (rd->n_slots != 0)
+		udi_debug_printf("vioinput: %d contacts, slots 0..%d, "
+				 "X %d..%d, Y %d..%d\n", (int)rd->n_slots,
+				 (int)rd->slot_max,
+				 (int)rd->abs_min[AX_MT],
+				 (int)rd->abs_max[AX_MT],
+				 (int)rd->abs_min[AX_MT + 1],
+				 (int)rd->abs_max[AX_MT + 1]);
 	for (s = 0; s < VI_NEV_BUF; s++)
 		ev_post(rd, s);
 	vio_start_done(v, UDI_OK);
