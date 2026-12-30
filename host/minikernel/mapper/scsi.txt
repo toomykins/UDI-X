@@ -5,7 +5,7 @@
 #
 properties_version 0x101
 message 1 UDI-X
-message 2 (local)
+message 2 https://github.com/toomykins/udi-x
 message 3 SCSI Disk Mapper (minikernel)
 release 3 0.1
 supplier 1

@@ -45,7 +45,7 @@
  *
  * As drivers/udi_uart16550: udi_channel_op_abort ends a queued ctrl or
  * tx request, a DRAIN or a running BREAK with UDI_STAT_ABORTED, acting
- * from a 1 ms timer (META_CATALOGUE.md Part 4 Q20).  UDI_DMGMT_SUSPEND
+ * from a 1 ms timer.  UDI_DMGMT_SUSPEND
  * holds everything (transmitter, requests, rx_inds; the tick stops);
  * RESUME re-programs UARTIBRD/FBRD/LCR_H/IFLS/CR/IMSC from the driver's
  * copy and the client's first rx_ind carries UDI_X_SERIAL_RX_STATE_LOST
@@ -1639,7 +1639,7 @@ abort_timer(udi_cb_t *gcb)
  * later.  env/common's op-abort bookkeeping (_udi_op_abort_q_remove)
  * breaks if the aborted op is completed from inside the event handler,
  * before the management agent has taken the event back
- * (META_CATALOGUE.md Part 4 Q20; drivers/udi_uart16550 does the same).
+ * (drivers/udi_uart16550 does the same).
  * Every abort is remembered (env/common sends the OP_ABORTED events of
  * several aborts back to back, and each is gone once completed), up to
  * P_ABORTQ; one named while the timer runs rides on that timer.

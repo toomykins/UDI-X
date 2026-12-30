@@ -8,5 +8,5 @@ data or status stage (6.6, 6.7), reset recovery (5.3.4).  SCSI opcodes
 and fixed-format sense data from SPC/SBC.  No code was copied from any
 other driver.
 
-The read-only allowlist (cdb_allowed) is this port's own, made for the
-user's rule on the EeePC's USB stick (USB_DESIGN.md §8.1).
+This port introduced the read-only command allowlist (`cdb_allowed`)
+to protect the USB drive used for testing on the Eee PC.

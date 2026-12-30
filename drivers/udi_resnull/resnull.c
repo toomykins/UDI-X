@@ -1,7 +1,7 @@
 /*
  * drivers/udi_resnull/resnull.c -- the "resources already on" clock and
  * reset provider: udi_x_clk and udi_x_reset (0.9 drafts) with nothing
- * behind them (CLK_RESET_DESIGN.md section 6).
+ * behind them.
  *
  * On QEMU machines and simple boards the OS (or firmware) has every
  * clock running and every reset deasserted before a driver binds, and

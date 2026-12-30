@@ -6,7 +6,7 @@
 # Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
 properties_version 0x101
 message 1 UDI-X
-message 2 (local)
+message 2 https://github.com/toomykins/udi-x
 message 3 virtio entropy device driver
 supplier 1
 contact 2
@@ -34,7 +34,7 @@ device 102 1 bus_type string pci pci_vendor_id ubit32 0x1af4 pci_device_id ubit3
 # at bind from bus_type).  Every virtio,mmio slot looks alike, so the
 # first line matches any slot (the library refuses one whose DeviceID is
 # not 4); the second, preferred, matches a platform bus that publishes
-# the slot's DeviceID as virtio_device_id (DRAFT, VIRTIO_MMIO_STATUS.md).
+# the slot's DeviceID as virtio_device_id (DRAFT).
 message 201 virtio entropy device (virtio-mmio)
 device 201 1 bus_type string platform compatible string virtio,mmio
 device 201 1 bus_type string platform compatible string virtio,mmio virtio_device_id ubit32 4

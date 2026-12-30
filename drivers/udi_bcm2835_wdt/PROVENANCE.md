@@ -39,7 +39,7 @@ Why GIO custom ops, not a new metalanguage:
 - GIO is UDI 1.01's own metalanguage.  Every UDI environment has it, and
   generic GIO clients (mapper/common/gio and the host test client) carry
   custom ops unchanged.  The layout is fixed-size with no pointers, so
-  it is marshallable for cross-process channels (PIECEMEAL_OS_PLAN).
+  it is marshallable for cross-process channels.
 - The operations are tiny synchronous request/response pairs with no
   streaming and no events, which is what GIO transfers are.
 - A new udi_x_* metalanguage means a meta library, a mapper on every OS,

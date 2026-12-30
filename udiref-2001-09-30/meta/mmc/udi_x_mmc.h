@@ -3,9 +3,7 @@
  *
  * DRAFT, version 0.91 (UDI_X_MMC_VERSION 0x091), pending design review.
  * Not a Project UDI specification: a project extension in the udi_x_*
- * namespace (DRIVER_SPLIT.md "Extending UDI").  Normative text:
- * meta/mmc/UDI_X_MMC.md; rationale: SDMMC_DESIGN.md.  This header must
- * agree with both.
+ * namespace.  See META_CATALOGUE.md Part 1 for shared conventions.
  *
  * What it carries: the protocol between an SD/MMC host controller and
  * the driver of whatever sits in its slot -- commands and responses,
@@ -26,7 +24,7 @@
  * Every cb field is a fixed-size UDI integer except the one udi_buf_t in
  * the command cb: no pointers, no 64-bit fields, no unions, so the
  * visible layouts describe the cbs completely and a channel can cross
- * processes (PIECEMEAL_OS_PLAN.md section 2).
+ * processes (META_CATALOGUE.md 1.11).
  *
  * Copyright (c) 2026 the UDI-X port authors.
  *
@@ -131,7 +129,7 @@ typedef udi_ubit32_t udi_x_region_t;
 #define UDI_X_REGION_NONE	0
 
 /*
- * Return and replay table (PIECEMEAL_OS_PLAN.md 2.5).  One row per op
+ * Return and replay table (META_CATALOGUE.md 1.9).  One row per op
  * that hands a cb to the peer; plain data next to udi_meta_info in each
  * meta's .c, named udi_x_<meta>_ret_tbl[] and ended by a row with
  * ops_num 0.  Not on the wire.
@@ -213,7 +211,7 @@ typedef struct {
 #define UDI_X_MMC_A_REMOVABLE		"mmc_removable"
 
 /* ---- meta-specific status values ---------------------------------------
- * See UDI_X_MMC.md "Errors".  Generic statuses also used
+ * Generic statuses also used
  * (META_CATALOGUE.md 1.3): UDI_OK, UDI_STAT_NOT_SUPPORTED (a capability
  * the host lacks: 8-bit bus, 1.8 V, a response type, PIO block sizes),
  * UDI_STAT_NOT_UNDERSTOOD (a malformed request: opcode > 63, unknown
@@ -222,7 +220,7 @@ typedef struct {
  * UDI_STAT_INVALID_STATE (a command with the clock off or power down),
  * UDI_STAT_HW_PROBLEM (the controller misbehaved; it has been reset),
  * UDI_STAT_TERMINATED (the client unbound or the host is going away),
- * UDI_STAT_NOT_RESPONDING (the controller is gone: UDI_X_MMC.md 4.6),
+ * UDI_STAT_NOT_RESPONDING (the controller is gone),
  * UDI_STAT_BUSY (beyond max_req outstanding).
  */
 #define UDI_X_MMC_STAT_CMD_TIMEOUT	(1 | UDI_STAT_META_SPECIFIC)
@@ -237,8 +235,7 @@ typedef struct {
 	/* end bit, FIFO under/overrun, DMA error */
 #define UDI_X_MMC_STAT_NO_CARD		(7 | UDI_STAT_META_SPECIFIC)
 	/* the slot is empty (card detect): nothing was sent; or
-	   the card was removed during the command (UDI_X_MMC.md
-	   4.5) */
+	   the card was removed during the command */
 #define UDI_X_MMC_STAT_CARD_CHANGED	(8 | UDI_STAT_META_SPECIFIC)
 	/* cmd's slot_gen is not the slot's: nothing was sent */
 
@@ -408,7 +405,7 @@ typedef struct {
 						   state, slot_gen are new */
 #define UDI_X_MMC_EV_SDIO_IRQ		2	/* reserved */
 #define UDI_X_MMC_EV_GONE		3	/* the controller is gone
-						   (UDI_X_MMC.md 4.6): the
+						   and this is the
 						   last event; state 0 */
 
 typedef struct {

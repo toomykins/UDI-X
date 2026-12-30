@@ -24,8 +24,8 @@ write the driver.
 
 ## Design
 
-- udi_gio provider, unsized, READ only, like `drivers/udi_viorng` on
-  cloud/virtio.  The child is enumerated with `gio_type "entropy"`.
+- udi_gio provider, unsized, READ only, like `drivers/udi_viorng`.
+  The child is enumerated with `gio_type "entropy"`.
 - Polled with a UDI timer.  When no words are ready (warm-up, drained),
   the driver polls again after 1, 2, 4, 8, then 16 ms.  It never spins.
   After 5 s with no data the read fails with UDI_STAT_TIMEOUT.  The
@@ -48,7 +48,6 @@ write the driver.
 
 ## External tests on QEMU 8.2.2 raspi1ap
 
-For the exact result lines, see the branch report / BCMMISC_STATUS.md.
 The external tests used both a direct GIO client and a GIO mapper.
 Both passed with and without sanitizers.
 

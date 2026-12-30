@@ -19,8 +19,8 @@ public specifications:
 
 The UDI plumbing (bridge binding, PIO register-script engine, interrupt
 preprocessing, platform attributes) follows this repository's own
-drivers: `drivers/udi_uart16550/uart.c` and `drivers/udi_nvme/nvme.c`
-(branch `cloud/udi-nvme`), both BSD 2-clause, same authors.
+drivers: `drivers/udi_uart16550/uart.c` and `drivers/udi_nvme/nvme.c`,
+both BSD 2-clause, same authors.
 
 ## Consulted, nothing copied
 

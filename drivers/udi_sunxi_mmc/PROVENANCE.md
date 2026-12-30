@@ -52,7 +52,7 @@ one in drivers/udi_atl1e and drivers/udi_ehci, plus an RCLR read-and-clear
 op), the bounce pages and copy in/out, the queue and state machine, the
 interrupt preprocessing list that masks and hints instead of clearing, the
 timers, the CMD23/CMD12 handling for the metalanguage, the busy wait on
-STATUS bit 9, the validation and status mapping of UDI_X_MMC.md.
+STATUS bit 9, the validation and status mapping in `udi_x_mmc.h`.
 
 The Allwinner H3 user manual's SD/MMC chapter is the specification the
 BSD drivers implement; QEMU's model (hw/sd/allwinner-sdhost.c) was not

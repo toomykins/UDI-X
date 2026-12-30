@@ -1,6 +1,6 @@
 /*
  * drivers/udi_blkpart/blkpart.c -- partition component for udi_x_blk
- * (draft 0.91).  BLK_DESIGN.md D11; UDI_X_BLK.md section 7.
+ * (draft 0.91).
  *
  * Binds to one block device (blk_kind "disk") as a udi_x_blk client and
  * offers, as a udi_x_blk provider:
@@ -1703,8 +1703,7 @@ bp_final_cleanup_req(udi_mgmt_cb_t *cb)
 		udi_cb_free(UDI_GCB(rd->tcb));
 		rd->tcb = NULL;
 	}
-	/* the parent bind cb is ours once bound (cloud/sdmmc; BLK_STATUS
-	 * open decision 6) */
+	/* The driver owns the parent bind CB after binding. */
 	if (rd->pcb != NULL && !rd->pcb_busy) {
 		udi_cb_free(UDI_GCB(rd->pcb));
 		rd->pcb = NULL;

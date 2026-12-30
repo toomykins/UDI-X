@@ -3,7 +3,7 @@
 #
 # Static properties for the SD/MMC Host Metalanguage (udi_x_mmc), a
 # project extension to UDI 1.01.  DRAFT 0.91 (0x091), pending design
-# review: see SDMMC_DESIGN.md and UDI_X_MMC.md.
+# review: see udi_x_mmc.h.
 #
 # Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
 #
@@ -11,7 +11,7 @@
 properties_version 0x101
 
 message 1 UDI-X
-message 2 SDMMC_DESIGN.md
+message 2 https://github.com/toomykins/udi-x
 message 3 SD/MMC Host Metalanguage (draft 0.91)
 message 4 SD/MMC host
 

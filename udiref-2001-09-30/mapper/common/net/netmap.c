@@ -1890,7 +1890,7 @@ nsr_commit_tx_cbs(nsrmap_Tx_region_data_t * rdata)
 		if (txcb) {
 			((nsr_cb_t *) elem)->cbp = NULL;
 			txcb->chain = prev;
-			/* LOCAL FIX (LOCAL_FIXES.md #7): was dropped without
+			/* LOCAL FIX: was dropped without
 			 * a free (one leaked buffer per idle Tx CB at every
 			 * disable) */
 			if (txcb->tx_buf != NULL)
@@ -2362,7 +2362,7 @@ nsrmap_gio_Tx_unbind_req(udi_gio_bind_cb_t *cb)
 	DBG_GIO1(("nsrmap_gio_Tx_unbind_req(%p)\n", cb));
 
 	/*
-	 * LOCAL FIX (LOCAL_FIXES.md #4): a deferred-Tx timeout chain
+	 * LOCAL FIX: a deferred-Tx timeout chain
 	 * (nsrmap_defer_Tx_timeout) restarts itself in every state but
 	 * ENABLED/ACTIVE, so one still running now would outlive the
 	 * region.  Stop it, and drop what it deferred: the Tx CBs of
@@ -2526,7 +2526,7 @@ nsrmap_gio_Tx_xfer_req(udi_gio_xfer_cb_t *cb)
 				NSR_UDI_DEQUEUE_HEAD(&rdata->onq)) != NULL)
 				udi_mem_free(elem);
 			/*
-			 * LOCAL FIX (LOCAL_FIXES.md #4): an instance unbound
+			 * LOCAL FIX: an instance unbound
 			 * while ENABLED (no disable first) still holds the
 			 * ND's Tx CBs on cbq, each with its buffer: they are
 			 * ours to free now, with their containers.

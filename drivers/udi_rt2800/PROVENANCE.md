@@ -49,7 +49,7 @@ file's header for what was left out).
 - **No 802.11 state in the driver.**  `rt2860_newstate`, AMRR, scanning
   (the GP timer), node handling, net80211 crypto glue, radiotap/BPF,
   ioctl and the watchdog are gone: they belong to the client of
-  `udi_x_wlan` (WLAN_DESIGN.md).  What net80211 told the driver
+  `udi_x_wlan`.  What net80211 told the driver
   (channel, BSSID, slot, preamble, basic rates, protection, EDCA, keys,
   beacon, TSF mode) arrives as `udi_x_wlan` control ops.
 - **No blocking.**  Every `DELAY()` of 1 ms is a WAIT (a UDI timer);
@@ -86,7 +86,7 @@ file's header for what was left out).
 - **Radio off**: also stops the WPDMA engines (OpenBSD leaves them on)
   and waits for the MCU to take the LED command before the next radio
   on resets it (the independent model flagged a command issued while
-  that one was still pending; see WLAN_STATUS.md).
+  that one was still pending).
 - **Not ported**: RT3071 and later (eFUSE, RF CSR, RT3090/RT3290/RT5390
   RF/BBP init): refused at bind.  `rt2860_calib` (TSSI temperature
   compensation), the 40 MHz power tables, 802.11n (OpenBSD's rt2860 has

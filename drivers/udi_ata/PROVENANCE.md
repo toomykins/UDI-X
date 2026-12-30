@@ -25,9 +25,8 @@ written from these documents:
   mapping (adapted: see error_sense in ata.c).  SPC-3/SBC-2 for the CDB
   layouts, fixed-format sense, MODE SENSE caching/control pages.
 
-The read-only allowlist (cdb_allowed) is udi_umass's (this port's own,
-USB_DESIGN.md §8.1), extended with VERIFY and the MMC read commands for
-ATAPI devices.
+The read-only command allowlist (`cdb_allowed`) extends the one from
+`udi_umass` with VERIFY and the MMC read commands for ATAPI devices.
 
 The host-side test model was written by a
 separate agent from the specifications above without access to this

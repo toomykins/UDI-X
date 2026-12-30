@@ -4,8 +4,7 @@
  * minors until 1.00.
  *
  * An extension to UDI 1.01 for this project (not a Project UDI
- * specification; UDI 1.01 has no input class).  See DRIVER_SPLIT.md,
- * "Extending UDI": new metalanguages live in the udi_x_* namespace.
+ * specification; UDI 1.01 has no input class).  New metalanguages live in the udi_x_* namespace.
  *
  * Roles (same orientation as udi_usbdi):
  *   provider  the device driver (e.g. drivers/udi_uhid): the parent
@@ -31,8 +30,8 @@
  *   page 0x01, usage 0x30 X, 0x31 Y with flags UDI_X_INPUT_ABS: an
  *             absolute position (a tablet, a touch screen), value
  *             scaled to 0..UDI_X_INPUT_ABS_MAX over the device's range
- *             (0 left/top, ABS_MAX right/bottom).  Added on
- *             cloud/virtio for virtio-tablet; see "Absolute axes" below.
+ *             (0 left/top, ABS_MAX right/bottom).  For
+ *             virtio-tablet, see "Absolute axes" below.
  *   page 0x0C (Consumer), usage 0x238 AC Pan: a horizontal wheel,
  *             flags UDI_X_INPUT_REL, positive to the right.
  *   Wheels: one detent is 1; a high-resolution wheel reports in 1/120
@@ -96,7 +95,7 @@
  *     (n_ind event cbs, allocated at bind, freed by the provider at
  *      unbind once all are back)
  *
- * Absolute axes (added on cloud/virtio, before 0.90; no layout change).  A provider with absolute axes sets
+ * Absolute axes (added before 0.90, no layout change).  A provider with absolute axes sets
  * UDI_X_INPUT_KIND_ABSOLUTE in the bind ack and sends X/Y with
  * UDI_X_INPUT_ABS, already scaled, so a client needs no per-device range.
  * A client that predates this sees a kind bit and a flag it does not
@@ -193,7 +192,7 @@ typedef udi_ubit32_t udi_x_region_t;
 #define UDI_X_REGION_NONE	0
 
 /*
- * Return and replay table (PIECEMEAL_OS_PLAN.md 2.5).  One row per op
+ * Return and replay table (META_CATALOGUE.md 1.9).  One row per op
  * that hands a cb to the peer; plain data next to udi_meta_info in each
  * meta's .c, named udi_x_<meta>_ret_tbl[] and ended by a row with
  * ops_num 0.  Not on the wire.

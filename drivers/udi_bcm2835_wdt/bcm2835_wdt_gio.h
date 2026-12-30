@@ -1,8 +1,8 @@
 /*
  * drivers/udi_bcm2835_wdt/bcm2835_wdt_gio.h -- the GIO interface of
  * drivers/udi_bcm2835_wdt (BCM2835 PM watchdog, system reset and
- * power-off), for its clients.  Version 0.9, DRAFT pending design review
- * (CLOUD_TASK_RULES.md): see PROVENANCE.md "Interface" and its open
+ * power-off), for its clients.  Version 0.9, DRAFT pending design review.
+ * See PROVENANCE.md "Interface" and its open
  * decision on a udi_x_* watchdog/power metalanguage replacing these
  * custom operations.
  *

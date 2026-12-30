@@ -2,7 +2,7 @@
 
 - `h3ccu.c`: original code for this port (BSD 2-clause, UDI-X port
   authors), written for the udi_x_clk / udi_x_reset 0.9 drafts
-  (meta/clk, meta/reset, CLK_RESET_DESIGN.md).  Rate formulas from the
+  (meta/clk, meta/reset).  Rate formulas from the
   Allwinner H3 datasheet register descriptions (PLL_CPUX/PLL_PERIPH0
   N/K/M/P fields and the PERIPH0 "/2", CPUX_AXI, AHB1_APB1 with the
   AHB1 pre-divider and the APB1 {2, 2, 4, 8} ratio, APB2 N/M, AHB2

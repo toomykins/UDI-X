@@ -2,7 +2,7 @@
 # File: meta/input/udiprops.txt
 #
 # Static properties for the Input Device Metalanguage (udi_x_input),
-# a project extension to UDI 1.01 (see udi_x_input.h, DRIVER_SPLIT.md).
+# a project extension to UDI 1.01 (see udi_x_input.h).
 #
 # Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
 #
@@ -10,7 +10,7 @@
 properties_version 0x101
 
 message 1 UDI-X
-message 2 DRIVER_SPLIT.md
+message 2 https://github.com/toomykins/udi-x
 message 3 Input Device Metalanguage
 message 4 Input
 

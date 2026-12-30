@@ -2,8 +2,7 @@
 # File: meta/ec/udiprops.txt
 #
 # Static properties for the ACPI Embedded Controller Metalanguage
-# (udi_x_ec), a project extension to UDI 1.01 (see udi_x_ec.h,
-# EC_DESIGN.md, DRIVER_SPLIT.md).
+# (udi_x_ec), a project extension to UDI 1.01 (see udi_x_ec.h).
 #
 # Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
 #
@@ -11,7 +10,7 @@
 properties_version 0x101
 
 message 1 UDI-X
-message 2 EC_DESIGN.md
+message 2 https://github.com/toomykins/udi-x
 message 3 ACPI Embedded Controller Metalanguage
 message 4 EC
 

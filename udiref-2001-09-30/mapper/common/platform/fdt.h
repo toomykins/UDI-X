@@ -1,7 +1,7 @@
 /*
  * mapper/common/platform/fdt.h -- a small, freestanding, read-only parser
  * for flattened device trees (FDT / .dtb, Devicetree Specification
- * v0.4, chapter 5), for the udi_x_platform enumeration (PLATFORM_DESIGN.md).
+ * v0.4, chapter 5), for the udi_x_platform enumeration.
  *
  * C90, no libc, no allocation, no recursion.  Every access is bounds
  * checked against the blob's header, so a corrupt blob yields errors,
@@ -104,7 +104,7 @@ int fdt_nreg(const void *blob, int node);
  * `interrupts-extended'): the controller node and its specifier cells
  * (at most `max').  Returns the cell count, FDT_ERR_NOTFOUND past the
  * end, or another error.  `interrupt-map' nexus nodes are not followed:
- * the controller returned is then the nexus (PLATFORM_DESIGN.md).
+ * the controller returned is then the nexus.
  */
 int fdt_irq(const void *blob, int node, int idx, int *ctrl,
 	    fdt_u32 *cells, int max);

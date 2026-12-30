@@ -2,9 +2,8 @@
  * drivers/udi_atl1e/atl1e.c -- UDI network driver (ND) for the Atheros
  * L1E/L2E Ethernet controllers (AR8121, AR8113, AR8114).
  *
- * Clean room: written only from ATL1E_SPEC.md, a hardware description
- * produced by a separate party.  Section numbers
- * (§n) refer to that spec.  Strict ISO C90, one region.
+ * Written from a separate hardware description (see PROVENANCE.md).
+ * Section numbers (§n) refer to that description.  Strict ISO C90, one region.
  *
  * Structure
  *   Register access goes through one generic PIO trans list, a tiny
@@ -2121,7 +2120,7 @@ static udi_cb_init_t atl_cb_init_list[] = {
 	{ ATL_CB_NIC_STATUS, ATL_META_NIC, UDI_NIC_STATUS_CB_NUM, 0, 0, NULL },
 	{ ATL_CB_NIC_TX, ATL_META_NIC, UDI_NIC_TX_CB_NUM, 0, 0, NULL },
 	/* Rx cbs come from the NSR; listed so that a 2001-derived env sets
-	   their chain offset (UDI101_COMPAT.md R3, UDI101_ERRATA E5) */
+	   their chain offset */
 	{ ATL_CB_NIC_RX, ATL_META_NIC, UDI_NIC_RX_CB_NUM, 0, 0, NULL },
 	{ 0 }
 };

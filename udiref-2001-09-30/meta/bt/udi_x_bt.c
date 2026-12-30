@@ -32,7 +32,7 @@
 /* ---- visible layouts (must follow the cb structs field by field) ----
  *
  * A buffer travels only in the direction that carries data
- * (REVIEW_COMMS X2): BUF_ALWAYS on tx_req and rx_ind, BUF_NEVER on tx_ack
+ * (META_CATALOGUE.md 1.7): BUF_ALWAYS on tx_req and rx_ind, BUF_NEVER on tx_ack
  * (pkt is NULL there anyway) and rx_res.  BUF_NEVER is a preserve test
  * that never matches: (byte 0 & 0x01) == 0x02 (a mask of 0 would mean
  * "always preserve").
@@ -138,7 +138,7 @@ udi_x_bt_cb_visible(udi_index_t n)
 
 /* ---- return and replay table (META_CATALOGUE.md 1.9) -------------------
  * One row per op that hands a cb over (req, ind).  Nothing is replayed
- * into a restarted provider (REVIEW_COMMS 4.5): a controller restart
+ * into a restarted provider: a controller restart
  * loses every connection, so the env closes the channel and the host
  * stack resets (EV_STATE_LOST).  SCO, the one state-setting op, is
  * re-issued by the host after it re-establishes its SCO links.

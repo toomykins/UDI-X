@@ -1,8 +1,8 @@
 #
 # drivers/udi_sun8i_ccu/udiprops.txt -- Allwinner H3 (sun8i) clock
 # control unit: a platform-bus child (register set 0 = the CCU's 1 KiB
-# window) and the provider of udi_x_clk and udi_x_reset (0.9 drafts,
-# CLK_RESET_DESIGN.md) to its consumers, one "client slot" child per
+# window) and the provider of udi_x_clk and udi_x_reset (drafts)
+# to its consumers, one "client slot" child per
 # consumer channel (H3_NSLOT of each).
 #
 # Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
@@ -11,7 +11,7 @@
 #
 properties_version 0x101
 message 1 UDI-X
-message 2 (local)
+message 2 https://github.com/toomykins/udi-x
 message 3 Allwinner H3 clock control unit (clocks and resets)
 supplier 1
 contact 2

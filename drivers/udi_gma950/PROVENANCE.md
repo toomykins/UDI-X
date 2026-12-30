@@ -29,10 +29,8 @@ the read/copy restriction.
     `intel_dpll.c`, `intel_lvds.c`, `intel_bios.h`, `intel_gmbus.c`)
     carry the MIT licence.
   - These are facts and an order of operations, reproduced from
-    knowledge of that code. No specific upstream commit was consulted
-    in this session.
-  - Every value is listed in DISPLAY_STATUS.md as "to verify on the
-    EeePC" where hardware must confirm it.
+    knowledge of that code. No specific upstream commit was consulted.
+  - The values still need to be verified on Eee PC hardware.
 - **VESA EDID 1.3 and DMT** for the EDID parser and mode table (in
   meta/display/udi_x_display_edid.h).
 

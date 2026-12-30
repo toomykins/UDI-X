@@ -1832,7 +1832,7 @@ client_op(rt_rdata_t *rd, rt_eng_t *e, udi_x_wlan_ctrl_cb_t *cb)
 		return UDI_OK;
 	case UDI_X_WLAN_CTRL_STA_ADD:
 		/* rt2860_newassoc: the WCID search table entry, at the
-		   slot the client chose (REVIEW_COMMS X4) */
+		   slot the client chose */
 		if (cb->slot == 0 || cb->slot >= RT_NWCID)
 			return UDI_STAT_NOT_UNDERSTOOD;
 		if (rd->wcid_used[cb->slot])

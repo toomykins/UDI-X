@@ -60,7 +60,7 @@ static udi_layout_t ep_layout[] = {
 };
 /*
  * The xfer cb has two layouts that differ only in data_buf's preserve
- * test (REVIEW_COMMS X2): the request carries the bytes only for OUT
+ * test (META_CATALOGUE.md 1.7): the request carries the bytes only for OUT
  * ((flags & IN) == 0), the ack only for IN ((flags & IN) == IN).
  * pkt_buf travels both ways.
  */
@@ -87,7 +87,7 @@ static udi_layout_t status_layout[] = { UDI_DL_STATUS_T, UDI_DL_END };
 #undef IN
 
 /*
- * Layout self-test (REVIEW_COMMS X9): the visible layout of cb number n
+ * Layout self-test: the visible layout of cb number n
  * (UDI_USBHC_*_CB_NUM) and the C size of its visible part, for the host
  * tests and tests/meta-layout.c.
  */
@@ -129,7 +129,7 @@ udi_usbhc_cb_visible(udi_index_t n)
  * Return and replay table (META_CATALOGUE.md 1.9): one row per req/ind
  * op.  Nothing is replayed: an HC restart loses every device address
  * and slot, so the recovery policy for usbhc is `closed' plus
- * re-enumeration (REVIEW_COMMS §3.4).
+ * re-enumeration.
  */
 const udi_x_ret_entry_t udi_usbhc_ret_tbl[] = {
 	{ UDI_USBHC_PROVIDER_OPS_NUM, USBHC_BIND_REQ,

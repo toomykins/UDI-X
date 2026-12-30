@@ -5,8 +5,7 @@
  * between draft minors (META_CATALOGUE.md 1.1).
  *
  * An extension to UDI 1.01 for this project (not a Project UDI
- * specification; UDI 1.01 has no video class).  See VIDEO_DESIGN.md and
- * DRIVER_SPLIT.md, "Extending UDI": new metalanguages live in the
+ * specification; UDI 1.01 has no video class).  New metalanguages live in the
  * udi_x_* namespace.  The conventions every udi_x_* meta follows (bind
  * header, status codes, time, gone, power, return table) are
  * META_CATALOGUE.md Part 1.
@@ -18,7 +17,7 @@
  * output devices, mem-to-mem codecs (a second queue on one stream) and
  * multi-stream cameras (IR + RGB, metadata) can be added without moving
  * fields.  Whether those become roles of this meta or separate metas
- * (udi_x_vcodec, udi_x_camera_sensor) is open (REVIEW_FIXES.md V2).
+ * (udi_x_vcodec, udi_x_camera_sensor) is open.
  *
  * Roles (same orientation as udi_x_input):
  *   provider  the device driver (e.g. drivers/udi_uvc): the parent
@@ -167,7 +166,7 @@ typedef udi_ubit32_t udi_x_region_t;
 #define UDI_X_REGION_NONE	0
 
 /*
- * Return and replay table (PIECEMEAL_OS_PLAN.md 2.5).  One row per op
+ * Return and replay table (META_CATALOGUE.md 1.9).  One row per op
  * that hands a cb to the peer; plain data next to udi_meta_info in each
  * meta's .c, named udi_x_<meta>_ret_tbl[] and ended by a row with
  * ops_num 0.  Not on the wire.

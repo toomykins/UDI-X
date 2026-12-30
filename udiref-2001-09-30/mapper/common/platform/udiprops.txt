@@ -10,7 +10,7 @@
 properties_version 0x101
 
 message 1 UDI-X
-message 2 PLATFORM_DESIGN.md
+message 2 https://github.com/toomykins/udi-x
 message 3 Platform Bus Mapper (device tree / ACPI), 0.9 draft
 
 supplier	1

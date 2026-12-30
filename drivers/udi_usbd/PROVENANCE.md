@@ -10,5 +10,5 @@ Original code for this port (BSD 2-clause, as the file header says).
   match what OpenBSD's `usbd_new_device()` (sys/dev/usb/usb_subr.c, ISC
   licence, commit a4690fe69398) does.  No code was copied from it.
 - The metalanguages it speaks, udi_usbhc and udi_usbdi, are this port's own
-  (meta/usbhc, meta/usbdi; see USB_DESIGN.md).  The OpenUSBDI 0.9 draft was
+  (meta/usbhc, meta/usbdi).  The OpenUSBDI 0.9 draft was
   a reference for udi_usbdi's shape only.

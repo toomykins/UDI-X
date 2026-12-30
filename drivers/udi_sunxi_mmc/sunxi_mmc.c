@@ -32,7 +32,7 @@
  * - Module clock.  Card clock = module clock / (2 * CLKDIV), CLKDIV 0
  *   bypasses.  Neither BSD driver divides (they set the CCU's MMC clock
  *   to the card rate and leave CLKDIV 0); a UDI driver cannot reach the
- *   CCU (PLATFORM_DESIGN.md tier 2, not implemented), so it divides the
+ *   CCU (no clock service bound), so it divides the
  *   module clock it is given: plat_clock_frequency, else 24 MHz (the
  *   H3 CCU's MMC clocks reset to OSC24M).  f_max is min(50 MHz, module
  *   clock).  Open item: on real boards the platform must leave CLK_MMC0
@@ -826,7 +826,7 @@ cur_cmd(sx_rdata_t *rd)
 	return (udi_x_mmc_cmd_cb_t *)rd->cur.cb;
 }
 
-/* validation at the head of the queue (UDI_X_MMC.md 4.3) */
+/* validation at the head of the queue */
 static udi_status_t
 cmd_check(sx_rdata_t *rd, udi_x_mmc_cmd_cb_t *cb)
 {
@@ -836,7 +836,7 @@ cmd_check(sx_rdata_t *rd, udi_x_mmc_cmd_cb_t *cb)
 		return UDI_STAT_INVALID_STATE;
 	/* malformed (or beyond the bind ack's limits): NOT_UNDERSTOOD; a
 	 * response type this host lacks: NOT_SUPPORTED (META_CATALOGUE.md
-	 * 1.3, UDI_X_MMC.md 4.3) */
+	 * 1.3) */
 	if (cb->opcode > 63 || cb->data > UDI_X_MMC_DATA_WRITE)
 		return UDI_STAT_NOT_UNDERSTOOD;
 	if (cb->resp_type > UDI_X_MMC_RSP_R7)
@@ -911,7 +911,7 @@ c_start(sx_rdata_t *rd)
 	 * DATA_F_STOP: CMD12 is sent by the driver after the data, not by
 	 * the controller's auto-stop: neither BSD driver nor the register
 	 * map says where the auto-stop response lands, and stop_resp must
-	 * carry CMD12's card status (UDI_X_MMC.md 4.4).
+	 * carry CMD12's card status.
 	 */
 	rd->autostop = FALSE;
 	if (cb->data == UDI_X_MMC_DATA_WRITE) {
@@ -1149,7 +1149,7 @@ rint_status(udi_ubit32_t r, udi_ubit32_t idst, udi_ubit32_t mask)
 	return UDI_OK;
 }
 
-/* an error in rd->sub: record it, then recover (UDI_X_MMC.md 4.4) */
+/* an error in rd->sub: record it, then recover */
 static void
 c_error(sx_rdata_t *rd, udi_status_t st, udi_boolean_t data_phase)
 {
@@ -1256,7 +1256,7 @@ c_eval(sx_rdata_t *rd)
 	rd->ph = PH_C_WAIT;
 }
 
-/* the response in the metalanguage's layout (UDI_X_MMC.md 4.1) */
+/* the response in the metalanguage's layout */
 static void
 c_finish(sx_rdata_t *rd)
 {

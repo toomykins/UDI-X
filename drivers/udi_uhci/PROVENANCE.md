@@ -1,9 +1,7 @@
 # udi_uhci: provenance
 
-`drivers/udi_uhci` is a UDI 1.01 port of OpenBSD's uhci(4) driver. It is
-ported code, not clean-room code. The user allowed a direct port of
-OpenBSD `sys/dev/usb` with attribution kept (USB_DESIGN.md §2,
-2026-12-13).
+`drivers/udi_uhci` is a UDI 1.01 port of OpenBSD's uhci(4) driver. The source
+retains the upstream attribution from OpenBSD `sys/dev/usb`.
 
 ## Source
 

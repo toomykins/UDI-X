@@ -45,8 +45,7 @@
  *     split next interval), NAK restarts the SSPLIT (later), one packet a
  *     run, XactPos "all".  There is no microframe budget/scheduler: an
  *     interrupt split is started in the next (micro)frame and its CSPLIT
- *     in the one after (QEMU does not emulate split transactions: see
- *     BCM2835_HW_TEST.md).
+ *     in the one after (QEMU does not emulate split transactions).
  *   - Errors: STALL, babble, AHB error end the transfer; XactErr is
  *     retried twice (three tries, as the core counts); aborts, timeouts and
  *     closes halt the channel (ChDis) and finish when ChHltd comes.
@@ -127,7 +126,7 @@
 #define DW_MAXCH		16	/* host channels we use, at most */
 #define DW_NEP			32
 #define DW_NXFER		48
-/* udi_usbhc limits stated in the bind ack (REVIEW_COMMS X3): transfers
+/* udi_usbhc limits stated in the bind ack: transfers
    are cut into packets, so these are policy, not hardware limits */
 #define DW_MAX_XFER		0x100000UL	/* 1 MiB */
 #define DW_MAX_CTRL		0xFFFFU		/* any wLength */

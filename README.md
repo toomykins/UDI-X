@@ -4,16 +4,24 @@ UDI-X is a collection of portable C device drivers, a runtime and tools
 for the Uniform Driver Interface. It targets UDI 1.01 and adds experimental
 device interfaces for storage, networking, USB, display, input and more.
 
-**Experimental.** The [driver inventory](DRIVERS.md) distinguishes QEMU
-runs, model tests, component tests, compile checks and historical hardware
-reports. This source snapshot is for evaluation. Distribution review is pending.
+**Experimental.** Four drivers run on both QEMU targets. One more runs
+against a NIC model and three have component tests. The remaining 46
+packages have compile coverage only in this suite. Distribution review is pending.
+
+[Driver coverage](DRIVERS.md) · [Architecture](ARCHITECTURE.md) ·
+[Draft interfaces](META_CATALOGUE.md) · [Contributing](CONTRIBUTING.md) ·
+[Changelog](CHANGELOG.md)
 
 ## Run the kernel
 
-On x86-64 Linux, use a source path without spaces. Install GNU Make, GCC,
-GNU binutils, coreutils, awk, grep, Python 3 and QEMU for x86. Then run
+On x86-64 Linux, use a source path without spaces. You need GNU Make,
+GCC, GNU binutils, coreutils, awk, grep, Python 3 and QEMU for x86.
+On Ubuntu, start with
 
 ```sh
+sudo apt-get install git build-essential python3 qemu-system-x86 seabios
+git clone https://github.com/toomykins/udi-x.git
+cd udi-x
 make check
 ```
 
@@ -86,8 +94,7 @@ Use `make demo` for `build/udi-x-minikernel.tar.gz` or `make source` for
 `build/udi-x.tar.gz`. The latter includes the standalone tests and the
 experimental collection. Both use the current source files, including
 local edits, without relying on Git history. The archives exclude hardware
-dumps and firmware. Review contact information and redistribution terms
-before publication.
+dumps and firmware.
 
 ## Licensing
 

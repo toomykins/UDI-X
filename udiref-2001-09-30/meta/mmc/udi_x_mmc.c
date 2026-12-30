@@ -2,7 +2,7 @@
  * meta/mmc/udi_x_mmc.c -- SD/MMC Host Metalanguage library (0.91 draft)
  *
  * Marshalling stubs, visible layouts and op templates for udi_x_mmc
- * (udi_x_mmc.h, UDI_X_MMC.md).  Patterned on meta/blk.
+ * (udi_x_mmc.h).  Patterned on meta/blk.
  *
  * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
  */
@@ -94,7 +94,7 @@ static udi_layout_t status_layout[] = { UDI_DL_STATUS_T, UDI_DL_END };
 /* ---- return / replay table (META_CATALOGUE.md 1.9) -------------------
  * Nothing is replayed (REVIEW_BOARD M3).  cmd_req is an action.
  * ios_req looks like state, but a restarted host's bind powers the slot
- * off (UDI_X_MMC.md 2.4), so the card is back in its idle state: the
+ * off, so the card is back in its idle state: the
  * last ios (power on, 4-bit, high-speed clock) replayed onto an
  * uninitialised card is wrong.  The client sees INVALID_STATE on its
  * next command and re-initialises the card, as after CARD_CHANGED.

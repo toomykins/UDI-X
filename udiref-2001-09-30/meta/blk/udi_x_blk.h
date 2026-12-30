@@ -3,9 +3,7 @@
  *
  * DRAFT 0.91 (UDI_X_BLK_VERSION_CURRENT 0x091) - not stable.
  * Not a Project UDI specification: a project extension in the udi_x_*
- * namespace (DRIVER_SPLIT.md "Extending UDI").  Rationale: BLK_DESIGN.md;
- * normative text: meta/blk/UDI_X_BLK.md; conventions: META_CATALOGUE.md
- * Part 1.  This header must agree with all three.
+ * namespace.  See META_CATALOGUE.md Part 1 for shared conventions.
  *
  * Roles (the orientation of udi_scsi and udi_x_input):
  *   provider  the block device: the parent (drivers/udi_sd over udi_scsi,
@@ -19,7 +17,7 @@
  * Every cb field is a fixed-size UDI integer except the one udi_buf_t in
  * the io cb: no pointers, no 64-bit fields, no unions, so the visible
  * layouts describe the cbs completely and a channel can cross processes
- * (PIECEMEAL_OS_PLAN.md section 2).  64-bit quantities travel as lo/hi
+ * (META_CATALOGUE.md 1.11).  64-bit quantities travel as lo/hi
  * ubit32 halves.
  *
  * Ownership (META_CATALOGUE.md 1.10):
@@ -148,7 +146,7 @@ typedef udi_ubit32_t udi_x_region_t;
 #define UDI_X_REGION_NONE	0
 
 /*
- * Return and replay table (PIECEMEAL_OS_PLAN.md 2.5).  One row per op
+ * Return and replay table (META_CATALOGUE.md 1.9).  One row per op
  * that hands a cb to the peer; plain data next to udi_meta_info in each
  * meta's .c, named udi_x_<meta>_ret_tbl[] and ended by a row with
  * ops_num 0.  Not on the wire.
@@ -223,9 +221,8 @@ typedef struct {
  * TERMINATED (unbind, or a dead cross-process peer); TIMEOUT,
  * HW_PROBLEM, DATA_ERROR, RESOURCE_UNAVAIL (device failure after the
  * provider's own retries); ATTR_MISMATCH (bind: meta_version differs).
- * Meta-specific codes, for outcomes with no core equivalent, are below;
- * see UDI_X_BLK.md "Errors" for what a client does with each.  Codes 2
- * and 7 were BAD_REQ and GONE in 0.90: retired, never reused.
+ * Meta-specific codes, for outcomes with no core equivalent, are below.
+ * Codes 2 and 7 were BAD_REQ and GONE in 0.90: retired, never reused.
  */
 #define UDI_X_BLK_STAT_RANGE		(1 | UDI_STAT_META_SPECIFIC)
 #define UDI_X_BLK_STAT_READ_ONLY	(3 | UDI_STAT_META_SPECIFIC)

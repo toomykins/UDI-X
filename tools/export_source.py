@@ -4,6 +4,8 @@
 import argparse
 import gzip
 import io
+import posixpath
+import re
 import subprocess
 import tarfile
 import tempfile
@@ -29,7 +31,8 @@ def selection(full):
                f"{REF}/mapper/common/disk"]
     if full:
         files.update({
-            "README.md", "DRIVERS.md", "host/minikernel/README.md",
+            "README.md", "DRIVERS.md", "ARCHITECTURE.md", "META_CATALOGUE.md",
+            "CONTRIBUTING.md", "CHANGELOG.md", "host/minikernel/README.md",
             ".github/workflows/portable.yml", "tools/driver_matrix.py",
             "tools/export_source.py", "tests/extra.mk", "tests/meta-check.sh",
             "tests/meta-layout.c", "tests/meta-layout.sh", "tests/freestanding.sh",
@@ -64,6 +67,24 @@ def selection(full):
     return files
 
 
+def check_references(dest, data, files):
+    """Check local Markdown links and project contacts in each distribution."""
+    if dest.endswith(".md"):
+        for link in re.findall(r"\]\(([^)\s]+)\)", data.decode()):
+            target = link.partition("#")[0]
+            if not target or ":" in target:
+                continue
+            path = posixpath.normpath(posixpath.join(posixpath.dirname(dest), target))
+            if path not in files and not any(f.startswith(path + "/") for f in files):
+                raise SystemExit(f"{dest}: missing link target {link}")
+    elif dest.endswith(".txt"):
+        fields = [line.split() for line in data.splitlines()]
+        if [b"message", b"1", b"UDI-X"] in fields:
+            contact = [b"message", b"2", b"https://github.com/toomykins/udi-x"]
+            if [b"contact", b"2"] not in fields or contact not in fields:
+                raise SystemExit(f"{dest}: check the UDI-X contact")
+
+
 def entries(full):
     files = {path: path for path in selection(full)}
     if (ROOT / ".git").exists():
@@ -81,7 +102,9 @@ def entries(full):
             path = ROOT / source
             if not path.is_file() or path.resolve() != path:
                 raise SystemExit(f"Expected regular file: {source}")
-            yield dest, path.read_bytes()
+            data = path.read_bytes()
+            check_references(dest, data, files)
+            yield dest, data
 
 
 def write_archive(full):

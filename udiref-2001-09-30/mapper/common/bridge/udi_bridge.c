@@ -82,7 +82,7 @@ STATIC udi_boolean_t _udi_bridge_debug_level = 0;
  */
 #if BRIDGE_MAPPER_PLATFORM
 /*
- * 2026 (LOCAL_FIXES.md #10): built with -DBRIDGE_MAPPER_PLATFORM=1 this
+ * 2026: built with -DBRIDGE_MAPPER_PLATFORM=1 this
  * module is the platform bus (meta/platform/udi_x_platform.h): children
  * described by a device tree or ACPI, enumerated by the OS through
  * udi_plat_osdep_enumerate (mapper/common/platform).  Everything else
@@ -996,7 +996,7 @@ intr_attach_req_2(udi_cb_t *gcb,
 				     &(intr_attach_context->osinfo));
 
 	/*
-	 * 2026 (LOCAL_FIXES.md #8): the 2001 code set the context of the
+	 * 2026: the 2001 code set the context of the
 	 * *bus* channel to this intr_attach_context here, so every later op
 	 * on it (a second intr_attach_req, intr_detach_req, bus_unbind_req)
 	 * arrived with the wrong context: a second attachment wrote through
@@ -1081,7 +1081,7 @@ intr_attach_req_3(udi_cb_t *gcb,
 STATIC void
 bus_bridge_intr_detach_req(udi_intr_detach_cb_t *cb)
 {
-	/* 2026 (LOCAL_FIXES.md #8): the bus channel's context is the child's */
+	/* 2026: the bus channel's context is the child's */
 	bridge_mapper_child_context_t *child_context = UDI_GCB(cb)->context;
 	bridge_mapper_child_data_t *child_data = child_context->child_data;
 	intr_attach_context_t *intr_attach_context;
@@ -1163,7 +1163,7 @@ intr_detach_cleanup(void *mumble)
 	 */
 	udi_pio_unmap(intr_attach_context->pio_handle);
 	/*
-	 * 2026 (LOCAL_FIXES.md #8): and free it.  The 2001 code never did:
+	 * 2026: and free it.  The 2001 code never did:
 	 * it had made the context the bus channel's own, which env/common
 	 * frees when that channel closes (udi_imc.c, chan_context_size).
 	 * The bus channel keeps the child context now, so it is freed here

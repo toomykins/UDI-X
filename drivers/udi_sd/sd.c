@@ -7,7 +7,7 @@
  *
  * Written from SPC-3/SBC-3 (command and sense formats) and the
  * behaviour BSD sd(4) is known for (bring-up order, retry classes); no
- * code was ported.  See BLK_DESIGN.md section 2.3 and D7/D8.
+ * code was ported.
  *
  * Bring-up (after udi_scsi_bind_ack), on the internal command slot:
  *   INQUIRY (removable bit, SPC version), TEST UNIT READY until ready

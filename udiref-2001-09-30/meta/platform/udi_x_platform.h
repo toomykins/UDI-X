@@ -1,7 +1,7 @@
 /*
  * meta/platform/udi_x_platform.h -- the UDI platform bus binding,
  * DRAFT 0.91 (UDI_X_PLATFORM_VERSION_CURRENT 0x091) - not stable; see
- * PLATFORM_DESIGN.md and META_CATALOGUE.md Part 1.
+ * META_CATALOGUE.md Part 1.
  *
  * The "platform" bus is how a UDI driver is bound to a device that is
  * described by firmware tables instead of being found by probing a
@@ -38,7 +38,7 @@
  * Wire format: every value here is a UDI enumeration attribute
  * (udi_instance_attr_list_t: name[32], value[64], length, type), a
  * fixed-size record with no pointers, so a platform node can cross a
- * process boundary as-is (PIECEMEAL_OS_PLAN.md).  Section C's control
+ * process boundary as-is (META_CATALOGUE.md 1.11).  Section C's control
  * block is likewise fixed-size and pointer-free.
  *
  * Copyright (c) 2026 the UDI-X port authors.
@@ -143,7 +143,7 @@ typedef udi_ubit32_t udi_x_region_t;
 #define UDI_X_REGION_NONE	0
 
 /*
- * Return and replay table (PIECEMEAL_OS_PLAN.md 2.5).  One row per op
+ * Return and replay table (META_CATALOGUE.md 1.9).  One row per op
  * that hands a cb to the peer; plain data next to udi_meta_info in each
  * meta's .c, named udi_x_<meta>_ret_tbl[] and ended by a row with
  * ops_num 0.  Not on the wire.
@@ -225,7 +225,7 @@ typedef struct {
  * A string longer than 63 bytes is left out and counted in
  * plat_ncompatible only.  A `device' line names just `compatible'; an
  * environment matching it also tries compatible1..7 and prefers the
- * earliest position (LOCAL_FIXES.md #9).
+ * earliest position.
  */
 #define UDI_X_PLAT_A_COMPATIBLE		"compatible"
 #define UDI_X_PLAT_A_COMPATIBLE_N	"compatible%u"	/* 1..7 */
@@ -286,7 +286,7 @@ typedef struct {
  * decides from `dma-coherent' / `dma-noncoherent' on the node or its
  * buses and the architecture's default (ARM: not coherent; RISC-V:
  * coherent), ACPI: _CCA.  Drivers do not branch on it (udi_dma_sync is
- * always required, PLATFORM_DESIGN.md "DMA"); it tells the environment
+ * always required); it tells the environment
  * and the reader. */
 #define UDI_X_PLAT_A_DMA_COHERENT	"plat_dma_coherent"
 
@@ -297,8 +297,7 @@ typedef struct {
 #define UDI_X_PLAT_A_NPHYS		"plat_nphys"
 /* BOOLEAN TRUE: the bus enabled every clock, deasserted every reset,
  * switched on every *-supply and applied pinctrl state "default"
- * before enumerating the node (PLATFORM_DESIGN.md "resources",
- * tier 1).  Always TRUE in this draft. */
+ * before enumerating the node.  Always TRUE in this draft. */
 #define UDI_X_PLAT_A_RES_READY		"plat_resources_ready"
 
 /* the most attributes a platform child carries (enumeration attribute
@@ -319,7 +318,7 @@ typedef struct {
  * C. DRAFT (not implemented): udi_x_platform resource requests
  *
  * The original host uses one service per controller instead
- * (meta/clk/udi_x_clk.h, meta/reset/udi_x_reset.h, CLK_RESET_DESIGN.md);
+ * (meta/clk/udi_x_clk.h, meta/reset/udi_x_reset.h);
  * this request would at most be a facade forwarding to those services.
  *
  * A child may bind a second, optional channel to its platform parent

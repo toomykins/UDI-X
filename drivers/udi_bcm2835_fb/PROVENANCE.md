@@ -33,7 +33,7 @@ The driver was written from public documentation only:
 - **Project code (same authors).**
   - `meta/display` (udi_x_display 0x100), including
     `udi_x_display_edid.h` for the DMT timings and EDID parsing.
-  - `drivers/udi_bochs_display` on branch `cloud/display`: the shape of
+  - `drivers/udi_bochs_display`: the shape of
     the provider (request queue, ack rules, flush with data). It was read,
     not checked out.
   - `drivers/udi_uart16550`: how a driver binds a platform node.
@@ -337,14 +337,14 @@ Other checks:
      pointers, so it can be marshalled) and the answer.
    - `bcm_mbox.h` is already that driver's engine. The framebuffer
      driver would become its child and keep only the display logic.
-   - The alternative is the tier-2 resource request of udi_x_platform
-     (PLATFORM_DESIGN.md D1). The platform parent would front the
+   - The alternative is the tier-2 resource request of `udi_x_platform`.
+     The platform parent would front the
      firmware for power domains and clocks, and the framebuffer would
      stay a mailbox owner of its own. That splits the mailbox between two
      owners unless the platform bus is the only one.
    - The decision affects whether the framebuffer keeps register set 0.
 2. **Register set 1 (the VideoCore window)** is a local DT addition
-   (`dts/bcm2835-rpi1.dts`, BCM2835_HW_TEST.md B1). The host kernel has to
+   (the test fixture’s `bcm2835-rpi1.dts`). The host kernel has to
    fill it from the firmware's memory split. Alternatives:
    - a separate `simple-framebuffer`-like node;
    - letting the firmware channel tell the OS where VC memory is.

@@ -4,8 +4,7 @@
  * space, every call a direct function call.
  *
  * env/common/udi_env.h includes this BEFORE udi_osdep_defaults.h, so
- * everything here overrides a default (OSDEP_CONTRACT.md R1).  The
- * groups (a)..(k) are the contract's.  PORTING_GUIDE.md explains each.
+ * everything here overrides a default.
  *
  * Execution model: one CPU, one thread, no preemption.  Interrupts only
  * flag work (kernel/intr.c), so locks and atomics are bookkeeping and the

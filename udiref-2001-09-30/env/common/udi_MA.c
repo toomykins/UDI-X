@@ -1110,7 +1110,7 @@ _udi_MA_new_regions(_udi_bind_context_t *context)
 		}
 
 		/*
-		 * LOCAL FIX (LOCAL_FIXES.md #6): a node bound again (kept
+		 * LOCAL FIX: a node bound again (kept
 		 * on the unbound list after its driver was destroyed) still
 		 * has the array from its last bind; only node removal freed
 		 * it, so every re-bind leaked one.
@@ -2253,7 +2253,7 @@ _udi_MA_match_devline(_udi_driver_t *driver,
 					if (udi_strcmp(str, value->str) == 0)
 						continue;
 				/*
-				 * 2026 (LOCAL_FIXES.md #9): a platform node's
+				 * 2026: a platform node's
 				 * "compatible" is a list (udi_x_platform.h):
 				 * the rest of it is compatible1..7.  A match
 				 * further down ranks lower.
@@ -2320,7 +2320,7 @@ _udi_MA_match_devline(_udi_driver_t *driver,
 			 * instead of the metalanguate ranking function.
 			 */
 			/*
-			 * 2026 (LOCAL_FIXES.md #9): weight 8 per attribute,
+			 * 2026: weight 8 per attribute,
 			 * less the position of a "compatible" match, so
 			 * the attribute count still decides first.
 			 */

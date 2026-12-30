@@ -1,7 +1,7 @@
 /*
  * drivers/udi_xhci/xhci.c -- UDI 1.01 PCI driver for xHCI (USB 3.x) host
  * controllers.  Provider of the udi_usbhc metalanguage (with its xHCI
- * extension, USB_DESIGN.md §4.2, draft 0.9) for every speed: low, full
+ * extension, draft 0.91) for every speed: low, full
  * and high speed on USB 2 protocol ports, SuperSpeed on USB 3 ones.
  *
  * Written from the eXtensible Host Controller Interface for Universal
@@ -395,7 +395,7 @@
 #define XHCI_MAX_PORTS		31	/* what udi_usbd can address */
 #define XHCI_NEP		48
 #define XHCI_NXFER		48
-/* udi_usbhc limits stated in the bind ack (REVIEW_COMMS X3) */
+/* udi_usbhc limits stated in the bind ack */
 #define XHCI_MAX_XFER		0x100000UL	/* 1 MiB per call */
 #define XHCI_NJOB		16
 #define XHCI_NPORTQ		8
@@ -2931,7 +2931,7 @@ job_run(xhci_rdata_t *rd)
 	rd->in_job = FALSE;
 }
 
-/* ---- isochronous (USB_DESIGN.md §4.1) ---------------------------------------
+/* ---- isochronous ---------------------------------------
  *
  * An isochronous endpoint gets, at EP_OPEN, pages of its own cut into
  * packet slots of its Max ESIT Payload (rounded to 64 bytes, at most a

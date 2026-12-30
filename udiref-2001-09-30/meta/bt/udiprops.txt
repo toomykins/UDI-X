@@ -2,7 +2,7 @@
 # File: meta/bt/udiprops.txt
 #
 # Static properties for the Bluetooth HCI Transport Metalanguage (udi_x_bt),
-# a project extension to UDI 1.01 (see udi_x_bt.h, DRIVER_SPLIT.md).
+# a project extension to UDI 1.01 (see udi_x_bt.h).
 #
 # Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
 #
@@ -10,7 +10,7 @@
 properties_version 0x101
 
 message 1 UDI-X
-message 2 BT_DESIGN.md
+message 2 https://github.com/toomykins/udi-x
 message 3 Bluetooth HCI Transport Metalanguage
 message 4 Bluetooth
 

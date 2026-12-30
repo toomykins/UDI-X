@@ -2,7 +2,7 @@
  * meta/usbdi/udi_usbdi.h -- USB Client Metalanguage (udi_usbdi)
  *
  * DRAFT 0.91 - not stable.  A project extension to UDI 1.01 (not a
- * Project UDI specification); spec: USB_DESIGN.md §5, conventions:
+ * Project UDI specification).  See the conventions in
  * META_CATALOGUE.md Part 1.  Its shape follows the OpenUSBDI 0.9 draft
  * (bind per interface, pipes opened per interface, transfer cbs, async
  * events); that draft is used as a design reference only and no text
@@ -32,15 +32,15 @@
  *   pipe_req      client            -                       pipe_ack
  *   event_ind     provider (bind)   -                       event_res
  *
- * Draft 0.91 (this round, REVIEW_COMMS.md X1-X9): bind header and
+ * Draft 0.91: bind header and
  * limits (max_xfer, max_ctrl, max_isoc_pkts) in the bind cb; a
  * udi_status_t parameter on intfc_ack, xfer_ack and pipe_ack;
  * directional buffer preserve; the event cb without its byte array;
  * the GONE rule for EV_DETACHED.  Function children spanning interfaces
  * (U12), selective suspend / remote wakeup (U14) and an endpoint list
- * (U16) are open (USB_DESIGN.md §5.2).
+ * (U16) are open.
  *
- * Device gone (META_CATALOGUE.md 1.4, REVIEW_COMMS X6): when the device
+ * Device gone (META_CATALOGUE.md 1.4): when the device
  * leaves, the provider first completes every outstanding request of the
  * client (queued and in-flight transfers, interface and pipe requests)
  * with status UDI_STAT_NOT_RESPONDING (result NO_DEVICE), then sends
@@ -136,7 +136,7 @@ typedef udi_ubit32_t udi_x_region_t;
 #define UDI_X_REGION_NONE	0
 
 /*
- * Return and replay table (PIECEMEAL_OS_PLAN.md 2.5).  One row per op
+ * Return and replay table (META_CATALOGUE.md 1.9).  One row per op
  * that hands a cb to the peer; plain data next to udi_meta_info in each
  * meta's .c, named udi_x_<meta>_ret_tbl[] and ended by a row with
  * ops_num 0.  Not on the wire.
@@ -281,7 +281,7 @@ typedef struct {
 	 UDI_STAT_HW_PROBLEM)
 
 /*
- * Isochronous packet records (USB_DESIGN.md §4.1).  An isochronous
+ * Isochronous packet records.  An isochronous
  * transfer carries, besides its data buffer, a packet buffer (pkt_buf)
  * of n_pkts records of UDI_USB_ISOC_REC bytes, little-endian:
  *   [0..1] length   req: bytes for this packet (IN: room, OUT: data)
@@ -353,7 +353,7 @@ typedef struct {
  * new pipes are open at the ack.  On failure the device stays in its
  * old alternate setting with no pipe open (INTFC_OPEN reopens them).
  *
- * SELECT_ALT (USB_DESIGN.md §5.1) is a convenience (REVIEW_COMMS U15):
+ * SELECT_ALT is a convenience:
  * `bandwidth' is the payload the client needs per service interval of
  * its isochronous endpoint (for UVC, dwMaxPayloadTransferSize).  The
  * bus driver picks the alternate setting whose isochronous endpoint
@@ -364,10 +364,9 @@ typedef struct {
  * enough or the host controller refused it.  A client whose rule is
  * different (Bluetooth SCO: alt N for N links) uses SET_ALT.
  *
- * CLAIM (USB_DESIGN.md §5.2; from cloud/usb-net, added to 0.91 in
- * integration round 2).  INTERIM: it is replaced by function children
- * when REVIEW_COMMS U12 is designed, and kept until then (user decision,
- * 2026-12-15).  A function made of several interfaces (CDC: a
+ * CLAIM (draft 0.91). This operation lets a driver claim related
+ * interfaces until the bus supports a child for a complete function.
+ * A function made of several interfaces (CDC: a
  * communications interface and a data interface tied by a Union
  * descriptor; RNDIS) is driven by one client
  * bound to its first interface.  CLAIM takes interface intfc_num of the
@@ -390,7 +389,7 @@ typedef struct {
 	udi_ubit8_t	result;		/* ack: UDI_USB_* */
 	udi_ubit8_t	flags;		/* UDI_USBDI_INTFC_F_* (was reserved) */
 	udi_ubit32_t	bandwidth;	/* SELECT_ALT: bytes per interval */
-	/* appended for CLAIM (USB_DESIGN.md §5.2) */
+	/* appended for CLAIM */
 	udi_ubit8_t	intfc_num;	/* CLAIM, F_OTHER: bInterfaceNumber */
 	udi_ubit8_t	reserved2;
 } udi_usbdi_intfc_cb_t;
@@ -413,13 +412,13 @@ typedef struct {
  * failed (ABORTED, NO_DEVICE, ERROR, NO_RESOURCES); per-packet errors
  * are in the records.
  *
- * Buffer direction (REVIEW_COMMS X2): data_buf travels with the
+ * Buffer direction (META_CATALOGUE.md 1.7): data_buf travels with the
  * request only when XFER_IN is clear (OUT) and with the ack only when
  * it is set (IN).  pkt_buf travels both ways.  length is at most the
  * bind ack's max_xfer (max_ctrl on the default pipe), n_pkts at most
  * max_isoc_pkts.  Halt rule: after STALL, TIMEOUT or BABBLE on a bulk
  * or interrupt pipe the client sends PIPE_CLEAR_HALT before it relies
- * on the pipe again (USB_DESIGN.md §4, EP_RESET).
+ * on the pipe again.
  * Visible size 48 bytes (LP64).
  */
 typedef struct {

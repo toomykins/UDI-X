@@ -2,13 +2,13 @@
 # drivers/udi_hda/udiprops.txt -- Intel High Definition Audio controllers
 # and codecs: a udi_bridge child (PCI class 04/03) and a udi_x_audio
 # provider (one child per audio function group).  Written from the public
-# HDA specification rev 1.0a only; see HDA_DESIGN.md.
+# HDA specification rev 1.0a only.
 #
 # Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
 #
 properties_version 0x101
 message 1 UDI-X
-message 2 (local)
+message 2 https://github.com/toomykins/udi-x
 message 3 Intel High Definition Audio driver
 supplier 1
 contact 2
@@ -40,7 +40,7 @@ device 103 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit3
 device 104 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x293e
 device 102 1 bus_type string pci pci_base_class ubit32 0x04 pci_sub_class ubit32 0x03
 
-# Overrides (HDA_DESIGN.md sec. 3.3), the quirk table's text format.
+# Overrides, the quirk table's text format.
 # Without an attribute store, the build-time HDA_PINCFG, HDA_VERBS and
 # HDA_QUIRKS stand in for them there.
 #   %hda_pincfg  "nid=config,..."   %hda_verbs "nid:verb:payload,..."

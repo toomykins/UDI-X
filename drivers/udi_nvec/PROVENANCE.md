@@ -6,8 +6,8 @@ No board access or hardware testing is included.
 
 ## Evidence
 
-- The local AC100 project’s NVEC.md records measurements on firmware
-  01.20.00 / f9. It describes the handshake, the 33 µs delay, the two
+- Measurements on AC100 firmware
+  01.20.00 / f9 captured the handshake, the 33 µs delay, the two
   keyboard enables around a PS/2 reset, observed key packets and the
   need to disable and reset I2C3 at bootloader handoff.
 - Linux arch/arm/boot/dts/nvidia/tegra20.dtsi and tegra20-paz00.dts
@@ -31,7 +31,7 @@ Use a 640 kHz controller clock for the 80 kHz bus. The DT slave address
 Use the Paz00 bootz path that removes the bootloader NVEC driver.
 Reset the block before starting. Physical handoff remains unverified.
 
-## Private adapter lifecycle
+## NVEC adapter lifecycle
 
 The platform owner must enable both ICTLR and GIC. For TIMERUS at
 0x60005010, verify oscillator-specific USEC_CFG at 0x60005014 before
@@ -95,7 +95,7 @@ still asserted level. The timer also services startup
 while the environment is still binding. Polling alone cannot establish
 that the real hardware timing budget can be met.
 
-NVEC.md and drivers/staging/nvec/nvec.c describe system status and
+AC100 board notes and Linux drivers/staging/nvec/nvec.c describe system status and
 lid events. The input page is 0xff4b, usage 1 for closed. The transport
 commands for PS/2 use nvec_ps2.c as a protocol reference. After a
 successful reset to ID zero, enable standard relative reporting and
@@ -169,7 +169,7 @@ The third child, paz00-led, is a separate one-byte write-only GIO
 unit. Identify the power and LED children by their sizes (16 and 1).
 Write brightness 0 through 8 at offset zero. No write on bind or unbind.
 The command bytes 0d 10 45 10 and level come from the AC100 project's
-NVEC.md and Linux drivers/staging/nvec/nvec_paz00.c. The new child
+AC100 board notes and Linux drivers/staging/nvec/nvec_paz00.c. The new child
 shares the existing transport. It waits for the matching type and
 subcommand and a zero status. The actual firmware reply is unverified.
 No other OEM request can run concurrently. A timeout blocks further

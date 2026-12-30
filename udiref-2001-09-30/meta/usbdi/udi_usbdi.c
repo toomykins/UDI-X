@@ -50,7 +50,7 @@ static udi_layout_t intfc_layout[] = {
 	UDI_DL_UBIT8_T, UDI_DL_UBIT8_T,		/* intfc_num, reserved2 */
 	UDI_DL_END
 };
-/* data_buf: request for OUT only, ack for IN only (REVIEW_COMMS X2) */
+/* data_buf: request for OUT only, ack for IN only (META_CATALOGUE.md 1.7) */
 #define XFER_LAYOUT(match) \
 	UDI_DL_UBIT8_T, UDI_DL_UBIT8_T, UDI_DL_UBIT8_T, UDI_DL_UBIT8_T, \
 	UDI_DL_UBIT8_T, UDI_DL_UBIT8_T, UDI_DL_UBIT8_T, UDI_DL_UBIT8_T, \
@@ -77,7 +77,7 @@ static udi_layout_t status_layout[] = { UDI_DL_STATUS_T, UDI_DL_END };
 #undef IN
 
 /*
- * Layout self-test (REVIEW_COMMS X9): the visible layout of cb number n
+ * Layout self-test: the visible layout of cb number n
  * (UDI_USBDI_*_CB_NUM) and the C size of its visible part.
  */
 udi_layout_t *udi_usbdi_cb_layout(udi_index_t n);
@@ -116,7 +116,7 @@ udi_usbdi_cb_visible(udi_index_t n)
 
 /*
  * Return and replay table (META_CATALOGUE.md 1.9): one row per req/ind
- * op.  Recovery for usbdi is `closed' (REVIEW_COMMS §3.4): a restarted
+ * op.  Recovery for usbdi is `closed': a restarted
  * usbd re-enumerates and the class driver binds again, so nothing is
  * replayed (INTFC_OPEN / SET_ALT would be the state-setting ops).
  */

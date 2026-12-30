@@ -13,14 +13,13 @@
 # PNP0501 is its _HID, which the platform bus reports as `compatible'.
 # Not listed on purpose: brcm,bcm2835-aux-uart (the Pi's mini UART is not
 # a 16550: no DLAB divisor, no MSR) and the dw-apb-uart vendor variants
-# that need the busy-detect (USR) workaround before LCR writes (see
-# PLATFORM_DESIGN.md).
+# that need the busy-detect (USR) workaround before LCR writes.
 #
 # Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
 #
 properties_version 0x101
 message 1 UDI-X
-message 2 (local)
+message 2 https://github.com/toomykins/udi-x
 message 3 PC serial port (16550 family)
 supplier 1
 contact 2

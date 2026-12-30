@@ -306,7 +306,7 @@
 					   periodic splits per frame and TT */
 #define EHCI_TT_UFRAMES		4	/* start-split microframes 0..3 */
 #define EHCI_NXFER		64
-/* udi_usbhc limits stated in the bind ack (REVIEW_COMMS X3): transfers
+/* udi_usbhc limits stated in the bind ack: transfers
    are cut into chunks, so these are policy, not hardware limits */
 #define EHCI_MAX_XFER		0x100000UL	/* 1 MiB per call */
 #define EHCI_MAX_CTRL		0xFFFFU		/* any wLength */
@@ -1549,7 +1549,7 @@ bb_bar(ehci_rdata_t *rd, udi_ubit8_t b)
 	udi_dma_mem_barrier(rd->pg[EHCI_PG_BB + b].dmah);
 }
 
-/* ---- cache coherence: udi_dma_sync (PLATFORM_DESIGN.md §8) ---------------
+/* ---- cache coherence: udi_dma_sync ---------------
  *
  * The driver is correct on a non-coherent SoC (the H3) without relying
  * on uncached udi_dma_mem_alloc memory:
@@ -2672,7 +2672,7 @@ scan_qh(ehci_rdata_t *rd)
 	}
 }
 
-/* ---- isochronous (high speed: iTDs; USB_DESIGN.md §4.1) ----------------
+/* ---- isochronous (high speed: iTDs) ----------------
  *
  * Every open isochronous endpoint owns a ring of up to EHCI_ISO_RING
  * entries (fewer for big frames: EHCI_ISO_PAGES bounce pages at most),

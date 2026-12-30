@@ -1,14 +1,14 @@
 #
 # drivers/udi_resnull/udiprops.txt -- the "resources already on" clock
 # and reset provider (udi_x_clk / udi_x_reset 0.9 drafts, nothing behind
-# them; CLK_RESET_DESIGN.md).  A platform-bus child of a node the OS adds
+# them).  A platform-bus child of a node the OS adds
 # with compatible "udi,resources-ready"; no registers.
 #
 # Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
 #
 properties_version 0x101
 message 1 UDI-X
-message 2 (local)
+message 2 https://github.com/toomykins/udi-x
 message 3 Resources-already-on clock and reset provider
 supplier 1
 contact 2

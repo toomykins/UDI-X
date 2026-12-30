@@ -7,9 +7,7 @@
  * decision D7 (REVIEW_SMALL E3).
  *
  * An extension to UDI 1.01 for this project (not a Project UDI
- * specification; UDI 1.01 has no EC or ACPI class).  See DRIVER_SPLIT.md,
- * "Extending UDI", and EC_DESIGN.md for the protocol and the ownership
- * rules this interface enforces.
+ * specification; UDI 1.01 has no EC or ACPI class).
  *
  * Roles:
  *   provider  the EC transport driver (drivers/udi_ec): the parent.  It
@@ -17,14 +15,14 @@
  *             command/status) and runs the byte protocol.
  *   client    an OS component that needs EC bytes: an AML interpreter's
  *             EmbeddedControl OperationRegion handler, a board layer
- *             (EC_DESIGN.md, "board layer"), or a test mapper.  It is the child; it initiates the bind.
+ *             or a test mapper.  It is the child and initiates the bind.
  *
  * What crosses the channel is the EC's 256-byte register space (byte
  * addresses 0x00-0xFF) and its query events (QR_EC numbers 1-255).  The
  * MEANING of any register or event is the board's (from its DSDT), never
  * the provider's.
  *
- * Ownership (EC_DESIGN.md).  Exactly one agent may drive the EC ports.
+ * Ownership.  Exactly one agent may drive the EC ports.
  * The provider reports who that is in every bind_ack, policy_ack and
  * state event:
  *   UDI_X_EC_OWNER_FIRMWARE  SCI_EN = 0 (ACPI legacy mode): the
@@ -167,7 +165,7 @@ typedef udi_ubit32_t udi_x_region_t;
 #define UDI_X_REGION_NONE	0
 
 /*
- * Return and replay table (PIECEMEAL_OS_PLAN.md 2.5).  One row per op
+ * Return and replay table (META_CATALOGUE.md 1.9).  One row per op
  * that hands a cb to the peer; plain data next to udi_meta_info in each
  * meta's .c, named udi_x_<meta>_ret_tbl[] and ended by a row with
  * ops_num 0.  Not on the wire.
@@ -302,8 +300,7 @@ typedef struct {
 #define UDI_X_EC_POL_FORCE_READ	0x02	/* allow RD_EC while the firmware
 					   owns the EC (no burst, no
 					   events, never a write): this
-					   races the SMM handler, see
-					   EC_DESIGN.md */
+					   races the SMM handler */
 #define UDI_X_EC_POL_EVENTS	0x04	/* run QR_EC on SCI_EVT and send
 					   event_ind, or (GLK_CLIENT) allow
 					   op QUERY; only while the OS owns

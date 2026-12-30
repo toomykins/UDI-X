@@ -13,7 +13,7 @@
  *         "interrupt only" mode.
  * Child:  one, through udi_x_wdt.
  *
- * Resources (PLATFORM_DESIGN.md section 7): the counter runs from the
+ * Resources: the counter runs from the
  * 24 MHz oscillator (DT `clocks = <&osc24M>', divided to the 0.5 s
  * steps inside the block); there is no CCU bus gate and no reset line
  * for it (it sits in the timer block's register page).  Nothing to turn

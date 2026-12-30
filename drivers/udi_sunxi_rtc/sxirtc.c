@@ -9,7 +9,7 @@
  *         The two interrupts (alarm 0, alarm 1) are not used.
  * Child:  one, through udi_x_rtc.
  *
- * Resources (PLATFORM_DESIGN.md section 7): none from the CCU.  The RTC
+ * Resources: none from the CCU.  The RTC
  * block runs from its own low-speed oscillator (LOSC: the external
  * 32.768 kHz crystal, DT `clocks = <&osc32k>', or the internal RC
  * oscillator); it has no bus clock gate and no reset line in the CCU.

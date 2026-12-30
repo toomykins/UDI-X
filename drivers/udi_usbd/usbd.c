@@ -4,11 +4,11 @@
  * One instance per host controller.  Below: the HC driver through the
  * udi_usbhc metalanguage (we are its client/child).  Above: one UDI child
  * per USB interface, served through the udi_usbdi metalanguage (we are
- * its provider/parent).  See USB_DESIGN.md.
+ * its provider/parent).
  *
  * Scope: root-hub ports and external hubs (USB 2.0 ch. 11; up to
  * USBD_MAX_DEPTH deep), configuration 1 (the first one), alternate
- * settings (SET_ALT, SELECT_ALT by bandwidth: USB_DESIGN.md §5.1), and
+ * settings (SET_ALT, SELECT_ALT by bandwidth), and
  * control, bulk, interrupt and isochronous pipes.  Full/low-speed devices
  * behind a high-speed hub: every endpoint opened at the HC names the
  * hub's transaction translator (tt_hub/tt_port, USB 2.0 11.14) for EHCI
@@ -407,8 +407,8 @@ dev_tt(usbd_rdata_t *rd, const usbd_dev_t *d, udi_usbhc_ep_cb_t *ec)
 }
 
 /*
- * Where device d is, for an HC with device slots (xHCI, USB_DESIGN.md
- * §4.2): the root port its path starts at and the USB 3 route string
+ * Where device d is, for an HC with device slots (xHCI):
+ * the root port its path starts at and the USB 3 route string
  * (USB 3.2 10.16.2.6: the hub port of tier n+1 in bits 4n+3..4n, ports
  * above 15 as 15).  Also clears the endpoint-companion fields.
  */
@@ -431,7 +431,7 @@ dev_route(usbd_rdata_t *rd, const usbd_dev_t *d, udi_usbhc_ep_cb_t *ec)
 
 /*
  * A new ep_handle for an EP_OPEN (udi_usbhc 0.91: the client chooses
- * it, REVIEW_COMMS X4): a running non-zero counter per HC binding; at
+ * it): a running non-zero counter per HC binding; at
  * most a few hundred endpoints are open at once, so a wrapped counter
  * cannot meet a live one.
  */
@@ -2822,7 +2822,7 @@ intfc_target(usbd_rdata_t *rd, usbd_kid_t *k, udi_usbdi_intfc_cb_t *cb)
 }
 
 /*
- * INTFC_CLAIM (USB_DESIGN.md §5.2): another interface of the same
+ * INTFC_CLAIM: another interface of the same
  * device, no driver bound to it and not claimed, becomes k's.
  */
 static udi_ubit8_t

@@ -67,7 +67,7 @@ def row(key):
     notes = path.parent / "PROVENANCE.md"
     if (ROOT / notes).is_file():
         label += f" · [notes]({notes})"
-    return " | ".join([label, title, COVERAGE.get(key, "Compile only"),
+    return " | ".join([label, title, f'**{COVERAGE.get(key, "Compile only")}**',
                        HARDWARE.get(key, "—"), ", ".join(f"`{x}`" for x in ext) or "—"])
 
 
@@ -77,11 +77,25 @@ def render():
     expected = ["udi_" + k for keys in GROUPS.values() for k in keys.split()]
     if set(expected) != actual or len(expected) != len(actual):
         raise SystemExit(f"Review driver groups in {__file__}: {sorted(actual ^ set(expected))}")
+    if not (COVERAGE.keys() | HARDWARE.keys()) <= {name[4:] for name in actual}:
+        raise SystemExit("Coverage references an unknown package")
+    qemu = list(COVERAGE.values()).count("QEMU × 2")
+    mock = list(COVERAGE.values()).count("Linux mock")
     variants = len(list((ROOT / "drivers").glob("*/**/*.txt"))) - len(actual)
     lines = [f"""# UDI-X driver coverage
 
 The tree has **{len(actual)} driver packages** and {variants} additional property files.
-The table covers each default `udiprops.txt`. Click a package for its
+
+| Standalone coverage | Packages |
+|---|---:|
+| QEMU on two architectures | {qemu} |
+| Linux NIC model | {mock} |
+| Component test | {len(COVERAGE) - qemu - mock} |
+| Compile only | {len(actual) - len(COVERAGE)} |
+
+{len(HARDWARE)} packages also have historical board reports. These can overlap any row.
+
+The tables below cover each default `udiprops.txt`. Click a package for its
 device IDs, interfaces and sources. Alternate manifests can select different
 build options and target hardware.
 

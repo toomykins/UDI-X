@@ -13,7 +13,7 @@
  * Child:  one per slot (only slot 0 is driven): mmc_kind "slot",
  *         mmc_slot 0, mmc_removable TRUE; the slot's driver binds with
  *         udi_x_mmc and this driver serves cmd_req, ios_req and
- *         event_ind as UDI_X_MMC.md says.
+ *         event_ind.
  *
  * Written from the SD Host Controller Simplified Specification 3.00
  * and the SD Physical Layer Simplified Specification.  The BCM2835
@@ -73,7 +73,7 @@
  * increments slot_gen and sends (or coalesces) the one event cb.  A
  * removal aborts the running command (CMD/DAT reset, STAT_NO_CARD) and
  * fails the queued ones (STAT_CARD_CHANGED, or STAT_NO_CARD for
- * slot_gen 0) as UDI_X_MMC.md 4.5 says.  Write protect: Present State
+ * slot_gen 0).  Write protect: Present State
  * bit 19 (0 = protected).
  *
  * BCM2835 (compatible "brcm,bcm2835-sdhci": the Arasan SDHCI of the
@@ -178,7 +178,7 @@
 #define SD_IDLE_TICKS		10	/* scan every 100 ms when idle */
 #define SD_CD_DEBOUNCE_MS	100
 #define SD_CMD_TMO_MS		1000	/* command phase */
-#define SD_READ_TMO_MS		1000	/* defaults (UDI_X_MMC.md 4.1) */
+#define SD_READ_TMO_MS		1000	/* defaults */
 #define SD_WRITE_TMO_MS		3000
 #define SD_RESET_MS		100	/* CMD/DAT/ALL reset */
 #define SD_INHIBIT_MS		500	/* CMD/DAT inhibit before a command */
@@ -1035,7 +1035,7 @@ ios_ack_now(sd_rdata_t *rd, udi_x_mmc_ios_cb_t *cb, udi_status_t st)
 }
 
 /*
- * A removal edge: queued commands fail (UDI_X_MMC.md 4.5): the old
+ * A removal edge: queued commands fail: the old
  * generation -> CARD_CHANGED, generation 0 -> NO_CARD.  ios requests
  * stay queued.
  */
@@ -1137,7 +1137,7 @@ cmd_check(sd_rdata_t *rd, udi_x_mmc_cmd_cb_t *cb)
 		return UDI_STAT_INVALID_STATE;
 	/* malformed (or beyond the bind ack's limits): NOT_UNDERSTOOD; a
 	 * response type or mode this host lacks: NOT_SUPPORTED
-	 * (META_CATALOGUE.md 1.3, UDI_X_MMC.md 4.3) */
+	 * (META_CATALOGUE.md 1.3) */
 #ifdef TEGRA_EMMC_RO
 	/* Privileged commands and extra data phases are never forwarded,
 	 * even if a future slot client requests them. */
@@ -1366,7 +1366,7 @@ issue_main(sd_rdata_t *rd)
 	if (q->data || q->busy) {
 		/*
 		 * A data/busy phase allowed longer than the hardware data
-		 * timeout counter reaches (UDI_X_MMC.md 4.1: "at least this
+		 * timeout counter reaches ("at least this
 		 * long"): the DATA_TIMEOUT error is disabled for it and our
 		 * own timer bounds it; the next data/busy command that fits
 		 * enables it again.

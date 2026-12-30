@@ -8,7 +8,7 @@
  * Tested against QEMU 8.2's e1000 (82540EM), e1000-82545em,
  * e1000-82544gc and e1000e (82574L) only.  Everything else is written
  * from the datasheets and from FreeBSD's e1000 shared code and is
- * UNTESTED: see EM_STATUS.md for the per-family list.
+ * UNTESTED on physical hardware.
  *
  * Sources: Intel's public documentation (8254x Software Developer's
  * Manual, 82574 datasheet, I217/I219 datasheets) for the register model

@@ -1,9 +1,8 @@
 # drivers/udi_atl1e: UDI network driver for the Atheros L1E/L2E
-# (AR8121/AR8113/AR8114).  Clean room: written from ATL1E_SPEC.md only;
-# see CLEANROOM_ATL1E.md.
+# (AR8121/AR8113/AR8114).  See PROVENANCE.md for the hardware sources.
 properties_version 0x101
 message 1 UDI-X
-message 2 (local)
+message 2 https://github.com/toomykins/udi-x
 message 3 Atheros L1E/L2E Ethernet driver
 supplier 1
 contact 2

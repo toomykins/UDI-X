@@ -1,7 +1,7 @@
 /*
  * drivers/udi_sun8i_ccu/h3ccu.c -- Allwinner H3 (sun8i) clock control
  * unit: the udi_x_clk and udi_x_reset provider for the SoC's CCU
- * (CLK_RESET_DESIGN.md; metas 0.9 DRAFT).
+ * (draft interfaces).
  *
  * Binding: a platform-bus child (meta/platform/udi_x_platform.h) of
  * `allwinner,sun8i-h3-ccu', register set 0 = the CCU's 1 KiB window.
@@ -9,7 +9,7 @@
  * that needs a bus gate, a module clock rate or a soft reset asks it
  * over a channel.
  *
- * Service binding (host harness, CLK_RESET_DESIGN.md section 4): the
+ * Service binding (host harness): the
  * driver enumerates H3_NSLOT "client slot" children per service
  * (identifier "x_clk_slot" / "x_reset_slot", attribute x_res_slot); the
  * OS binds one consumer channel to each and the consumer's attach_req

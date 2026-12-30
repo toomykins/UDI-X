@@ -13,7 +13,7 @@
  * 1997-2003 Bill Paul and the OpenBSD authors; see PROVENANCE.md).  No
  * code was copied: the sequences were re-expressed as register scripts.
  * No Linux source was read or used.  No firmware: the PHY parameter
- * patches some drivers load are not applied (see RTL8168_STATUS.md).
+ * patches some drivers load are not applied.
  *
  * The register-script interpreter and the UDI skeleton come from this
  * project's drivers/udi_em (and through it drivers/udi_atl1e).

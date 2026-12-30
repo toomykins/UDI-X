@@ -46,5 +46,5 @@ driver/emulator source.
 
 ## Firmware
 
-None is needed or loaded for the EeePC 901's module; see BT_DESIGN.md,
-"Firmware".  The DFU interface (class FE/01/01) is never touched.
+The Eee PC 901 module needs no firmware upload. The driver leaves the
+DFU interface (class FE/01/01) untouched.

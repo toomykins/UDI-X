@@ -3,8 +3,7 @@
  * linux-vfio UDI environment: a Linux user process that owns one or more
  * PCI functions through vfio-pci and runs unmodified UDI drivers on them.
  *
- * Written against OSDEP_CONTRACT.md (groups a-k), not derived from any
- * other environment's osdep.  Included by env/common/udi_env.h BEFORE
+ * Written independently of other environments.  Included by env/common/udi_env.h BEFORE
  * udi_osdep_defaults.h, so everything here overrides a default.
  *
  * Language: strict ISO C90 (this header and the env core are built with

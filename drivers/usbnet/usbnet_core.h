@@ -867,7 +867,7 @@ un_tx_kick(un_rdata_t *rd)
 		rd->tx_copy = TRUE;
 		rd->tx_x[s]->length = (udi_ubit32_t)n;
 		un_xfer_free_buf(rd->tx_x[s]);
-		/* a fresh buffer each time (see LOCAL_FIXES.md item 3) */
+		/* a fresh buffer each time */
 		udi_buf_write(un_tx_buf_done, UDI_GCB(rd->tx_x[s]),
 			      rd->txmem + off, n, NULL, 0, 0, rd->buf_path);
 		return;

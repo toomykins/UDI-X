@@ -22,8 +22,7 @@
  * UDI_DMA_ELEMENT_LENGTH_BITS run).  udi_dma_buf_map: the buffer bytes are
  * BOUNCED through one block (copied in for UDI_DMA_OUT, zeroed otherwise
  * so no stale host data is exposed to the device); udi_dma_buf_unmap
- * copies UDI_DMA_IN data back into the buffer.  Zero-copy mapping of
- * buffer segments is a later step (LINUX_VFIO_ENV.md).
+ * copies UDI_DMA_IN data back into the buffer.
  *
  * C90, freestanding.
  *

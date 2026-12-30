@@ -6,10 +6,7 @@
  *
  * An extension to UDI 1.01 for this project (not a Project UDI
  * specification; UDI 1.01 has no display class).  New metalanguages live
- * in the udi_x_* namespace (DRIVER_SPLIT.md, "Extending UDI").  The
- * design, its rationale and the comparison with Linux KMS, wsdisplay and
- * simple framebuffers are in DISPLAY_DESIGN.md at the repository root;
- * the conventions every udi_x_* meta follows (bind header, status codes,
+ * in the udi_x_* namespace.  The conventions every udi_x_* meta follows (bind header, status codes,
  * time, gone, power, return table) are META_CATALOGUE.md Part 1.
  *
  * Roles (same orientation as udi_x_input and udi_usbdi):
@@ -30,8 +27,8 @@
  *   - The FRAMEBUFFER is one linear region of device memory, named the
  *     way UDI names device memory: a bus register set (PCI: BAR index,
  *     UDI_PCI_BAR_n) plus a byte range.  Scanout buffers are byte offsets
- *     inside it.  A client that can map it (its OS maps the register set,
- *     DISPLAY_DESIGN.md "Mapping the framebuffer") draws there directly.
+ *     inside it.  A client that can map it (its OS maps the
+ *     register set) draws there directly.
  *     A client that cannot, or a provider without a linear framebuffer
  *     (CAP_FB_MAPPABLE clear), sends pixels with flush_req instead.
  *     Provider obligations: the range named at bind_ack stays valid
@@ -43,7 +40,7 @@
  *     region handle (udi_x_region_t) that a client in another process
  *     can map; it must be 0 until the env supports region handles.  The
  *     planned successor of the BAR range is provider-allocated buffer
- *     objects (REVIEW_FIXES.md D4).
+ *     objects.
  *   - Pixel formats: XRGB8888 (32 bpp, little-endian 0xXXRRGGBB words;
  *     DRM_FORMAT_XRGB8888) and RGB565 (16 bpp, little-endian;
  *     DRM_FORMAT_RGB565), linear (DRM modifier 0).
@@ -198,7 +195,7 @@ typedef udi_ubit32_t udi_x_region_t;
 #define UDI_X_REGION_NONE	0
 
 /*
- * Return and replay table (PIECEMEAL_OS_PLAN.md 2.5).  One row per op
+ * Return and replay table (META_CATALOGUE.md 1.9).  One row per op
  * that hands a cb to the peer; plain data next to udi_meta_info in each
  * meta's .c, named udi_x_<meta>_ret_tbl[] and ended by a row with
  * ops_num 0.  Not on the wire.
@@ -270,7 +267,7 @@ typedef struct {
 
 /* ---- pixel formats (index; masks use 1 << index) ---------------------
  * A private index in 0.91; the planned list is (DRM FourCC, modifier)
- * pairs per plane (REVIEW_FIXES.md D6).  The DRM equivalent of
+ * pairs per plane.  The DRM equivalent of
  * each index is given. */
 #define UDI_X_DISPLAY_FMT_XRGB8888	1	/* 4 bytes, LE 0xXXRRGGBB;
 						   DRM_FORMAT_XRGB8888 */
@@ -494,8 +491,8 @@ typedef struct {
  * (it returns it).  The provider fails with UDI_STAT_RESOURCE_UNAVAIL if
  * no pipe is free and UDI_STAT_INVALID_STATE if the buffer does not fit.
  * A modeset on a lit connector replaces its mode.  A whole-configuration
- * check/commit (several pipes at once, TEST_ONLY) is planned
- * (REVIEW_FIXES.md D2); this per-connector modeset stays as its
+ * check/commit (several pipes at once, TEST_ONLY) is planned.
+ * This per-connector modeset stays as its
  * shorthand.
  */
 #define UDI_X_DISPLAY_MODESET_OFF	0x01
@@ -583,7 +580,7 @@ typedef struct {
  *                  as 3); the mode is kept for DPMS on
  * An unknown op is UDI_STAT_NOT_SUPPORTED.  Backlight here is the display
  * controller's own (its PWM); a backlight driven by ACPI, an EC or a
- * platform driver belongs to a separate meta (REVIEW_FIXES.md D11).
+ * platform driver belongs to a separate meta.
  */
 #define UDI_X_DISPLAY_CTRL_SET_BACKLIGHT	1
 #define UDI_X_DISPLAY_CTRL_GET_BACKLIGHT	2

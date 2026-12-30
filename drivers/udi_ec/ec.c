@@ -5,8 +5,7 @@
  * udi_x_ec provider (meta/ec/udi_x_ec.h) for one client: an AML
  * interpreter's EC OperationRegion handler, a board layer, or a
  * test mapper.  The protocol is ACPI 6.x chapter 12 ("ACPI Embedded
- * Controller Interface Specification"); EC_DESIGN.md explains the design
- * and, above all, the ownership rules.
+ * Controller Interface Specification").  See udi_x_ec.h for ownership rules.
  *
  * Register sets (mapped by the environment as a legacy device):
  *   EC_RS_DATA  (BAR 0)  EC_DATA, 1 byte   (ECDT/_CRS; 0x62 on the 901)
@@ -22,10 +21,10 @@
  * UDI_X_EC_POL_FORCE_READ, and then RD_EC alone is allowed: never WR_EC,
  * burst or QR_EC (which would steal the firmware's events), and a command
  * is written only when the EC looks idle (IBF = OBF = 0).  That still
- * races the SMM handler between its bytes: see EC_DESIGN.md.  SCI_EN is
+ * races the SMM handler between its bytes.  SCI_EN is
  * read before every byte, so a switch either way takes effect at once.
  * The driver never writes PM1a_CNT or SMI_CMD: switching to ACPI mode is
- * an OS decision (EC_DESIGN.md "switching owners").
+ * an OS decision.
  *
  * Policy.  At bind everything is off: reads while the OS owns the EC are
  * the only thing allowed.  UDI_X_EC_POL_WRITE allows WR_EC (OS owner

@@ -2,7 +2,7 @@
 # File: meta/usbdi/udiprops.txt
 #
 # Static properties for the USB Client Metalanguage (udi_usbdi),
-# a project extension to UDI 1.01 (see USB_DESIGN.md).
+# a project extension to UDI 1.01 (see udi_usbdi.h).
 #
 # Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
 #
@@ -10,7 +10,7 @@
 properties_version 0x101
 
 message 1 UDI-X
-message 2 USB_DESIGN.md
+message 2 https://github.com/toomykins/udi-x
 message 3 USB Client Metalanguage
 message 4 USB
 

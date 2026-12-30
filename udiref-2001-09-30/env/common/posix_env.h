@@ -906,7 +906,7 @@ extern _OSDEP_EVENT_T rgn_daemon_event;
  *      acquiring the _OSDEP_MUTEX_LOCK
  */
 /*
- * _OSDEP_REGION_UNSCHEDULE (LOCAL_FIXES.md item 12): this osdep's run
+ * _OSDEP_REGION_UNSCHEDULE: this osdep's run
  * queue is drained by a daemon thread under its own lock, which may
  * already have dequeued the region while in_sched_q is still TRUE; the
  * unlocked default in udi_osdep_defaults.h would then remove it twice.

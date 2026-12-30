@@ -165,7 +165,7 @@
 
 #define UHCI_NEP		32
 #define UHCI_NXFER		64
-/* udi_usbhc limits stated in the bind ack (REVIEW_COMMS X3): transfers
+/* udi_usbhc limits stated in the bind ack: transfers
    are cut into chunks, so these are policy, not hardware limits */
 #define UHCI_MAX_XFER		0x100000UL	/* 1 MiB per call */
 #define UHCI_MAX_CTRL		0xFFFFU		/* any wLength */
@@ -1502,7 +1502,7 @@ scan_all(uhci_rdata_t *rd)
 	iso_run(rd, FALSE);
 }
 
-/* ---- isochronous (full speed: isochronous TDs; USB_DESIGN.md §4.1) ------
+/* ---- isochronous (full speed: isochronous TDs) ------
  *
  * Not in OpenBSD's uhci.c port: written from the UHCI Design Guide 1.1
  * (§3.2, §3.4.1) after udi_ehci's iTD rings.  Every open isochronous

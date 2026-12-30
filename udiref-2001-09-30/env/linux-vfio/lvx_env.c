@@ -2,8 +2,7 @@
  * env/linux-vfio/lvx_env.c -- env core of the linux-vfio UDI environment:
  * memory (a), concurrency (b), time and timers (c), scheduling (h), the
  * little libc env/common lacks (i), debug and log (j), and module loading,
- * static properties and instance attributes (k).  OSDEP_CONTRACT.md has
- * the contract; PIO is lvx_pio.c, DMA lvx_dma.c, interrupts and PCI
+ * static properties and instance attributes (k).  PIO is lvx_pio.c, DMA lvx_dma.c, interrupts and PCI
  * enumeration lvx_bridge.c.
  *
  * C90, freestanding: OS services come from lvx_host_* (lvx_backend.h).
@@ -472,8 +471,7 @@ lvx_get_msgfile(struct _udi_driver *drv, char *name, udi_ubit32_t num)
  * Persistent ("%") and private ("@") instance attributes the env cannot
  * serve itself.  Kept in memory for the life of the process: a driver's
  * own writes read back, and the first read of each gets "none", so the
- * driver uses its default.  (A file-backed store is LINUX_VFIO_ENV.md's
- * next step.)
+ * driver uses its default.
  */
 #define LVX_NATTR	32
 #define LVX_ATTR_NAME	32

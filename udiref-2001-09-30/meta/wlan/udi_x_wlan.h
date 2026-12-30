@@ -2,12 +2,10 @@
  * meta/wlan/udi_x_wlan.h -- Wireless LAN Device Metalanguage (udi_x_wlan)
  *
  * DRAFT 0.91 - not stable (META_CATALOGUE.md 1.1: no compatibility
- * promise between 0.9 minors).  Spec: WLAN_DESIGN.md §2; review:
- * REVIEW_COMMS.md §2; per-finding record: REVIEW_FIXES.md.
+ * promise between 0.9 minors).
  *
  * An extension to UDI 1.01 for this project (not a Project UDI
- * specification; UDI 1.01 has no wireless class).  See DRIVER_SPLIT.md,
- * "Extending UDI", and WLAN_DESIGN.md (the design and the split).
+ * specification; UDI 1.01 has no wireless class).
  *
  * The level: a SoftMAC chip.  The driver moves raw IEEE 802.11 frames
  * (MPDUs: header + body, no FCS) between the radio and the client, with
@@ -20,7 +18,7 @@
  * itself.  Where a device does one of those itself (rate control, scan,
  * aggregation reordering, power save) it says so with an OFF_* bit and
  * the client skips its own.  A FullMAC chip needs a different, higher
- * metalanguage (REVIEW_COMMS W17: open decision).
+ * metalanguage (open decision).
  *
  * Roles (same orientation as udi_x_input and udi_usbdi):
  *   provider  the device driver (e.g. drivers/udi_rt2800): the parent
@@ -45,7 +43,7 @@
  *   fw_req       provider          image: ack -> provider fw_ack
  *                                  (the provider owns it)
  * A buffer travels only in the direction that carries data
- * (REVIEW_COMMS X2): the layouts of tx_ack, rx_res, event_res, ctrl_ack
+ * (META_CATALOGUE.md 1.7): the layouts of tx_ack, rx_res, event_res, ctrl_ack
  * and fw_req say "never preserve", so a cross-process env sends its
  * handle and size, not its bytes.
  *
@@ -181,7 +179,7 @@ typedef udi_ubit32_t udi_x_region_t;
 #define UDI_X_REGION_NONE	0
 
 /*
- * Return and replay table (PIECEMEAL_OS_PLAN.md 2.5).  One row per op
+ * Return and replay table (META_CATALOGUE.md 1.9).  One row per op
  * that hands a cb to the peer; plain data next to udi_meta_info in each
  * meta's .c, named udi_x_<meta>_ret_tbl[] and ended by a row with
  * ops_num 0.  Not on the wire.
@@ -536,7 +534,7 @@ typedef struct {
  *                                                        (since bind)
  * STA_STATE     slot; val[0] UDI_X_WLAN_STA_*.  A provider
  *               that keeps no station state acks UDI_OK
- * The ops below are reserved with their arguments (REVIEW_COMMS W4-W11),
+ * The ops below are reserved with their arguments,
  * so that adding them needs no layout change.  A provider without the
  * matching OFF_/CAP_ bit answers UDI_STAT_NOT_SUPPORTED; their exact
  * semantics are fixed by the 0.9x minor that first implements them.
@@ -867,7 +865,7 @@ typedef struct {
  * image NULL.  Firmware is data, never part of a driver or of this
  * metalanguage.
  * Deprecated in favour of a shared firmware service (udi_x_fw,
- * REVIEW_COMMS X8: open decision), which reads in chunks of at most
+ * open decision), which reads in chunks of at most
  * 64 KiB; kept in 0.9x for drivers/udi_rt2800.
  */
 #define UDI_X_WLAN_FW_NAME_MAX		64

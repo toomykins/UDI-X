@@ -2,7 +2,7 @@
  * meta/usbhc/udi_usbhc.h -- USB Host Controller Metalanguage (udi_usbhc)
  *
  * DRAFT 0.91 - not stable.  A project extension to UDI 1.01 (not a
- * Project UDI specification); spec: USB_DESIGN.md §4, conventions:
+ * Project UDI specification).  See the conventions in
  * META_CATALOGUE.md Part 1.  The name predates the udi_x_* rule; the
  * rename to udi_x_usbhc is open question Q1.
  *
@@ -33,21 +33,19 @@
  *                                   replace an IN buffer)
  *   event_ind     provider (bind)   -                       event_res
  *
- * Draft 0.91 (this round, REVIEW_COMMS.md X1-X9, U3, U9, U10): bind
+ * Draft 0.91: bind
  * header + limits in the bind cb, a udi_status_t parameter on ep_ack and
  * xfer_ack (the ep cb's status field is gone), client-chosen ep_handle,
  * directional buffer preserve, 32-bit port status with link state,
  * speed and protocol, new port ops (providers may refuse them),
  * EP_CLEAR_TOGGLE renamed EP_RESET with the halt rule, the abort-order
- * rule.  The device-level ops of REVIEW_COMMS U1/U2 are not here yet
- * (USB_DESIGN.md §4.3 has the plan); the xHCI F_SLOTS extension (§4.2)
- * stands in for them.
+ * rule.  The xHCI F_SLOTS extension provides device-level operations.
  *
  * Power (META_CATALOGUE.md 1.8): system suspend arrives as
  * udi_devmgmt_req on each driver's management channel, children (usbd)
  * before parents (the HC).  In 0.91 no USB driver can suspend: each
  * answers PREPARE_TO_SUSPEND / SUSPEND with UDI_STAT_NOT_SUPPORTED, so
- * the MA must keep the bus running (USB_DESIGN.md §4.3, U8).
+ * the MA must keep the bus running.
  * PORT_SUSPEND / PORT_RESUME are defined for the selective-suspend work;
  * an HC that cannot do them answers UDI_STAT_NOT_SUPPORTED.
  *
@@ -141,7 +139,7 @@ typedef udi_ubit32_t udi_x_region_t;
 #define UDI_X_REGION_NONE	0
 
 /*
- * Return and replay table (PIECEMEAL_OS_PLAN.md 2.5).  One row per op
+ * Return and replay table (META_CATALOGUE.md 1.9).  One row per op
  * that hands a cb to the peer; plain data next to udi_meta_info in each
  * meta's .c, named udi_x_<meta>_ret_tbl[] and ended by a row with
  * ops_num 0.  Not on the wire.
@@ -288,7 +286,7 @@ typedef struct {
 	 UDI_STAT_HW_PROBLEM)
 
 /*
- * Isochronous packet records (USB_DESIGN.md §4.1).  An isochronous
+ * Isochronous packet records.  An isochronous
  * transfer carries, besides its data buffer, a packet buffer (pkt_buf)
  * of n_pkts records of UDI_USB_ISOC_REC bytes, little-endian:
  *   [0..1] length   req: bytes for this packet (IN: room, OUT: data)
@@ -322,8 +320,7 @@ typedef struct {
 					   the client sends EP_SET_ADDRESS
 					   instead of a SET_ADDRESS request,
 					   fills route/root_port in every
-					   EP_OPEN and sends EP_HUB for hubs
-					   (USB_DESIGN.md §4.2) */
+					   EP_OPEN and sends EP_HUB for hubs */
 
 /*
  * bind_req: the client fills meta_version (UDI_USBHC_VERSION) and
@@ -346,7 +343,7 @@ typedef struct {
 	udi_ubit8_t	n_ports;	/* ack: root hub ports */
 	udi_ubit8_t	speeds;		/* ack: 1 << UDI_USB_SPEED_* */
 	udi_ubit8_t	hc_flags;	/* ack: UDI_USBHC_F_* */
-	/* limits (REVIEW_COMMS X3, U7); an xfer_req above them is acked
+	/* limits; an xfer_req above them is acked
 	   ERROR / NOT_UNDERSTOOD */
 	udi_ubit32_t	max_xfer;	/* ack: largest bulk/interrupt/
 					   isochronous transfer, bytes */
@@ -438,8 +435,8 @@ typedef struct {
 /* ---- endpoints -------------------------------------------------------- */
 
 /*
- * udi_usbhc_ep_cb_t.op.  ep_handle is chosen by the client (REVIEW_COMMS
- * X4): a non-zero ubit32 that no other open endpoint of this channel
+ * udi_usbhc_ep_cb_t.op.  ep_handle is chosen by the client
+ * (per channel).  It is a non-zero ubit32 that no other open endpoint of this channel
  * has.  OPEN refuses 0 or a handle in use with UDI_STAT_NOT_UNDERSTOOD;
  * every other op and every xfer_req names an open endpoint by it, and
  * an unknown handle gets UDI_STAT_INVALID_STATE (ep) or result ERROR
@@ -466,8 +463,8 @@ typedef struct {
 					   DATA0 (xHCI: Reset Endpoint + Set
 					   TR Dequeue, or drop + add) */
 /*
- * Device operations of an HC with UDI_USBHC_F_SLOTS (USB_DESIGN.md
- * §4.2; other HCs answer UDI_STAT_NOT_SUPPORTED).  The HC's device slot
+ * Device operations of an HC with UDI_USBHC_F_SLOTS
+ * (other HCs answer UDI_STAT_NOT_SUPPORTED).  The HC's device slot
  * is created by the EP_OPEN of a device's default pipe at dev_addr 0
  * (route, root_port, speed and tt_* say where it is) and destroyed when
  * the last handle of that device's default pipe is closed.
@@ -554,7 +551,7 @@ typedef struct {
 #define UDI_USBHC_FRAME_MASK	0x3FFF
 
 /*
- * Buffer direction (REVIEW_COMMS X2): data_buf travels with the xfer_req
+ * Buffer direction (META_CATALOGUE.md 1.7): data_buf travels with the xfer_req
  * only when the data stage is OUT (flags & UDI_USBHC_XFER_IN clear) and
  * with the xfer_ack only when it is IN; an IN request carries the
  * buffer's size, not its bytes.  For a bulk/interrupt endpoint the

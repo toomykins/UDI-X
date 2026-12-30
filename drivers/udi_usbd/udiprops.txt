@@ -1,11 +1,11 @@
 #
-# drivers/udi_usbd/udiprops.txt -- UDI USB bus driver (see USB_DESIGN.md)
+# drivers/udi_usbd/udiprops.txt -- UDI USB bus driver (see udi_usbdi.h)
 #
 # Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
 #
 properties_version 0x101
 message 1 UDI-X
-message 2 (local)
+message 2 https://github.com/toomykins/udi-x
 message 3 USB bus driver
 supplier 1
 contact 2

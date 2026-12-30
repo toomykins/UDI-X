@@ -1,9 +1,9 @@
 # drivers/udi_em: UDI network driver for the Intel PRO/1000 family
 # (8254x, 8257x, ICH8-10, PCH).  Tested on QEMU's e1000, e1000-82545em,
-# e1000-82544gc and e1000e only; see EM_STATUS.md.
+# e1000-82544gc and e1000e only.
 properties_version 0x101
 message 1 UDI-X
-message 2 (local)
+message 2 https://github.com/toomykins/udi-x
 message 3 Intel PRO/1000 Ethernet driver
 supplier 1
 contact 2

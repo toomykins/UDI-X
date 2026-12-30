@@ -5,10 +5,7 @@
  * between draft minors (META_CATALOGUE.md 1.1).
  *
  * An extension to UDI 1.01 for this project (not a Project UDI
- * specification), in the udi_x_* namespace for new metalanguages
- * (DRIVER_SPLIT.md "Extending UDI").  The design and its rationale are in
- * HDA_DESIGN.md §4; the normative text is meta/audio/UDI_X_AUDIO.md, and
- * this header must stay consistent with it.  The conventions every
+ * specification), in the udi_x_* namespace for new metalanguages.  The conventions every
  * udi_x_* meta follows (bind header, status codes, time, gone, power,
  * return table) are META_CATALOGUE.md Part 1.  Library: udi_x_audio.c
  * (marshalling stubs, visible layouts, return/replay table); static
@@ -24,11 +21,11 @@
  * The provider owns every hardware decision: codec parsing, path
  * finding, quirks, amplifier steps, the DMA ring.  The client owns every
  * policy decision: mixing, resampling, format conversion, routing
- * between endpoints, volume persistence (HDA_DESIGN.md §5).  The
+ * between endpoints, volume persistence.  The
  * provider never converts samples: it advertises the exact layout its
  * hardware takes.
  *
- * Model (HDA_DESIGN.md §4.1):
+ * Model:
  *   endpoint  a point where PCM frames enter or leave the function (one
  *             HDA converter, or a set of them that run together).  At
  *             most one stream per endpoint at a time.
@@ -220,7 +217,7 @@ typedef udi_ubit32_t udi_x_region_t;
 #define UDI_X_REGION_NONE	0
 
 /*
- * Return and replay table (PIECEMEAL_OS_PLAN.md 2.5).  One row per op
+ * Return and replay table (META_CATALOGUE.md 1.9).  One row per op
  * that hands a cb to the peer; plain data next to udi_meta_info in each
  * meta's .c, named udi_x_<meta>_ret_tbl[] and ended by a row with
  * ops_num 0.  Not on the wire.
@@ -396,7 +393,6 @@ typedef struct {
  * Types" (USB Device Class Definition for Terminal Types 1.0), reused as
  * a usage table so that a USB audio driver and an HDA driver describe a
  * headphone jack the same way.  0x0Fxx is this project's extension.
- * HDA_DESIGN.md §4.2 maps HDA "default device" values onto these.
  */
 #define UDI_X_AUDIO_TT_UNDEFINED	0x0100
 #define UDI_X_AUDIO_TT_MIC		0x0201
@@ -727,8 +723,8 @@ typedef struct {
  * Position: frames that have passed the position point (HDA: LPIB or the
  * DMA position buffer, i.e. the controller's link side; not the moment a
  * sample leaves the speaker, which is hw_delay later) since START,
- * modulo 2^64.  pos_time is the monotonic instant (udi_x_mono_t, META_
- * CATALOGUE.md 1.6) at which the position was sampled; {0, 0} until the
+ * modulo 2^64.  pos_time is the monotonic instant (udi_x_mono_t,
+ * META_CATALOGUE.md 1.6) at which the position was sampled; {0, 0} until the
  * env provides the machine clock.  start_time (START ack) is the instant
  * frame 0 crossed the position point, {0, 0} likewise.
  *
@@ -954,7 +950,7 @@ extern const udi_x_ret_entry_t udi_x_audio_ret_tbl[];
  *                         NID; USB: interface number)
  *   identifier, address_locator  the UDI conventions
  * A provider's own instance attributes (udi_hda's %hda_*) are documented
- * with the driver (drivers/udi_hda, HDA_DESIGN.md §3.3), not here.
+ * with the driver (drivers/udi_hda), not here.
  */
 
 #endif /* _UDI_X_AUDIO_H */

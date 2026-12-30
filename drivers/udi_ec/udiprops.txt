@@ -2,12 +2,12 @@
 # udi_bridge child (the EC's ports: data, command/status, and PM1a_CNT
 # read-only for SCI_EN) and the provider of udi_x_ec (meta/ec).  Read-only
 # by default; touches no EC port while the firmware owns the EC
-# (SCI_EN = 0).  See EC_DESIGN.md.
+# (SCI_EN = 0).  See udi_x_ec.h.
 #
 # Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
 properties_version 0x101
 message 1 UDI-X
-message 2 (local)
+message 2 https://github.com/toomykins/udi-x
 message 3 ACPI Embedded Controller transport
 supplier 1
 contact 2

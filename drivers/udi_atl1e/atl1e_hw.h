@@ -2,8 +2,8 @@
  * drivers/udi_atl1e/atl1e_hw.h -- Atheros L1E/L2E (AR8121/AR8113/AR8114)
  * registers and DMA layouts, as used by the UDI driver.
  *
- * Clean room: written only from ATL1E_SPEC.md,
- * a hardware description produced by a separate party.  Section numbers refer to that spec.
+ * Clean-room hardware description and section numbers are explained
+ * in PROVENANCE.md.
  */
 #ifndef _ATL1E_HW_H
 #define _ATL1E_HW_H

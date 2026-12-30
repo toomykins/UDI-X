@@ -1,14 +1,13 @@
 #
 # drivers/udi_sdmmc/udiprops.txt -- SD/MMC slot driver: a udi_x_mmc
 # (0.9 draft) client of one host-controller slot that offers the card in
-# it as one udi_x_blk (0.9 draft) block device.  See SDMMC_DESIGN.md and
-# meta/mmc/UDI_X_MMC.md.
+# it as one udi_x_blk (0.9 draft) block device.  See udi_x_mmc.h.
 #
 # Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
 #
 properties_version 0x101
 message 1 UDI-X
-message 2 (local)
+message 2 https://github.com/toomykins/udi-x
 message 3 SD/MMC card (udi_x_blk provider)
 supplier 1
 contact 2

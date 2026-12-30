@@ -1,8 +1,8 @@
 /*
  * meta/clk/udi_x_clk.h -- Clock Service Metalanguage (udi_x_clk),
- * version 0.91 (DRAFT, pending design review; see CLK_RESET_DESIGN.md).
+ * version 0.91 (DRAFT, pending design review).
  *
- * A project extension to UDI 1.01 (DRIVER_SPLIT.md "Extending UDI").
+ * A project extension to UDI 1.01.
  * One clock controller (an SoC's CCU/CRU, a PMIC's clock outputs) is
  * owned by ONE provider driver, which is the only code that touches its
  * registers.  Every device
@@ -30,7 +30,7 @@
  * binding on its behalf), never computed by the consumer driver.  In a
  * system where the consumer is not trusted, the provider's environment
  * replaces or checks it against the grant L4 attached to the
- * connection (CLK_RESET_DESIGN.md "Trust"; open decision).
+ * connection (open decision).
  *
  * Reference counting.  A channel either holds a clock enabled or not
  * (ENABLE twice on one channel and index is one hold; no nesting).  A
@@ -49,7 +49,7 @@
  * return/state tables at the end).
  *
  * Wire format: fixed-size control blocks with no pointers, described
- * by the layouts in udi_x_clk.c (PIECEMEAL_OS_PLAN.md section 2).
+ * by the layouts in udi_x_clk.c (META_CATALOGUE.md 1.11).
  *
  * Copyright (c) 2026 the UDI-X port authors.
  *
@@ -153,7 +153,7 @@ typedef udi_ubit32_t udi_x_region_t;
 #define UDI_X_REGION_NONE	0
 
 /*
- * Return and replay table (PIECEMEAL_OS_PLAN.md 2.5).  One row per op
+ * Return and replay table (META_CATALOGUE.md 1.9).  One row per op
  * that hands a cb to the peer; plain data next to udi_meta_info in each
  * meta's .c, named udi_x_<meta>_ret_tbl[] and ended by a row with
  * ops_num 0.  Not on the wire.
@@ -375,7 +375,7 @@ typedef const struct {
 	udi_x_clk_ack_op_t		*ack_op;
 } udi_x_clk_consumer_ops_t;
 
-/* ---- recovery tables (PIECEMEAL_OS_PLAN.md section 2.5) ------------------
+/* ---- recovery tables (META_CATALOGUE.md 1.9) ------------------
  * Return table: for each provider op (ops vector index), the consumer op
  * that hands its cb back and the status an environment synthesizes
  * when the provider dies with the cb: { op, return op, status }.

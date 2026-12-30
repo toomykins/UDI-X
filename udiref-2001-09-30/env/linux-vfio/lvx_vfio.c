@@ -21,7 +21,7 @@
  *             no-IOMMU VFIO needs anyway: CAP_SYS_RAWIO).  Chunks above
  *             the driver's limit (e.g. 32-bit DMA) are refused.
  *             NO PROTECTION: a wrong address from the driver or device
- *             writes anywhere in RAM.  See LINUX_VFIO_ENV.md, "noiommu".
+ *             writes anywhere in RAM.
  *
  * Interrupts: MSI if the function has it (index VFIO_PCI_MSI_IRQ_INDEX,
  * one vector) unless LVX_IRQ=intx, else INTx; each signals an eventfd in

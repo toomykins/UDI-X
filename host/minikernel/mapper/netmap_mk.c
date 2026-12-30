@@ -179,7 +179,7 @@ mk_nic_stats(int i, unsigned long *tx, unsigned long *rx)
 
 /* ------------------------------------------------- region-side work */
 
-/* Tx region: a fresh buffer for the frame (see cloud/virtio's netmap fix). */
+/* Tx region: a fresh buffer for the frame. */
 STATIC void
 tx_start(udi_cb_t *gcb)
 {

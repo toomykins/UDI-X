@@ -90,7 +90,7 @@ mk_udi_node_bdf(_udi_dev_node_t *node)
  * env/common's trans-list interpreter does everything but touch the
  * device.  One raw accessor per space moves `size` bytes (little-endian
  * byte image) at `off` within the mapping; the pops below adapt it to the
- * interpreter's std/dir conventions (OSDEP_CONTRACT.md (d)).
+ * interpreter's std/dir conventions.
  */
 typedef void raw_t(_udi_pio_handle_t *, udi_ubit32_t, udi_ubit8_t *, udi_size_t, int wr);
 

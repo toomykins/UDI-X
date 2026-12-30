@@ -1,10 +1,9 @@
 /*
  * meta/wdt/udi_x_wdt.h -- Watchdog Timer Metalanguage (udi_x_wdt)
  *
- * VERSION 0x091: a DRAFT pending design review (CLOUD_TASK_RULES.md).
+ * VERSION 0x091: a DRAFT pending design review.
  * An extension to UDI 1.01 for this project (not a Project UDI
- * specification; UDI 1.01 has no watchdog class).  See DRIVER_SPLIT.md,
- * "Extending UDI": new metalanguages live in the udi_x_* namespace.
+ * specification; UDI 1.01 has no watchdog class).  New metalanguages live in the udi_x_* namespace.
  * Shaped like meta/input and meta/rtc: a bind pair, one request/ack pair
  * on a client-owned cb, fixed-size control blocks with no pointers, so a
  * channel can be marshalled from the layouts in udi_x_wdt.c.
@@ -182,7 +181,7 @@ typedef udi_ubit32_t udi_x_region_t;
 #define UDI_X_REGION_NONE	0
 
 /*
- * Return and replay table (PIECEMEAL_OS_PLAN.md 2.5).  One row per op
+ * Return and replay table (META_CATALOGUE.md 1.9).  One row per op
  * that hands a cb to the peer; plain data next to udi_meta_info in each
  * meta's .c, named udi_x_<meta>_ret_tbl[] and ended by a row with
  * ops_num 0.  Not on the wire.

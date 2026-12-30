@@ -2,12 +2,10 @@
  * meta/bt/udi_x_bt.h -- Bluetooth HCI Transport Metalanguage (udi_x_bt)
  *
  * DRAFT 0.91 - not stable (META_CATALOGUE.md 1.1: no compatibility
- * promise between 0.9 minors).  Spec: BT_DESIGN.md §2; review:
- * REVIEW_COMMS.md §4; per-finding record: REVIEW_FIXES.md.
+ * promise between 0.9 minors).
  *
  * An extension to UDI 1.01 for this project (not a Project UDI
- * specification; UDI 1.01 has no Bluetooth class).  See DRIVER_SPLIT.md,
- * "Extending UDI", and BT_DESIGN.md.
+ * specification; UDI 1.01 has no Bluetooth class).
  *
  * The line is drawn at the HCI transport (Bluetooth Core Specification,
  * Vol 4: "Host Controller Interface [Transport Layer]").  What crosses
@@ -54,8 +52,7 @@
  *                                    (sets pkt NULL)
  *   event_ind    provider (one kept  -                     event_res
  *                for GONE)
- * A buffer travels only in the direction that carries data (REVIEW_COMMS
- * X2): tx_ack and rx_res never preserve pkt.
+ * A buffer travels only in the direction that carries data (see META_CATALOGUE.md 1.7): tx_ack and rx_res never preserve pkt.
  *
  * Results (META_CATALOGUE.md 1.3): every ack carries its outcome as the
  * udi_status_t parameter.  UDI_OK; NOT_SUPPORTED (an op, packet type or
@@ -81,10 +78,10 @@
  * lost its HCI state across the suspend (USB: it was reset or powered
  * off), the first indication after RESUME is event_ind
  * UDI_X_BT_EV_STATE_LOST and the host stack starts again with HCI_Reset.
- * Wake from a BT keyboard (REVIEW_COMMS B5) will be CTRL_WAKE_EN with
+ * Wake from a BT keyboard will be CTRL_WAKE_EN with
  * UDI_X_BT_CAP_WAKE and UDI_X_INST_WAKE_CAPABLE.
  *
- * Replay (PIECEMEAL_OS_PLAN.md 2.5): nothing is replayed into a
+ * Replay (META_CATALOGUE.md 1.9): nothing is replayed into a
  * restarted provider; a controller restart loses every connection, so
  * the host resets (EV_STATE_LOST).  See udi_x_bt_ret_tbl.
  *
@@ -173,7 +170,7 @@ typedef udi_ubit32_t udi_x_region_t;
 #define UDI_X_REGION_NONE	0
 
 /*
- * Return and replay table (PIECEMEAL_OS_PLAN.md 2.5).  One row per op
+ * Return and replay table (META_CATALOGUE.md 1.9).  One row per op
  * that hands a cb to the peer; plain data next to udi_meta_info in each
  * meta's .c, named udi_x_<meta>_ret_tbl[] and ended by a row with
  * ops_num 0.  Not on the wire.
@@ -279,16 +276,15 @@ typedef struct {
 #define UDI_X_BT_CAP_FW_PENDING	0x08	/* the controller runs boot/ROM
 					   code a vendor patch would replace;
 					   the client may load one with
-					   vendor commands (BT_DESIGN.md §6).
+					   vendor commands.
 					   Goes away if vendor setup moves
-					   into the provider (REVIEW_COMMS
-					   B3: open decision) */
+					   into the provider (open decision) */
 #define UDI_X_BT_CAP_ISO	0x10	/* ISO tx/rx work (n_tx_iso, max_iso) */
 #define UDI_X_BT_CAP_WAKE	0x20	/* UDI_X_BT_CTRL_WAKE_EN (B5) */
 
 /*
  * quirks (bind_ack): what a vendor setup found that the host stack must
- * honour (Linux HCI_QUIRK_*).  Reserved for REVIEW_COMMS B3 (open
+ * honour (Linux HCI_QUIRK_*).  Reserved (open
  * decision: vendor setup in the provider); 0 in 0.91.
  */
 #define UDI_X_BT_Q_INVALID_BDADDR	0x0001	/* public address unusable:

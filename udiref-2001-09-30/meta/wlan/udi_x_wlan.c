@@ -41,8 +41,8 @@
  * the layout does not count.  tests/meta-layout.c and the rt2800 host
  * test check each size against sizeof.
  *
- * Buffers travel only in the direction that carries data (REVIEW_COMMS
- * X2): BUF_ALWAYS on the op that hands data over, BUF_NEVER on the one
+ * Buffers travel only in the direction that carries data
+ * (see META_CATALOGUE.md 1.7).  BUF_ALWAYS on the op that hands data over, BUF_NEVER on the one
  * that only hands the buffer back.  BUF_NEVER is a preserve test that
  * can never match: (byte 0 & 0x01) == 0x02.  A mask of 0 would mean
  * "always preserve".

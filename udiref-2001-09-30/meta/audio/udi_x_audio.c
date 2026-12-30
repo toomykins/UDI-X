@@ -1,8 +1,7 @@
 /*
  * meta/audio/udi_x_audio.c -- Audio Metalanguage library
  *
- * Marshalling stubs and op templates for udi_x_audio (udi_x_audio.h,
- * UDI_X_AUDIO.md).  Patterned on meta/usbdi and meta/input.
+ * Marshalling stubs and op templates for udi_x_audio (udi_x_audio.h).  Patterned on meta/usbdi and meta/input.
  *
  * Copyright (c) 2026 the UDI-X port authors.
  *

@@ -5,7 +5,7 @@
  * the offset means nothing (the device is unsized: bind_ack reports
  * size 0); WRITE and every other operation are refused.  GIO is UDI
  * 1.01's own byte-transfer metalanguage, so any OS's GIO client reads it with no new
- * metalanguage, as drivers/udi_viorng on cloud/virtio does.
+ * metalanguage, as drivers/udi_viorng does.
  *
  * Parent: the platform bus (meta/platform/udi_x_platform.h, 0.9 draft)
  *         through udi_bridge: a device-tree node "brcm,bcm2835-rng";

@@ -2,7 +2,7 @@
  * drivers/udi_hda/hda.c -- UDI driver for Intel High Definition Audio
  * controllers and their codecs (first target: ICH7 8086:27d8 on the
  * EeePC 901).  Provider of udi_x_audio (meta/audio) to one child per
- * audio function group.  Design: HDA_DESIGN.md.
+ * audio function group.  See udi_x_audio.h.
  *
  * Written from the public Intel High Definition Audio Specification
  * rev 1.0a only (section numbers are its own); no code from other HDA
@@ -94,7 +94,7 @@
 #define HDA_QUIRKS		""
 #endif
 /* volume controls start here (1/256 dB), clamped to the amp's range: a
- * first metal run must not start loud (HDA_DESIGN.md §7.4) */
+ * first metal run must not start loud */
 #ifndef HDA_INIT_DB
 #define HDA_INIT_DB		(-20 * 256)
 #endif
@@ -135,7 +135,7 @@
 #define HDA_MAX_FUNCS		2	/* audio function groups (children) */
 #define HDA_MAX_W		48	/* widgets per AFG */
 #define HDA_MAX_CONN		16	/* connection list entries kept */
-#define HDA_MAX_PATH		10	/* path depth (HDA_DESIGN.md §3.2) */
+#define HDA_MAX_PATH		10	/* path depth */
 #define HDA_MAX_EP		8
 #define HDA_MAX_TERM		16
 #define HDA_MAX_CTL		40
@@ -623,7 +623,7 @@ typedef struct {
 	void		*ptr;
 } hda_job_t;
 
-/* quirk flags (HDA_DESIGN.md §3.3) */
+/* quirk flags */
 #define Q_LPIB		0x0001	/* position from LPIB, not the DMA buffer */
 #define Q_NO_UNSOL	0x0002	/* poll jacks */
 #define Q_SINGLE_CMD	0x0004	/* immediate command interface only */
@@ -1189,7 +1189,7 @@ vb_vtimer(udi_cb_t *gcb)
 	eng_run(e, rd->vm, 0, vb_rirbwp_done);
 }
 
-/* ---- quirks (HDA_DESIGN.md §3.3) ----------------------------------------
+/* ---- quirks ----------------------------------------
  *
  * One text format serves the built-in table and the instance-attribute
  * overrides, so an override tried on a machine can be pasted into the
@@ -1219,7 +1219,7 @@ static const hda_quirk_t hda_quirk_table[] = {
 	 * The host model's codec (0x4b580001,
 	 * no real vendor): exercises the table path and the AFG GPIO
 	 * programming.  Real entries (the EeePC 901 first) are written only
-	 * from a read-only probe of the machine (HDA_DESIGN.md §7.4).
+	 * from a read-only probe of the machine.
 	 */
 	{ 0x4b580001, 0xFFFFFFFF, 0, 0, 0, 0,
 	  "", "", "gpio=0x01:0x01:0x01", "Test codec" },
@@ -1444,7 +1444,7 @@ ev_post(hda_func_t *fn, udi_ubit8_t event, udi_ubit16_t id, udi_sbit32_t v0,
 	if (fn->child != CH_BOUND)
 		return;
 	/*
-	 * Coalesce while waiting for an event cb (UDI_X_AUDIO.md §4): a
+	 * Coalesce while waiting for an event cb: a
 	 * queued event of the same kind and id takes the new value (state
 	 * events) or the sum (XRUN), so the latest state always arrives.
 	 */
@@ -2212,7 +2212,7 @@ bu_transport(hda_rdata_t *rd, udi_status_t st)
 	bringup_step(rd);
 }
 
-/* ---- parse: terminals, paths, endpoints, controls (HDA_DESIGN.md §3.2) -- */
+/* ---- parse: terminals, paths, endpoints, controls -- */
 
 static udi_ubit16_t
 term_usage(udi_ubit32_t cfg)
@@ -2392,7 +2392,7 @@ ep_get(hda_func_t *fn, udi_ubit8_t dir, udi_ubit8_t conv)
 	e->sel_ctl = UDI_X_AUDIO_NONE;
 	e->ch_max = (udi_ubit8_t)(((w->caps & WC_STEREO) ? 2 : 1) +
 				  2 * WC_CHAN_EXT(w->caps));
-	/* first milestone: S16 at 44.1 and 48 kHz (HDA_DESIGN.md §10.8) */
+	/* first milestone: S16 at 44.1 and 48 kHz */
 	if ((w->fmts & 1) && (w->pcm & PCM_B16)) {
 		e->formats = 1UL << UDI_X_AUDIO_FMT_S16;
 		e->rates = w->pcm & (PCM_R44100 | PCM_R48000);
@@ -2868,7 +2868,7 @@ parse_controls(hda_func_t *fn)
 	}
 }
 
-/* capture selection: which mixer inputs are open (HDA_DESIGN.md §3.2) */
+/* capture selection: which mixer inputs are open */
 static void
 sel_masks(hda_func_t *fn)
 {

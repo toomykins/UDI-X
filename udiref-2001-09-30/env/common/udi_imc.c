@@ -409,7 +409,7 @@ void
 _udi_do_region_destroy(_udi_region_t *region)
 {
 	/*
-	 * LOCAL FIX (LOCAL_FIXES.md #12): a region destroyed while it still
+	 * LOCAL FIX: a region destroyed while it still
 	 * sat on the osdep's run queue (scheduled for work that another
 	 * path then ran) was run again, and destroyed again, from there.
 	 */
@@ -442,7 +442,7 @@ _udi_do_region_destroy(_udi_region_t *region)
  */
 
 /*
- * LOCAL FIX (LOCAL_FIXES.md #2): close a bind/management channel end
+ * LOCAL FIX: close a bind/management channel end
  * whose other end's region is gone.  If its own region is idle (not
  * running, nothing queued) nothing can still refer to it: close it now.
  * Otherwise close it from that region's queue, after every op already
@@ -530,7 +530,7 @@ _udi_region_destroy(_udi_reg_destroy_context_t *context)
 	}
 	_udi_orphan_end_drop(region);	/* LOCAL FIX #2 */
 	/*
-	 * LOCAL FIX (LOCAL_FIXES.md #5): the cbs just dropped may have
+	 * LOCAL FIX: the cbs just dropped may have
 	 * scheduled this region (reg_sched_link on the osdep's run queue,
 	 * the udi_osdep_defaults.h convention every port here follows).
 	 * Nothing is left for it to run, and it is about to be freed: take
@@ -605,7 +605,7 @@ _udi_region_destroy(_udi_reg_destroy_context_t *context)
 
 			_udi_channel_detach(chan);
 			/*
-			 * LOCAL FIX (LOCAL_FIXES.md #2): the other end of a
+			 * LOCAL FIX: the other end of a
 			 * bind or management channel is anchored in a region
 			 * that lives on (the parent's, or the MA's).  Nobody
 			 * ever closed it (drivers may not close bind

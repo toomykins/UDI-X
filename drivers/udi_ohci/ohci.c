@@ -58,8 +58,7 @@
  *   on its own cb, so a 50 ms port reset on the CTRL engine never delays
  *   a transfer.
  *
- *   Platform resources (udi_x_platform.h, "resources already on" mode,
- *   PLATFORM_DESIGN.md §7 tier 1): an H3 OHCI node (sun8i-h3.dtsi,
+ *   Platform resources (udi_x_platform.h, "resources already on" mode): an H3 OHCI node (sun8i-h3.dtsi,
  *   e.g. ohci0 usb@1c1a400) needs clocks 0..2 = CLK_BUS_EHCIn,
  *   CLK_BUS_OHCIn, CLK_USB_OHCIn (the 12/48 MHz OHCI clock), resets
  *   0..1 = RST_BUS_EHCIn, RST_BUS_OHCIn, and phys 0 = the usbphy port n
@@ -93,7 +92,7 @@
  *     next OHCI_NBB_PAGES pages     bounce buffers in 512-byte blocks
  *   11 pages in all.
  *
- *   Cache coherence (PLATFORM_DESIGN.md §8; the H3 is not coherent):
+ *   Cache coherence (the H3 is not coherent):
  *   every descriptor or bounce access is bracketed by udi_dma_sync.  The
  *   writer side: a chunk's TDs (and its OUT data) are synced (UDI_DMA_OUT)
  *   before the ED's HeadP points at them, the HeadP write is synced
@@ -205,7 +204,7 @@
 
 #define OHCI_NEP		32
 #define OHCI_NXFER		64
-/* udi_usbhc limits stated in the bind ack (REVIEW_COMMS X3): transfers
+/* udi_usbhc limits stated in the bind ack: transfers
    are cut into chunks, so these are policy, not hardware limits */
 #define OHCI_MAX_XFER		0x100000UL	/* 1 MiB */
 #define OHCI_MAX_CTRL		0xFFFFU		/* any wLength */

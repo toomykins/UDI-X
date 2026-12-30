@@ -421,8 +421,7 @@ void _udi_get_limits_t(udi_limits_t *limits);
  * loop would later run, and destroy again, freed memory.  The default
  * suits an osdep with one unlocked queue on reg_sched_link;
  * an osdep that locks its queue defines its own (posix, linux, uw and
- * osr5 define it empty: their daemon threads dequeue under a lock).  (2026, LOCAL_FIXES.md
- * item 12.)
+ * osr5 define it empty: their daemon threads dequeue under a lock).  (2026)
  */
 #ifndef _OSDEP_REGION_UNSCHEDULE
 #  define _OSDEP_REGION_UNSCHEDULE(region) \

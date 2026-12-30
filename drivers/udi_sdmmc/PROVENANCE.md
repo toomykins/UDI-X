@@ -6,7 +6,7 @@ authors."). No code was ported from another project.
 
 | file | source |
 |---|---|
-| `sdmmc.c` | Written for this project. The udi_x_blk provider side (child enumeration, bind/info/io/event handling, queueing, `media_gen`, unbind) follows `drivers/udi_sd/sd.c` in this repository. The udi_x_mmc client side follows `meta/mmc/UDI_X_MMC.md`. |
+| `sdmmc.c` | Written for this project. The udi_x_blk provider side (child enumeration, bind/info/io/event handling, queueing, `media_gen`, unbind) follows `drivers/udi_sd/sd.c` in this repository. The udi_x_mmc client side follows `meta/mmc/udi_x_mmc.h`. |
 | `sdmmc_reg.h` | Command indices, OCR and card-status bits, CSD/SCR/CMD6/EXT_CSD field positions. Written from the public specifications below. |
 | `udiprops.txt` | Written for this project, in the style of `drivers/udi_sd/udiprops.txt`. |
 

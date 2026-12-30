@@ -31,8 +31,7 @@
  * LVDS, panel power and panel fitter sequences (s_disable, s_pll_on,
  * s_enable) follow i9xx_crtc_enable/disable, i9xx_enable_pll,
  * intel_pre_enable_lvds, intel_enable/disable_lvds, i9xx_pfit_disable
- * and intel_pps_unlock_regs_wa -- see PROVENANCE.md.  Values the hardware must confirm are listed in
- * DISPLAY_STATUS.md.
+ * and intel_pps_unlock_regs_wa -- see PROVENANCE.md.
  *
  * Structure: as drivers/udi_bochs_display (and udi_atl1e), registers are
  * driven by a register script interpreter in one PIO trans list.  Two

@@ -10,7 +10,7 @@
  * address, BIR, burst cap, bulk-in delay, LED/GPIO, flow control,
  * AFC, VLAN1, TX on, RX on), the hash filter (big-endian CRC32 >> 26)
  * and the TX command words are OpenBSD's.  Changes, each a deviation to
- * check on hardware (SMSC_HW_TEST in USBNET_HW_TEST.md):
+ * check on hardware:
  *  - multiple frames per bulk IN ("turbo": HW_CFG MEF|BCE, BURST_CAP 32
  *    at high speed, 16384-byte transfers so the host controllers never
  *    split one; OpenBSD/Linux: 37 and 18944) is always on (OpenBSD:

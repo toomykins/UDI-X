@@ -1,6 +1,6 @@
 /*
  * meta/reset/udi_x_reset.h -- Reset Service Metalanguage (udi_x_reset),
- * version 0.91 (DRAFT, pending design review; see CLK_RESET_DESIGN.md).
+ * version 0.91 (DRAFT, pending design review).
  *
  * The reset-controller twin of udi_x_clk (meta/clk/udi_x_clk.h): one
  * provider owns a reset controller (an SoC's CCU/CRU soft-reset
@@ -139,7 +139,7 @@ typedef udi_ubit32_t udi_x_region_t;
 #define UDI_X_REGION_NONE	0
 
 /*
- * Return and replay table (PIECEMEAL_OS_PLAN.md 2.5).  One row per op
+ * Return and replay table (META_CATALOGUE.md 1.9).  One row per op
  * that hands a cb to the peer; plain data next to udi_meta_info in each
  * meta's .c, named udi_x_<meta>_ret_tbl[] and ended by a row with
  * ops_num 0.  Not on the wire.
