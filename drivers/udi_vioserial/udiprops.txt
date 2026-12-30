@@ -2,8 +2,8 @@
 # Copyright (c) 2026 the UDI-X port authors.
 #
 # drivers/udi_vioserial: UDI driver for the virtio console device over
-# virtio-PCI, a udi_x_serial provider with one port (no MULTIPORT, no line
-# settings or modem lines).  Written from the OASIS VIRTIO 1.2
+# virtio-PCI, a udi_x_serial provider with a child for each port (8 at
+# most, no line settings).  Written from the OASIS VIRTIO 1.2
 # specification; shares drivers/virtio with the other virtio drivers.
 properties_version 0x101
 message 1 UDI-X
@@ -25,7 +25,7 @@ meta 1 udi_bridge
 meta 2 udi_x_serial
 
 parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
-child_bind_ops 2 0 2	# udi_x_serial provider: one child (port 0)
+child_bind_ops 2 0 2	# udi_x_serial provider: one child per port
 
 message 101 virtio console device (transitional)
 message 102 virtio console device
