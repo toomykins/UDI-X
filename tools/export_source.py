@@ -22,6 +22,7 @@ DEMO_DRIVERS = ("common/sat", "usbnet", "virtio", "udi_ahci", "udi_ata", "udi_bl
 DEMO_METAS = ("audio", "blk", "bridge", "display", "gio", "input", "mgmt", "mmc", "network",
               "rtc", "scsi", "serial", "usbdi", "usbhc")
 GROUPS = "host/minikernel/groups"
+QTEST = ("host/qtest", "tests/qtest")
 
 
 def group_folders():
@@ -70,7 +71,7 @@ def selection(full):
             f"{REF}/env/linux-vfio/build.sh", f"{REF}/driver/shrkudi/README",
             "third_party/acess2/COPYING", "third_party/acess2/PROVENANCE.md",
         })
-        folders.extend(["drivers", "tests/ac100", "tests/models",
+        folders.extend(["drivers", "tests/ac100", "tests/models", *QTEST,
                         "third_party/acess2/UDI/drivers/net_ne2000",
                         f"{REF}/meta", f"{REF}/mapper/common/platform", f"{REF}/mapper/linux-vfio",
                         f"{REF}/env/linux-vfio", f"{REF}/driver/shrkudi"])
@@ -94,7 +95,8 @@ def selection(full):
             if not full and (path.name == "test.c" and name.startswith("drivers/") or
                              name == "drivers/udi_ehci/TEGRA.md"):
                 continue
-            if (name.startswith(GROUPS + "/") and "__pycache__" not in path.parts or
+            if (name.startswith((GROUPS + "/", *(f"{d}/" for d in QTEST))) and
+                    "__pycache__" not in path.parts or
                     path.suffix in (".h", ".c", ".S") or
                     path.name in ("PROVENANCE.md", "udiprops.txt", "kernel.ld") or
                     path.suffix == ".txt" and

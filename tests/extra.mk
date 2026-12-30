@@ -1,6 +1,14 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 the UDI-X port authors.
 
+# host/qtest/README.md. GROUP=NAME selects one of tests/qtest/.
+.PHONY: check-qtest check-qtest-faults
+check-qtest:
+	python3 -B host/qtest/run.py $(GROUP)
+
+check-qtest-faults:
+	python3 -B host/qtest/run.py --faults $(GROUP)
+
 .PHONY: drivers inventory components usb-models mock demo source
 drivers:
 	python3 -B tools/driver_matrix.py --check

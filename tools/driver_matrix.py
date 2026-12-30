@@ -120,37 +120,45 @@ HARDWARE = {
 }
 
 # From the most to the least extensive public check.
-SUITES = ("QEMU × 3", "QEMU × 2", "QEMU x86-64", "QEMU RV64", "QEMU AArch64", "Guest fixture",
-          "Linux mock", "UDI fixture", "Component only")
+SUITES = ("QEMU × 3", "QEMU × 2", "QEMU x86-64", "QEMU RV64", "QEMU AArch64", "QEMU qtest",
+          "Guest fixture", "Linux mock", "UDI fixture", "Component only")
 ARCHS = {"x86_64": "x86-64", "rv64": "RV64", "arm64": "AArch64"}
 DROP_INS = {}
+QTESTS = {}
 
 
-def read_coverage(path):
-    """Add a drop-in test group (host/minikernel/groups/README.md)."""
+def read_coverage(path, where_key):
+    """Add a drop-in test: a minikernel group, which names its archs
+    (host/minikernel/groups/README.md), or a qtest test, which names its
+    boards (host/qtest/README.md)."""
     name = path.parent.name
     head, package = {}, None
     packages = {}
+    head_keys = ("archs", "variants", "targets") if where_key == "archs" else ("boards",)
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         key, _, value = line.partition("#")[0].strip().partition(" ")
         value = " ".join(value.split())
         if not key:
             continue
         where = f"{path.relative_to(ROOT)}:{number}"
-        if not value or not (key in ("archs", "variants", "targets") if package is None
+        if not value or not (key in head_keys if package is None
                              else key in ("category", "suite", "history")) and key != "package":
             raise SystemExit(f"{where}: unexpected {line.strip()!r}")
         if key == "package":
             package = packages.setdefault(value.removeprefix("udi_"), {})
         else:
             (head if package is None else package)[key] = value
-    archs = head.get("archs", "").split()
-    if (not archs or not set(archs) <= ARCHS.keys() or len(set(archs)) != len(archs) or
+    archs = head.get(where_key, "").split()
+    if (not archs or where_key == "archs" and not set(archs) <= ARCHS.keys() or
+            len(set(archs)) != len(archs) or
             not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name) or not packages):
-        raise SystemExit(f"{path}: want a lower-case name, archs and at least one package")
+        raise SystemExit(f"{path}: want a lower-case name, {where_key} and at least one package")
     if not (path.parent / "README.md").is_file():
         raise SystemExit(f"{path.parent} has no README.md")
-    label = f"QEMU × {len(archs)}" if len(archs) > 1 else f"QEMU {ARCHS[archs[0]]}"
+    if where_key == "boards":
+        label = "QEMU qtest"
+    else:
+        label = f"QEMU × {len(archs)}" if len(archs) > 1 else f"QEMU {ARCHS[archs[0]]}"
     for key, fields in packages.items():
         suite = fields.get("suite", label)
         if suite not in SUITES:
@@ -169,7 +177,7 @@ def read_coverage(path):
                 raise SystemExit(f"{path}: udi_{key} needs a category: {', '.join(GROUPS)}")
             GROUPS[fields["category"]] = " ".join(
                 sorted([key, *GROUPS[fields["category"]].split()]))
-    DROP_INS[name] = (archs, sorted(packages))
+    (DROP_INS if where_key == "archs" else QTESTS)[name] = (archs, sorted(packages))
 
 
 def row(key):
@@ -197,7 +205,11 @@ def row(key):
 
 def render():
     for path in sorted((ROOT / "host/minikernel/groups").glob("*/coverage")):
-        read_coverage(path)
+        read_coverage(path, "archs")
+    for path in sorted((ROOT / "tests/qtest").glob("*/test.conf")):
+        if not path.with_name("coverage").is_file():
+            raise SystemExit(f"{path.parent} has no coverage file")
+        read_coverage(path.with_name("coverage"), "boards")
     manifests = list((ROOT / "drivers").glob("*/udiprops.txt"))
     actual = {f.parent.name for f in manifests}
     expected = ["udi_" + k for keys in GROUPS.values() for k in keys.split()]
@@ -207,7 +219,8 @@ def render():
         raise SystemExit("Coverage references an unknown package")
     qemu = list(COVERAGE.values()).count("QEMU × 3")
     x86 = list(COVERAGE.values()).count("QEMU x86-64")
-    other = sum(label.startswith("QEMU") for label in COVERAGE.values()) - qemu - x86
+    qtest = list(COVERAGE.values()).count("QEMU qtest")
+    other = sum(label.startswith("QEMU") for label in COVERAGE.values()) - qemu - x86 - qtest
     other_row = f"| QEMU on other architectures | {other} |\n" if other else ""
     guest = list(COVERAGE.values()).count("Guest fixture")
     mock = list(COVERAGE.values()).count("Linux mock")
@@ -224,18 +237,17 @@ appears once under its most extensive public check.
 |---|---:|
 | QEMU on three architectures | {qemu} |
 | QEMU on x86-64 only | {x86} |
-{other_row}| Guest software fixture on three architectures | {guest} |
+{other_row}| QEMU device model without a guest CPU (qtest) | {qtest} |
+| Guest software fixture on three architectures | {guest} |
 | Linux NIC model | {mock} |
 | AC100 UDI fixture | {fixtures} |
-| Component test | {len(COVERAGE) - qemu - x86 - other - guest - mock - fixtures} |
+| Component test | {len(COVERAGE) - qemu - x86 - other - qtest - guest - mock - fixtures} |
 | [Compile only](#compile-only-packages) | {len(actual) - len(COVERAGE)} |
 
 ## Compile-only packages
 
 The public suite builds these packages and has no runtime tests for them.
-For example, the AArch64 [test console](host/minikernel/kernel/console.c)
-accesses the PL011 directly. It never loads `udi_pl011`. The tables below
-list earlier QEMU, model and hardware results separately.
+The tables below list earlier QEMU, model and hardware results separately.
 """]
     for title, keys in GROUPS.items():
         names = [f"`udi_{key}`" for key in keys.split() if key not in COVERAGE]
@@ -277,6 +289,10 @@ Its result covers that emulated card only.
 * **QEMU x86-64** covers devices on the emulated PC board. Use
   `make check-ata` for PIIX IDE and ATAPI, and `make check-pc` for
   the PS/2 controller and CMOS real-time clock.
+* **QEMU qtest** runs the driver in a Linux process against a real QEMU device
+  model on any of its boards. No guest code runs, and time is virtual. Use
+  `make check-qtest`, or `make check-qtest GROUP=NAME` for one test. The
+  [qtest host](host/qtest/README.md) explains what such a result means.
 * **Guest fixture** runs the RAM disk under the real UDI environment with
   `make check-ramdisk`, `make check-ramdisk-rv64` or `make check-ramdisk-arm64`.
   The storage is software.
@@ -310,6 +326,13 @@ Draft interfaces can change. Each package remains experimental.
     for name, (archs, keys) in DROP_INS.items():
         lines.append(f"| [`{name}`](host/minikernel/groups/{name}/README.md) | "
                      f"{', '.join(ARCHS[arch] for arch in archs)} | "
+                     f"{', '.join(f'`udi_{key}`' for key in keys)} |")
+    lines.extend(["", "## QEMU qtest tests", "",
+                  "Each directory under `tests/qtest/` is one test. Its README lists the checks.",
+                  "Run it with `make check-qtest GROUP=NAME`.",
+                  "", "| Test | QEMU machines | Packages |", "|---|---|---|"])
+    for name, (boards, keys) in QTESTS.items():
+        lines.append(f"| [`{name}`](tests/qtest/{name}/README.md) | {', '.join(boards)} | "
                      f"{', '.join(f'`udi_{key}`' for key in keys)} |")
     lines.append("")
     lines.extend(["## Alternative manifests", "",
