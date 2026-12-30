@@ -1,0 +1,3 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    virt raspi0
+package   udi_pl011

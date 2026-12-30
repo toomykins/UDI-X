@@ -119,3 +119,9 @@ On a real Pi 1, check:
    confirm or correct the reason bits (W5).
 7. What the top byte of PM_RSTC / PM_RSTS reads as (the driver masks it
    before writing the password).
+
+## Public test
+
+`make check-qtest GROUP=bcm2835-wdt` runs this driver against the model of QEMU 8.2.2.
+Its [README](../../tests/qtest/bcm2835-wdt/README.md) lists the checks and what the model
+leaves out.

@@ -12,3 +12,9 @@ key, the interval table).  These were read to confirm the register facts;
 | NetBSD `sys/arch/arm/sunxi/sunxi_wdt.c` (trunk) | BSD 2-clause | the same, cross-check |
 | Linux `drivers/watchdog/sunxi_wdt.c` | GPL-2.0 | facts only: the 0.5 s .. 16 s table, the restart sequence (CFG = system reset, lowest interval, enable, reload) |
 | QEMU v8.2.2 `hw/watchdog/allwinner-wdt.c` | GPL-2.0+ | the oracle's behaviour: a 2 Hz ptimer reloaded on an enable rising edge or a keyed restart; expiry with MODE.EN and CFG bit 0 calls watchdog_perform_action(); IRQ_EN/IRQ_STA are plain registers and the interrupt is not wired |
+
+## Public test
+
+`make check-qtest GROUP=sunxi-wdt` runs this driver against the model of QEMU 8.2.2.
+Its [README](../../tests/qtest/sunxi-wdt/README.md) lists the checks and what the model
+leaves out.

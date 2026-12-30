@@ -48,3 +48,9 @@ changed the test harness's main loop (it drains the far end after every
 interrupt dispatch) and made the driver stop writing after one batch
 until the TX interrupt or the tick, instead of looping over the whole
 queue inside one region call (better on real hardware too).
+
+## Public test
+
+`make check-qtest GROUP=pl011` runs this driver against the model of QEMU 8.2.2.
+Its [README](../../tests/qtest/pl011/README.md) lists the checks and what the model
+leaves out.

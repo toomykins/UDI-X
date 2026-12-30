@@ -69,3 +69,9 @@ Both passed with and without sanitizers.
 - **Interrupt** (`<2 29>`): neither modelled by QEMU nor used.
 - **Clock gating / power domain**: none on BCM2835 per the binding.
   Untested.
+
+## Public test
+
+`make check-qtest GROUP=bcm2835-rng` runs this driver against the model of QEMU 8.2.2.
+Its [README](../../tests/qtest/bcm2835-rng/README.md) lists the checks and what the model
+leaves out.

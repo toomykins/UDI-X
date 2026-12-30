@@ -57,3 +57,9 @@ STATUS bit 9, the validation and status mapping in `udi_x_mmc.h`.
 The Allwinner H3 user manual's SD/MMC chapter is the specification the
 BSD drivers implement; QEMU's model (hw/sd/allwinner-sdhost.c) was not
 read: it is the test oracle.
+
+## Public test
+
+`make check-qtest GROUP=sunxi-mmc` runs this driver against the model of QEMU 8.2.2.
+Its [README](../../tests/qtest/sunxi-mmc/README.md) lists the checks and what the model
+leaves out.
