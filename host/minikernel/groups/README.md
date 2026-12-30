@@ -62,7 +62,7 @@ One field per line: a key, blanks, the value. `#` starts a comment.
 | `archs` | Required. Where the group runs: some of `x86_64 rv64 arm64` |
 | `variants` | More boots with the same image, run after the plain one |
 | `targets` | More `make` targets to join, such as `check-usb`. `check-NAME` and `check` are automatic. The suffixes `-rv64` and `-arm64` are added |
-| `package` | A driver this group really exercises. Repeat it, with the keys below, for each |
+| `package` | A driver this group really exercises. Repeat it, with the keys below, for each. A group that tests the kernel or a helper has none |
 | `category` | Required for a driver that `tools/driver_matrix.py` does not list yet: one of its section titles, exactly |
 | `history` | The "Earlier run" column in a few words. Ignored if the tool has one |
 | `suite` | The public suite label. Leave it out: `archs` gives `QEMU × 3`, `QEMU x86-64` and so on, and another QEMU label is refused. For a test without an emulated device use one of the other labels in `SUITES` in the tool |
@@ -150,6 +150,8 @@ services, `osdep/mk_udi.h` those of the UDI host.
 | `.test` | Runs once UDI has started and the devices are bound. Reports with `mk_pass` and `mk_fail` |
 | `.setup` | Optional. Runs after the PCI scan and before UDI starts |
 | `.use`, `.skip` | Optional module lists, see above |
+| `.isa` | Optional. x86-64: devices at fixed addresses, see below |
+| `.compatible` | Optional. RV64 and AArch64: devices from the device tree, see below |
 
 | Function | |
 |---|---|
@@ -166,6 +168,7 @@ services, `osdep/mk_udi.h` those of the UDI host.
 | `mk_udi_heap_used()` | Heap in use, to look for leaks |
 | `mk_pci_by_id(vendor, device, n)` | The nth such function: `bdf`, `irq`, `bar[]` |
 | `mk_pci_read`, `mk_pci_write` | Configuration space, for instance to switch off INTx (bit 10 of the command register) as a fault |
+| `mk_plat_by_compatible(string, n)` | The nth device from the device tree: `name`, `reg[]`, `irq[]` |
 | `mk_irq_count(line)` | Interrupts taken on `irq` |
 | `mk_mmio_map(pa, len)` | Device memory, for a check behind the driver's back |
 | `mk_pattern(seed, i)` | Byte `i` of a test stream. The host can make the same one |
@@ -181,6 +184,102 @@ interface. `mk_gio()` does one request and returns the driver's status.
 requests at unbind. The other headers in `mapper/` do the same for block
 devices, NICs, input, serial ports, sound, displays, random numbers and
 clocks.
+
+`groups/common` holds test code that several groups share. `port_test.c` and
+`port.py` test a serial port at any address. `isa-uart` shows how to use them.
+
+## PC devices at fixed addresses
+
+[`isa-uart`](isa-uart/README.md) is the example. A table declares the
+devices, and an entry with vendor 0 ends it:
+
+    static const mk_isa_dev_t isa[] = {
+            { .vendor = MK_ISA_VENDOR, .device = 0x0501,
+              .reg = { { 0x2F8, 8, 0 } }, .irq = { 3 } },
+            { 0 }
+    };
+    MK_GROUP = { .name = "isa-uart", .test = test, .isa = isa };
+
+| Member | |
+|---|---|
+| `.vendor`, `.device` | What the driver's `device` line matches. By habit `MK_ISA_VENDOR` (0x5043) and the number of the PnP ID: PNP0501 is 0x0501 |
+| `.cls`, `.sub`, `.progif`, `.rev`, `.svid`, `.sid` | The other PCI attributes, if the driver looks at them |
+| `.reg[]` | Up to six ranges: base, size, and 1 for memory or 0 for I/O ports. Range `n` is register set `n` in `udi_pio_map` |
+| `.irq[]` | Up to four lines, edge-triggered. `interrupt_idx` selects one |
+| `.dma` | A bit for each 8237 channel, such as `1 << 2` for the floppy |
+
+UDI 1.01 has no binding for ISA. The bus bridge therefore presents these
+devices with the attributes of a PCI function, as it always did for the
+keyboard controller and the clock. A driver needs a `device` line with
+`bus_type string pci` and the two IDs. `.setup` can also call
+`mk_isa_add(&device)`, if the address depends on something.
+
+The kernel refuses ports that it uses, memory outside 0xA0000 to 0xFFFFF, and
+an IRQ that a PCI function has. Look at the `pci` lines of the log for free
+ones. QEMU's devices of the machine itself, such as the keyboard controller,
+are in the kernel's own table (`mk_pc_devices` in `kernel/pci.c`).
+
+### ISA DMA
+
+The System Bus Binding of UDI 1.01 excludes ISA DMA with the shared
+controllers. Three things make it work here, without a change to an interface:
+
+* The 8237 registers are one more register set, `ISADMA_REGSET`, of every
+  device with `.dma`. Only its own channels are the driver's business.
+* The driver allocates its buffer with ordinary DMA constraints: 24 address
+  bits, one element, no 64 KiB boundary inside. The host honours them.
+* The custom attributes `%isa_irq0` to `%isa_irq3` and `%isa_dma0` up give
+  the lines and channels, as 32-bit numbers. A driver that programs them into
+  its device, as for the Sound Blaster 16, declares and reads them.
+
+[`isadma`](../../../drivers/common/isadma/isadma.h) is a helper with these
+constraints and the lists that program, stop and read a channel. Add
+`"$D/common/isadma/isadma.c"` to the driver's sources and
+`-I$D/common/isadma` to its flags, and see `probe.c` in
+[`isa-dma`](isa-dma/README.md), which moves data both ways. The register set
+and the attributes are a convention of this host, not of UDI.
+
+## Devices in the device tree
+
+QEMU describes the devices of the RV64 and AArch64 `virt` boards in a device
+tree. A group names the `compatible` strings that it wants, separated by
+blanks:
+
+    MK_GROUP = { .name = "virtio-mmio", .test = test, .compatible = "virtio,mmio" };
+
+Only these nodes appear on the platform bus, in the order of the tree, and
+the log has a `plat` line for each. All others stay unbound, and boots of
+groups without `.compatible` do not load the bus at all. The driver binds
+through [`udi_x_platform`](../../../udiref-2001-09-30/meta/platform/udi_x_platform.h)
+with a line such as
+
+    device 1 1 bus_type string platform compatible string arm,pl031
+
+Register set `n` is entry `n` of the node's `reg`, and `interrupt_idx` counts
+its `interrupts`. Clock rates, `dma-coherent` and other properties become
+attributes as that header says. To see a tree, run QEMU with
+`-M virt,dumpdtb=virt.dtb` and `dtc virt.dtb`.
+
+* A node with `virtio,mmio` appears only if a device is in the slot, and has
+  the attribute `virtio_device_id`. QEMU fills the slots from the last one,
+  with `-device virtio-*-device`. They have the legacy layout unless
+  `run.sh` passes `-global virtio-mmio.force-legacy=false`.
+* Asking for something that the kernel uses, such as the interrupt
+  controller, stops the boot.
+* The kernel looks for the tree where QEMU puts it for an ELF file without
+  firmware: at the start of RAM on AArch64, in register `a1` on RV64.
+* A driver that is not in the ordinary image needs `drv` and `module` lines
+  as for PCI.
+* Tests can find the interrupt line of a device in `irq[]`. Outside the
+  platform bus, `mk_irq_route(id, edge)` gives a line for a number at the
+  interrupt controller: GIC interrupts from 32, PLIC sources from 1.
+
+The boards have one UART that the kernel can use for its log. For a test of
+that UART, set `LOG=pci` in `run.sh`. The log then goes to a `pci-serial` card
+in slot 31, which the PCI scan leaves out, and the board's UART is the first
+`-serial` of `DEV`. See [`plat-pl011`](plat-pl011/README.md) and
+[`plat-ns16550`](plat-ns16550/README.md). `drive.py` works in the same way.
+Semihosting was no alternative, as reading from it stops the guest.
 
 ## run.sh
 
@@ -198,6 +297,7 @@ clocks.
 | `DEV` | QEMU arguments, split at blanks |
 | `DRIVE` | `drive.py`, to run that next to the guest |
 | `GUEST_FAILS` | Failures the guest must report, for a negative variant. Default 0 |
+| `LOG` | `pci` frees the UART of the RV64 and AArch64 boards, see above |
 | `MK_TIMEOUT` | Seconds for the whole boot. Default and limit 120 |
 | `prepare()` | Optional. Called before QEMU, for images |
 | `verify()` | Required. Called after QEMU. It must call `result` |
@@ -279,7 +379,10 @@ returns, the guest has 60 seconds to finish.
 * Memory BARs of 32 and 64 bits below 4 GiB, and I/O BARs. All BARs together
   have to fit into 1 GiB on RV64 and 750 MiB on AArch64. On x86-64, SeaBIOS
   assigns them.
-* DMA addresses are 32 bits or wider. 256 MiB of RAM. One CPU.
+* DMA buffers anywhere in 256 MiB of RAM. Address limits and boundaries in
+  the DMA constraints are honoured. One CPU.
 * fw_cfg on all three, which is how the launcher names the group.
-* No interrupts from devices of the Arm and RISC-V boards outside PCI. For
-  those, and for all other boards, the full source has a qtest host in `host/qtest`.
+* On x86-64, devices with fixed ports, ISA memory, IRQs and ISA DMA.
+* On RV64 and AArch64, the devices in the device tree, with interrupts and
+  DMA. The boards are `virt` only. For all others, the full source has a
+  qtest host in `host/qtest`.
