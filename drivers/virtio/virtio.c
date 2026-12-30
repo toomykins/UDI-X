@@ -725,6 +725,14 @@ vio_pages_free(vio_page_t *pages, udi_ubit16_t n)
 static void x_step(vio_dev_t *v, udi_status_t st);
 static void x_gen_done(vio_dev_t *v, udi_status_t st);
 
+/* 4 aligned bytes to write are one 32-bit field (§4.1.3.1): one store, so
+ * that the device never sees half of a new value */
+static udi_boolean_t
+x_word(vio_dev_t *v)
+{
+	return v->x_nw == 4 && !(v->x_woff & 3);
+}
+
 static void
 x_read_gen(vio_dev_t *v, vio_done_t *done)
 {
@@ -768,8 +776,11 @@ x_gen_done(vio_dev_t *v, udi_status_t st)
 	}
 	v->x_gen = (udi_ubit8_t)s_val(v, v->e_tmp[7]);
 	s_begin(v);
-	for (i = 0; i < v->x_nw; i++)
-		W8(v, v->x_woff + i, v->x_w[i]);
+	if (x_word(v))
+		W32(v, v->x_woff, vio_le32(v->x_w));
+	else
+		for (i = 0; i < v->x_nw; i++)
+			W8(v, v->x_woff + i, v->x_w[i]);
 	o = v->x_roff;
 	end = (udi_ubit16_t)(o + v->x_rlen);
 	if (v->x_rlen == 2 && !(o & 1))
@@ -788,7 +799,7 @@ static void x_check(vio_dev_t *v, udi_status_t st);
 static void
 x_step(vio_dev_t *v, udi_status_t st)
 {
-	udi_ubit16_t k = v->x_nw, o = 0;
+	udi_ubit16_t k = x_word(v) ? 1 : v->x_nw, o = 0;
 	udi_ubit32_t val;
 
 	if (st != UDI_OK) {

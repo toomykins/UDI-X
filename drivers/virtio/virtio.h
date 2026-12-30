@@ -271,7 +271,8 @@ udi_boolean_t vio_legacy(vio_dev_t *v);
 
 /*
  * Device configuration: write nw bytes at woff (nw 0: none; e.g. the
- * input device's select/subsel), then read rlen bytes at roff into out
+ * input device's select/subsel; 4 aligned bytes are one le32 field and go
+ * out in one access), then read rlen bytes at roff into out
  * (8-, 16-, 32-bit accesses by size and alignment, as §4.1.3.1 asks),
  * repeated until config_generation is stable.  FALSE if the engine is
  * busy (the caller retries from its next hook); else done runs later.
