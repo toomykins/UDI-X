@@ -286,6 +286,7 @@ osdep_get_pio_mapping(void *handle, struct _udi_dev_node *node)
 	_OSDEP_ASSERT(d != NULL && "PIO map on a node that is no PCI function");
 	pio->pio_osinfo.bdf = d->bdf;
 	if (r == UDI_PCI_CONFIG_SPACE) {
+		_OSDEP_ASSERT(d->bdf < MK_ISA_BASE);
 		_OSDEP_ASSERT(pio->offset + pio->length <= 256);
 		pio->pio_osinfo.addr = pio->offset;
 		pio->address_type = _UDI_PIO_CFG_SPACE;
@@ -306,9 +307,11 @@ osdep_get_pio_mapping(void *handle, struct _udi_dev_node *node)
 	}
 	_OSDEP_ASSERT(size != 0);
 	_OSDEP_ASSERT(pio->length <= size && pio->offset <= size - pio->length);
-	cmd = mk_pci_read(d->bdf, 0x04, 2);
-	cmd |= 0x4 | (io ? 0x1 : 0x2);		/* master + decode */
-	mk_pci_write(d->bdf, 0x04, 2, cmd);
+	if (d->bdf < MK_ISA_BASE) {
+		cmd = mk_pci_read(d->bdf, 0x04, 2);
+		cmd |= 0x4 | (io ? 0x1 : 0x2);		/* master + decode */
+		mk_pci_write(d->bdf, 0x04, 2, cmd);
+	}
 	if (io) {
 		pio->pio_osinfo.addr = (unsigned long)(base + pio->offset);
 		pio->address_type = _UDI_PIO_IO_SPACE;
@@ -600,16 +603,24 @@ osdep_register_isr(int (*isr)(void *), udi_cb_t *gcb, void *ctx,
 		   void *enum_osinfo, void *attach_osinfo)
 {
 	const mk_pci_dev_t *d = mk_pci_find(((osdep_bridge_child_t *)enum_osinfo)->bdf);
+	udi_index_t idx = UDI_MCB(gcb, udi_intr_attach_cb_t)->interrupt_idx;
 	mk_u32 lines;
-	int i, line;
+	int i, line, level;
 
-	(void)gcb;
-	if (d != NULL && ide_compat(d, 0) && ide_compat(d, 1))
-		lines = 1U << 14 | 1U << 15;
-	else if (d == NULL || d->irq == 0 || d->irq > 15)
+	if (d == NULL || idx > 1)
 		return UDI_STAT_RESOURCE_UNAVAIL;
-	else
-		lines = 1U << d->irq;
+	if (ide_compat(d, 0) && ide_compat(d, 1)) {
+		if (idx != 0)
+			return UDI_STAT_RESOURCE_UNAVAIL;
+		lines = 1U << 14 | 1U << 15;
+		level = 0;
+	} else {
+		line = idx == 0 ? d->irq : d->aux_irq;
+		if (line == 0 || line > 15)
+			return UDI_STAT_RESOURCE_UNAVAIL;
+		lines = 1U << line;
+		level = d->bdf < MK_ISA_BASE;
+	}
 	for (i = 0; i < NISR && isrs[i].used; i++)
 		;
 	if (i == NISR)
@@ -621,7 +632,7 @@ osdep_register_isr(int (*isr)(void *), udi_cb_t *gcb, void *ctx,
 	((osdep_intr_t *)attach_osinfo)->slot = i;
 	for (line = 1; line < 16; line++)
 		if (lines & (1U << line))
-			mk_irq_claim(line);
+			mk_irq_claim(line, level);
 	return UDI_OK;
 }
 

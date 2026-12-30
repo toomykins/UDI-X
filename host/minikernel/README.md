@@ -1,8 +1,9 @@
 # UDI-X minikernel
 
 This experimental kernel boots directly in QEMU on x86-64 and RV64. It runs the UDI 1.01
-reference environment in the guest, binds drivers to PCI devices and tests
-storage, networking, input and entropy transfers.
+reference environment in the guest, binds drivers to emulated devices and
+tests storage, networking, input, entropy, display, audio and serial I/O.
+The x86 PC tests also exercise the real-time clock.
 
 ## Boot and test
 
@@ -17,10 +18,10 @@ awk, grep, Python 3 and `qemu-system-x86_64` with its standard PC firmware.
 The run uses software emulation and QEMU user networking. It needs no root
 privileges, hardware passthrough, guest OS image or external code checkout.
 
-Expect **14 boots and 130 guest checks** per architecture with the default
-stress settings. Each boot must report zero failed checks and a matching
-`RUN-QEMU` pass. The launcher also checks guest exit status and validates
-the disk images.
+With the default stress settings, expect **23 boots and 229 guest checks**
+on x86-64 and **21 boots and 202 checks** on RV64. Each boot must report
+zero failed checks and a matching `RUN-QEMU` pass. The launcher also
+checks guest exit status and validates the disk images.
 
 | Group | Guest checks | What runs |
 |---|---:|---|
@@ -28,6 +29,13 @@ the disk images.
 | `usb`, `usb-ehci`, `usb-uhci`, `usb-ohci` | 7 each | USB hot-plug on xHCI, EHCI, UHCI and OHCI |
 | `usb-net`, `usb-rndis` | 6 each | USB Ethernet over CDC-ECM and RNDIS |
 | `partitions`, `gpt-backup` | 20 each | MBR and GPT disks with intact or damaged primary GPT |
+| `pc` | 11 | PS/2 controller and CMOS clock on x86-64 only |
+| `vioscsi` | 7 | Read-only SCSI disk and unbind during I/O |
+| `vioserial`, `uart` | 13 and 21 | Virtio console and PCI UART |
+| `ata` | 16 | PIIX IDE and ATAPI on x86-64 only |
+| `ramdisk` | 6 | Four software disks |
+| `bochs`, `viogpu` | 9 each | Display modes and screen contents |
+| `hda` | 7 | HD Audio playback |
 | `sdcard` | 8 | SDSC and SDHC on two controllers |
 | `nvme` | 7 | Two namespaces |
 | `viorng` | 6 | Entropy transfers |
@@ -41,6 +49,16 @@ sources.
 
 | Driver | Emulated device | Checks |
 |---|---|---|
+| udi_i8042 | PC PS/2 controller | Key, button and motion reports, IRQs 1 and 12 |
+| udi_rtc | PC CMOS clock | Time, leap day and alarm |
+| udi_vioscsi | virtio SCSI PCI | Disk reads, residuals, command errors and teardown |
+| udi_viogpu | virtio GPU PCI | Rectangle uploads, bounds, blanking and restore |
+| udi_vioserial | virtio console PCI | Full duplex, backpressure, interrupts and rebind |
+| udi_uart16550 | Single-port PCI serial card | Send and receive binary data |
+| udi_ata | PC PIIX3 IDE | Disk and optical reads, LBA48, empty drive, interrupts and sense data |
+| udi_ramdisk | Software fixture | Sparse reads, isolation, writes, flushes, discard and zeroes |
+| udi_bochs_display | Bochs DISPI | Modes, pixel formats, mapping and page flipping |
+| udi_hda | Intel HD Audio | PCM playback, stream control, volume, mute and resampling |
 | udi_vioblk | virtio-blk PCI | Block I/O, flush and random writes with readback |
 | udi_ahci | ICH9 AHCI with a SATA disk | Block I/O, flush and random writes with readback |
 | udi_vionet | virtio-net PCI | ARP and ICMP through QEMU user networking |
@@ -64,7 +82,33 @@ sources.
 **Use only the supplied QEMU launcher with disposable images.** The
 guest enables writes after checking the size, tag and sector pattern
 of each SATA or virtio scratch disk in the first boot. The host checks all 2,048 sectors
-of each image after shutdown. These tests cover emulated devices only.
+of each image after shutdown. All tests use emulation or software fixtures.
+
+## ATA and ATAPI on the PC
+
+Run `make check-ata` on x86-64. The guest uses the PIIX3 IDE controller,
+its primary and secondary ports and IRQs 14 and 15. Two disks share the
+primary channel. The second is a sparse file just over 128 GiB so the
+guest can read across the 28-bit sector limit. Only the test regions
+occupy storage on filesystems with sparse file support. The secondary
+channel has a CD and a second drive with no disc.
+
+The mapper blocks writes and out-of-range reads. The guest also sends
+SCSI commands directly through the mapper to test the driver's write
+refusal and verify the sense data for past-end reads and absent media.
+QEMU opens the two disposable IDE disks writable. The launcher checks
+their contents and the read-only CD image after exit.
+
+## Software RAM disks
+
+Run `make check-ramdisk` or `make check-ramdisk-rv64`. A PCI test device
+in slot 6 tells the minikernel to expose the RAM disk's synthetic bridge
+identity. The driver stores data in memory. All four disks initially read
+as zero. The test writes different data to the same offset on each disk,
+flushes it, checks that the units are independent and verifies the ranges
+affected by discard and write-zeroes. Three disks have 512-byte sectors
+and one has 4 KiB sectors. The block client permits changes only in this
+fixture and only for units identified as RAM disks.
 
 ## SD cards
 
@@ -106,7 +150,7 @@ host compares both complete images with their originals after shutdown.
 
 ## Virtio devices
 
-Run `make check-virtio` or `make check-virtio-rv64` for four boots.
+Run `make check-virtio` or `make check-virtio-rv64` for seven boots.
 
 * `virtio` pairs the block and network drivers.
 * `viorng` reads a known byte stream from a file through QEMU's RNG
@@ -119,6 +163,83 @@ Run `make check-virtio` or `make check-virtio-rv64` for four boots.
   point and a corner, then button events at each point. Both tests verify
   the event flags and interrupts. Separate boots keep pointer routing
   unambiguous.
+* `vioscsi` checks all 4,096 sectors of a read-only disk, capacity,
+  residual byte counts, sense data, malformed commands, write refusal,
+  interrupts and driver unbind with a read outstanding. The driver
+  supports one direct-access disk at target 0, LUN 0, with one command
+  at a time and at most 64 KiB per transfer. The disk is rate-limited
+  so the last command stays in flight until unbind starts.
+* `viogpu` and `vioserial` run the display and serial tests below.
+
+Two optional fault tests run with `make check-vioscsi-errors` or
+`make check-vioscsi-errors-rv64`. Each expects one specific guest
+failure and a nonzero guest exit status. `vioscsi-badimage` changes block
+3,000 and `vioscsi-nodisk` omits the disk. Look for a launcher pass for
+each fault.
+
+## Serial ports
+
+Run `make check-serial` or `make check-serial-rv64`. Both tests use
+a local socket pair for data and a separate console for the guest log.
+
+* `vioserial` sends binary data through port 0 of a virtio console.
+  The test includes a slow reader, a 64 KiB full-duplex exchange, a
+  drain timeout with interrupts masked, client unbind and rebind, and
+  driver shutdown. The driver negotiates one port and has no physical
+  line settings. A completed write means the device returned the buffer.
+  The host checks the actual bytes separately.
+* `uart` uses QEMU's single-port `pci-serial` card and the
+  profile in `drivers/udi_uart16550/pci.txt`. A second, two-port card
+  must stay unbound. The guest verifies line settings in the registers,
+  rounding within the supported range, refusal above the maximum baud
+  rate, modem signals, flow control, break, overrun accounting, timer polling
+  with interrupts masked, and shutdown with transfers pending.
+
+To test error detection, set `MK_SERIAL_FAULT` to `tx-corrupt`,
+`rx-corrupt` or `rx-drop` when running either group directly. For example,
+after building, `MK_SERIAL_FAULT=rx-drop sh host/minikernel/run-qemu.sh uart`
+should fail with a byte mismatch.
+
+## PC input and clock
+
+Run `make check-pc` on x86-64. The guest checks keyboard and mouse
+events sent over QMP, including signed motion and interrupts on the
+two PS/2 ports. It reads a known starting time from the emulated CMOS
+clock, checks that time advances, sets the clock across leap day and
+tests a polled alarm. The guest compares the clock against the PIIX4
+power-management timer. The host checks reported times through QMP.
+Changes are confined to this guest. IRQ 8 is untested.
+
+## Display
+
+Run `make check-display` or `make check-display-rv64`. The launcher removes
+the default VGA device and selects the display by its QEMU device ID.
+For each frame the host captures the screen over QMP and compares every
+pixel with an independently generated pattern. The guest waits for a
+key event before continuing. One frame changes a single bit in one
+pixel. The host checks both the change and its repair.
+
+* `bochs` checks six frames at 640×480, 800×600 and 1024×768. It tests
+  XRGB8888, RGB565, direct framebuffer access and page flipping.
+* `viogpu` checks five frames through the virtio GPU 2D command queue.
+  It uploads rectangles, rejects invalid ones, disables the display
+  and restores the frame. The driver supports one 640×480 XRGB8888
+  output. There is no 3D acceleration or cursor support.
+
+## HD Audio
+
+Run `make check-hda` or `make check-hda-rv64`. The guest plays four stereo
+16-bit PCM test signals through an emulated Intel controller and output
+codec. It checks buffer ordering, interrupts, stream position, invalid
+requests and closure with buffers queued. The host checks QEMU's WAV
+output for the expected samples at 48 kHz, mute, a 37 dB attenuation
+on the left channel and resampling from 44.1 kHz. No host sound device
+is opened. Capture and jack events are untested.
+
+The default model is `intel-hda` (ICH6). Use
+`MK_HDA_MODEL=ich9-intel-hda make check-hda` to test ICH9. Playback
+uses real time. If the host stalls long enough to exhaust the guest's
+buffers, the sample comparison can fail.
 
 ## USB hot-plug
 
@@ -150,7 +271,8 @@ These boots do not test NCM, link notifications or Ethernet hot-plug.
 Run `make check-rv64` with `riscv64-unknown-elf-gcc`, the matching binutils
 and `qemu-system-riscv64`. Set `CROSS_COMPILE` to change the tool prefix.
 After the build, `MK_ARCH=rv64 sh host/minikernel/run-qemu.sh virtio`
-runs just the virtio pair. The other device groups work the same way.
+runs just the virtio pair. Use the same syntax for the other groups except
+`pc` and `ata`, which require the x86-64 PC.
 Logs are under `build/minikernel-rv64/run-<group>/boot.log`.
 
 The RV64 boot path expects QEMU's fixed `virt` layout, one hart, 256 MiB
@@ -164,11 +286,11 @@ The x86-64 guest uses multiboot, firmware-assigned BARs and the PC PIC.
 
 * `host/minikernel/kernel/` contains the boot code, memory allocator,
   console, interrupts and PCI enumeration. Start with `test.c` for test
-  selection and USB Ethernet. Other tests live in `usb.c`, `input.c`,
-  `nvme.c`, `rng.c`, `sdcard.c` and `partitions.c`.
+  selection and USB Ethernet. Individual device groups have their own
+  test files, including `display.c`, `vioscsi.c` and `pc.c`.
 * `host/minikernel/run_qmp.py` drives input and USB device changes over QMP.
 * `host/minikernel/osdep/` supplies host services to the common UDI runtime.
-* `host/minikernel/mapper/` exposes disk, packet, input and entropy operations.
+* `host/minikernel/mapper/` exposes the class interfaces to the tests.
   The shared SCSI disk implementation is in `udiref-2001-09-30/mapper/common/disk/`.
 * `tools/gen_sprops.py` builds the static module table from driver properties.
 * `udiref-2001-09-30/` contains the reference code, headers and interface libraries.

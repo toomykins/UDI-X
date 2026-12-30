@@ -15,7 +15,14 @@ Use the supplied QEMU launcher with its disposable disks.
 |---|---|
 | Portable driver or interface | `make drivers` |
 | Runtime, storage, network or minikernel | `make check` and `make check-rv64` |
-| Virtio block, network, RNG or input | `make check-virtio` and `make check-virtio-rv64` |
+| Virtio driver or transport | `make check-virtio` and `make check-virtio-rv64` |
+| Virtio SCSI fault handling | `make check-vioscsi-errors` and `make check-vioscsi-errors-rv64` |
+| Display | `make check-display` and `make check-display-rv64` |
+| HD Audio | `make check-hda` and `make check-hda-rv64` |
+| Serial ports | `make check-serial` and `make check-serial-rv64` |
+| Software RAM disks | `make check-ramdisk` and `make check-ramdisk-rv64` |
+| PC IDE or ATAPI | `make check-ata` |
+| PC keyboard, mouse or clock | `make check-pc` |
 | NVMe | `make check-nvme` and `make check-nvme-rv64` |
 | SDHCI or SD card handling | `make check-sdcard` and `make check-sdcard-rv64` |
 | SCSI disk driver or partition tables | `make check-partitions` and `make check-partitions-rv64` |

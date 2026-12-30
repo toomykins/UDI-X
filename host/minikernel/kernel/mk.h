@@ -4,7 +4,7 @@
  * direct function call in one address space: no IPC, no system calls.
  *
  * Execution model: one CPU, one thread.  Hardware interrupts are short:
- * the timer bumps mk_ticks; a PCI line claimed with mk_irq_claim() is
+ * the timer bumps mk_ticks; a line claimed with mk_irq_claim() is
  * held by the interrupt controller and flagged, and the owner runs its handlers later
  * from the main loop (mk_irq_take) and unmasks the line again.
  *
@@ -55,6 +55,7 @@ typedef struct {
 	mk_u32	bdf;			/* bus << 8 | dev << 3 | fn */
 	mk_u16	vendor, device, svid, sid;
 	mk_u8	cls, sub, progif, rev;
+	mk_u8	aux_irq;		/* second line for a legacy bridge child */
 	mk_u8	irq;			/* logical interrupt line, 0xFF: none */
 	struct {
 		mk_u64	base, size;	/* size 0: not implemented */
@@ -62,6 +63,12 @@ typedef struct {
 	} bar[6];
 } mk_pci_dev_t;
 
+/* Legacy bridge children live outside the PCI address space. */
+#define MK_ISA_BASE 0x10000U
+#ifndef __riscv
+void mk_pc_devices(void);
+int mk_pc_tests(void);
+#endif
 mk_u32	mk_pci_read(mk_u32 bdf, mk_u32 off, mk_u32 width);
 void	mk_pci_write(mk_u32 bdf, mk_u32 off, mk_u32 width, mk_u32 val);
 int	mk_pci_count(void);
@@ -72,7 +79,7 @@ const mk_pci_dev_t *mk_pci_find(mk_u32 bdf);
 extern volatile mk_u64 mk_ticks;		/* 1 kHz */
 #define MK_HZ	1000
 void	mk_udelay(mk_u32 us);			/* busy wait */
-void	mk_irq_claim(int line);			/* defer + unmask this line */
+void	mk_irq_claim(int line, int level);			/* defer + unmask this line */
 void	mk_irq_release(int line);		/* mask it again */
 mk_u32	mk_irq_take(void);			/* pending lines (masked), cleared */
 void	mk_irq_unmask(int line);
@@ -88,8 +95,13 @@ int mk_usb_disk(unsigned unit, unsigned tag);
 #define MK_VIRTIO_INPUT		0x1052
 int mk_input_tests(void);
 int mk_rng_tests(unsigned irq);
+int mk_vioscsi_tests(unsigned irq);
+int mk_vioserial_tests(unsigned irq);
 
-/* ---- NVMe test boot -------------------------------------------------- */
+/* ---- PCI serial card test boot --------------------------------------- */
+int mk_uart_tests(const mk_pci_dev_t *card);
+
+/* ---- NVMe test boot-------------------------------------------------- */
 int mk_nvme_tests(unsigned irq);
 int mk_nvme_disk(unsigned unit);		/* the namespace's tag, 0: failed */
 
@@ -101,6 +113,7 @@ int mk_ramdisk_tests(void);
 /* ---- display test boot ----------------------------------------------- */
 int mk_display_boot(void);
 int mk_display_tests(void);
+int mk_bochs_boot(void);
 
 /* ---- HD Audio test boot ---------------------------------------------- */
 int mk_hda_tests(unsigned irq);

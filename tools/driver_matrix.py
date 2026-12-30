@@ -8,13 +8,13 @@ from gen_sprops import logical_lines
 
 ROOT = Path(__file__).resolve().parents[1]
 GROUPS = {
-    "Storage": "ahci ata blkpart nvme ramdisk sd sdhci sdmmc sunxi_mmc vioblk",
+    "Storage": "ahci ata blkpart nvme ramdisk sd sdhci sdmmc sunxi_mmc vioblk vioscsi",
     "Networking and radio": "atl1e cdce em rt2800 rtl8168 smsc sun8i_emac ubt ure vionet",
     "USB bus and peripherals": "dwc2 ehci ohci uhci uhid umass usbd uvc xhci",
-    "Display, sound and input": "bcm2835_fb bochs_display gma950 hda i8042 vioinput",
+    "Display, sound and input": "bcm2835_fb bochs_display gma950 hda i8042 viogpu vioinput",
     "Platform, serial and time": (
         "bcm2835_rng bcm2835_wdt ec pl011 resnull rtc sun8i_ccu sunxi_rtc sunxi_wdt "
-        "uart16550 viorng"
+        "uart16550 viorng vioserial"
     ),
     "AC100 development packages": (
         "f3307 nvec ramoops rt3070usb tegra_dc tegra_i2c tegra_pwm tegra_rtc"
@@ -23,9 +23,12 @@ GROUPS = {
 
 # A component test exercises a part of a driver, not a UDI binding.
 COVERAGE = {
-    **dict.fromkeys(("ahci", "blkpart", "cdce", "em", "nvme", "sd", "sdhci", "sdmmc",
-                     "vioblk", "vioinput", "vionet", "viorng",
-                     "xhci", "ehci", "ohci", "uhci", "usbd", "umass", "uhid"), "QEMU × 2"),
+    **dict.fromkeys(("ahci", "blkpart", "bochs_display", "cdce", "ehci", "em", "hda", "nvme",
+                     "ohci", "sd", "sdhci", "sdmmc", "uart16550", "uhci", "uhid", "umass",
+                     "usbd", "vioblk", "viogpu", "vioinput", "vionet", "viorng", "vioscsi",
+                     "vioserial", "xhci"), "QEMU × 2"),
+    **dict.fromkeys(("ata", "i8042", "rtc"), "QEMU x86-64"),
+    "ramdisk": "Guest fixture",
     "rtl8168": "Linux mock",
     **dict.fromkeys(("f3307", "ramoops", "tegra_i2c", "tegra_pwm", "tegra_rtc"), "UDI fixture"),
     "rt3070usb": "Frame codec",
@@ -148,6 +151,8 @@ def render():
     if not (COVERAGE.keys() | HISTORY.keys() | HARDWARE.keys()) <= {name[4:] for name in actual}:
         raise SystemExit("Coverage references an unknown package")
     qemu = list(COVERAGE.values()).count("QEMU × 2")
+    x86 = list(COVERAGE.values()).count("QEMU x86-64")
+    guest = list(COVERAGE.values()).count("Guest fixture")
     mock = list(COVERAGE.values()).count("Linux mock")
     fixtures = list(COVERAGE.values()).count("UDI fixture")
     variants = len(list((ROOT / "drivers").glob("*/**/*.txt"))) - len(actual)
@@ -161,9 +166,11 @@ appears once under its most extensive public check.
 | Public suite | Packages |
 |---|---:|
 | QEMU on two architectures | {qemu} |
+| QEMU on x86-64 only | {x86} |
+| Guest software fixture on two architectures | {guest} |
 | Linux NIC model | {mock} |
 | AC100 UDI fixture | {fixtures} |
-| Component test | {len(COVERAGE) - qemu - mock - fixtures} |
+| Component test | {len(COVERAGE) - qemu - x86 - guest - mock - fixtures} |
 | Compile only | {len(actual) - len(COVERAGE)} |
 
 ## How to read the tables
@@ -182,6 +189,8 @@ appears once under its most extensive public check.
 
 Package links point to the default `udiprops.txt`. The description and draft
 interfaces refer to that manifest. Tests may exercise a different profile.
+For example, the UART test uses the [single-port PCI profile](drivers/udi_uart16550/pci.txt).
+Its result covers that emulated card only.
 
 ## Running the tests
 
@@ -192,8 +201,15 @@ interfaces refer to that manifest. Tests may exercise a different profile.
   `make check-partitions`, `make check-nvme` and `make check-virtio`. Append
   `-rv64` to any of these targets for RISC-V. See the
   [minikernel tests](host/minikernel/README.md) for the scope of each check.
+  `make check-display`, `make check-hda` and `make check-serial` run
+  display, audio output and serial transfers respectively.
   USB Ethernet covers CDC-ECM and RNDIS. The SD and partition tests issue
   reads only, including recovery from a damaged primary GPT.
+* **QEMU x86-64** covers devices on the emulated PC board. Use
+  `make check-ata` for PIIX IDE and ATAPI, and `make check-pc` for
+  the PS/2 controller and CMOS real-time clock.
+* **Guest fixture** runs the RAM disk under the real UDI environment with
+  `make check-ramdisk` or `make check-ramdisk-rv64`. The storage is software.
 * **Linux mock** uses `make mock` to run a UDI driver against a NIC model.
 * **UDI fixture** uses a [synchronous test host](tests/ac100/host.c) to call
   driver entry points with modeled registers or USB transfers. Run

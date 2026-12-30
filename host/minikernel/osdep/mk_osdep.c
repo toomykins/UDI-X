@@ -393,7 +393,7 @@ selected(const char *name)
 	if (udi_strcmp(name, "udi_sd") == 0)
 		return mk_partition_boot();
 	if (udi_strcmp(name, "bochsfb") == 0)
-		return mk_display_boot();
+		return mk_bochs_boot();
 	if (udi_strcmp(name, "udi_ata") == 0 || udi_strcmp(name, "scsimap_cd") == 0)
 		return mk_ata_boot();
 	return 1;

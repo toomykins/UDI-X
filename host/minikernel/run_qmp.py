@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 the UDI-X port authors.
-"""Drive a USB or virtio input minikernel boot over QMP, synchronized by guest reports."""
+"""Drive a USB, virtio input or PC device minikernel boot over QMP, synchronized by guest reports."""
 
+from datetime import datetime
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import time
@@ -18,7 +20,7 @@ def command(vm, name, **args):
         if "error" in reply:
             raise RuntimeError(f"{name}: {reply['error']}")
         if "return" in reply:
-            return
+            return reply["return"]
     raise RuntimeError(f"QEMU exited during {name}")
 
 
@@ -69,6 +71,54 @@ def exercise_virtio(vm, log, mode):
                 send_tablet(vm, cycle, action)
             else:
                 send_input(vm, cycle, action == "PRESS")
+
+
+# The emulated clock's start. Keep in step with kernel/pc.c.
+RTC_BASE = "2031-07-19T12:34:05"
+
+
+def check_rtc(vm, log, cycle):
+    """Compare the time the guest just read with the RTC device's own."""
+    tm = command(vm, "qom-get", path="/machine", property="rtc-time")
+    device = datetime(tm["tm_year"] + 1900, tm["tm_mon"] + 1, tm["tm_mday"],
+                      tm["tm_hour"], tm["tm_min"], tm["tm_sec"])
+    reads = re.findall(rf"^RTC read {cycle} (\S+)$", log.read_text(errors="replace"), re.M)
+    if len(reads) != 1:
+        raise RuntimeError(f"{len(reads)} guest reports of RTC read {cycle}")
+    guest = datetime.fromisoformat(reads[0])
+    if not 0 <= (device - guest).total_seconds() <= 10:
+        raise RuntimeError(f"guest read {guest} from the RTC, which is at {device}")
+    if cycle == 0 and not 0 <= (guest - datetime.fromisoformat(RTC_BASE)).total_seconds() <= 60:
+        raise RuntimeError(f"guest read {guest}, the RTC started at {RTC_BASE}")
+
+
+def exercise_pc(vm, log, _):
+    for cycle in range(2):
+        for action in ("PRESS", "RELEASE"):
+            wait_for(vm, log, f"PC {action} {cycle}")
+            if action == "PRESS":
+                check_rtc(vm, log, cycle)
+            send_input(vm, cycle, action == "PRESS")
+
+
+def check_pc(log):
+    """The results must come through the expected drivers."""
+    text = log.read_text(errors="replace")
+    for driver, want in (("i8042", 1), ("udi_rtc", 1), ("inputmap", 2), ("rtcmap", 1)):
+        count = len(re.findall(rf"^udi: bound {driver} +#\d+", text, re.M))
+        if count != want:
+            raise RuntimeError(f"{count} of {want} expected bindings for {driver}")
+    for line in ("i8042: keyboard present, mouse present (IntelliMouse wheel)",
+                 "PASS: RTC started from the configured time",
+                 "PASS: RTC set, and rolled over to 29 February"):
+        if line not in text.splitlines():
+            raise RuntimeError(f"no guest message {line!r}")
+    for pattern in (r"PASS: RTC advanced [23] s in \d+-\d+ ms by the PM timer \(\d+ ticks\)",
+                    r"PASS: RTC alarm fired once at 2028-01-01T00:00:0[1-9] after \d+ ticks",
+                    r"PASS: PC keyboard IRQ 1 delivered \d+ interrupts for 6 bytes",
+                    r"PASS: PC mouse IRQ 12 delivered \d+ interrupts for 16 bytes"):
+        if not re.search(rf"^{pattern}$", text, re.M):
+            raise RuntimeError(f"no guest message matching {pattern!r}")
 
 
 def exercise_usb(vm, log, port):
@@ -124,8 +174,14 @@ def main():
              exercise_virtio, mode)
         print(f"RUN-QEMU {mode}: PASS")
         return
+    if mode == "pc":
+        args += ["-append", "mk=pc", "-rtc", f"base={RTC_BASE},clock=vm"]
+        boot(args, log, success, "MK PC RESULT: 11 passed, 0 failed", exercise_pc, None)
+        check_pc(log)
+        print("RUN-QEMU pc: PASS")
+        return
     controller = {
-        "usb": "qemu-xhci",
+        "usb":"qemu-xhci",
         "usb-ehci": "ich9-usb-ehci1",
         "usb-uhci": "piix3-usb-uhci",
         "usb-ohci": "pci-ohci,num-ports=3",

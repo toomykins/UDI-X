@@ -46,6 +46,9 @@ int mk_display_connector(struct mk_display_connector *connector);
 int mk_display_modeset(unsigned width, unsigned height, unsigned format,
 		       unsigned long offset, unsigned *pitch);
 
+/* Turn the connector off. */
+int mk_display_off(void);
+
 /* Flush one rectangle of the scanout buffer: size bytes of unpadded rows at
  * pixels, or what was drawn into the mapped framebuffer if pixels is null.
  * pixels must stay valid until the client is no longer busy. */

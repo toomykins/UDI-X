@@ -17,6 +17,8 @@
 #define WRONG_X		321	/* keep these in step with run_display.py */
 #define WRONG_Y		123
 
+#define VIRTIO_GPU	0x1050
+
 /* To test another display, add it here and in run_display.py. */
 struct target {
 	const char *name;
@@ -30,6 +32,8 @@ static const struct target targets[] = {
 	{ "BOCHS", 0x1234, 0x1111, 3, 0x80,
 	  MK_DISPLAY_MAPPABLE | MK_DISPLAY_FLUSH_DATA | MK_DISPLAY_FLIP,
 	  MK_DISPLAY_FORMAT(MK_DISPLAY_XRGB8888) | MK_DISPLAY_FORMAT(MK_DISPLAY_RGB565) },
+	{ "VIOGPU", MK_VIRTIO_VENDOR, VIRTIO_GPU, 3, 0x80,
+	  MK_DISPLAY_FLUSH_DATA, MK_DISPLAY_FORMAT(MK_DISPLAY_XRGB8888) },
 };
 
 static const struct target *target;
@@ -38,7 +42,7 @@ static unsigned frame;
 static int passes;
 static mk_u32 band[BAND * MAX_WIDTH];
 
-/* mk_osdep.c asks too, to leave the standard VGA alone on other boots. */
+/* Select the display before dispatching tests for the keyboard. */
 int
 mk_display_boot(void)
 {
@@ -55,6 +59,13 @@ mk_display_boot(void)
 				return 1;
 			}
 	return 0;
+}
+
+/* Standard VGA shares the Bochs PCI IDs. Leave it alone on other boots. */
+int
+mk_bochs_boot(void)
+{
+	return mk_display_boot() && target->vendor == 0x1234;
 }
 
 /* All 32 bits depend on the seed and on both coordinates, so a shifted,
@@ -158,11 +169,9 @@ confirm(const char *what, unsigned width, unsigned height, unsigned format)
 }
 
 static int
-describe(struct mk_display_info *info)
+bind_display(struct mk_display_info *info)
 {
 	mk_u64 until = mk_ticks + 5000;
-	struct mk_display_connector c;
-	int rc;
 
 	while (mk_display_info(info) != 0) {
 		if (mk_ticks >= until)
@@ -170,6 +179,17 @@ describe(struct mk_display_info *info)
 		mk_udi_run(1);
 	}
 	mk_udi_report();
+	return 1;
+}
+
+static int
+describe(struct mk_display_info *info)
+{
+	struct mk_display_connector c;
+	int rc;
+
+	if (!bind_display(info))
+		return 0;
 	if (info->vendor != pci->vendor || info->device != pci->device ||
 	    (info->caps & target->caps) != target->caps ||
 	    (info->formats & target->formats) != target->formats ||
@@ -260,7 +280,7 @@ mapped_frames(const struct mk_display_info *info)
 }
 
 static int
-run(void)
+bochs_tests(void)
 {
 	struct mk_display_info info;
 	unsigned pitch = 0;
@@ -278,10 +298,143 @@ run(void)
 	return 1;
 }
 
+/* Virtio GPU offers only a single fixed mode with inline flush data. */
+#define WIDTH		640
+#define HEIGHT		480
+#define PITCH		(WIDTH * 4)
+
+static int
+passed(const char *what)
+{
+	mk_printf("PASS: VIOGPU %s\n", what);
+	passes++;
+	return 1;
+}
+
+/* Is the connector there, and lit or dark as expected? */
+static int
+connector(int active)
+{
+	struct mk_display_connector c;
+	int rc = mk_display_connector(&c);
+
+	if (rc != 0 || !c.connected || c.active != active || c.modes != 1 || c.edid_size != 0)
+		return failed(active ? "connector not lit" : "connector not dark", rc);
+	return 1;
+}
+
+static int
+gpu_modeset(void)
+{
+	unsigned pitch = 0;
+	int rc = mk_display_modeset(WIDTH, HEIGHT, MK_DISPLAY_XRGB8888, 0, &pitch);
+
+	if (rc != 0 || pitch != PITCH)
+		return failed("modeset", rc);
+	return connector(1);
+}
+
+static int
+flush_pixel(mk_u32 value)
+{
+	int rc = mk_display_flush(WRONG_X, WRONG_Y, 1, 1, &value, sizeof value);
+
+	return rc == 0 ? 1 : failed("one-pixel flush", rc);
+}
+
+/* Each of these must be refused and leave the picture alone. */
+static int
+refusals(void)
+{
+	unsigned pitch = 0;
+	int rc;
+
+	rc = mk_display_modeset(800, 600, MK_DISPLAY_XRGB8888, 0, &pitch);
+	if (rc != MK_DISPLAY_NONE)
+		return failed("800x600 listed", rc);
+	rc = mk_display_modeset(WIDTH, HEIGHT, MK_DISPLAY_RGB565, 0, &pitch);
+	if (rc != MK_DISPLAY_UNSUPPORTED)
+		return failed("RGB565 not refused", rc);
+	pitch = 0;
+	rc = mk_display_modeset(WIDTH, HEIGHT, MK_DISPLAY_XRGB8888, PITCH, &pitch);
+	if (rc != MK_DISPLAY_FAILED)
+		return failed("framebuffer offset not refused", rc);
+	pitch = PITCH + 64;
+	rc = mk_display_modeset(WIDTH, HEIGHT, MK_DISPLAY_XRGB8888, 0, &pitch);
+	if (rc != MK_DISPLAY_FAILED)
+		return failed("padded pitch not refused", rc);
+	rc = mk_display_flip(0);
+	if (rc != MK_DISPLAY_UNSUPPORTED)
+		return failed("flip not refused", rc);
+	rc = mk_display_flush(0, 0, WIDTH, BAND, 0, 0);
+	if (rc != MK_DISPLAY_UNSUPPORTED)
+		return failed("flush without data not refused", rc);
+	/* The band is full of pixels that would show. */
+	rc = mk_display_flush(1, 0, WIDTH, 1, band, PITCH);
+	if (rc != MK_DISPLAY_FAILED)
+		return failed("flush past the right edge not refused", rc);
+	rc = mk_display_flush(0, HEIGHT - 1, WIDTH, 2, band, 2 * PITCH);
+	if (rc != MK_DISPLAY_FAILED)
+		return failed("flush past the bottom not refused", rc);
+	rc = mk_display_flush(0, 0, WIDTH, 2, band, PITCH);
+	if (rc != MK_DISPLAY_FAILED)
+		return failed("flush with too little data not refused", rc);
+	rc = mk_display_flush(0, 0, 0, 1, band, 4);
+	if (rc != MK_DISPLAY_FAILED)
+		return failed("empty flush not refused", rc);
+	return passed("unsupported requests refused");
+}
+
+static int
+bound(void)
+{
+	struct mk_display_info info;
+
+	if (!bind_display(&info))
+		return 0;
+	if (info.vendor != pci->vendor || info.device != pci->device ||
+	    info.caps != target->caps || info.formats != target->formats ||
+	    info.connectors != 1 || info.max_width != WIDTH || info.max_height != HEIGHT)
+		return failed("capabilities", (int)info.caps);
+	return passed("bound: 640x480 XRGB8888, flush with data");
+}
+
+static int
+gpu_tests(void)
+{
+	mk_u32 right = pixel(0, WRONG_X, WRONG_Y);
+	int rc;
+
+	if (!bound() || !connector(0))
+		return 0;
+	passed("connector: one mode, dark");
+	rc = mk_display_flush(0, 0, WIDTH, 1, band, PITCH);
+	if (rc != MK_DISPLAY_FAILED)
+		return failed("flush before modeset not refused", rc);
+	passed("flush before modeset refused");
+
+	if (!gpu_modeset() || !draw(0, WIDTH, HEIGHT, MK_DISPLAY_XRGB8888) ||
+	    !confirm("flushed", WIDTH, HEIGHT, MK_DISPLAY_XRGB8888))
+		return 0;
+	/* The low bit of red: the host must report exactly this pixel. */
+	if (!flush_pixel(right ^ 0x010000) || !confirm("wrong pixel", WIDTH, HEIGHT, MK_DISPLAY_XRGB8888))
+		return 0;
+	if (!refusals() || !flush_pixel(right) || !confirm("repaired", WIDTH, HEIGHT, MK_DISPLAY_XRGB8888))
+		return 0;
+
+	rc = mk_display_off();
+	if (rc != 0)
+		return failed("display off", rc);
+	if (!connector(0) || !confirm("off", WIDTH, HEIGHT, MK_DISPLAY_XRGB8888))
+		return 0;
+	/* Nothing is drawn again: the driver has kept the frame. */
+	return gpu_modeset() && confirm("relit", WIDTH, HEIGHT, MK_DISPLAY_XRGB8888);
+}
+
 int
 mk_display_tests(void)
 {
-	int bad = !run();
+	int bad = target->vendor == MK_VIRTIO_VENDOR ? !gpu_tests() : !bochs_tests();
 
 	mk_printf("MK %s RESULT: %d passed, %d failed\n", target->name, passes, bad);
 	return bad;

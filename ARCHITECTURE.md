@@ -1,9 +1,10 @@
 # How UDI-X runs a driver
 
 The [minikernel](host/minikernel/README.md) is the smallest working host.
-It discovers PCI devices and runs the same 19 C drivers on x86-64 and
-RV64 across 14 QEMU boots per target. Start with a disk read to see where the
-operating system ends and the driver begins.
+QEMU provides devices for 25 drivers on both x86-64 and RV64. The x86
+PC also supplies PIIX IDE, PS/2 and CMOS clock hardware. Both guests
+include a separate software RAM disk test. Start with a disk read to
+see where the operating system ends and the driver begins.
 
 ## Trace a disk read
 
@@ -61,6 +62,56 @@ The [SD test](host/minikernel/kernel/sdcard.c) uses the same block client
 and `udi_blkpart` on two unpartitioned cards. [udi_sdmmc](drivers/udi_sdmmc/)
 translates block requests to `udi_x_mmc` commands for the
 [PCI SDHCI controller](drivers/udi_sdhci/).
+
+## Read through a virtio SCSI adapter
+
+The [virtio SCSI driver](drivers/udi_vioscsi/) uses request queue 2 of
+the [shared transport](drivers/virtio/) to send SCSI commands. It checks
+the response length and subtracts the residual from the requested byte
+count before returning data. The [test](host/minikernel/kernel/vioscsi.c)
+uses an INQUIRY with a short allocation length to check the count. It
+also starts a read just before unbinding the driver. The adapter waits
+for the device to return the buffers before releasing them.
+
+## Read an optical disc
+
+On x86-64, `-append mk=ata` selects the built-in PIIX3 IDE controller.
+The [host](host/minikernel/osdep/mk_physio.c) maps legacy command and
+control ports and delivers IRQs 14 and 15 to the same driver attachment.
+[udi_ata](drivers/udi_ata/) uses the shared SCSI-to-ATA translation code
+for disks and sends packet commands to optical drives. The
+[CD mapper manifest](host/minikernel/mapper/scsi_cd.txt) binds the SCSI
+mapper to device type 5 in this boot. The [test](host/minikernel/kernel/ata.c)
+checks both a loaded and an empty drive.
+
+## Check display and sound output
+
+The [display client](host/minikernel/mapper/displaymap_mk.c) requests
+a mode and submits pixels through `udi_x_display`. The Bochs driver
+can also map its framebuffer. Virtio GPU keeps a copy in guest DMA
+pages and transfers rectangles to a host resource. The
+[launcher](host/minikernel/run_display.py) compares the resulting
+scanout with a pattern it generates separately.
+
+The [audio client](host/minikernel/mapper/audiomap_mk.c) submits
+stereo PCM buffers through `udi_x_audio`. The guest checks completions
+and the host [checks the WAV file](host/minikernel/hda_wave.py).
+
+## Transfer serial data
+
+The [serial client](host/minikernel/mapper/serialmap_mk.c) uses
+`udi_x_serial` to talk to a [virtio console](drivers/udi_vioserial/)
+or a [PCI UART](drivers/udi_uart16550/pci.txt). The
+[launcher](host/minikernel/run_serial.py) exchanges data with the device
+over a local socket. A separate serial port carries the guest test log.
+
+## Use legacy PC ports
+
+In the `pc` boot the [host](host/minikernel/kernel/pci.c) supplies
+fixed I/O ranges for the i8042 controller and the CMOS clock. The
+keyboard and mouse share the input mapper and use separate interrupt
+lines. The [clock client](host/minikernel/mapper/rtcmap_mk.c) reads
+and sets the time through the RTC interface.
 
 ## Send a packet
 

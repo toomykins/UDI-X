@@ -1048,7 +1048,8 @@ set_line(u_rdata_t *rd, udi_x_serial_ctrl_cb_t *cb)
 	    /* LCR bit 2 is 1.5 stop bits with 5 data bits, else 2 */
 	    (cb->stop_bits == UDI_X_SERIAL_STOP_1_5 && cb->data_bits != 5) ||
 	    (cb->stop_bits == UDI_X_SERIAL_STOP_2 && cb->data_bits == 5) ||
-	    cb->baud == 0)
+	    /* Divisor rounding can hide a request above the advertised maximum. */
+	    cb->baud == 0 || cb->baud > rd->clk16)
 		return UDI_STAT_INVALID_STATE;
 	hi = cb->xoff_limit ? cb->xoff_limit : U_HIGH;
 	lo = cb->xon_limit ? cb->xon_limit : U_LOW;

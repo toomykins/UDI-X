@@ -5,31 +5,48 @@
 
 usbnet_groups := usb-net usb-rndis
 usb_groups := usb usb-ehci usb-uhci usb-ohci $(usbnet_groups)
-virtio_groups := viorng vioinput viotablet
+virtio_groups := viorng vioinput viotablet vioscsi vioserial viogpu
+scsi_errors := vioscsi-nodisk vioscsi-badimage
 partitions_groups := partitions gpt-backup
-checks := check check-partitions check-sdcard check-usbnet check-usb check-nvme check-virtio
-rv_checks := $(addsuffix -rv64,$(checks))
+display_groups := bochs viogpu
+serial_groups := uart vioserial
+common_groups := all $(usb_groups) $(partitions_groups) sdcard ramdisk nvme \
+                 bochs hda uart $(virtio_groups)
+pc_groups := ata pc
 
-.PHONY: $(checks) $(rv_checks) kernel-x86_64 kernel-rv64
-$(checks) kernel-x86_64: export MK_ARCH = x86_64
-$(rv_checks) kernel-rv64: export MK_ARCH = rv64
-
-check check-rv64: groups := all $(usb_groups) $(partitions_groups) sdcard nvme $(virtio_groups)
-check-usb check-usb-rv64: groups := $(usb_groups)
-check-usbnet check-usbnet-rv64: groups := $(usbnet_groups)
-check-sdcard check-sdcard-rv64: groups := sdcard
-check-partitions check-partitions-rv64: groups := $(partitions_groups)
-check-nvme check-nvme-rv64: groups := nvme
-check-virtio check-virtio-rv64: groups := virtio $(virtio_groups)
-
-$(checks): kernel-x86_64
-$(rv_checks): kernel-rv64
+.PHONY: kernel-x86_64 kernel-rv64
 kernel-x86_64 kernel-rv64:
-	sh host/minikernel/build.sh
+	MK_ARCH=$(@:kernel-%=%) sh host/minikernel/build.sh
 
-$(checks) $(rv_checks):
-	@set -e; for group in $(groups); do \
-		sh host/minikernel/run-qemu.sh "$$group"; \
-	done
+# Give each boot one target so overlapping checks can run under make -j
+# without two QEMU processes sharing a log or disk image.
+define kernel_checks
+.PHONY: check$2 check-usb$2 check-usbnet$2 check-sdcard$2 check-partitions$2 \
+        check-ramdisk$2 check-nvme$2 check-virtio$2 check-vioscsi-errors$2 \
+        check-display$2 check-hda$2 check-serial$2
+check$2: $(addprefix boot-$1-,$(common_groups) $3)
+check-usb$2: $(addprefix boot-$1-,$(usb_groups))
+check-usbnet$2: $(addprefix boot-$1-,$(usbnet_groups))
+check-sdcard$2: boot-$1-sdcard
+check-ramdisk$2: boot-$1-ramdisk
+check-partitions$2: $(addprefix boot-$1-,$(partitions_groups))
+check-nvme$2: boot-$1-nvme
+check-virtio$2: boot-$1-virtio $(addprefix boot-$1-,$(virtio_groups))
+check-vioscsi-errors$2: $(addprefix boot-$1-,$(scsi_errors))
+check-display$2: $(addprefix boot-$1-,$(display_groups))
+check-hda$2: boot-$1-hda
+check-serial$2: $(addprefix boot-$1-,$(serial_groups))
+
+.PHONY: $(addprefix boot-$1-,virtio $(common_groups) $(scsi_errors) $3)
+$(addprefix boot-$1-,virtio $(common_groups) $(scsi_errors) $3): kernel-$1
+	MK_ARCH=$1 sh host/minikernel/run-qemu.sh $$(@:boot-$1-%=%)
+endef
+
+$(eval $(call kernel_checks,x86_64,,$(pc_groups)))
+$(eval $(call kernel_checks,rv64,-rv64))
+
+.PHONY: check-ata check-pc
+check-ata: boot-x86_64-ata
+check-pc: boot-x86_64-pc
 
 -include tests/extra.mk

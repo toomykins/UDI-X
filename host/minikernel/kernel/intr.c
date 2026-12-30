@@ -2,7 +2,7 @@
  * host/minikernel/kernel/intr.c -- IDT, 8259 PIC, 8254 PIT, TSC delay.
  *
  * Interrupt handling is deliberately tiny.  The timer counts ticks.  A
- * line claimed with mk_irq_claim() (a PCI INTx line, level triggered) is
+ * line claimed with mk_irq_claim() is
  * masked at the PIC and recorded as pending; whoever claimed it runs the
  * device handlers from the main loop and calls mk_irq_unmask() after the
  * devices deasserted it.  So no driver code ever runs in interrupt
@@ -186,17 +186,21 @@ irq_restore(mk_u64 fl)
 }
 
 void
-mk_irq_claim(int line)
+mk_irq_claim(int line, int level)
 {
 	mk_u64 fl = irq_save();
 
 	if (line <= 0 || line > 15 || line == 2)
 		mk_panic("mk_irq_claim: bad line %d", line);
 	claimed |= 1U << line;
-	/* PCI INTx is level triggered: say so in the ELCR, not only trust
-	 * the firmware to have done it (masking relies on it). */
-	mk_outb((mk_u16)(0x4D0 + (line >> 3)),
-		(mk_u8)(mk_inb((mk_u16)(0x4D0 + (line >> 3))) | (1U << (line & 7))));
+	/* PCI INTx is level triggered. Legacy IDE and PS/2 use edges. */
+	{
+		mk_u16 port = (mk_u16)(0x4D0 + (line >> 3));
+		mk_u8 bit = (mk_u8)(1U << (line & 7));
+		mk_u8 mask = mk_inb(port);
+
+		mk_outb(port, level ? mask | bit : mask & ~bit);
+	}
 	if (line >= 8)
 		imr &= (mk_u16)~(1U << 2);
 	imr &= (mk_u16)~(1U << line);

@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# drivers/udi_uart16550/pci.txt -- the same driver for a PCI serial card.
+#
+# Only QEMU's single-port pci-serial (1b36:0002): I/O BAR 0 is one 16550A's 8
+# registers with the PC's 1.8432 MHz clock, and INTA is its interrupt. The
+# 2- and 4-port cards (1b36:0003 and 0004) have several UARTs in BAR 0 and are
+# not listed. udiprops.txt has the PC, device tree and ACPI ports.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 PCI serial port (16550 family)
+supplier 1
+contact 2
+name 3
+shortname udi_uart
+release 4 0.1
+message 4 0.1
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_serial 0x091
+meta 1 udi_bridge
+meta 2 udi_x_serial
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_serial provider: one child
+message 101 QEMU PCI serial port (pci-serial)
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x1b36 pci_device_id ubit32 0x0002
+module udi_uart
+region 0
+source_files uart.c

@@ -165,3 +165,36 @@ mk_pci_find(mk_u32 bdf)
 			return &devs[i];
 	return 0;
 }
+
+#ifndef __riscv
+/*
+ * Expose the PC's fixed I/O ports under the bridge identities specified
+ * by the RTC and i8042 manifests. They have no PCI configuration space.
+ */
+void
+mk_pc_devices(void)
+{
+	mk_pci_dev_t *rtc, *kbd;
+
+	if (ndevs > MAX_DEVS - 2)
+		mk_panic("bridge: no room for PC devices");
+	rtc = &devs[ndevs++];
+	rtc->bdf = MK_ISA_BASE;
+	rtc->vendor = 0x434d;
+	rtc->device = 0x4f44;
+	rtc->irq = 0xff;
+	rtc->bar[1].io = 1;
+	rtc->bar[1].base = 0x70;
+	rtc->bar[1].size = 2;
+
+	kbd = &devs[ndevs++];
+	kbd->bdf = MK_ISA_BASE + 1;
+	kbd->vendor = 0x5043;
+	kbd->device = 0x0303;
+	kbd->irq = 1;
+	kbd->aux_irq = 12;
+	kbd->bar[0].io = 1;
+	kbd->bar[0].base = 0x60;
+	kbd->bar[0].size = 5;
+}
+#endif

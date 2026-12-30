@@ -14,11 +14,36 @@ void mk_intr_init(void);
 void mk_pci_scan(void);
 int  mk_tests(void);
 
+/* The PC always has an IDE controller. Only the ATA test loads it. */
+static int ata;
+
+int
+mk_ata_boot(void)
+{
+	return ata;
+}
+
 #ifndef __riscv
 struct mb_info {
 	mk_u32 flags, mem_lower, mem_upper, boot_device, cmdline;
 	mk_u32 mods_count, mods_addr, syms[4], mmap_length, mmap_addr;
 };
+
+/* The QEMU multiboot loader prepends the image name to -append. */
+static const char *
+boot_option(const struct mb_info *mbi)
+{
+	const char *cmd;
+
+	if (!(mbi->flags & (1U << 2)))
+		return "";
+	cmd = (const char *)(mk_uptr)mbi->cmdline;
+	while (*cmd && *cmd != ' ')
+		cmd++;
+	while (*cmd == ' ')
+		cmd++;
+	return cmd;
+}
 #endif
 
 void
@@ -26,6 +51,8 @@ kmain(mk_u32 mbi_pa)
 {
 #ifndef __riscv
 	const struct mb_info *mbi = (const struct mb_info *)(mk_uptr)mbi_pa;
+	const char *option = boot_option(mbi);
+	int pc = strlen(option) == 5 && !memcmp(option, "mk=pc", 5);
 #endif
 	mk_u64 t0;
 	int fails;
@@ -39,11 +66,16 @@ kmain(mk_u32 mbi_pa)
 	mk_printf("\nmk: minikernel (x86_64, monolithic), UDI hosted in-kernel\n");
 	if (!(mbi->flags & (1U << 6)))
 		mk_panic("no multiboot memory map");
+	ata = strlen(option) == 6 && !memcmp(option, "mk=ata", 6);
 	mk_mm_init(mbi->mmap_addr, mbi->mmap_length);
 #endif
 	mk_printf("mk: %lu KiB free\n", mk_pages_free_count() * 4);
 	mk_intr_init();
 	mk_pci_scan();
+#ifndef __riscv
+	if (pc)
+		mk_pc_devices();
+#endif
 
 	t0 = mk_ticks;
 	if (mk_udi_start() != 0)

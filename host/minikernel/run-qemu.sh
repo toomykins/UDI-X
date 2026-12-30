@@ -34,11 +34,12 @@ esac
 SET=${1:-all}
 case "$SET" in
   all|virtio|em|ahci|nvme|ramdisk|sdcard|partitions|gpt-backup) ;;
-  ata)
-    # The driver's PIIX3 is part of the pc board; virt has no such device.
-    [ "${MK_ARCH:-x86_64}" = x86_64 ] || { echo "group ata needs MK_ARCH=x86_64" >&2; exit 2; }
+  ata|pc)
+    # Both groups require the PC board with the PIIX chipset.
+    [ "${MK_ARCH:-x86_64}" = x86_64 ] || { echo "group $SET needs MK_ARCH=x86_64" >&2; exit 2; }
     MACHINE=pc ;;
-  viorng|vioinput|viotablet|bochs|hda) ;;
+  viorng|vioinput|viotablet|bochs|viogpu|hda|vioserial|uart) ;;
+  vioscsi|vioscsi-badimage|vioscsi-nodisk) ;;
   usb|usb-ehci|usb-uhci|usb-ohci|usb-net|usb-rndis) ;;
   *) echo "unknown group '$SET' (see host/minikernel/README.md)" >&2; exit 2 ;;
 esac
@@ -58,13 +59,14 @@ case $SET in usb|usb-ehci|usb-uhci|usb-ohci)
   disk 3
   disk 4 ;;
 esac
-case $SET in usb|usb-ehci|usb-uhci|usb-ohci|vioinput|viotablet)
-  exec timeout "${MK_TIMEOUT:-120}" python3 -I "$HERE/run_qmp.py" "$SET" "$RUN" "$SUCCESS" \
-    "$QEMU" -M "$MACHINE" -m 256M -display none -no-reboot $OPTIONS -net none -kernel "$IMAGE" ;;
+runner=
+case $SET in
+  usb|usb-ehci|usb-uhci|usb-ohci|vioinput|viotablet|pc) runner=run_qmp.py ;;
+  bochs|viogpu) runner=run_display.py ;;
+  vioserial|uart) runner=run_serial.py ;;
 esac
-if [ "$SET" = bochs ]; then
-  # bochs-display alone, without the default VGA. Screendumps are compared.
-  exec timeout "${MK_TIMEOUT:-120}" python3 -I "$HERE/run_display.py" "$SET" "$RUN" "$SUCCESS" \
+if [ -n "$runner" ]; then
+  exec timeout "${MK_TIMEOUT:-120}" python3 -I "$HERE/$runner" "$SET" "$RUN" "$SUCCESS" \
     "$QEMU" -M "$MACHINE" -m 256M -display none -no-reboot $OPTIONS -net none -kernel "$IMAGE"
 fi
 if [ "$SET" = sdcard ]; then
@@ -117,11 +119,11 @@ if [ "$SET" = nvme ]; then
 fi
 if [ "$SET" = ata ]; then
   # tag:block size:blocks as in kernel/ata.c. Disk 2 is sparse and just past
-  # 128 GiB. pci-testdev selects the test (mk_ata_boot()); -nodefaults leaves
+  # 128 GiB. The multiboot option selects the test. -nodefaults leaves
   # out QEMU's own CD drive. ide-hd refuses read-only media, so the disks
   # could be written: the contents are checked again after the run.
   ATADISKS="1:512:4099 2:512:268439555 3:2048:1031"
-  DEV="-nodefaults -device pci-testdev,addr=4"
+  DEV="-nodefaults -append mk=ata"
   for c in $ATADISKS; do
     t=${c%%:*}
     rm -f "$RUN/ata$t.img"
@@ -157,6 +159,24 @@ if [ "$SET" = hda ]; then
   DEV="-audiodev wav,id=wav0,path=$RUN/hda.wav,out.frequency=48000,out.channels=2,out.format=s16"
   DEV="$DEV -device ${MK_HDA_MODEL:-intel-hda},id=hda -device hda-output,bus=hda.0,audiodev=wav0"
 fi
+case $SET in vioscsi*)
+  # Tag, size and identity as in kernel/vioscsi.c. The other two groups must
+  # fail in the guest: one wrong byte in sector 3000, or no disk at all.
+  # vioscsi-badimage has the modern PCI ID (1048), the others the transitional.
+  DEV="-device virtio-scsi-pci,id=scsi0"
+  [ "$SET" != vioscsi-badimage ] || DEV="$DEV,disable-legacy=on"
+  if [ "$SET" != vioscsi-nodisk ]; then
+    disk 9 4096
+    [ "$SET" = vioscsi ] ||
+      printf '!' | dd of="$RUN/disk9.img" bs=1 seek=$((3000 * 512 + 300)) conv=notrunc 2>/dev/null
+    cp "$RUN/disk9.img" "$RUN/disk9.orig"
+    # The limit keeps a read in progress while the guest unbinds the driver.
+    DEV="$DEV -drive file=$RUN/disk9.img,format=raw,if=none,readonly=on,id=sd9"
+    DEV="$DEV,throttling.iops-total=20"
+    DEV="$DEV -device scsi-hd,drive=sd9,bus=scsi0.0,scsi-id=0,lun=0"
+    DEV="$DEV,vendor=UDI-X,product=MKVIOSCSI,ver=1.0,serial=MKSCSI9"
+  fi ;;
+esac
 if [ "$SET" = usb-net ] || [ "$SET" = usb-rndis ]; then
   # The guest selects this test by the NEC controller's PCI ID. QEMU
   # uses 40 for the first octet in its CDC string and the given MAC for RNDIS.
@@ -187,8 +207,16 @@ timeout "${MK_TIMEOUT:-120}" "$QEMU" -M "$MACHINE" -m 256M -display none -no-reb
 [ -s "$RUN/boot.log" ] || { echo "FAIL: no guest log (QEMU exit $QRC)"; exit 1; }
 cat "$RUN/boot.log"
 rc=0
-[ $QRC = "$SUCCESS" ] || { echo "FAIL: QEMU exit $QRC (expected $SUCCESS)"; rc=1; }
-if grep -q '^FAIL' "$RUN/boot.log"; then rc=1; fi
+expected=$SUCCESS
+case $SET in
+  vioscsi-badimage|vioscsi-nodisk)
+    # isa-debug-exit encodes guest status 1 as 3, the virt test device as 1.
+    if [ "$SUCCESS" = 1 ]; then expected=3; else expected=1; fi
+    n=$(grep -c '^FAIL' "$RUN/boot.log" || true)
+    [ "$n" = 1 ] || { echo "FAIL: expected one guest failure, saw $n"; rc=1; } ;;
+  *) if grep -q '^FAIL' "$RUN/boot.log"; then rc=1; fi ;;
+esac
+[ "$QRC" = "$expected" ] || { echo "FAIL: QEMU exit $QRC (expected $expected)"; rc=1; }
 
 # A passing I/O result must come through the expected driver stack.
 bindings() {
@@ -297,6 +325,37 @@ if [ "$SET" = hda ]; then
   [ "$rc" = 0 ] && echo "RUN-QEMU hda: PASS" || echo "RUN-QEMU hda: FAIL"
   exit "$rc"
 fi
+case $SET in vioscsi*)
+  tr -d '\r' < "$RUN/boot.log" > "$RUN/log"
+  want() { grep -Eq "$1" "$RUN/log" || { echo "FAIL: no $2"; rc=1; }; }
+  if [ "$SET" = vioscsi ]; then
+    want "^MK VIOSCSI RESULT: 7 passed, 0 failed\$" "passing vioscsi result"
+    n=$(grep -c "^PASS: vioscsi " "$RUN/log" || true)
+    [ "$n" = 7 ] || { echo "FAIL: $n of 7 vioscsi checks passed"; rc=1; }
+    bindings vioscsi 1
+    bindings scsimap 1
+    want "^PASS: vioscsi all 4096 blocks verified" "complete read of the disk"
+    want "^PASS: vioscsi IRQ [0-9]+ delivered [1-9][0-9]* interrupts" "vioscsi interrupt"
+    want "^vioscsi: unbind waits for a command\$" "unbind during a command"
+    want "^vioscsi: unbound " "driver unbind"
+  else
+    # The guest has to notice: only its own failure, for this reason, will do.
+    if [ "$SET" = vioscsi-badimage ]; then
+      want "^vioscsi: 1af4:1048, modern\$" "modern virtio SCSI device"
+      want "^FAIL: vioscsi read LBA .* bad block 3000\$" "report of the bad sector"
+      want "^MK VIOSCSI RESULT: 1 passed, 1 failed\$" "failing vioscsi result"
+    else
+      want "^vioscsi: no disk at target 0 LUN 0\$" "report from the driver"
+      want "^FAIL: vioscsi: 0 unit\(s\), ready 0, expected one disk\$" "missing disk"
+      want "^MK VIOSCSI RESULT: 0 passed, 1 failed\$" "failing vioscsi result"
+    fi
+  fi
+  if [ "$SET" != vioscsi-nodisk ]; then
+    cmp "$RUN/disk9.orig" "$RUN/disk9.img" || { echo "FAIL: disk9.img changed"; rc=1; }
+  fi
+  [ "$rc" = 0 ] && echo "RUN-QEMU $SET: PASS" || echo "RUN-QEMU $SET: FAIL"
+  exit "$rc" ;;
+esac
 if [ "$SET" = usb-net ] || [ "$SET" = usb-rndis ]; then
   want() { tr -d '\r' < "$RUN/boot.log" | grep -Eq "$1" || { echo "FAIL: no $2"; rc=1; }; }
   rounds=$(grep -c '^mk: UDI heap .* after stress round ' "$RUN/boot.log" || true)

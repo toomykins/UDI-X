@@ -7,9 +7,17 @@
 - Read SDSC and SDHC cards through PCI SDHCI. Use the same block client
   for MBR, extended partitions, GPT and backup GPT recovery on virtio disks.
 - Test USB Ethernet traffic in both CDC-ECM and RNDIS configurations.
-- Add focused targets for virtio, NVMe, SD cards, partitions and USB
-  Ethernet. The public suite runs 19 drivers in QEMU and checks code from
-  28 of the 54 packages.
+- Add read-only virtio SCSI, a single-port virtio console and a 2D
+  virtio GPU driver. Test all seven virtio drivers on both guests.
+- Compare Bochs and virtio scanout with expected pixels. Check Intel HD
+  Audio playback against recorded samples. Exercise the 16550 driver
+  with a single-port PCI profile and reject requests above its advertised
+  maximum baud rate. Test RAM disks in a software fixture.
+- Exercise PIIX IDE, ATAPI, PS/2 and the CMOS clock on x86-64. Fix ATAPI
+  error handling for out-of-range reads and empty drives.
+- Add focused Make targets and share boots between overlapping checks.
+  The public suite now exercises 28 drivers on emulated hardware and
+  runs code from 38 of the 57 packages overall.
 
 ## 0.1.0 (experimental)
 

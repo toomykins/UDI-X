@@ -50,7 +50,7 @@ static struct {
 	unsigned start, total;		/* mode list position */
 	int found;
 	udi_x_display_mode_t mode;
-	unsigned format, pitch;
+	unsigned format, pitch, flags;
 	unsigned long offset;
 	udi_x_display_rect_t rect;
 	const void *pixels;
@@ -95,7 +95,7 @@ send_modeset(udi_x_display_modeset_cb_t *cb)
 	cb->height = req.mode.vdisplay;
 	cb->connector = 0;
 	cb->format = (udi_ubit8_t)req.format;
-	cb->flags = 0;
+	cb->flags = (udi_ubit8_t)req.flags;
 	cb->pipe = 0;
 	udi_x_display_modeset_req(cb);
 }
@@ -214,9 +214,21 @@ mk_display_modeset(unsigned width, unsigned height, unsigned format,
 	req.format = format;
 	req.offset = offset;
 	req.pitch = *pitch;
+	req.flags = 0;
 	if ((rc = request(DISP_CB_MODESET)) == 0)
 		*pitch = req.pitch;
 	return rc;
+}
+
+int
+mk_display_off(void)
+{
+	int rc = usable();
+
+	if (rc != 0)
+		return rc;
+	req.flags = UDI_X_DISPLAY_MODESET_OFF;
+	return request(DISP_CB_MODESET);
 }
 
 int

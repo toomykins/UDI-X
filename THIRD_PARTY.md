@@ -17,6 +17,10 @@ license names match.
 * The [Intel Ethernet driver](drivers/udi_em/PROVENANCE.md) documents the
   FreeBSD e1000 material and the original driver code separately. See the
   Intel notice in [em.c](drivers/udi_em/em.c).
+* The [virtio SCSI](drivers/udi_vioscsi/PROVENANCE.md),
+  [GPU](drivers/udi_viogpu/PROVENANCE.md) and
+  [console](drivers/udi_vioserial/PROVENANCE.md) notes describe the
+  specifications and shared transport used by these drivers.
 * The [AHCI notes](drivers/udi_ahci/PROVENANCE.md) explain the origins of the
   transport and shared translation code.
 * The [USB Ethernet core](drivers/usbnet/PROVENANCE.md) and

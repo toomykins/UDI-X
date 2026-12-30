@@ -4,11 +4,13 @@ UDI-X is a collection of portable C device drivers, a runtime and tools
 for the Uniform Driver Interface. It targets UDI 1.01 and adds experimental
 device interfaces for storage, networking, USB, display, input and more.
 
-**Experimental.** The public suite runs code from **28 of 54 packages**.
-Nineteen drivers run on both QEMU targets, one runs against a Linux NIC model
-and eight AC100 packages have driver fixtures or component tests. The
-remaining 26 packages have compile checks here. The [inventory](DRIVERS.md)
-lists earlier runs for all 54 packages, including hardware reports for 20.
+**Experimental.** The public suite runs code from **38 of 57 packages**.
+QEMU exercises 25 drivers on both x86-64 and RV64, plus three on x86-64
+only. A guest fixture exercises the RAM disk, a Linux mock runs one NIC
+driver and eight AC100 packages have fixtures or component tests. The
+remaining 19 packages have compile checks here. The [inventory](DRIVERS.md)
+separates these results from earlier runs for 54 packages, including
+hardware reports for 20.
 
 [Driver coverage](DRIVERS.md) · [Architecture](ARCHITECTURE.md) ·
 [Draft interfaces](META_CATALOGUE.md) · [Contributing](CONTRIBUTING.md) ·
@@ -27,19 +29,20 @@ cd udi-x
 make check
 ```
 
-The [minikernel](host/minikernel/README.md) runs **130 guest checks in
-14 QEMU boots** per architecture. The first boot checks virtio block, AHCI,
-virtio network and Intel e1000. The rest cover USB hot-plug on four
-controllers, USB Ethernet over CDC-ECM and RNDIS, MBR and GPT partitions,
-SD cards, NVMe, virtio RNG and virtio input. Expect 14 `RUN-QEMU` passes.
+The [minikernel](host/minikernel/README.md) runs **229 guest checks in
+23 QEMU boots** on x86-64. Look for 23 `RUN-QEMU` passes. It exercises
+storage, networking, USB hot-plug, input, entropy, display, audio,
+serial ports and a real-time clock. Host checks include disk contents,
+screenshots, audio samples and both directions of serial traffic.
 
-The launcher verifies every sector of the disposable SATA and virtio disks
-after write tests. USB, NVMe and partition disks open read-only. SD cards
-use temporary snapshots, including a sparse 4 GiB image.
+The launcher verifies every sector of disposable SATA and virtio disks
+after write tests. USB, NVMe, virtio SCSI and partition disks open
+read-only. SD cards use temporary snapshots. Use a filesystem that
+supports sparse files for the 4 GiB SD card and the 128 GiB IDE test.
 **Never attach a real disk or an image you want to keep.** No guest OS,
 root privileges, physical devices or additional OS checkout are needed.
 
-## Run the same drivers on RISC-V
+## Run on RISC-V
 
 Install a `riscv64-unknown-elf-` GCC and binutils toolchain plus
 `qemu-system-riscv64`. On Ubuntu these are provided by
@@ -49,9 +52,10 @@ Install a `riscv64-unknown-elf-` GCC and binutils toolchain plus
 make check-rv64
 ```
 
-The RV64 guest boots in machine mode on QEMU `virt`. It runs the same driver
-sources, UDI environment and test program as the x86-64 guest. Each target
-has a separate build directory with one serial log per boot.
+The RV64 guest boots in machine mode on QEMU `virt`. Expect **202 guest
+checks in 21 boots**. Both guests use the same portable drivers and UDI
+environment. The PIIX IDE, PS/2 and CMOS clock tests require the x86 PC
+board. Each build directory has one serial log per boot.
 
 ## Other checks
 
@@ -61,8 +65,14 @@ has a separate build directory with one serial log per boot.
 | `make check-usbnet` or `make check-usbnet-rv64` | Check USB Ethernet with CDC-ECM and RNDIS | Same as the corresponding kernel build |
 | `make check-sdcard` or `make check-sdcard-rv64` | Read SDSC and SDHC cards through PCI SDHCI | Same as the corresponding kernel build |
 | `make check-partitions` or `make check-partitions-rv64` | Verify MBR, logical partitions, GPT and recovery using the backup GPT | Same as the corresponding kernel build |
-| `make check-virtio` or `make check-virtio-rv64` | Test all four virtio drivers in this tree | Same as the corresponding kernel build |
+| `make check-virtio` or `make check-virtio-rv64` | Test all seven virtio drivers in this tree | Same as the corresponding kernel build |
 | `make check-nvme` or `make check-nvme-rv64` | Read two NVMe namespaces and verify both disk images | Same as the corresponding kernel build |
+| `make check-display` or `make check-display-rv64` | Compare Bochs and virtio GPU screen captures | Same as the corresponding kernel build |
+| `make check-hda` or `make check-hda-rv64` | Check Intel HD Audio playback against a WAV recording | Same as the corresponding kernel build |
+| `make check-serial` or `make check-serial-rv64` | Transfer binary data through a PCI UART and a virtio console | Same as the corresponding kernel build |
+| `make check-ramdisk` or `make check-ramdisk-rv64` | Test four software disks through the block interface | Same as the corresponding kernel build |
+| `make check-ata` | Test PIIX IDE disks and ATAPI drives | x86-64 guest and sparse file support |
+| `make check-pc` | Test PS/2 keyboard, mouse and CMOS clock | x86-64 guest |
 | `make usb-models` | Test six simulated USB controllers and peripherals in isolation | GCC or Clang with ASan and UBSan |
 | `make drivers` | Check the inventory, draft interface versions and layouts, then compile default drivers and their variants for x86-64 and i686 | GCC with 32-bit target support |
 | `make components` | Test the USB mouse parser, all eight AC100 packages and shared GPIO | GCC, Clang with ARM support, ASan and UBSan |

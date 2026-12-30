@@ -17,6 +17,13 @@ DISPLAY = "display0"
 WRONG_PIXEL = (321, 123)
 
 # What the guest shows, in order: width, height, format, description, seed.
+VIOGPU_FRAMES = (
+    (640, 480, "XRGB8888", "flushed", 0),
+    (640, 480, "XRGB8888", "wrong pixel", 0),
+    (640, 480, "XRGB8888", "repaired", 0),
+    (640, 480, "XRGB8888", "off", None),
+    (640, 480, "XRGB8888", "relit", 0),
+)
 FRAMES = (
     (640, 480, "XRGB8888", "flushed", 0),
     (640, 480, "XRGB8888", "wrong pixel", 0),
@@ -26,10 +33,13 @@ FRAMES = (
     (1024, 768, "XRGB8888", "flipped", 3),
 )
 
-# group: display device, guest checks, drivers that must bind once each.
+# group: display device, guest checks, drivers that must bind once each, frames.
 # No option ROM: only the UDI driver may set a mode.
 GROUPS = {
-    "bochs": ("bochs-display,romfile=", 9, ("bochsfb", "displaymap", "vioinput", "inputmap")),
+    "bochs": ("bochs-display,romfile=", 9,
+              ("bochsfb", "displaymap", "vioinput", "inputmap"), FRAMES),
+    "viogpu": ("virtio-gpu-pci,romfile=", 9,
+               ("viogpu", "displaymap", "vioinput", "inputmap"), VIOGPU_FRAMES),
 }
 
 
@@ -70,6 +80,18 @@ def differences(got, want, width):
             if got[i:i + 3] != want[i:i + 3]]
 
 
+def check_off(vm, path):
+    """The scanout is disabled: QEMU shows a line of text on black instead."""
+    end = time.monotonic() + 5
+    while True:
+        pixels = screendump(vm, path)[2]
+        if pixels.count(0) >= len(pixels) * 9 // 10:
+            return
+        if time.monotonic() >= end:
+            raise RuntimeError("off: the display still shows a picture")
+        time.sleep(0.05)
+
+
 def check_frame(vm, path, frame):
     width, height, fmt, what, seed = frame
     want = pattern(width, height, fmt, seed)
@@ -95,13 +117,18 @@ def check_frame(vm, path, frame):
 
 
 def exercise(vm, log, group):
-    for n, frame in enumerate(FRAMES):
+    for n, frame in enumerate(GROUPS[group][3]):
         width, height, fmt, what, _ = frame
         wait_for(vm, log, f"{group.upper()} FRAME {n} {width}x{height} {fmt} {what}")
-        check_frame(vm, log.with_name(f"frame{n}.ppm"), frame)
-        verdict = f"only pixel {WRONG_PIXEL} differs" if what == "wrong pixel" else "all match"
-        print(f"PASS: host: frame {n} ({what}): {width}x{height} {fmt}, "
-              f"{width * height} pixels compared, {verdict}", flush=True)
+        path = log.with_name(f"frame{n}.ppm")
+        if what == "off":
+            check_off(vm, path)
+            print(f"PASS: host: frame {n} (off): the display is blank", flush=True)
+        else:
+            check_frame(vm, path, frame)
+            verdict = f"only pixel {WRONG_PIXEL} differs" if what == "wrong pixel" else "all match"
+            print(f"PASS: host: frame {n} ({what}): {width}x{height} {fmt}, "
+                  f"{width * height} pixels compared, {verdict}", flush=True)
         # Separate commands: press and release are separate reports.
         for down in (True, False):
             command(vm, "input-send-event", events=[
@@ -111,7 +138,7 @@ def exercise(vm, log, group):
 
 def main():
     group, directory, success, *args = sys.argv[1:]
-    device, passed, drivers = GROUPS[group]
+    device, passed, drivers, frames = GROUPS[group]
     log = Path(directory) / "boot.log"
     args += ["-vga", "none", "-device", f"{device},id={DISPLAY}", "-device", "virtio-keyboard-pci"]
     boot(args, log, success, f"MK {group.upper()} RESULT: {passed} passed, 0 failed",
@@ -121,7 +148,7 @@ def main():
         count = len(re.findall(rf"^udi: bound {driver} +#\d+", report, re.M))
         if count != 1:
             raise RuntimeError(f"{count} of 1 expected bindings for {driver}")
-    print(f"RUN-QEMU {group}: PASS ({len(FRAMES)} frames compared)")
+    print(f"RUN-QEMU {group}: PASS ({len(frames)} frames compared)")
 
 
 if __name__ == "__main__":

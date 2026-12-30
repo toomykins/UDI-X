@@ -1,7 +1,8 @@
 /*
  * drivers/virtio/virtio.h -- the virtio transport (virtio-PCI and
  * virtio-MMIO, chosen at bind) and split virtqueue library shared by the
- * UDI virtio drivers (udi_vionet, udi_vioblk, udi_vioinput, udi_viorng).  It is source, compiled into each driver
+ * UDI virtio drivers (udi_vioblk, udi_viogpu, udi_vioinput, udi_vionet,
+ * udi_viorng, udi_vioscsi and udi_vioserial). Compiled into each driver
  * (one copy per driver module, all of it private to that module); it is
  * not a UDI module of its own.  Written from the OASIS VIRTIO 1.2
  * specification (see virtio_hw.h).  Strict ISO C90.

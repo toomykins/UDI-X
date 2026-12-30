@@ -30,22 +30,6 @@ static const struct disk {
 static mk_u8 buf[SMAP_MAX_XFER + GUARD] __attribute__((aligned(16)));
 static int passes;
 
-/* The PIIX3 is there on every pc boot. QEMU's pci-testdev marks this one;
- * mk_osdep.c asks too and loads udi_ata and scsimap_cd for it only. */
-int
-mk_ata_boot(void)
-{
-	int i;
-
-	for (i = 0; i < mk_pci_count(); i++) {
-		const mk_pci_dev_t *p = mk_pci_dev(i);
-
-		if (p->vendor == 0x1b36 && p->device == 0x0005 && p->bdf == 4 * 8)
-			return 1;
-	}
-	return 0;
-}
-
 /* As block() in sparse_image.py. */
 static int
 block_ok(const mk_u8 *p, const struct disk *d, mk_u32 lba)

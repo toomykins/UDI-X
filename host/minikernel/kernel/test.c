@@ -597,6 +597,10 @@ mk_tests(void)
 
 	if (mk_ramdisk_boot())
 		return mk_ramdisk_tests();
+#ifndef __riscv
+	if (mk_pci_find(MK_ISA_BASE))
+		return mk_pc_tests();
+#endif
 	if (mk_partition_boot())
 		return mk_partition_tests();
 	if (mk_display_boot())		/* before its virtio keyboard is seen */
@@ -617,6 +621,15 @@ mk_tests(void)
 		/* Transitional and modern virtio RNG device IDs. */
 		if (p->vendor == MK_VIRTIO_VENDOR && (p->device == 0x1005 || p->device == 0x1044))
 			return mk_rng_tests(p->irq);
+		/* Transitional and modern virtio SCSI device IDs. */
+		if (p->vendor == MK_VIRTIO_VENDOR && (p->device == 0x1004 || p->device == 0x1048))
+			return mk_vioscsi_tests(p->irq);
+		/* Transitional and modern virtio console device IDs. */
+		if (p->vendor == MK_VIRTIO_VENDOR && (p->device == 0x1003 || p->device == 0x1043))
+			return mk_vioserial_tests(p->irq);
+		/* QEMU's single-port PCI serial card. */
+		if (p->vendor == 0x1b36 && p->device == 0x0002)
+			return mk_uart_tests(p);
 		if (p->cls == 1 && p->sub == 8 && p->progif == 2)
 			return mk_nvme_tests(p->irq);
 		if (p->cls == 8 && p->sub == 5)

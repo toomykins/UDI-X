@@ -14,12 +14,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 REF = "udiref-2001-09-30"
 DEMO_DRIVERS = ("common/sat", "usbnet", "virtio", "udi_ahci", "udi_ata", "udi_blkpart",
-                "udi_bochs_display", "udi_cdce", "udi_ehci", "udi_em", "udi_hda", "udi_nvme",
-                "udi_ohci", "udi_ramdisk", "udi_sd", "udi_sdhci", "udi_sdmmc", "udi_uhci",
-                "udi_uhid", "udi_umass", "udi_usbd", "udi_vioblk", "udi_vioinput", "udi_vionet",
-                "udi_viorng", "udi_xhci")
-DEMO_METAS = ("audio", "blk", "bridge", "display", "gio", "input", "mmc", "network", "scsi",
-              "usbdi", "usbhc")
+                "udi_bochs_display", "udi_cdce", "udi_ehci", "udi_em", "udi_hda", "udi_i8042",
+                "udi_nvme", "udi_ohci", "udi_ramdisk", "udi_rtc", "udi_sd", "udi_sdhci",
+                "udi_sdmmc", "udi_uart16550", "udi_uhci", "udi_uhid", "udi_umass", "udi_usbd",
+                "udi_vioblk", "udi_viogpu", "udi_vioinput", "udi_vionet", "udi_viorng",
+                "udi_vioscsi", "udi_vioserial", "udi_xhci")
+DEMO_METAS = ("audio", "blk", "bridge", "display", "gio", "input", "mgmt", "mmc", "network",
+              "rtc", "scsi", "serial", "usbdi", "usbhc")
 
 
 def selection(full):
@@ -32,9 +33,11 @@ def selection(full):
         "host/minikernel/mapper/audio.txt", "host/minikernel/mapper/blk.txt",
         "host/minikernel/mapper/display.txt", "host/minikernel/mapper/input.txt",
         "host/minikernel/mapper/net.txt", "host/minikernel/mapper/rng.txt",
-        "host/minikernel/mapper/scsi.txt", "host/minikernel/mapper/scsi_cd.txt",
+        "host/minikernel/mapper/rtc.txt", "host/minikernel/mapper/scsi.txt",
+        "host/minikernel/mapper/scsi_cd.txt", "host/minikernel/mapper/serial.txt",
         "host/minikernel/partition_image.py", "host/minikernel/run_display.py",
-        "host/minikernel/run_qmp.py", "host/minikernel/sparse_image.py",
+        "host/minikernel/run_qmp.py", "host/minikernel/run_serial.py",
+        "host/minikernel/sparse_image.py",
     }
     folders = ["host/minikernel", f"{REF}/pub_include", f"{REF}/env/common",
                f"{REF}/mapper/common/bridge", f"{REF}/mapper/common/net",

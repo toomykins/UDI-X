@@ -42,10 +42,11 @@ units_all() {
 	echo "src:$T/mapper/common/platform/plat_dt.c"
 }
 units_dt() {
-	for d in udi_uart16550 udi_vioblk udi_vioinput udi_vionet udi_viorng; do
+	for d in udi_uart16550 udi_vioblk udi_viogpu udi_vioinput udi_vionet \
+		 udi_viorng udi_vioscsi udi_vioserial; do
 		echo "drv:$R/drivers/$d/"
 	done
-	for m in serial input blk; do
+	for m in serial input blk display; do
 		for c in "$T"/meta/$m/udi_x_*.c; do [ -f "$c" ] && echo "meta:$c"; done
 	done
 	echo "src:$T/mapper/common/platform/fdt.c"

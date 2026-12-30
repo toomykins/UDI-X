@@ -84,9 +84,9 @@ mk_intr_init(void)
 }
 
 void
-mk_irq_claim(int line)
+mk_irq_claim(int line, int level)
 {
-	if (line < PCI_IRQ || line >= PCI_IRQ + 4)
+	if (!level || line < PCI_IRQ || line >= PCI_IRQ + 4)
 		mk_panic("bad PCI interrupt %d", line);
 	ENABLE |= 1U << (line - PCI_IRQ);
 }

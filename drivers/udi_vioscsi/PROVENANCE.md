@@ -1,0 +1,28 @@
+# udi_vioscsi provenance
+
+Original UDI-X code under BSD-3-Clause.
+
+The adapter follows [VIRTIO 1.2](https://docs.oasis-open.org/virtio/virtio/v1.2/virtio-v1.2.html)
+section 5.6, the UDI 1.01 SCSI Driver Specification and the SCSI command
+definitions in SPC-4 and SBC-3. It uses the shared virtio transport and
+follows the queue and teardown conventions of [udi_vioblk](../udi_vioblk/).
+
+## Limitations
+
+* Read-only. Commands that write, and any command `cdb_check()` does not
+  list (SYNCHRONIZE CACHE and REPORT LUNS among them), are refused with sense
+  data and never reach the device.
+* Target 0, LUN 0, direct-access devices only. There is no bus scan.
+* One command at a time, at most 64 KiB, or less if the device's `seg_max`
+  or `max_sectors` says so. The driver refuses larger requests.
+* No task management, aborts, hot-plug, capacity change events or
+  protection information. A command that times out takes the adapter out of
+  service until it is unbound.
+* virtio-PCI only. The device must use the default sense and CDB sizes
+  (96 and 32), as it does after a reset.
+* A READ needs a buffer of exactly the size its CDB asks for. With a larger
+  one, QEMU reports an impossible (negative) residual, and the driver fails the
+  command with `UDI_STAT_HW_PROBLEM`.
+
+Tested with QEMU's `virtio-scsi-pci` and `scsi-hd` on x86-64 and RV64 only.
+The timeout and device removal paths have not been exercised.
