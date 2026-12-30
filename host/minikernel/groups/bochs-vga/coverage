@@ -1,0 +1,6 @@
+# The format is in groups/README.md.
+archs     x86_64 rv64 arm64
+variants  secondary bare three nommio
+targets   check-display
+package   udi_bochs_display
+history   QEMU display modes
