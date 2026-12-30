@@ -63,8 +63,15 @@ class Port:
         self.pos = [0, 0]
         self.seen = set()
 
-    def lines(self):
-        return self.log.read_text(errors="replace").splitlines() if self.log.exists() else []
+    def lines(self, *, complete_only=False):
+        if not self.log.exists():
+            return []
+        text = self.log.read_text(errors="replace")
+        # QEMU writes one character at a time. A partial RESUME or SENT
+        # count can already match the pattern and shorten the transfer.
+        if complete_only:
+            return text.split("\n")[:-1]
+        return text.splitlines()
 
     def check_guest(self):
         for line in self.lines():
@@ -76,7 +83,7 @@ class Port:
         while time.monotonic() < end:
             exited = self.vm.poll() is not None
             self.check_guest()
-            for line in self.lines():
+            for line in self.lines(complete_only=True):
                 match = re.fullmatch(pattern, line)
                 if match:
                     return match
@@ -277,8 +284,10 @@ def main():
                 vm.kill()
             if log.exists():
                 print(log.read_text(errors="replace"), end="")
-    if ours.recv(1):
-        raise RuntimeError("unexpected bytes from the guest after the test")
+    extra = ours.recv(1)
+    if extra:
+        raise RuntimeError(f"unexpected byte {extra.hex()} from the guest after "
+                           f"{port.pos[TX]} checked bytes")
     port.check_guest()
     lines = port.lines()
     if args[0] == "qemu-system-aarch64" and lines[-1:] != ["MK EXIT: 0"]:
