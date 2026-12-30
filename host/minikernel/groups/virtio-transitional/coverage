@@ -1,0 +1,9 @@
+# The format is in groups/README.md.
+archs     x86_64 rv64 arm64
+variants  non-transitional legacy-only corrupt
+targets   check-virtio
+package   udi_vioblk
+package   udi_vionet
+package   udi_viorng
+package   udi_vioscsi
+package   udi_vioserial
