@@ -1,0 +1,3 @@
+archs     x86_64 rv64 arm64
+variants  micro nomixer badinput
+package   udi_hda
