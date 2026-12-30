@@ -1,0 +1,6 @@
+# The format is in groups/README.md.
+archs     x86_64 rv64 arm64
+variants  i82557b i82551 i82801 early late corrupt
+package   udi_i8255x
+category  Networking and radio
+history   QEMU frames, filters and faults
