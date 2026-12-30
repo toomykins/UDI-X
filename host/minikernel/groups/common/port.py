@@ -3,11 +3,13 @@
 """The other end of the serial port that port_test.c drives."""
 
 import socket
+import threading
 
 
 def drive(guest):
     wire = guest.connect("wire")
     received = sent = 0
+    listener = None
     # A guest that is meant to fail does not say "end". run.sh judges it.
     last = "HOST: end" if not guest.variant else "HOST: end|FAIL: .*"
     while request := guest.wait_for(rf"{last}|HOST: (\w+)(?: (\d+))?"):
@@ -28,8 +30,15 @@ def drive(guest):
             wire.sendall(guest.pattern(2, sent, count))
             sent += count
             guest.answer()
+        elif verb == "listen":
+            heard = []
+            listener = threading.Thread(target=lambda: heard.append(quiet(wire)))
+            listener.start()
+            guest.answer()
         elif verb == "drain":
-            data = quiet(wire)
+            if listener:
+                listener.join()
+            data = heard[0] if listener else quiet(wire)
             guest.require(data == guest.pattern(1, received, len(data)),
                           "bytes sent before the unbind differ")
             guest.answer(str(len(data)))
@@ -41,9 +50,9 @@ def drive(guest):
 
 
 def quiet(wire):
-    """Everything until nothing more arrives for half a second."""
+    """Everything until nothing more arrives for a second."""
     data = b""
-    wire.settimeout(0.5)
+    wire.settimeout(1)
     try:
         while part := wire.recv(65536):
             data += part

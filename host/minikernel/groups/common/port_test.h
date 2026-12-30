@@ -11,6 +11,8 @@ struct port_test {
 	int	line;			/* the port's interrupt */
 	unsigned type;			/* UDI_X_SERIAL_TYPE_* */
 	unsigned long bad_baud;		/* a rate that must be refused */
+	int	blocking;		/* QEMU stops the guest when the wire is
+					 * full, so the host must keep reading */
 	/* Does the hardware hold these settings? parity is even or none. */
 	int	(*line_is)(unsigned long baud, unsigned bits, int even);
 	int	(*quiet)(void);		/* unbound: no interrupt enabled */

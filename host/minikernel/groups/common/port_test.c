@@ -129,23 +129,33 @@ transfers(void)
 	return mk_pass("port interrupts on line %d", port->line);
 }
 
-/* The host stops reading, so writes pile up in the driver. */
+/* The host does not read now, so writes pile up in the driver. With a
+ * blocking port it does, and the unbind comes in the middle of the data. */
 static int
 unbind(void)
 {
 	const struct mk_serial_tx *tx = mk_serial_tx();
 	unsigned long before = tx->bytes, last;
-	mk_u64 idle = mk_ticks, end = mk_ticks + 20000;
+	mk_u64 idle, end;
 	unsigned long i, n, queued = 0;
 	unsigned waiting;
 	char reply[16];
 
+	if (port->blocking && !mk_host("listen", 0, 0))
+		return 0;
+	idle = mk_ticks;
+	end = mk_ticks + 20000;
 	do {
 		for (i = 0; i < CHUNK; i++)
 			buf[i] = mk_pattern(1, pos[0] + (mk_u32)(queued + i));
 		n = mk_serial_write(buf, CHUNK);
 		queued += n;
 		last = tx->bytes;
+		if (port->blocking) {
+			while (tx->bytes == before && mk_ticks <= end)
+				(void)mk_udi_poll();
+			break;
+		}
 		mk_udi_run(5);
 		if (n || tx->bytes != last)
 			idle = mk_ticks;
