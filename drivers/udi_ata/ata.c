@@ -2011,10 +2011,12 @@ unmask_check(ata_rdata_t *rd)
 	udi_pio_trans(unmask_done, rd->cfg_gcb, rd->cfg, 1, NULL, rd->cfgmem);
 }
 
+/* a request that came during the Status read goes on */
 static void
 clear_done(ata_chan_t *ch, udi_status_t st, udi_ubit16_t rc)
 {
-	(void)ch; (void)st; (void)rc;
+	(void)st; (void)rc;
+	next_request(ch);
 }
 
 static void
