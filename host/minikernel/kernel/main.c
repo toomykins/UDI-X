@@ -53,6 +53,8 @@ kmain(mk_u32 mbi_pa)
 	const struct mb_info *mbi = (const struct mb_info *)(mk_uptr)mbi_pa;
 	const char *option = boot_option(mbi);
 	int pc = strlen(option) == 5 && !memcmp(option, "mk=pc", 5);
+#elif defined(__aarch64__)
+	int i;
 #endif
 	mk_u64 t0;
 	int fails;
@@ -75,6 +77,14 @@ kmain(mk_u32 mbi_pa)
 #ifdef __x86_64__
 	if (pc)
 		mk_pc_devices();
+#elif defined(__aarch64__)
+	/* Only the HD Audio boot uses -icount with sleep disabled. */
+	for (i = 0; i < mk_pci_count(); i++) {
+		const mk_pci_dev_t *p = mk_pci_dev(i);
+
+		if (p->cls == 4 && p->sub == 3)
+			mk_arm64_poll_idle = 1;
+	}
 #endif
 
 	t0 = mk_ticks;

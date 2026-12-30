@@ -52,6 +52,7 @@ void	mk_arm64_fault(const struct fault_frame *f, mk_u64 vec)
 	__attribute__((noreturn));
 
 volatile mk_u64 mk_ticks;
+int mk_arm64_poll_idle;
 static volatile mk_u32 pending;		/* fired, not yet taken */
 static mk_u32 claimed;			/* lines with an owner */
 static mk_u32 held;			/* masked until mk_irq_unmask() */
@@ -279,8 +280,18 @@ mk_irq_count(int line)
 void
 mk_idle(void)
 {
-	mk_u64 prev = irq_save();
+	mk_u64 prev;
 
+	/* QEMU 8.2 can stall at WFI with -icount sleep=off. Keep the
+	 * instruction clock moving until a timer or device IRQ arrives. */
+	if (mk_arm64_poll_idle) {
+		mk_u64 start = mk_ticks;
+
+		while (!pending && mk_ticks == start)
+			__asm__ __volatile__("yield");
+		return;
+	}
+	prev = irq_save();
 	if (pending == 0) {
 		mk_io_fence();
 		__asm__ __volatile__("wfi" ::: "memory");

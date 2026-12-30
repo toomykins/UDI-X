@@ -242,9 +242,11 @@ on the left channel and resampling from 44.1 kHz. No host sound device
 is opened. Capture and jack events are untested.
 
 The default model is `intel-hda` (ICH6). Use
-`MK_HDA_MODEL=ich9-intel-hda make check-hda` to test ICH9. Playback
-uses real time. If the host stalls long enough to exhaust the guest's
-buffers, the sample comparison can fail.
+`MK_HDA_MODEL=ich9-intel-hda make check-hda` to test ICH9. This boot uses
+QEMU instruction counting (`-icount shift=3,sleep=off`) so a pause on the
+host cannot drain the audio buffers while the guest is stopped. On AArch64
+the idle loop waits for interrupts with `yield` during this boot because
+QEMU 8.2 can stall at `wfi` with that clock setting.
 
 ## USB hot-plug
 

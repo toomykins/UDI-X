@@ -15,6 +15,8 @@
 #define VIRT_MMIO_END VIRT_IO
 #define PCI_IRQ       8           /* logical lines 8..11 map to GIC IDs 35..38 */
 
+extern int mk_arm64_poll_idle;
+
 static __inline__ void mk_io_fence(void)
 {
 	__asm__ __volatile__("dsb sy" ::: "memory");

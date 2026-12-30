@@ -161,6 +161,9 @@ EOF
   DEV="-object rng-random,id=rng0,filename=$RUN/source.bin -device virtio-rng-pci,rng=rng0"
 fi
 if [ "$SET" = hda ]; then
+  # Drive the codec and guest from the same instruction clock. A pause on
+  # a busy host must not consume samples while the guest cannot refill DMA.
+  OPTIONS="$OPTIONS -icount shift=3,sleep=off"
   # An output-only codec plays into a WAV file. No host sound device is opened.
   rm -f "$RUN/hda.wav"
   DEV="-audiodev wav,id=wav0,path=$RUN/hda.wav,out.frequency=48000,out.channels=2,out.format=s16"
