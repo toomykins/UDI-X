@@ -148,6 +148,7 @@
 #define ATA_CB_INTR		2
 #define ATA_CB_INTR_EVENT	3
 #define ATA_CB_GCB		4
+#define ATA_CB_INTR_DETACH	5
 
 /* ---- tunables -------------------------------------------------------- */
 
@@ -723,6 +724,7 @@ typedef struct ata_rdata {
 	udi_scsi_bind_cb_t *unbind_wait[ATA_NDEV];
 	udi_mgmt_cb_t	*dmgmt_cb;	/* UNBIND waiting for the flush */
 	udi_ubit8_t	fl_dev;
+	udi_ubit8_t	ub_ch;		/* then: next channel to silence */
 	udi_enumerate_cb_t *enum_new;
 	udi_ubit8_t	enum_pos;
 } ata_rdata_t;
@@ -736,6 +738,7 @@ static void probe_step(ata_chan_t *ch);
 static void attach_done(ata_rdata_t *rd);
 static void unmask_check(ata_rdata_t *rd);
 static void unbind_flush(ata_rdata_t *rd);
+static void unbind_quiet(ata_rdata_t *rd);
 static void tick_run(ata_rdata_t *rd);
 
 /* ---- small helpers ------------------------------------------------------- */
@@ -1993,6 +1996,8 @@ unmask_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st,
 
 	(void)buf; (void)st; (void)result;
 	rd->cfg_busy = FALSE;
+	if (rd->dmgmt_cb != NULL)
+		unbind_flush(rd);
 }
 
 /* native mode: INTx back on once every channel has read its Status */
@@ -2011,7 +2016,7 @@ unmask_check(ata_rdata_t *rd)
 	udi_pio_trans(unmask_done, rd->cfg_gcb, rd->cfg, 1, NULL, rd->cfgmem);
 }
 
-/* a request that came during the Status read goes on */
+/* a request (or the unbind) that came during the Status read goes on */
 static void
 clear_done(ata_chan_t *ch, udi_status_t st, udi_ubit16_t rc)
 {
@@ -2245,11 +2250,10 @@ unbind_flush_done(sat_req_t *rq, int r)
 	unbind_flush(rd);
 }
 
-/* UNBIND: write back the caches of disks written to, then ack */
+/* UNBIND: write back the caches of disks written to, then leave the bus */
 static void
 unbind_flush(ata_rdata_t *rd)
 {
-	udi_mgmt_cb_t *cb;
 	ata_dev_t *d;
 	ata_chan_t *ch;
 
@@ -2273,11 +2277,54 @@ unbind_flush(ata_rdata_t *rd)
 		cmd_start(ch);
 		return;
 	}
-	cb = rd->dmgmt_cb;
-	if (cb == NULL)
+	unbind_quiet(rd);
+}
+
+static void
+unbind_quieted(ata_chan_t *ch, udi_status_t st, udi_ubit16_t rc)
+{
+	(void)st; (void)rc;
+	ch->rd->ub_ch++;
+	unbind_quiet(ch->rd);
+}
+
+static void
+detach_cb_got(udi_cb_t *gcb, udi_cb_t *new_cb)
+{
+	udi_intr_detach_cb_t *d = UDI_MCB(new_cb, udi_intr_detach_cb_t);
+
+	new_cb->context = gcb->context;
+	d->interrupt_idx = 0;
+	udi_intr_detach_req(d);
+}
+
+/*
+ * UNBIND, after the flushes: set nIEN on each channel, detach the
+ * interrupt and unbind from the bridge.  Whatever is still in flight
+ * (a Status read, the unmask) calls again when it is over.
+ */
+static void
+unbind_quiet(ata_rdata_t *rd)
+{
+	ata_chan_t *ch;
+
+	if (rd->ub_ch < ATA_NCH) {
+		ch = rd->ch[rd->ub_ch];
+		if (ch->busy)
+			return;
+		ch->devctl = DC_NIEN;
+		mset(ch, M_DEVCTL, DC_NIEN);
+		ch_run(ch, ch->ctl, 1, unbind_quieted);
 		return;
-	rd->dmgmt_cb = NULL;
-	udi_devmgmt_ack(cb, 0, UDI_OK);
+	}
+	if (rd->ub_ch > ATA_NCH || rd->masked || rd->cfg_busy)
+		return;
+	rd->ub_ch++;
+	if (rd->intr_attached)
+		udi_cb_alloc(detach_cb_got, rd->bind_gcb, ATA_CB_INTR_DETACH,
+			     rd->bind_gcb->channel);
+	else
+		udi_bus_unbind_req(UDI_MCB(rd->bind_gcb, udi_bus_bind_cb_t));
 }
 
 static void
@@ -2299,14 +2346,13 @@ ata_devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t op, udi_ubit8_t parent_id)
 	}
 	rd->dmgmt_cb = cb;
 	rd->fl_dev = 0;
+	rd->ub_ch = 0;
 	unbind_flush(rd);
 }
 
 /*
- * Free what the driver allocated.  The interrupt attachment stays: the
- * reference bridge mapper's intr_detach_req takes the cb's context as the
- * attachment (it is the child context), so it cannot be used; the
- * preprocessing handle stays mapped with it.
+ * Free what the driver allocated.  The bridge unmapped the preprocessing
+ * handle when the interrupt was detached.
  */
 static void
 ata_final_cleanup_req(udi_mgmt_cb_t *cb)
@@ -2349,6 +2395,15 @@ ata_final_cleanup_req(udi_mgmt_cb_t *cb)
 		udi_cb_free(rd->cfg_gcb);
 	if (rd->tick_gcb != NULL)
 		udi_cb_free(rd->tick_gcb);
+	/* The environment closes only bind channels by itself. */
+	if (rd->intr_channel != UDI_NULL_CHANNEL)
+		udi_channel_close(rd->intr_channel);
+	if (rd->buf_path != UDI_NULL_BUF_PATH)
+		udi_buf_path_free(rd->buf_path);
+	if (rd->bind_gcb != NULL) {
+		udi_dma_constraints_free(rd->constraints);
+		udi_cb_free(rd->bind_gcb);
+	}
 	udi_final_cleanup_ack(cb);
 }
 
@@ -2738,13 +2793,22 @@ bind_event_cb(udi_cb_t *gcb, udi_cb_t *new_cb)
 static void
 ata_bus_unbind_ack(udi_bus_bind_cb_t *cb)
 {
-	(void)cb;
+	ata_rdata_t *rd = UDI_GCB(cb)->context;
+	udi_mgmt_cb_t *m = rd->dmgmt_cb;
+
+	rd->dmgmt_cb = NULL;
+	udi_debug_printf("ata: unbound\n");
+	udi_devmgmt_ack(m, 0, UDI_OK);
 }
 
 static void
 ata_intr_detach_ack(udi_intr_detach_cb_t *cb)
 {
+	ata_rdata_t *rd = UDI_GCB(cb)->context;
+
 	udi_cb_free(UDI_GCB(cb));
+	rd->intr_attached = FALSE;
+	udi_bus_unbind_req(UDI_MCB(rd->bind_gcb, udi_bus_bind_cb_t));
 }
 
 /* ---- init tables ----------------------------------------------------------- */
@@ -2804,6 +2868,8 @@ static udi_cb_init_t ata_cb_init_list[] = {
 	{ ATA_CB_BUS_BIND, ATA_META_BUS, UDI_BUS_BIND_CB_NUM, 0, 0, NULL },
 	{ ATA_CB_INTR, ATA_META_BUS, UDI_BUS_INTR_ATTACH_CB_NUM, 0, 0, NULL },
 	{ ATA_CB_INTR_EVENT, ATA_META_BUS, UDI_BUS_INTR_EVENT_CB_NUM, 0, 0,
+	  NULL },
+	{ ATA_CB_INTR_DETACH, ATA_META_BUS, UDI_BUS_INTR_DETACH_CB_NUM, 0, 0,
 	  NULL },
 	{ 0 }
 };
