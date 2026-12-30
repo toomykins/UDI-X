@@ -1406,7 +1406,6 @@ got_attach(udi_cb_t *gcb, udi_cb_t *new_cb)
 	a->interrupt_idx = 0;
 	a->min_event_pend = 2;
 	a->preprocessing_handle = rd->intr_pio;
-	rd->intr_pio = UDI_NULL_PIO_HANDLE;
 	udi_intr_attach_req(a);
 }
 
@@ -1459,6 +1458,7 @@ intr_attach_ack(udi_intr_attach_cb_t *cb, udi_status_t st)
 		return;
 	}
 	rd->intr_attached = TRUE;
+	rd->intr_pio = UDI_NULL_PIO_HANDLE;	/* the bridge's now */
 	udi_cb_alloc(got_event_cb, rd->bus_gcb, CB_INTR_EVENT, rd->intr_channel);
 }
 
