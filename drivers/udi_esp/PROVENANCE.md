@@ -43,7 +43,9 @@ Never tested on real hardware.
   the bus, so other targets report a unit attention.
 * Data passes through a 16 KiB buffer.
 * Targets 0 to 6 and LUNs 0 to 7 are scanned once, at bind. No hot-plug. The
-  adapter's own ID is 7. The settings EEPROM of the DC-390 is not read.
+  adapter's own ID is 7. The settings EEPROM of the DC-390 is not read. A
+  device with fewer than the 36 bytes of INQUIRY data that SCSI-2 requires is
+  ignored.
 * `udi_scsi_ctl_req` (aborts and resets by the client) is not supported.
 
 ## Not exercised
