@@ -1,17 +1,24 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /* Copyright (c) 2026 the UDI-X port authors. */
 
-/* udi_sunxi_wdt against the H3's watchdog on orangepi-pc. The model counts in
- * virtual time, so the test sees when it expires. */
+/* udi_sunxi_wdt against the H3's watchdog on orangepi-pc and the A10's on
+ * cubieboard. The model counts in virtual time, so the test sees when it
+ * expires. */
 #include <udi.h>
 #define UDI_X_WDT_VERSION 0x091
 #include <udi_x_wdt.h>
+#include "boards/cubieboard.h"
 #include "boards/orangepi-pc.h"
 #include "qt_wdt.h"
 
-#define BASE	(H3_TIMER + 0xa0)
-#define CFG	(BASE + 0x14)
-#define MODE	(BASE + 0x18)
+#define H3_WDT_CFG	(H3_TIMER + 0xb4)
+#define H3_WDT_MODE	(H3_TIMER + 0xb8)
+
+/* The H3's block has the interval in bits 7:4 and a register that selects a
+ * reset. In the A10's the interval is in bits 6:3 and bit 1 selects it. */
+static bool a10(void) { return qt_case->board != &orangepi_pc; }
+static uint32_t running(unsigned code) { return a10() ? code << 3 | 3 : code << 4 | 1; }
+static bool resets(void) { return a10() || qt_read(H3_WDT_CFG, 4, QT_LITTLE) == 1; }
 
 static struct qt_wdt_state request(unsigned op, unsigned ms)
 {
@@ -22,7 +29,7 @@ static struct qt_wdt_state request(unsigned op, unsigned ms)
 	return s;
 }
 
-static uint32_t mode(void) { return (uint32_t)qt_read(MODE, 4, QT_LITTLE); }
+static uint32_t mode(void) { return (uint32_t)qt_read(a10() ? A10_WDT + 4 : H3_WDT_MODE, 4, QT_LITTLE); }
 
 /* The next expiry comes so long after the given time. */
 static void expires(uint64_t since, unsigned ms)
@@ -54,12 +61,12 @@ static void watchdog(void)
 		start = qt_now();
 		s = request(UDI_X_WDT_START, timeouts[i].ask);
 		qt_check(s.status == UDI_OK && s.running && s.timeout_ms == timeouts[i].get &&
-			 mode() == (timeouts[i].code << 4 | 1) && qt_read(CFG, 4, QT_LITTLE) == 1,
+			 mode() == running(timeouts[i].code) && resets(),
 			 "START %u ms: %u ms in effect, mode 0x%x", timeouts[i].ask, s.timeout_ms, mode());
 		expires(start, timeouts[i].get);
 	}
 	qt_check(request(UDI_X_WDT_START, 16001).status != UDI_OK &&
-		 request(UDI_X_WDT_SET_TIMEOUT, 16001).status != UDI_OK && mode() == 0xb1,
+		 request(UDI_X_WDT_SET_TIMEOUT, 16001).status != UDI_OK && mode() == running(11),
 		 "a timeout out of range is refused");
 
 	request(UDI_X_WDT_START, 2000);
@@ -71,6 +78,12 @@ static void watchdog(void)
 	}
 	qt_check(!qt_qmp_event("WATCHDOG"), "it does not expire while it is pinged");
 	expires(start, 2000);
+
+	qt_run(1000000);	/* QEMU holds events back that come within a second */
+	start = qt_now();
+	s = request(UDI_X_WDT_RESET_NOW, 0);
+	qt_check(s.status == UDI_OK && mode() == running(0) && resets(), "RESET_NOW sets the shortest time");
+	expires(start, 500);
 
 	request(UDI_X_WDT_START, 1000);
 	s = request(UDI_X_WDT_STOP, 0);
@@ -85,8 +98,10 @@ static void watchdog(void)
 	expires(start, 3000);
 }
 
+#define CASE(case_name, on, device) { .name = case_name, .board = &on, .devices = QT_DEVICES(&device), \
+				      .run = watchdog, .max_step_us = 10000 }
 const struct qt_case qt_cases[] = {
-	{ .name = "watchdog", .board = &orangepi_pc, .devices = QT_DEVICES(&h3_wdt), .run = watchdog,
-	  .max_step_us = 10000 },
+	CASE("watchdog", orangepi_pc, h3_wdt),
+	CASE("a10", cubieboard, a10_wdt),
 	{0}
 };

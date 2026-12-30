@@ -1,19 +1,19 @@
 #
-# drivers/udi_sunxi_wdt/udiprops.txt -- Allwinner A31 / H3 watchdog: a
+# drivers/udi_sunxi_wdt/udiprops.txt -- Allwinner A10 / A31 / H3 watchdog: a
 # platform bus child (udi_bridge metalanguage; register set 0 = the
 # node's reg[0], 32-bit MMIO; interrupt not used) and a udi_x_wdt
 # provider (0x091 draft, one child).
 #
-# The H3's wdt0 node says only "allwinner,sun6i-a31-wdt".  The A10/A20
-# (sun4i-a10-wdt) layout differs (no key, MODE at 0x04) and D1 needs a
-# key in MODE/CFG; neither is listed.
+# The H3's wdt0 node says only "allwinner,sun6i-a31-wdt".  The A20's
+# and the R40's say only "allwinner,sun4i-a10-wdt" (MODE at 0x04, no CFG).
+# The D1 needs a key in MODE/CFG and is not listed.
 #
 # Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
 #
 properties_version 0x101
 message 1 UDI-X
 message 2 https://github.com/toomykins/udi-x
-message 3 Allwinner A31/H3 watchdog
+message 3 Allwinner A10/A31/H3 watchdog
 supplier 1
 contact 2
 name 3
@@ -30,6 +30,8 @@ parent_bind_ops 1 0 1 1	# platform bus: region 0, ops 1, bind cb 1
 child_bind_ops 2 0 2	# udi_x_wdt provider: one child
 message 101 Allwinner A31/H3 watchdog (allwinner,sun6i-a31-wdt)
 device 101 1 bus_type string platform compatible string allwinner,sun6i-a31-wdt
+message 102 Allwinner A10/A20/R40 watchdog (allwinner,sun4i-a10-wdt)
+device 102 1 bus_type string platform compatible string allwinner,sun4i-a10-wdt
 module sxiwdt
 region 0
 source_files sxiwdt.c
