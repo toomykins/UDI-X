@@ -1,0 +1,6 @@
+# The format is in groups/README.md.
+archs     x86_64 rv64 arm64
+variants  corrupt
+package   udi_pcnet
+category  Networking and radio
+history   QEMU raw frames both ways, filters, overrun, restarts
