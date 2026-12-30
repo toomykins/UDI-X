@@ -35,7 +35,9 @@ make check
 ```
 
 The [minikernel](host/minikernel/README.md) runs **229 guest checks in
-23 QEMU boots** on x86-64. Look for 23 `RUN-QEMU` passes. It exercises
+23 QEMU boots** on x86-64, and then the
+[drop-in test groups](host/minikernel/groups/README.md). Each boot must
+end in a `RUN-QEMU` pass. It exercises
 storage, networking, USB hot-plug, input, entropy, display, audio,
 serial ports and a real-time clock. Host checks include disk contents,
 screenshots, audio samples and both directions of serial traffic.
@@ -88,6 +90,7 @@ Only `check-ata` and `check-pc` are exclusive to x86-64.
 | `make check-ramdisk` | Test four software disks through the block interface | Same as the corresponding kernel build |
 | `make check-ata` | Test PIIX IDE disks and ATAPI drives | x86-64 guest and sparse file support |
 | `make check-pc` | Test PS/2 keyboard, mouse and CMOS clock | x86-64 guest |
+| `make check-group GROUP=edu` | Build and boot one [drop-in test group](host/minikernel/groups/README.md) | Same as the corresponding kernel build |
 | `make usb-models` | Test six simulated USB controllers and peripherals in isolation | GCC or Clang with ASan and UBSan |
 | `make drivers` | Check the inventory, draft interface versions and layouts, then compile default drivers and their variants for x86-64 and i686 | GCC with 32-bit target support |
 | `UDI_VARIANTS=1 sh tests/freestanding.sh arm64` | Cross-compile the full driver collection and variants | AArch64 GCC and binutils |

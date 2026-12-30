@@ -19,8 +19,10 @@ awk, grep, Python 3 and `qemu-system-x86_64` with its standard PC firmware.
 The run uses software emulation and QEMU user networking. It needs no root
 privileges, hardware passthrough, guest OS image or external code checkout.
 
-With the default stress settings, expect **23 boots and 229 guest checks**
-on x86-64. The RV64 and AArch64 targets each run **21 boots and 202 checks**.
+With the default stress settings, the groups below take **23 boots and 229
+guest checks** on x86-64, and **21 boots and 202 checks** each on RV64 and
+AArch64. `make check` also boots the drop-in groups, the directories in
+`host/minikernel/groups/`. `DRIVERS.md` in the full tree lists them.
 Each boot must report zero failed checks and a matching `RUN-QEMU` pass.
 The launcher also checks guest exit status and validates the disk images.
 
@@ -51,7 +53,11 @@ Read the serial logs in `build/minikernel/run-<group>/boot.log`. After
 building, run `sh host/minikernel/run-qemu.sh <group>` to repeat one
 group. The `all` group runs just the first boot. Use `virtio`, `em` or
 `ahci` for a subset of that boot. Rebuild with `make check` after editing
-sources.
+sources. It compiles only what changed.
+
+A new test should be a drop-in group. It needs no change to the kernel, the
+build script or the launcher. See `host/minikernel/groups/README.md`.
+`make check-group GROUP=edu` builds and boots one such group quickly.
 
 | Driver | Emulated device | Checks |
 |---|---|---|
@@ -321,6 +327,8 @@ The x86-64 guest uses multiboot, firmware-assigned BARs and the PC PIC.
   console, interrupts and PCI enumeration. Start with `test.c` for test
   selection and USB Ethernet. Individual device groups have their own
   test files, including `display.c`, `vioscsi.c` and `pc.c`.
+* `host/minikernel/groups/edu/` is the smallest complete test, with its
+  driver in `drivers/udi_edu/`.
 * `host/minikernel/run_qmp.py` drives input and USB device changes over QMP.
 * `host/minikernel/osdep/` supplies host services to the common UDI runtime.
 * `host/minikernel/mapper/` exposes the class interfaces to the tests.

@@ -182,7 +182,9 @@ The [build script](host/minikernel/build.sh) compiles the chosen drivers
 and invokes [gen_sprops.py](tools/gen_sprops.py) to generate a static
 module table. The image contains the environment, interface libraries,
 bridge, class mappers and drivers. Adding a package to `drivers/` alone
-does not link it into this image.
+does not link it into this image. A
+[drop-in test group](host/minikernel/groups/README.md) does, for the boots
+of that group.
 
 At boot, [kmain](host/minikernel/kernel/main.c) initializes memory, interrupts
 and PCI before calling [mk_udi_start](host/minikernel/osdep/mk_osdep.c).

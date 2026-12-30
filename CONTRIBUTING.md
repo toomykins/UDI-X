@@ -17,6 +17,7 @@ The `check-pc` and `check-ata` targets run on x86-64 only.
 |---|---|
 | Portable driver or interface | `make drivers` and `UDI_VARIANTS=1 sh tests/freestanding.sh arm64` |
 | Runtime, storage, network or minikernel | `make check`, `make check-rv64` and `make check-arm64` |
+| Driver with a [drop-in test group](host/minikernel/groups/README.md) | `make check-group GROUP=NAME`, also with `-rv64` and `-arm64` |
 | Virtio driver or transport | `make check-virtio` |
 | Virtio SCSI fault handling | `make check-vioscsi-errors` |
 | Display | `make check-display` |
@@ -50,13 +51,17 @@ checks and why. Include the first failing log section for a regression.
 3. Record hardware references, source origins, upstream revisions, notices
    and test limits in `PROVENANCE.md`. Explain which code was ported and
    which documents supplied hardware facts. Keep firmware out of the tree.
-4. Add the package to [the inventory generator](tools/driver_matrix.py).
+4. Add a focused test, including an error or removal path where possible.
+   For a device that QEMU emulates this is a
+   [drop-in group](host/minikernel/groups/README.md), a new directory that
+   also puts the package in the driver list.
+   Record the exact hardware revision and profile if you tested a board.
+5. Add a package without such a group to
+   [the inventory generator](tools/driver_matrix.py).
    Leave public coverage at compile only until a test in this tree
    exercises it. Record earlier runs and board observations separately,
    including the profile and limits of each result.
    Run `make inventory` and include the generated [driver list](DRIVERS.md).
-5. Add a focused test, including an error or removal path where possible.
-   Record the exact hardware revision and profile if you tested a board.
 
 For a new draft interface, document its version, control-block ownership
 and completion rules. Check the [catalogue](META_CATALOGUE.md) and update
