@@ -198,8 +198,7 @@ bool qt_report(bool ok, const char *format, ...) __attribute__((format(printf, 2
 void qt_log(const char *format, ...) __attribute__((format(printf, 1, 2)));
 void qt_fatal(const char *format, ...) __attribute__((format(printf, 1, 2), noreturn));
 /* Whether this is the fault to demonstrate. test.conf lists the names. The
- * host itself has two: no-interrupts delivers none, and corrupt-dma changes a
- * bit in each buffer that a device filled. */
+ * host itself has one: no-interrupts delivers none. */
 bool qt_fault(const char *name);
 
 /* Interrupts delivered to the driver so far, for one device or all (NULL). */

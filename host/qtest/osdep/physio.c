@@ -592,8 +592,6 @@ void osdep_dma_buf_unmap(struct _udi_dma_handle *dma)
 		if (n > dma->dma_maplen)
 			n = dma->dma_maplen;
 	}
-	if (n && qt_fault("corrupt-dma"))
-		*(udi_ubit8_t *)os->bounce ^= 1;
 	if (n && backed(buf) < base + n) {
 		/* A receive buffer of which only the size is reserved. */
 		void *data = osdep_mem_alloc(n, UDI_MEM_NOZERO, UDI_WAITOK);

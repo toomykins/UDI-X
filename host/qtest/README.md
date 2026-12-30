@@ -145,11 +145,10 @@ optional. The label is "QEMU qtest" by itself. Whoever merges runs
 
 `make check-qtest-faults` runs each `fault` line and passes if a check fails.
 A crash or a timeout does not count. Change the data under test, such as a bit
-on the medium or on the wire, not the outcome of `qt_check`. Two faults are
-built in: `no-interrupts` keeps all interrupts from the drivers, and
-`corrupt-dma` changes a bit in each `udi_buf_t` that a device filled.
-`no-interrupts` finds tests that pass thanks to a driver's fallback timer. It
-needs a check on `qt_interrupts()` or on the virtual time an operation took.
+on the medium or on the wire, not the outcome of `qt_check`. One
+fault is built in: `no-interrupts` keeps all interrupts from the drivers. It
+finds tests that pass thanks to a driver's fallback timer, and needs a check on
+`qt_interrupts()` or on the virtual time an operation took.
 
 ## Clients
 
@@ -277,7 +276,8 @@ boards and `10m50-ghrd`. The host stops with "is not shared" if you
 forget it. The machines that need nothing report a `default-ram-id` in the
 QMP command `query-machines`.
 
-Leave `.ram_size` 0 if no driver needs DMA memory.
+Leave `.ram_size` 0 if no driver needs DMA memory. No driver in the tree uses
+`udi_dma_buf_map` yet, so this host's version of it is untested.
 
 If the device sits behind an IOMMU, use its reset state if that passes
 addresses through, or program it in `.setup`.
