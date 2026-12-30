@@ -27,7 +27,8 @@ int	mk_gio_start(int unit, int slot, unsigned op, unsigned long offset,
  * *actual the length of the returned buffer. Frees the slot. */
 int	mk_gio_done(int unit, int slot, unsigned *status, unsigned long *actual);
 
-/* One request in slot 0, start to end: the UDI status, or one of these. */
+/* One request in slot 0, start to end: the UDI status, or one of these. After
+ * a timeout the slot stays in use until the driver answers, and buf is free. */
 #define MK_GIO_FAILED	0xFFFFFFFFU	/* not accepted */
 #define MK_GIO_TIMEOUT	0xFFFFFFFEU	/* no answer within ms */
 #define MK_GIO_SHORT	0xFFFFFFFDU	/* acknowledged with another length */

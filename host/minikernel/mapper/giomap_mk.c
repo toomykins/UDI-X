@@ -25,6 +25,7 @@ typedef struct {
 	unsigned long offset, len, actual;
 	udi_ubit8_t *data;
 	unsigned status;
+	int late;			/* mk_gio() gave up: data may be gone */
 } slot_t;
 
 /* The answers have to outlive the region. */
@@ -104,7 +105,7 @@ start(udi_cb_t *gcb)
 	region_t *r = gcb->context;
 	slot_t *s = gcb->initiator_context;
 
-	if (s->len == 0)
+	if (s->len == 0 || s->late)
 		issue(gcb, NULL);
 	else
 		UDI_BUF_ALLOC(issue, gcb, s->data, s->len, r->path);
@@ -127,6 +128,7 @@ mk_gio_start(int unit, int slot, unsigned op, unsigned long offset, void *buf,
 	s->offset = offset;
 	s->data = buf;
 	s->len = len;
+	s->late = 0;
 	region_callback(UDI_GCB(s->cb), start);
 	return 0;
 }
@@ -159,8 +161,10 @@ mk_gio(int unit, unsigned op, unsigned long offset, void *buf, unsigned long len
 	if (mk_gio_start(unit, 0, op, offset, buf, len) != 0)
 		return MK_GIO_FAILED;
 	while (!mk_gio_done(unit, 0, &status, &actual)) {
-		if (mk_ticks >= end)
+		if (mk_ticks >= end) {
+			units[unit].slot[0].late = 1;
 			return MK_GIO_TIMEOUT;
+		}
 		if (!mk_udi_poll())
 			mk_idle();
 	}
@@ -178,14 +182,14 @@ complete(udi_gio_xfer_cb_t *cb, udi_status_t status)
 	s->status = status;
 	s->actual = buf != NULL ? buf->buf_size : 0;
 	if (buf != NULL) {
-		if (status == UDI_OK && (s->op & UDI_GIO_DIR_READ))
+		if (status == UDI_OK && (s->op & UDI_GIO_DIR_READ) && !s->late)
 			udi_buf_read(buf, 0, s->actual < s->len ? s->actual : s->len,
 				     s->data);
 		udi_buf_free(buf);
 		cb->data_buf = NULL;
 	}
 	s->cb = cb;
-	s->state = DONE;
+	s->state = s->late ? FREE : DONE;
 }
 
 static void xfer_ack(udi_gio_xfer_cb_t *cb) { complete(cb, UDI_OK); }
