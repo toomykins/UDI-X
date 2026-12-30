@@ -97,6 +97,27 @@ size_bars(mk_pci_dev_t *d)
 	mk_pci_write(d->bdf, 0x04, 2, cmd);
 }
 
+/*
+ * PIIX4's power management function decodes its 16 SMBus registers through
+ * SMBBA (90h) and SMBHSTCFG (D2h) in configuration space. It has no BARs, so
+ * a UDI driver could not name them. Show them as BAR 4, where the later Intel
+ * chipsets have the same registers.
+ */
+static void
+piix4_smbus(mk_pci_dev_t *d)
+{
+	mk_u32 smbba;
+
+	if (d->vendor != 0x8086 || d->device != 0x7113)
+		return;
+	smbba = mk_pci_read(d->bdf, 0x90, 4);
+	if (!(smbba & 1) || !(mk_pci_read(d->bdf, 0xD2, 1) & 1))
+		return;					/* not set up */
+	d->bar[4].io = 1;
+	d->bar[4].base = smbba & 0xFFF0;
+	d->bar[4].size = 16;
+}
+
 static void
 report(const mk_pci_dev_t *d)
 {
@@ -152,6 +173,7 @@ mk_pci_scan(void)
 					 (mk_u8)mk_pci_read(bdf, 0x3C, 1) : 0xFF;
 				if ((mk_pci_read(bdf, 0x0E, 1) & 0x7F) == 0)
 					size_bars(d);
+				piix4_smbus(d);
 				if (fn == 0 && !(mk_pci_read(bdf, 0x0E, 1) & 0x80))
 					break;		/* single-function */
 			}
