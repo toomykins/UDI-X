@@ -590,7 +590,8 @@ unbind(void)
 	    rd32(shared) != DS_MAGIC_VALUE)
 		return mk_fail("vmxnet3 unbind: %lu interrupts, events %x",
 			       mk_irq_count(dev[1]->irq) - irqs, shared[DS_EVENTS]);
-	return mk_pass("vmxnet3 unbound twice, once with 7 frames waiting");
+	return mk_pass("vmxnet3 unbound twice, once with 7 frames waiting, %lu interrupts on the line",
+		       irqs);
 }
 
 static void

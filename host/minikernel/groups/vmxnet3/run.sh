@@ -12,6 +12,18 @@ DRIVE=drive.py
 # drive.py damages one byte of a frame. The guest has to notice.
 [ "$VARIANT" != corrupt ] || GUEST_FAILS=1
 
+# Both adapters are asked at every interrupt of their line, and mostly one has
+# raised it. If they claimed what is not theirs, the sum would be twice the
+# line's count.
+shares() {
+  sed -n 's/^udi_vmxnet3: unbound: .* bad, \([0-9]*\) interrupts.*/claimed \1/p
+    s/^PASS: vmxnet3 unbound twice.* \([0-9]*\) interrupts on the line.*/line \1/p' "$RUN/log" |
+    awk '$1 == "line" { line = $2 } $1 == "claimed" { sum += $2; n++; if ($2 == 0) none = 1 }
+      END { printf "claimed %d of %d interrupts\n", sum, line
+        exit !(n == 2 && !none && line && sum < line * 3 / 2) }' ||
+    fail "interrupts of the other adapter claimed, or none"
+}
+
 prepare() { rm -f "$RUN/wire"; }
 
 verify() {
@@ -31,4 +43,5 @@ verify() {
   count "^udi_vmxnet3: completion of idle receive descriptor " 1 "bad completions"
   count "^udi_vmxnet3: reset\$" 4 "resets"
   want "^udi_vmxnet3: unbound: .* 8 dropped, 3 bad, .* 4 resets\$" "unbind of the second adapter"
+  shares
 }
