@@ -1,0 +1,6 @@
+# The devices exist on the PC boards only: PIIX4_PM on pc, ICH9-SMB on q35.
+archs     x86_64
+variants  q35 smi corrupt
+package   udi_i801
+category  Platform, serial and time
+history   QEMU SMBus EEPROM, BMC and I2C echo

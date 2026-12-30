@@ -1,0 +1,4 @@
+# PIIX4 only: the timeout needs a controller that is polled.
+archs     x86_64
+package   udi_i801
+category  Platform, serial and time
