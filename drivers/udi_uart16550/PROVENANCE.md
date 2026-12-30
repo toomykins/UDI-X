@@ -46,3 +46,29 @@ No DMA or DesignWare USR access is required.
 The tegra cases in run-dt-tests.sh exercise this policy over QEMU's
 Orange Pi 16550 model. They do not validate actual Tegra FIFO behaviour,
 break handling, clock routing or pad access.
+
+## PCI cards with several ports
+
+`pci-multi.txt` binds QEMU's `pci-serial-2x` (1b36:0003) and `pci-serial-4x`
+(1b36:0004). The facts come from QEMU's `docs/specs/pci-serial.rst`: 16550As
+of 8 registers each, one after the other in I/O BAR 0, and one INTA. QEMU's
+`hw/char/serial-pci-multi.c` was read to confirm that INTA is the OR of the
+ports' interrupts. No code was taken from it.
+
+* One region serves the card, with one state block per port. Each port is a
+  child with its number in `address_locator`.
+* The interrupt preprocessing reads every IIR, sets IER to 0 on each port
+  with something pending, and reports the ports as a bit mask. If there is
+  none, the interrupt is left to the other devices on the line.
+* A port that fails the loopback test is left out. The card binds if at least
+  one port answers.
+* `multi_cards[]` in `uart.c` gives the number of ports per PCI ID. Real
+  multiport cards often have other register layouts, clocks or
+  interrupt registers. None is listed.
+
+Tested with QEMU 8.2.2 on x86-64 (`pc` and `q35`), RV64 and AArch64 (`virt`)
+by the drop-in group
+[`uart16550-multi`](../../host/minikernel/groups/uart16550-multi/README.md).
+Missing ports were only tried by changing the driver for a moment, as QEMU's
+cards always have them all. The platform bus shares the reworked bind and
+unbind code, and in this tree it is only compiled.

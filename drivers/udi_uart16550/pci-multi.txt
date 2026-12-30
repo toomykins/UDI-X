@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# drivers/udi_uart16550/pci-multi.txt -- the same driver for PCI cards with
+# several serial ports.
+#
+# QEMU's pci-serial-2x and pci-serial-4x: I/O BAR 0 holds two or four 16550As,
+# 8 registers each, with the PC's 1.8432 MHz clock. They share INTA. Each port
+# is a child, and its address_locator is the port number from 0. The number of
+# ports comes from multi_cards[] in uart.c, so a new card needs a line there
+# as well. pci.txt has the single-port card. A host can load both.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 PCI multiport serial card (16550 family)
+supplier 1
+contact 2
+name 3
+shortname udi_uart_multi
+release 4 0.1
+message 4 0.1
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_serial 0x091
+meta 1 udi_bridge
+meta 2 udi_x_serial
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_serial provider: one child per port
+message 101 QEMU 2-port PCI serial card (pci-serial-2x)
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x1b36 pci_device_id ubit32 0x0003
+message 102 QEMU 4-port PCI serial card (pci-serial-4x)
+device 102 1 bus_type string pci pci_vendor_id ubit32 0x1b36 pci_device_id ubit32 0x0004
+module udi_uart
+region 0
+source_files uart.c

@@ -16,7 +16,9 @@
  *         clock (plat_clock_frequency); the trans lists are copied and
  *         rewritten for them at bind (plat_rewrite), the divisors are
  *         computed from the clock.
- * Child:  one, through udi_x_serial.
+ *         Or a PCI card with several 16550s one after the other in I/O BAR 0
+ *         and one interrupt for all (multi_cards[], pci-multi.txt).
+ * Child:  one per port, through udi_x_serial.
  *
  * Written from the National Semiconductor PC16550D, INS8250A/NS16450
  * and TI TL16C550C / TL16C750 datasheets: the register map and DLAB,
@@ -36,7 +38,10 @@
  * IER).  ETBEI is set only while there is data the flow control lets
  * out, since enabling it with THR empty raises an interrupt at once.  A
  * 20 ms timer runs the same service as a safety net (lost interrupts,
- * DRAIN waiting for TEMT, environments that poll).
+ * DRAIN waiting for TEMT, environments that poll).  On a card with several
+ * ports one preprocessing list looks at each IIR, masks every port that
+ * has something pending and reports them as a bit mask, so that one pass
+ * drops the shared line.
  *
  * Copyright (c) 2026 the UDI-X port authors.
  *
@@ -87,9 +92,12 @@
 #define U_CB_DETACH	5
 
 #define U_REGSET	UDI_PCI_BAR_0
+#define U_MAXPORTS	4	/* on one card */
+#define U_PORT_REGS	8	/* register spacing of a card's ports */
 #define U_CLOCK_DIV16	115200UL	/* 1.8432 MHz / 16: the PC default */
 #define U_N_RX		4	/* rx cbs we own */
-#define U_N_EVENT	4	/* interrupt event cbs */
+#define U_N_EVENT	4	/* interrupt event cbs: a port raises no second
+				 * event before its service, so U_MAXPORTS */
 #define U_TXQ		32	/* tx_reqs queued */
 #define U_ABORTQ	16	/* op_aborts waiting for the 1 ms timer */
 #define U_CTRLQ		8	/* ctrl_reqs queued */
@@ -347,6 +355,38 @@ static udi_pio_trans_t isr_list[] = {
 	ENDI(0)
 };
 
+/*
+ * The same for a card with several ports on its interrupt: the event's
+ * result has bit n set for port n.  Label 10 + n ends port n's part.
+ */
+#define ISR_START \
+	IMM(R0, UDI_INTR_NO_EVENT), IMM(R1, 0), \
+	{ UDI_PIO_STORE + UDI_PIO_SCRATCH + R1, B1, R0 }, \
+	ENDI(0), \
+	LABEL(1), LABEL(2), LABEL(3), \
+	IMM(R0, 0), IMM(R2, 0)
+#define ISR_PORT(n) \
+	IN(R1, (n) * U_PORT_REGS + REG_IIR), \
+	{ UDI_PIO_AND_IMM + R1, B4, IIR_NOINT }, \
+	SKIPZ(R1), BR(10 + (n)), \
+	OUT(R2, (n) * U_PORT_REGS + REG_IER), \
+	{ UDI_PIO_OR_IMM + R0, B4, 1 << (n) }, \
+	LABEL(10 + (n))
+#define ISR_END \
+	SKIPNZ(R0), BR(9), \
+	{ UDI_PIO_END, B2, R0 }, \
+	LABEL(9), \
+	IMM(R0, UDI_INTR_UNCLAIMED), IMM(R1, 0), \
+	{ UDI_PIO_STORE + UDI_PIO_SCRATCH + R1, B1, R0 }, \
+	ENDI(0)
+
+static udi_pio_trans_t isr2_list[] = {
+	ISR_START, ISR_PORT(0), ISR_PORT(1), ISR_END
+};
+static udi_pio_trans_t isr4_list[] = {
+	ISR_START, ISR_PORT(0), ISR_PORT(1), ISR_PORT(2), ISR_PORT(3), ISR_END
+};
+
 #define NELEM(a)	(sizeof (a) / sizeof ((a)[0]))
 
 /* the platform copies: uart_list then isr_list, in one allocation */
@@ -366,10 +406,20 @@ typedef struct {
 typedef char u_trans_fits[sizeof (u_trans_t) == sizeof (udi_pio_trans_t) ?
 			  1 : -1];
 
+/* A child's channel context.  child_ID is the port number. */
 typedef struct {
 	struct u_rdata	*rd;
 	udi_ubit32_t	child_ID;
 } u_chan_t;
+
+/* PCI cards with several ports */
+static const struct {
+	udi_ubit16_t	vendor, device;
+	udi_ubit8_t	n_port;
+} multi_cards[] = {
+	{ 0x1B36, 0x0003, 2 },		/* QEMU pci-serial-2x */
+	{ 0x1B36, 0x0004, 4 }		/* QEMU pci-serial-4x */
+};
 
 enum { C_NONE, C_BOUND, C_UNBINDING };
 enum { E_IDLE, E_PROBE, E_RUN };	/* what the trans on io_gcb is */
@@ -377,15 +427,33 @@ enum { E_IDLE, E_PROBE, E_RUN };	/* what the trans on io_gcb is */
 enum { K_NONE, K_WRITE, K_DRAIN, K_BREAK_DRAIN, K_BREAK_ON, K_BREAK_WAIT,
        K_BREAK_OFF, K_DONE };
 
+/*
+ * One port.  The region data is port 0 and also stands for the whole card:
+ * only there are the bus, interrupt, tick, platform and management fields
+ * used (clk16 is copied).  The other ports are allocated at bind.
+ */
 typedef struct u_rdata {
 	udi_init_context_t init_context;
+
+	/* the card */
+	struct u_rdata	*card;		/* port 0, from every port */
+	struct u_rdata	*port[U_MAXPORTS];
+	int		n_port;
+	int		at;		/* the port that bind is working on */
+	udi_ubit16_t	vendor;
+
+	/* this port */
+	int		index;
+	udi_boolean_t	present;	/* a UART answered */
 
 	/* parent */
 	udi_cb_t	*active_cb;
 	udi_bus_bind_cb_t *bind_cb;
-	udi_pio_handle_t pio, isr;
+	udi_pio_handle_t isr;
+	udi_cb_t	*tick_gcb;
+	udi_pio_handle_t pio;
 	udi_ubit8_t	*mem;
-	udi_cb_t	*io_gcb, *tick_gcb, *brk_gcb;
+	udi_cb_t	*io_gcb, *brk_gcb;
 	udi_cb_t	*abort_gcb;	/* deferred op_abort timer */
 	udi_cb_t	*abort_orig[U_ABORTQ]; /* cbs udi_channel_op_abort
 					 * named, waiting for the timer */
@@ -483,6 +551,13 @@ static void trans_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st,
 static void ctrl_next(u_rdata_t *rd);
 static void child_unbind_try(u_rdata_t *rd);
 static void teardown_try(u_rdata_t *rd);
+
+/* the port a child's channel belongs to */
+static u_rdata_t *
+port_of(u_chan_t *ch)
+{
+	return ch->rd->port[ch->child_ID];
+}
 
 static const char *
 type_name(int t)
@@ -825,10 +900,27 @@ static void
 tick(void *context, udi_ubit32_t nmissed)
 {
 	u_rdata_t *rd = context;
+	int i;
 
 	(void)nmissed;
-	rd->svc_due = TRUE;
-	eng_kick(rd);
+	for (i = 0; i < rd->n_port; i++) {
+		rd->port[i]->svc_due = TRUE;
+		eng_kick(rd->port[i]);
+	}
+}
+
+/* SUSPEND is answered once no port has an access in flight */
+static void
+suspend_try(u_rdata_t *card)
+{
+	udi_mgmt_cb_t *m = card->suspend_mgmt;
+	int i;
+
+	for (i = 0; i < card->n_port; i++)
+		if (card->port[i]->eng != E_IDLE)
+			return;
+	card->suspend_mgmt = NULL;
+	udi_devmgmt_ack(m, 0, UDI_OK);
 }
 
 static void
@@ -836,12 +928,8 @@ eng_kick(u_rdata_t *rd)
 {
 	if (rd->eng != E_IDLE || rd->mem == NULL)
 		return;
-	if (rd->suspend_mgmt != NULL) {
-		udi_mgmt_cb_t *m = rd->suspend_mgmt;
-
-		rd->suspend_mgmt = NULL;
-		udi_devmgmt_ack(m, 0, UDI_OK);
-	}
+	if (rd->card->suspend_mgmt != NULL)
+		suspend_try(rd->card);
 	if (rd->suspended)
 		return;
 	if (rd->pending != 0) {
@@ -890,8 +978,8 @@ eng_kick(u_rdata_t *rd)
 	}
 	if (rd->child == C_UNBINDING)
 		child_unbind_try(rd);
-	if (rd->unbind_mgmt != NULL)
-		teardown_try(rd);
+	if (rd->card->unbind_mgmt != NULL)
+		teardown_try(rd->card);
 }
 
 /* ---- control requests --------------------------------------------------------- */
@@ -1282,7 +1370,7 @@ trans_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st,
 	rd->eng = E_IDLE;
 	if (was == E_PROBE) {
 		if (st != UDI_OK) {
-			bind_fail(rd, st);
+			bind_fail(rd->card, st);
 			return;
 		}
 		if (rd->tegra && ((rd->mem[M_LCR] & LCR_DLAB) ||
@@ -1318,11 +1406,17 @@ static void
 u_intr_event_ind(udi_intr_event_cb_t *cb, udi_ubit8_t flags)
 {
 	u_rdata_t *rd = UDI_GCB(cb)->context;
+	/* IIR for a single port, else one bit per port */
+	unsigned due = rd->n_port == 1 ? 1 : cb->intr_result;
+	int i;
 
 	(void)flags;
 	udi_intr_event_rdy(cb);		/* IER is 0 until the service */
-	rd->svc_due = TRUE;
-	eng_kick(rd);
+	for (i = 0; i < rd->n_port; i++)
+		if (due & (1U << i)) {
+			rd->port[i]->svc_due = TRUE;
+			eng_kick(rd->port[i]);
+		}
 }
 
 static void
@@ -1362,7 +1456,7 @@ static void
 u_ser_channel_event_ind(udi_channel_event_cb_t *cb)
 {
 	u_chan_t *ch = UDI_GCB(cb)->context;
-	u_rdata_t *rd = ch != NULL ? ch->rd : NULL;
+	u_rdata_t *rd = ch != NULL ? port_of(ch) : NULL;
 	udi_time_t t;
 
 	if (cb->event == UDI_CHANNEL_OP_ABORTED && rd != NULL &&
@@ -1386,7 +1480,7 @@ static void
 rx_got(udi_cb_t *gcb, udi_cb_t *new_cb)
 {
 	u_chan_t *ch = gcb->context;
-	u_rdata_t *rd = ch->rd;
+	u_rdata_t *rd = port_of(ch);
 	udi_x_serial_bind_cb_t *b = UDI_MCB(gcb, udi_x_serial_bind_cb_t);
 	if (new_cb != NULL) {
 		new_cb->context = ch;
@@ -1435,7 +1529,7 @@ rx_got(udi_cb_t *gcb, udi_cb_t *new_cb)
 	b->max_xfer = UDI_X_SERIAL_DATA_MAX;
 	b->max_baud = rd->clk16;
 	b->min_baud = (rd->clk16 + 0xFFFE) / 0xFFFF;
-	udi_debug_printf("uart: %s bound to its client\n",
+	udi_debug_printf("uart: port %d (%s) bound to its client\n", rd->index,
 			 type_name(rd->type));
 	udi_x_serial_bind_ack(b, UDI_OK);
 	rd->pending |= P_LINE;
@@ -1447,14 +1541,15 @@ static void
 u_ser_bind_req(udi_x_serial_bind_cb_t *cb)
 {
 	u_chan_t *ch = UDI_GCB(cb)->context;
-	u_rdata_t *rd = ch->rd;
+	u_rdata_t *rd = port_of(ch);
 
 	if (cb->meta_version != UDI_X_SERIAL_VERSION) {
 		cb->meta_version = UDI_X_SERIAL_VERSION;
 		udi_x_serial_bind_ack(cb, UDI_STAT_ATTR_MISMATCH);
 		return;
 	}
-	if (rd->child != C_NONE || !rd->bound || rd->unbind_mgmt != NULL) {
+	if (rd->child != C_NONE || !rd->card->bound ||
+	    rd->card->unbind_mgmt != NULL) {
 		udi_x_serial_bind_ack(cb, UDI_STAT_CANNOT_BIND);
 		return;
 	}
@@ -1484,15 +1579,15 @@ child_unbind_try(u_rdata_t *rd)
 	rd->n_rx = 0;
 	rd->child = C_NONE;
 	udi_x_serial_unbind_ack(cb);
-	if (rd->unbind_mgmt != NULL)
-		teardown_try(rd);
+	if (rd->card->unbind_mgmt != NULL)
+		teardown_try(rd->card);
 }
 
 static void
 u_ser_unbind_req(udi_x_serial_bind_cb_t *cb)
 {
 	u_chan_t *ch = UDI_GCB(cb)->context;
-	u_rdata_t *rd = ch->rd;
+	u_rdata_t *rd = port_of(ch);
 
 	if (rd->child != C_BOUND) {
 		udi_x_serial_unbind_ack(cb);
@@ -1525,7 +1620,7 @@ static void
 u_ser_ctrl_req(udi_x_serial_ctrl_cb_t *cb)
 {
 	u_chan_t *ch = UDI_GCB(cb)->context;
-	u_rdata_t *rd = ch->rd;
+	u_rdata_t *rd = port_of(ch);
 
 	if (rd->child != C_BOUND) {
 		ser_ctrl_ack(rd, cb, UDI_STAT_INVALID_STATE);
@@ -1550,7 +1645,7 @@ static void
 u_ser_tx_req(udi_x_serial_data_cb_t *cb)
 {
 	u_chan_t *ch = UDI_GCB(cb)->context;
-	u_rdata_t *rd = ch->rd;
+	u_rdata_t *rd = port_of(ch);
 
 	if (rd->child != C_BOUND || cb->count > UDI_X_SERIAL_DATA_MAX) {
 		cb->count = 0;
@@ -1575,7 +1670,7 @@ static void
 u_ser_info_req(udi_x_serial_info_cb_t *cb)
 {
 	u_chan_t *ch = UDI_GCB(cb)->context;
-	u_rdata_t *rd = ch->rd;
+	u_rdata_t *rd = port_of(ch);
 
 	cb->rx_bytes = rd->st_rx;
 	cb->tx_bytes = rd->st_tx;
@@ -1596,7 +1691,7 @@ static void
 u_ser_rx_res(udi_x_serial_data_cb_t *cb)
 {
 	u_chan_t *ch = UDI_GCB(cb)->context;
-	u_rdata_t *rd = ch->rd;
+	u_rdata_t *rd = port_of(ch);
 
 	if (rd->n_rx_free < U_N_RX)
 		rd->rx_free[rd->n_rx_free++] = cb;
@@ -1612,7 +1707,7 @@ u_ser_rx_res(udi_x_serial_data_cb_t *cb)
 
 /* ---- parent (bridge) bind ------------------------------------------------------- */
 
-static void bind_gcb_got(udi_cb_t *gcb, udi_cb_t *new_cb);
+static void bind_isr_got(udi_cb_t *gcb, udi_pio_handle_t h);
 static void bind_intr_chan(udi_cb_t *gcb, udi_channel_t ch);
 static void bind_intr_attach(udi_cb_t *gcb, udi_cb_t *new_cb);
 static void bind_event_cb(udi_cb_t *gcb, udi_cb_t *new_cb);
@@ -1620,6 +1715,7 @@ static void bind_event_cb(udi_cb_t *gcb, udi_cb_t *new_cb);
 static void
 bind_fail(u_rdata_t *rd, udi_status_t st)
 {
+	/* the management agent unbinds next: teardown_try frees it all */
 	udi_channel_event_complete(UDI_MCB(rd->active_cb,
 				   udi_channel_event_cb_t), st);
 	rd->active_cb = NULL;
@@ -1641,16 +1737,6 @@ u_bus_channel_event_ind(udi_channel_event_cb_t *cb)
 		udi_channel_event_complete(cb, UDI_OK);
 		return;
 	}
-}
-
-static void
-bind_mem_got(udi_cb_t *gcb, void *mem)
-{
-	u_rdata_t *rd = gcb->context;
-
-	rd->mem = mem;
-	rd->init_i = 0;
-	udi_cb_alloc(bind_gcb_got, gcb, U_CB_GCB, UDI_NULL_CHANNEL);
 }
 
 /*
@@ -1707,6 +1793,8 @@ isr_len(u_rdata_t *rd)
 	udi_ubit32_t usr = ((udi_ubit32_t)REG_USR << rd->reg_shift) +
 		rd->io_width;
 
+	if (rd->n_port > 1)
+		return (udi_ubit32_t)rd->n_port * U_PORT_REGS;
 	return rd->platform && !rd->tegra && rd->reg_size >= usr ? usr : regs_len(rd);
 }
 
@@ -1717,31 +1805,117 @@ pio_attrs(u_rdata_t *rd)
 		UDI_PIO_STRICTORDER;
 }
 
+/*
+ * Bind, port by port: state (the region data for port 0), registers, trans
+ * memory, control blocks, probe.  gcb is the bus bind cb all along.
+ */
+static void
+bind_gcb_got(udi_cb_t *gcb, udi_cb_t *new_cb)
+{
+	u_rdata_t *card = gcb->context, *rd = card->port[card->at];
+
+	new_cb->context = rd;
+	if (rd->io_gcb == NULL)
+		rd->io_gcb = new_cb;
+	else if (rd->brk_gcb == NULL)
+		rd->brk_gcb = new_cb;
+	else if (rd->abort_gcb == NULL)
+		rd->abort_gcb = new_cb;
+	else
+		rd->tick_gcb = new_cb;
+	if (rd->abort_gcb == NULL || (rd == card && rd->tick_gcb == NULL)) {
+		udi_cb_alloc(bind_gcb_got, gcb, U_CB_GCB, UDI_NULL_CHANNEL);
+		return;
+	}
+	rd->eng = E_PROBE;
+	udi_pio_trans(trans_done, rd->io_gcb, rd->pio,
+		      rd->tegra ? 0 : L_PROBE, NULL, rd->mem);
+}
+
+static void
+bind_mem_got(udi_cb_t *gcb, void *mem)
+{
+	u_rdata_t *card = gcb->context;
+
+	card->port[card->at]->mem = mem;
+	udi_cb_alloc(bind_gcb_got, gcb, U_CB_GCB, UDI_NULL_CHANNEL);
+}
+
 static void
 bind_pio_got(udi_cb_t *gcb, udi_pio_handle_t h)
 {
-	u_rdata_t *rd = gcb->context;
+	u_rdata_t *card = gcb->context;
 
-	if (rd->init_i++ == 0) {
-		rd->pio = h;
-		udi_pio_map(bind_pio_got, gcb, U_REGSET, 0, isr_len(rd),
-			    rd->lists != NULL ? (udi_pio_trans_t *)(rd->lists +
-			    NELEM(uart_list)) : isr_list, NELEM(isr_list), pio_attrs(rd), 0, 0);
-		return;
-	}
-	rd->isr = h;
+	card->port[card->at]->pio = h;
 	udi_mem_alloc(bind_mem_got, gcb, U_MEMSIZE, UDI_MEM_MOVABLE);
+}
+
+/* mem: zeroed state for port card->at */
+static void
+bind_port(udi_cb_t *gcb, void *mem)
+{
+	u_rdata_t *card = gcb->context, *rd = mem;
+
+	rd->card = card;
+	rd->index = card->at;
+	rd->clk16 = card->clk16;
+	rd->pio = UDI_NULL_PIO_HANDLE;
+	card->port[card->at] = rd;
+	udi_pio_map(bind_pio_got, gcb, U_REGSET,
+		    (udi_ubit32_t)rd->index * U_PORT_REGS, regs_len(card),
+		    card->lists != NULL ? (udi_pio_trans_t *)card->lists :
+		    uart_list, NELEM(uart_list), pio_attrs(card), 0, 0);
 }
 
 static void
 bind_map(udi_cb_t *gcb)
 {
-	u_rdata_t *rd = gcb->context;
+	u_rdata_t *card = gcb->context;
 
-	rd->init_i = 0;
-	udi_pio_map(bind_pio_got, gcb, U_REGSET, 0, regs_len(rd),
-		    rd->lists != NULL ? (udi_pio_trans_t *)rd->lists : uart_list,
-		    NELEM(uart_list), pio_attrs(rd), 0, 0);
+	card->at = 0;
+	bind_port(gcb, card);
+}
+
+/* card->at is probed: the next port, or the interrupt */
+static void
+bind_next(u_rdata_t *card)
+{
+	udi_cb_t *gcb = UDI_GCB(card->bind_cb);
+	udi_pio_trans_t *list = isr_list;
+	udi_ubit16_t len = NELEM(isr_list);
+	int i;
+
+	if (card->at + 1 < card->n_port) {
+		card->at++;
+		udi_mem_alloc(bind_port, gcb, sizeof (u_rdata_t), 0);
+		return;
+	}
+	for (i = 0; i < card->n_port && !card->port[i]->present; i++)
+		;
+	if (i == card->n_port) {
+		bind_fail(card, UDI_STAT_CANNOT_BIND);
+		return;
+	}
+	if (card->n_port == 2) {
+		list = isr2_list;
+		len = NELEM(isr2_list);
+	} else if (card->n_port > 2) {
+		list = isr4_list;
+		len = NELEM(isr4_list);
+	} else if (card->lists != NULL)
+		list = (udi_pio_trans_t *)(card->lists + NELEM(uart_list));
+	udi_pio_map(bind_isr_got, gcb, U_REGSET, 0, isr_len(card), list, len,
+		    pio_attrs(card), 0, 0);
+}
+
+static void
+bind_isr_got(udi_cb_t *gcb, udi_pio_handle_t h)
+{
+	u_rdata_t *card = gcb->context;
+
+	card->isr = h;
+	udi_channel_spawn(bind_intr_chan, card->active_cb,
+			  card->active_cb->channel, 0, U_OPS_IRQ, card);
 }
 
 static void
@@ -1780,6 +1954,33 @@ bind_attr_next(udi_cb_t *gcb)
 			      0, rd->attr, sizeof (rd->attr));
 }
 
+/* The PCI IDs say how many ports there are.  Without them (a PC port): one. */
+static void
+bind_device_got(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t len)
+{
+	u_rdata_t *rd = gcb->context;
+	udi_ubit32_t v = (type == UDI_ATTR_UBIT32 && len == 4) ?
+		UDI_ATTR32_GET(rd->attr) : 0;
+	udi_size_t i;
+
+	for (i = 0; i < NELEM(multi_cards); i++)
+		if (multi_cards[i].vendor == rd->vendor &&
+		    multi_cards[i].device == v)
+			rd->n_port = multi_cards[i].n_port;
+	bind_map(gcb);
+}
+
+static void
+bind_vendor_got(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t len)
+{
+	u_rdata_t *rd = gcb->context;
+
+	rd->vendor = (type == UDI_ATTR_UBIT32 && len == 4) ?
+		(udi_ubit16_t)UDI_ATTR32_GET(rd->attr) : 0;
+	udi_instance_attr_get(bind_device_got, gcb, "pci_device_id", 0,
+			      rd->attr, sizeof (rd->attr));
+}
+
 static void
 bind_attr_got(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t len)
 {
@@ -1792,7 +1993,10 @@ bind_attr_got(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t len)
 		rd->platform = type == UDI_ATTR_STRING &&
 			udi_strcmp((char *)rd->attr, "platform") == 0;
 		if (!rd->platform) {
-			bind_map(gcb);		/* PC / PCI: the classic layout */
+			/* PC / PCI: the classic layout */
+			udi_instance_attr_get(bind_vendor_got, gcb,
+					      "pci_vendor_id", 0, rd->attr,
+					      sizeof (rd->attr));
 			return;
 		}
 		break;
@@ -1862,6 +2066,8 @@ u_bus_bind_ack(udi_bus_bind_cb_t *cb, udi_dma_constraints_t constraints,
 	(void)endianness;
 	udi_dma_constraints_free(constraints);
 	if (st != UDI_OK) {
+		rd->bind_cb = NULL;	/* there is no bus to unbind from */
+		udi_cb_free(UDI_GCB(cb));
 		bind_fail(rd, st);
 		return;
 	}
@@ -1872,35 +2078,11 @@ u_bus_bind_ack(udi_bus_bind_cb_t *cb, udi_dma_constraints_t constraints,
 	rd->big_endian = FALSE;
 	rd->reg_size = 0;
 	rd->lists = NULL;
+	rd->pio = rd->isr = UDI_NULL_PIO_HANDLE;
+	rd->n_port = 1;
+	rd->port[0] = rd->card = rd;
 	rd->init_i = 0;
 	bind_attr_next(UDI_GCB(cb));
-}
-
-static void
-bind_gcb_got(udi_cb_t *gcb, udi_cb_t *new_cb)
-{
-	u_rdata_t *rd = gcb->context;
-
-	new_cb->context = rd;
-	switch (rd->init_i++) {
-	case 0:
-		rd->io_gcb = new_cb;
-		break;
-	case 1:
-		rd->tick_gcb = new_cb;
-		break;
-	case 2:
-		rd->brk_gcb = new_cb;
-		break;
-	default:
-		rd->abort_gcb = new_cb;
-		rd->eng = E_PROBE;
-		udi_pio_trans(trans_done, rd->io_gcb, rd->pio,
-			      rd->tegra ? 0 : L_PROBE, NULL,
-			      rd->mem);
-		return;
-	}
-	udi_cb_alloc(bind_gcb_got, gcb, U_CB_GCB, UDI_NULL_CHANNEL);
 }
 
 /* what the probe found (label 5) */
@@ -1933,12 +2115,16 @@ bind_probe_done(u_rdata_t *rd)
 	int t = rd->tegra ? UDI_X_SERIAL_TYPE_16550A : uart_type(rd);
 
 	if (t < 0) {
-		udi_debug_printf("uart: no UART answers (loopback MSR "
-				 "0x%02x/0x%02x)\n", rd->mem[M_P_MSR1],
-				 rd->mem[M_P_MSR2]);
-		bind_fail(rd, UDI_STAT_CANNOT_BIND);
+		udi_debug_printf("uart: port %d: no UART answers (loopback MSR "
+				 "0x%02x/0x%02x)\n", rd->index,
+				 rd->mem[M_P_MSR1], rd->mem[M_P_MSR2]);
+		/* never touched again: eng_kick needs mem */
+		udi_mem_free(rd->mem);
+		rd->mem = NULL;
+		bind_next(rd->card);
 		return;
 	}
+	rd->present = TRUE;
 	rd->type = t;
 	switch (t) {
 	case UDI_X_SERIAL_TYPE_16750:
@@ -1957,10 +2143,9 @@ bind_probe_done(u_rdata_t *rd)
 	rd->mcr = MCR_OUT2;
 	rd->divisor = div9600(rd);
 	rd->lcr = 0x03;
-	udi_debug_printf("uart: %s, %u-byte transmit FIFO\n", type_name(t),
-			 rd->fifo);
-	udi_channel_spawn(bind_intr_chan, rd->active_cb,
-			  rd->active_cb->channel, 0, U_OPS_IRQ, rd);
+	udi_debug_printf("uart: port %d: %s, %u-byte transmit FIFO\n",
+			 rd->index, type_name(t), rd->fifo);
+	bind_next(rd->card);
 }
 
 static void
@@ -2030,7 +2215,6 @@ bind_event_cb(udi_cb_t *gcb, udi_cb_t *new_cb)
 	rd->tick_on = TRUE;
 	udi_timer_start_repeating(tick, rd->tick_gcb, t);
 	rd->bound = TRUE;
-	rd->eng = E_IDLE;
 	udi_channel_event_complete(UDI_MCB(rd->active_cb,
 				   udi_channel_event_cb_t), UDI_OK);
 	rd->active_cb = NULL;
@@ -2042,6 +2226,12 @@ u_bus_unbind_ack(udi_bus_bind_cb_t *cb)
 	u_rdata_t *rd = UDI_GCB(cb)->context;
 	udi_mgmt_cb_t *m = rd->unbind_mgmt;
 
+	udi_cb_free(UDI_GCB(cb));
+	while (rd->n_port > 1) {
+		rd->n_port--;
+		if (rd->port[rd->n_port] != NULL)	/* a failed bind */
+			udi_mem_free(rd->port[rd->n_port]);
+	}
 	rd->unbind_mgmt = NULL;
 	if (m != NULL)
 		udi_devmgmt_ack(m, 0, UDI_OK);
@@ -2071,17 +2261,48 @@ detach_got(udi_cb_t *gcb, udi_cb_t *new_cb)
 	udi_intr_detach_req(d);
 }
 
+/* what bind made for one port */
+static void
+free_port(u_rdata_t *rd)
+{
+	if (rd->io_gcb != NULL)
+		udi_cb_free(rd->io_gcb);
+	if (rd->brk_gcb != NULL)
+		udi_cb_free(rd->brk_gcb);
+	if (rd->abort_timing)
+		udi_timer_cancel(rd->abort_gcb);
+	rd->abort_timing = FALSE;
+	if (rd->abort_gcb != NULL)
+		udi_cb_free(rd->abort_gcb);
+	rd->io_gcb = rd->brk_gcb = rd->abort_gcb = NULL;
+	if (rd->mem != NULL)
+		udi_mem_free(rd->mem);
+	rd->mem = NULL;
+	udi_pio_unmap(rd->pio);
+	rd->pio = UDI_NULL_PIO_HANDLE;
+}
+
 /*
- * UDI_DMGMT_UNBIND: the child gone and the engine idle, detach the
- * interrupt (the bridge closes its channel and frees the event cbs),
- * free ours and unbind from the bridge; devmgmt_ack at bus_unbind_ack.
+ * UDI_DMGMT_UNBIND, also after a failed bind: the children gone and every
+ * port idle, detach the interrupt (the bridge closes its channel and frees
+ * the event cbs), free ours and unbind from the bridge; devmgmt_ack at
+ * bus_unbind_ack, which also frees the ports' state, as callers up the
+ * stack may still look at it.
  */
 static void
 teardown_try(u_rdata_t *rd)
 {
-	if (rd->unbind_mgmt == NULL || rd->child != C_NONE ||
-	    rd->eng != E_IDLE || rd->pending != 0 || rd->bind_cb == NULL)
+	int i;
+
+	if (rd->unbind_mgmt == NULL || rd->bind_cb == NULL)
 		return;
+	for (i = 0; i < rd->n_port; i++) {
+		u_rdata_t *p = rd->port[i];
+
+		if (p != NULL && (p->child != C_NONE || p->eng != E_IDLE ||
+		    p->pending != 0))
+			return;
+	}
 	if (rd->tick_on) {
 		rd->tick_on = FALSE;
 		udi_timer_cancel(rd->tick_gcb);
@@ -2095,19 +2316,14 @@ teardown_try(u_rdata_t *rd)
 			     UDI_GCB(rd->bind_cb)->channel);
 		return;
 	}
-	udi_cb_free(rd->io_gcb);
-	udi_cb_free(rd->tick_gcb);
-	udi_cb_free(rd->brk_gcb);
-	if (rd->abort_timing)
-		udi_timer_cancel(rd->abort_gcb);
-	rd->abort_timing = FALSE;
-	udi_cb_free(rd->abort_gcb);
-	rd->io_gcb = rd->tick_gcb = rd->brk_gcb = rd->abort_gcb = NULL;
-	udi_mem_free(rd->mem);
-	rd->mem = NULL;
-	udi_pio_unmap(rd->pio);
+	if (rd->tick_gcb != NULL)
+		udi_cb_free(rd->tick_gcb);
+	rd->tick_gcb = NULL;
+	for (i = 0; i < rd->n_port; i++)
+		if (rd->port[i] != NULL)
+			free_port(rd->port[i]);
 	udi_pio_unmap(rd->isr);
-	rd->pio = rd->isr = UDI_NULL_PIO_HANDLE;
+	rd->isr = UDI_NULL_PIO_HANDLE;
 	if (rd->lists != NULL) {
 		/* after both unmaps (the bridge unmapped its isr copy at
 		   detach): no handle refers to the lists any more */
@@ -2140,6 +2356,7 @@ u_enumerate_req(udi_enumerate_cb_t *cb, udi_ubit8_t level)
 {
 	u_rdata_t *rd = UDI_GCB(cb)->context;
 	udi_instance_attr_list_t *a = cb->attr_list;
+	char locator[2] = "0";
 
 	switch (level) {
 	case UDI_ENUMERATE_START:
@@ -2147,16 +2364,19 @@ u_enumerate_req(udi_enumerate_cb_t *cb, udi_ubit8_t level)
 		rd->enum_pos = 0;
 		/* FALLTHROUGH */
 	case UDI_ENUMERATE_NEXT:
-		if (rd->enum_pos == 0 && rd->bound) {
-			rd->enum_pos = 1;
-			attrstr(a++, "identifier", type_name(rd->type));
-			attrstr(a++, "address_locator", "0");
+		while (rd->bound && rd->enum_pos < rd->n_port) {
+			u_rdata_t *p = rd->port[rd->enum_pos++];
+
+			if (!p->present)
+				continue;
+			locator[0] = (char)('0' + p->index);
+			attrstr(a++, "identifier", type_name(p->type));
+			attrstr(a++, "address_locator", locator);
 			cb->attr_valid_length = (udi_ubit8_t)(a - cb->attr_list);
-			cb->child_ID = 0;
+			cb->child_ID = (udi_ubit32_t)p->index;
 			udi_enumerate_ack(cb, UDI_ENUMERATE_OK, U_OPS_SER);
 			return;
 		}
-		rd->enum_pos = 1;
 		udi_enumerate_ack(cb, UDI_ENUMERATE_DONE, 0);
 		return;
 	case UDI_ENUMERATE_RELEASE:
@@ -2173,6 +2393,7 @@ static void
 resume_timers(u_rdata_t *rd)
 {
 	udi_time_t t;
+	int i;
 
 	if (rd->tick_held) {
 		rd->tick_held = FALSE;
@@ -2181,19 +2402,57 @@ resume_timers(u_rdata_t *rd)
 		rd->tick_on = TRUE;
 		udi_timer_start_repeating(tick, rd->tick_gcb, t);
 	}
-	if (rd->drain_held) {
-		rd->drain_held = FALSE;
-		if (rd->k == K_DRAIN && rd->cur != NULL && rd->cur->arg != 0)
-			brk_start(rd, rd->cur->arg);
-		else if (rd->k == K_BREAK_DRAIN)
-			brk_start(rd, UDI_X_SERIAL_BREAK_DRAIN_MS);
+	for (i = 0; i < rd->n_port; i++) {
+		u_rdata_t *p = rd->port[i];
+
+		if (p == NULL || !p->drain_held)
+			continue;
+		p->drain_held = FALSE;
+		if (p->k == K_DRAIN && p->cur != NULL && p->cur->arg != 0)
+			brk_start(p, p->cur->arg);
+		else if (p->k == K_BREAK_DRAIN)
+			brk_start(p, UDI_X_SERIAL_BREAK_DRAIN_MS);
 	}
+}
+
+/* a port's part of SUSPEND */
+static void
+port_suspend(u_rdata_t *rd)
+{
+	rd->suspended = TRUE;
+	/* a DRAIN's bound starts over at RESUME (a BREAK's length runs on;
+	   the break ends at RESUME) */
+	if (rd->brk_timing && (rd->k == K_DRAIN || rd->k == K_BREAK_DRAIN)) {
+		brk_stop(rd);
+		rd->drain_held = TRUE;
+	}
+}
+
+/* a port's part of RESUME */
+static void
+port_resume(u_rdata_t *rd)
+{
+	if (!rd->suspended)
+		return;
+	/* the chip may have lost everything: re-program the line from our
+	   copy, FIFOs cleared */
+	rd->suspended = FALSE;
+	rd->line_fcr = (udi_ubit8_t)(rd->fcr | (rd->fifo > 1 ?
+		FCR_CLR_RX | FCR_CLR_TX : 0));
+	if (rd->child == C_BOUND) {
+		rd->pending |= P_LINE;
+		rd->pend_lost = TRUE;
+	} else {
+		rd->pending |= P_QUIET;
+	}
+	rd->svc_due = TRUE;
 }
 
 static void
 u_devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t op, udi_ubit8_t parent_id)
 {
 	u_rdata_t *rd = UDI_GCB(cb)->context;
+	int i;
 
 	(void)parent_id;
 	switch (op) {
@@ -2203,42 +2462,31 @@ u_devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t op, udi_ubit8_t parent_id)
 			udi_devmgmt_ack(cb, 0, UDI_OK);
 			return;
 		}
-		rd->suspended = TRUE;
-		rd->suspend_mgmt = cb;
-		/* nothing runs on until RESUME: the tick stops, and a
-		   DRAIN's bound starts over then (a BREAK's length runs
-		   on; the break ends at RESUME) */
+		/* nothing runs on until RESUME: the tick stops too */
 		if (rd->tick_on) {
 			rd->tick_on = FALSE;
 			rd->tick_held = TRUE;
 			udi_timer_cancel(rd->tick_gcb);
 		}
-		if (rd->brk_timing &&
-		    (rd->k == K_DRAIN || rd->k == K_BREAK_DRAIN)) {
-			brk_stop(rd);
-			rd->drain_held = TRUE;
-		}
-		eng_kick(rd);
+		for (i = 0; i < rd->n_port; i++)
+			if (rd->port[i]->present)
+				port_suspend(rd->port[i]);
+		rd->suspended = TRUE;		/* the card, port 0 or not */
+		rd->suspend_mgmt = cb;
+		suspend_try(rd);
 		return;
 	case UDI_DMGMT_RESUME:
-		if (rd->suspended) {
-			/* the chip may have lost everything: re-program the
-			   line from our copy, FIFOs cleared */
-			rd->suspended = FALSE;
-			rd->line_fcr = (udi_ubit8_t)(rd->fcr | (rd->fifo > 1 ?
-				FCR_CLR_RX | FCR_CLR_TX : 0));
-			if (rd->child == C_BOUND) {
-				rd->pending |= P_LINE;
-				rd->pend_lost = TRUE;
-			} else {
-				rd->pending |= P_QUIET;
-			}
-			rd->svc_due = TRUE;
-		}
+		for (i = 0; i < rd->n_port; i++)
+			if (rd->port[i] != NULL && rd->port[i]->present)
+				port_resume(rd->port[i]);
+		rd->suspended = FALSE;
 		resume_timers(rd);
 		udi_devmgmt_ack(cb, 0, UDI_OK);
-		ctrl_next(rd);
-		eng_kick(rd);
+		for (i = 0; i < rd->n_port; i++)
+			if (rd->port[i] != NULL && rd->port[i]->present) {
+				ctrl_next(rd->port[i]);
+				eng_kick(rd->port[i]);
+			}
 		return;
 	case UDI_DMGMT_UNBIND:
 		break;
@@ -2246,11 +2494,13 @@ u_devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t op, udi_ubit8_t parent_id)
 		udi_devmgmt_ack(cb, 0, UDI_OK);
 		return;
 	}
-	if (rd->unbind_mgmt != NULL || rd->bind_cb == NULL || !rd->bound) {
+	if (rd->unbind_mgmt != NULL || rd->bind_cb == NULL) {
 		udi_devmgmt_ack(cb, 0, UDI_OK);
 		return;
 	}
-	rd->suspended = FALSE;
+	for (i = 0; i < rd->n_port; i++)
+		if (rd->port[i] != NULL)
+			rd->port[i]->suspended = FALSE;
 	resume_timers(rd);
 	rd->unbind_mgmt = cb;
 	teardown_try(rd);

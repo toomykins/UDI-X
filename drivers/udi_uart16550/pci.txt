@@ -4,9 +4,9 @@
 # drivers/udi_uart16550/pci.txt -- the same driver for a PCI serial card.
 #
 # Only QEMU's single-port pci-serial (1b36:0002): I/O BAR 0 is one 16550A's 8
-# registers with the PC's 1.8432 MHz clock, and INTA is its interrupt. The
-# 2- and 4-port cards (1b36:0003 and 0004) have several UARTs in BAR 0 and are
-# not listed. udiprops.txt has the PC, device tree and ACPI ports.
+# registers with the PC's 1.8432 MHz clock, and INTA is its interrupt.
+# pci-multi.txt has the 2- and 4-port cards (1b36:0003 and 0004), udiprops.txt
+# the PC, device tree and ACPI ports.
 #
 properties_version 0x101
 message 1 UDI-X
