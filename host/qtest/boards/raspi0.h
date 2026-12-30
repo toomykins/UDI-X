@@ -16,6 +16,9 @@
 #define RASPI0_PM	0x20100000
 #define RASPI0_RNG	0x20104000
 #define RASPI0_UART0	0x20201000
+#define RASPI0_MBOX	0x2000b880
+#define RASPI0_AUX	0x20215000
+#define RASPI0_VC	0x1c000000	/* the 64 MiB of RAM that VideoCore keeps */
 
 static const struct qt_device raspi0_pm = {
 	.name = "watchdog", .compatible = { "brcm,bcm2835-pm", "brcm,bcm2835-pm-wdt" },
@@ -29,6 +32,20 @@ static const struct qt_device raspi0_uart0 = {
 	.name = "uart0", .compatible = { "arm,pl011", "arm,primecell" },
 	.regs = { { .base = RASPI0_UART0, .size = 0x200 } }, .irqs = { QT_LINE(0) },
 	.attrs = { QT_U32("plat_clock_frequency", 48000000) },
+};
+/* Register set 1 is the memory in which the firmware puts the framebuffer. */
+static const struct qt_device raspi0_mbox = {
+	.name = "mbox", .compatible = { "brcm,bcm2835-mbox" },
+	.regs = { { .base = RASPI0_MBOX, .size = 0x40, .widths = 4 }, { .base = RASPI0_VC, .size = 64 << 20 } },
+	.irqs = { QT_LINE(0) },
+};
+/* Register set 1 holds the interrupt status and enable bits of the whole
+ * auxiliary block. The clock is VideoCore's core clock. */
+static const struct qt_device raspi0_uart1 = {
+	.name = "uart1", .compatible = { "brcm,bcm2835-aux-uart" },
+	.regs = { { .base = RASPI0_AUX + 0x40, .size = 0x40, .widths = 4 },
+		  { .base = RASPI0_AUX, .size = 8, .widths = 4 } },
+	.irqs = { QT_LINE(0) }, .attrs = { QT_U32("plat_clock_frequency", 250000000) },
 };
 
 static const struct qt_board raspi0 = {
