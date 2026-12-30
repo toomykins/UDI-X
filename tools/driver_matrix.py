@@ -23,10 +23,10 @@ GROUPS = {
 
 # A component test exercises a part of a driver, not a UDI binding.
 COVERAGE = {
-    **dict.fromkeys(("ahci", "em", "vioblk", "vionet"), "QEMU × 2"),
+    **dict.fromkeys(("ahci", "em", "vioblk", "vionet", "xhci", "ehci", "uhci",
+                     "usbd", "umass", "uhid"), "QEMU × 2"),
     "rtl8168": "Linux mock",
     **dict.fromkeys(("f3307", "ramoops", "tegra_i2c", "tegra_pwm", "tegra_rtc"), "UDI fixture"),
-    "uhid": "Mouse parser",
     "rt3070usb": "Frame codec",
     "tegra_dc": "Scanout",
     "nvec": "Core and adapter",
@@ -154,7 +154,8 @@ def render():
 
 This tree has **{len(actual)} driver packages** and {variants} additional property files.
 The public suite runs code from **{len(COVERAGE)} packages**. The scope ranges from
-a single component to a driver running in a guest kernel.
+a single component to a driver running in a guest kernel. Each package
+appears once under its most extensive public check.
 
 | Public suite | Packages |
 |---|---:|
@@ -184,7 +185,9 @@ interfaces refer to that manifest. Tests may exercise a different profile.
 ## Running the tests
 
 * **QEMU × 2** runs the same driver on x86-64 and RV64 with `make check`
-  and `make check-rv64`. Both exercise disk I/O or packet traffic.
+  and `make check-rv64`. Each target exercises disk I/O, network packets,
+  USB enumeration, input and hot-plug. Use `make check-usb` and
+  `make check-usb-rv64` to run just the three USB controller boots.
 * **Linux mock** uses `make mock` to run a UDI driver against a NIC model.
 * **UDI fixture** uses a [synchronous test host](tests/ac100/host.c) to call
   driver entry points with modeled registers or USB transfers. Run
@@ -193,10 +196,12 @@ interfaces refer to that manifest. Tests may exercise a different profile.
 * **Mouse parser, frame codec, scanout and NVEC** are component tests.
   The [mouse test](drivers/udi_uhid/test.c) checks report descriptors,
   signed motion, wheel and button fields, and malformed input. It exercises
-  the parser in isolation.
+  the parser in isolation. The table counts `udi_uhid` under QEMU.
   `make components` runs them, the UDI fixtures and the shared
   [GPIO tests](drivers/udi_tegra_gpio/PROVENANCE.md) with GCC and Clang.
   GPIO has no separate binding. These checks need no board or firmware.
+* `make usb-models` tests the [simulated controllers and peripherals](tests/models/usb/)
+  directly. It runs no UDI drivers and adds no packages to the counts.
 
 Draft interfaces can change. Each package remains experimental.
 """]

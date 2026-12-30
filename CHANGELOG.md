@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 (experimental)
 
 This is the initial experimental UDI-X collection. The draft interfaces
 and host integration points may change.
@@ -15,7 +15,10 @@ and host integration points may change.
 ### Test hosts and tools
 
 - Standalone x86-64 and RV64 kernels exercising virtio block, virtio network,
-  AHCI and e1000 in QEMU.
+  AHCI and e1000 in QEMU. The host verifies every sector after stress writes.
+- USB disk reads, keyboard and mouse input, removal and reconnection
+  through xHCI, EHCI and UHCI on both targets.
+- Six standalone USB controller and network device model tests.
 - Linux userspace NIC models and AC100 component tests.
 - A synchronous UDI test host for the AC100 RTC, PWM, persistent log,
   normal I²C and F3307 drivers. All eight AC100 packages now have public
@@ -27,9 +30,9 @@ and host integration points may change.
 
 ### Known limitations
 
-- The public suite compiles 40 packages without running them. The
+- The public suite compiles 35 packages without running them. The
   [inventory](DRIVERS.md) lists earlier runs and hardware reports separately.
 - AC100 RT3070 Wi-Fi has stopped passing traffic after one to two minutes
   in hardware tests. The frame codec test does not exercise a live link.
-- The minikernel writes to attached disks. Use the supplied launcher and
+- The minikernel writes to SATA and virtio scratch disks. Use the supplied launcher and
   disposable images only.
