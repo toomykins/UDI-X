@@ -120,6 +120,9 @@ typedef struct {
 	void		*elems;		/* scatter/gather element array      */
 	udi_size_t	align;		/* ELEMENT_ALIGNMENT_BITS            */
 	udi_size_t	max_elem;	/* ELEMENT_LENGTH_BITS (0: no limit) */
+	udi_size_t	limit;		/* DATA_ADDRESSABLE_BITS (0: none)   */
+	udi_size_t	boundary;	/* ADDR_FIXED_BITS (0: none)         */
+	int		one_list;	/* the boundary is for all elements  */
 } osdep_dma_t;
 #define _OSDEP_DMA_T			osdep_dma_t
 udi_status_t osdep_dma_prepare(struct _udi_dma_handle *dmah);

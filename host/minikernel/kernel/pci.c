@@ -7,7 +7,7 @@
  */
 #include "mk.h"
 
-#define MAX_DEVS	258			/* a full root bus, two PC devices */
+#define MAX_DEVS	264			/* a full root bus, eight ISA devices */
 static mk_pci_dev_t devs[MAX_DEVS];
 static int ndevs;
 
@@ -173,34 +173,107 @@ mk_pci_find(mk_u32 bdf)
 }
 
 #ifdef __x86_64__
-/*
- * Expose the PC's fixed I/O ports under the bridge identities specified
- * by the RTC and i8042 manifests. They have no PCI configuration space.
- */
+/* Ports that the kernel itself uses. Channel 2 of the timer and the speaker
+ * gate at 0x61 are free, and so are the 8237 registers. */
+static const struct { mk_u16 first, last; } own_ports[] = {
+	{ 0x20, 0x21 }, { 0x40, 0x40 }, { 0xA0, 0xA1 },	/* 8259, timer, 8259 */
+	{ 0xF4, 0xF4 },					/* isa-debug-exit */
+	{ 0x3F8, 0x3FF }, { 0x4D0, 0x4D1 },		/* console, ELCR */
+	{ 0x510, 0x51B }, { 0xCF8, 0xCFF },		/* fw_cfg, PCI */
+};
+
+static void
+check_reg(const mk_isa_dev_t *isa, mk_u32 base, mk_u32 size, int mem)
+{
+	unsigned i;
+
+	if (mem) {
+		if (base < 0xA0000 || base > 0x100000 || size > 0x100000 - base)
+			mk_panic("isa %04x:%04x: %x+%x is not ISA memory", isa->vendor,
+				 isa->device, base, size);
+		return;
+	}
+	if (base > 0xFFFF || size > 0x10000 - base)
+		mk_panic("isa %04x:%04x: bad ports %x+%x", isa->vendor, isa->device,
+			 base, size);
+	for (i = 0; i < sizeof own_ports / sizeof own_ports[0]; i++)
+		if (base <= own_ports[i].last && own_ports[i].first < base + size)
+			mk_panic("isa %04x:%04x: ports %x+%x belong to the kernel",
+				 isa->vendor, isa->device, base, size);
+}
+
+void
+mk_isa_add(const mk_isa_dev_t *isa)
+{
+	static mk_u32 next = MK_ISA_BASE;
+	mk_pci_dev_t *d;
+	int i, k;
+
+	if (ndevs == MAX_DEVS)
+		mk_panic("bridge: no room for isa %04x:%04x", isa->vendor, isa->device);
+	d = &devs[ndevs];
+	d->isa = isa;
+	d->bdf = next++;
+	d->vendor = isa->vendor;
+	d->device = isa->device;
+	d->svid = isa->svid;
+	d->sid = isa->sid;
+	d->cls = isa->cls;
+	d->sub = isa->sub;
+	d->progif = isa->progif;
+	d->rev = isa->rev;
+	d->irq = isa->irq[0] ? isa->irq[0] : 0xFF;
+	mk_printf("isa %04x:%04x", isa->vendor, isa->device);
+	for (i = 0; i < 6; i++) {
+		if (isa->reg[i].size == 0)
+			continue;
+		check_reg(isa, isa->reg[i].base, isa->reg[i].size, isa->reg[i].mem);
+		d->bar[i].base = isa->reg[i].base;
+		d->bar[i].size = isa->reg[i].size;
+		d->bar[i].io = !isa->reg[i].mem;
+		mk_printf(" reg%d %s %x+%x", i, isa->reg[i].mem ? "mem" : "io",
+			  isa->reg[i].base, isa->reg[i].size);
+	}
+	for (i = 0; i < MK_ISA_IRQS; i++) {
+		if (isa->irq[i] == 0)
+			continue;
+		/* The 8259 has one trigger mode for a line, and PCI needs the
+		 * other one. */
+		for (k = 0; k < ndevs; k++)
+			if (!devs[k].isa && devs[k].irq == isa->irq[i])
+				mk_panic("isa %04x:%04x: irq %d belongs to PCI",
+					 isa->vendor, isa->device, isa->irq[i]);
+		mk_printf(" irq %d", isa->irq[i]);
+	}
+	if (isa->dma & 0x10)
+		mk_panic("isa %04x:%04x: DMA channel 4 is the cascade", isa->vendor,
+			 isa->device);
+	if (isa->dma) {				/* connect channels 0 to 3 */
+		mk_outb(0xD6, 0xC0);
+		mk_outb(0xD4, 0);
+	}
+	for (i = 0; i < 8; i++)
+		if (isa->dma >> i & 1) {	/* masked until programmed */
+			mk_outb(i < 4 ? 0x0A : 0xD4, (mk_u8)(4 | (i & 3)));
+			mk_printf(" dma %d", i);
+		}
+	mk_printf("\n");
+	ndevs++;
+}
+
+/* The devices of the mk=pc boot, under the IDs in their drivers' manifests. */
 void
 mk_pc_devices(void)
 {
-	mk_pci_dev_t *rtc, *kbd;
+	static const mk_isa_dev_t rtc = {
+		.vendor = 0x434d, .device = 0x4f44,
+		.reg = { [1] = { 0x70, 2, 0 } },
+	}, kbd = {
+		.vendor = MK_ISA_VENDOR, .device = 0x0303,
+		.reg = { { 0x60, 5, 0 } }, .irq = { 1, 12 },
+	};
 
-	if (ndevs > MAX_DEVS - 2)
-		mk_panic("bridge: no room for PC devices");
-	rtc = &devs[ndevs++];
-	rtc->bdf = MK_ISA_BASE;
-	rtc->vendor = 0x434d;
-	rtc->device = 0x4f44;
-	rtc->irq = 0xff;
-	rtc->bar[1].io = 1;
-	rtc->bar[1].base = 0x70;
-	rtc->bar[1].size = 2;
-
-	kbd = &devs[ndevs++];
-	kbd->bdf = MK_ISA_BASE + 1;
-	kbd->vendor = 0x5043;
-	kbd->device = 0x0303;
-	kbd->irq = 1;
-	kbd->aux_irq = 12;
-	kbd->bar[0].io = 1;
-	kbd->bar[0].base = 0x60;
-	kbd->bar[0].size = 5;
+	mk_isa_add(&rtc);
+	mk_isa_add(&kbd);
 }
 #endif

@@ -16,6 +16,8 @@ typedef struct mk_group {
 					 * other boots leave out: names
 					 * separated by spaces */
 	const char *skip;		/* 0, or ordinary modules not to load */
+	const mk_isa_dev_t *isa;	/* 0, or devices of the PC at fixed
+					 * addresses, ended by vendor 0 */
 } mk_group_t;
 
 /* MK_GROUP = { .name = "edu", .test = test }; once per group. */

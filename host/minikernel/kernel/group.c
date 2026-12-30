@@ -111,6 +111,7 @@ void
 mk_group_init(void)
 {
 	const mk_group_t *g;
+	const mk_isa_dev_t *isa;
 	char name[32];
 
 	if (mk_option("group", name, sizeof name) < 0)
@@ -122,6 +123,12 @@ mk_group_init(void)
 	if (!group)
 		mk_panic("group %s is not in this kernel", name);
 	mk_printf("mk: group %s%s%s\n", name, variant[0] ? ", variant " : "", variant);
+	for (isa = group->isa; isa && isa->vendor; isa++)
+#ifdef __x86_64__
+		mk_isa_add(isa);
+#else
+		mk_panic("group %s: this machine has no ISA devices", name);
+#endif
 	if (group->setup)
 		group->setup();
 }

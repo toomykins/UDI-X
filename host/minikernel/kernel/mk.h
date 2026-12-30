@@ -58,21 +58,42 @@ static __inline__ void mk_outl(mk_u16 p, mk_u32 v) { __asm__ __volatile__("outl 
 #endif
 
 /* ---- PCI ------------------------------------------------------------ */
+struct mk_isa_dev;
 typedef struct {
 	mk_u32	bdf;			/* bus << 8 | dev << 3 | fn */
 	mk_u16	vendor, device, svid, sid;
 	mk_u8	cls, sub, progif, rev;
-	mk_u8	aux_irq;		/* second line for a legacy bridge child */
 	mk_u8	irq;			/* logical interrupt line, 0xFF: none */
 	struct {
 		mk_u64	base, size;	/* size 0: not implemented */
 		mk_u8	io;		/* 1: I/O ports */
 	} bar[6];
+	const struct mk_isa_dev *isa;	/* 0 for a PCI function */
 } mk_pci_dev_t;
 
-/* Legacy bridge children live outside the PCI address space. */
+/*
+ * A device of the PC at fixed addresses. The bridge mapper presents it like
+ * a PCI function with these IDs and without a configuration space: reg[n] is
+ * register set n, irq[n] interrupt n. A driver that uses ISA DMA gets the
+ * 8237 registers as set MK_ISA_DMA_REGS (drivers/common/isadma/isadma.h).
+ */
+#define MK_ISA_IRQS	4
+typedef struct mk_isa_dev {
+	mk_u16	vendor, device, svid, sid;
+	mk_u8	cls, sub, progif, rev;
+	struct {
+		mk_u32	base, size;	/* size 0: not implemented */
+		mk_u8	mem;		/* 1: memory, 0: I/O ports */
+	} reg[6];
+	mk_u8	irq[MK_ISA_IRQS];	/* edge triggered lines, 0: none */
+	mk_u8	dma;			/* a bit for each 8237 channel */
+} mk_isa_dev_t;
+#define MK_ISA_VENDOR	0x5043		/* "PC", with a PnP number as device */
+#define MK_ISA_DMA_REGS	6
+/* These are bridge children too, with bdf MK_ISA_BASE and up. */
 #define MK_ISA_BASE 0x10000U
 #ifdef __x86_64__
+void mk_isa_add(const mk_isa_dev_t *isa);	/* before UDI starts */
 void mk_pc_devices(void);
 int mk_pc_tests(void);
 #endif

@@ -252,9 +252,24 @@ static _udi_pops_t sp##_pops = {					\
 	  { sp##_wr, sp##_wr, sp##_wr, sp##_wr, sp##_wr, sp##_wr } },	\
 	{ { sp##_dir, sp##_dir, sp##_dir, sp##_dir, sp##_dir, sp##_dir }, \
 	  { sp##_wr, sp##_wr, sp##_wr, sp##_wr, sp##_wr, sp##_wr } } };
+
+/* The register set MK_ISA_DMA_REGS: offsets 0x00 to 0x0F are the 8237 of
+ * channels 0 to 3, 0x10 to 0x1F the page registers and 0x20 to 0x3F the 8237
+ * of channels 4 to 7. */
+static void
+isadma_raw(_udi_pio_handle_t *pio, udi_ubit32_t off, udi_ubit8_t *b,
+	   udi_size_t size, int wr)
+{
+	udi_ubit32_t base = off & 0x20 ? 0xC0 - 0x20 : off & 0x10 ? 0x80 - 0x10 : 0;
+
+	_OSDEP_ASSERT(size == 1 && "the 8237 has byte registers");
+	port_raw(pio, base + off, b, size, wr);
+}
+
 POPS(mmio)
 POPS(port)
 POPS(cfg)
+POPS(isadma)
 
 /*
  * An IDE channel in compatibility mode has no BARs of its own: it decodes
@@ -285,8 +300,16 @@ osdep_get_pio_mapping(void *handle, struct _udi_dev_node *node)
 
 	_OSDEP_ASSERT(d != NULL && "PIO map on a node that is no PCI function");
 	pio->pio_osinfo.bdf = d->bdf;
+	if (r == MK_ISA_DMA_REGS) {
+		_OSDEP_ASSERT(d->isa != NULL && d->isa->dma != 0);
+		_OSDEP_ASSERT(pio->length <= 0x40 && pio->offset <= 0x40 - pio->length);
+		pio->pio_osinfo.addr = 0;
+		pio->address_type = _UDI_PIO_IO_SPACE;
+		pio->pio_ops = &isadma_pops;
+		return;
+	}
 	if (r == UDI_PCI_CONFIG_SPACE) {
-		_OSDEP_ASSERT(d->bdf < MK_ISA_BASE);
+		_OSDEP_ASSERT(d->isa == NULL);
 		_OSDEP_ASSERT(pio->offset + pio->length <= 256);
 		pio->pio_osinfo.addr = pio->offset;
 		pio->address_type = _UDI_PIO_CFG_SPACE;
@@ -307,7 +330,7 @@ osdep_get_pio_mapping(void *handle, struct _udi_dev_node *node)
 	}
 	_OSDEP_ASSERT(size != 0);
 	_OSDEP_ASSERT(pio->length <= size && pio->offset <= size - pio->length);
-	if (d->bdf < MK_ISA_BASE) {
+	if (d->isa == NULL) {
 		cmd = mk_pci_read(d->bdf, 0x04, 2);
 		cmd |= 0x4 | (io ? 0x1 : 0x2);		/* master + decode */
 		mk_pci_write(d->bdf, 0x04, 2, cmd);
@@ -333,7 +356,10 @@ osdep_get_pio_mapping(void *handle, struct _udi_dev_node *node)
  * udi_dma_buf_map: bounce the buffer range into one heap block (copy in
  * for DMA_OUT); unmap copies back for DMA_IN, or, when the udi_buf has no
  * memory there yet (an Rx buffer that is only reserved), gives it the
- * bounce block itself.  Elements are split at ELEMENT_LENGTH_BITS.
+ * bounce block itself.  Elements are split at ELEMENT_LENGTH_BITS, and at
+ * the boundaries that ADDR_FIXED_BITS sets (64 KiB for an ISA DMA page).
+ * The heap starts just above the kernel, on x86-64 a few MiB from zero, so
+ * that most of it is within reach of 24-bit ISA DMA.
  */
 #define CVAL(dmah, id) _UDI_CONSTRAINT_VAL((dmah)->dma_constraints->attributes, (id))
 
@@ -341,42 +367,60 @@ extern void _udi_mem_overwrite_buf(const void *src, udi_size_t src_len,
 				   _udi_buf_t *dst, udi_size_t dst_off,
 				   udi_size_t dst_len);
 
+/* The first address that is out of reach, or 0: everything is within it. */
+static udi_size_t
+reach(udi_ubit32_t bits)
+{
+	return bits == 0 || bits >= 32 ? 0 : (udi_size_t)1 << bits;
+}
+
 udi_status_t
 osdep_dma_prepare(struct _udi_dma_handle *dmah)
 {
 	osdep_dma_t *os = &dmah->dma_osinfo;
 	udi_ubit32_t el = CVAL(dmah, UDI_DMA_ELEMENT_LENGTH_BITS);
+	udi_ubit32_t fixed = CVAL(dmah, UDI_DMA_ADDR_FIXED_BITS);
+	udi_ubit32_t type = CVAL(dmah, UDI_DMA_ADDR_FIXED_TYPE);
 	os->bounce = os->elems = NULL;
 	os->align = (udi_size_t)1 << CVAL(dmah, UDI_DMA_ELEMENT_ALIGNMENT_BITS);
 	os->max_elem = (el == 0 || el >= 32) ? 0 : (udi_size_t)1 << el;
 	/* A step smaller than the alignment would misalign elements 2.. */
 	if (os->max_elem != 0 && os->max_elem < os->align)
 		os->max_elem = 0;	/* caught by the element-count check */
+	os->limit = reach(CVAL(dmah, UDI_DMA_DATA_ADDRESSABLE_BITS));
+	os->boundary = fixed == 0 || fixed >= 32 ? 0 : (udi_size_t)1 << fixed;
+	os->one_list = type == UDI_DMA_FIXED_LIST;
+	if (os->boundary != 0 && (os->max_elem == 0 || os->max_elem > os->boundary))
+		os->max_elem = os->boundary;
 	/*
 	 * env/common ignores this hook's status (udi_dma.c), so an
-	 * unsatisfiable constraint must stop here, loudly.  The heap is
-	 * below 4 GiB (kernel/mm.c), not below 16 MiB.
+	 * unsatisfiable constraint must stop here, loudly.
 	 */
-	if (CVAL(dmah, UDI_DMA_DATA_ADDRESSABLE_BITS) < 32 ||
-	    CVAL(dmah, UDI_DMA_SCGTH_ADDRESSABLE_BITS) < 32 ||
+	if (!mk_heap_reaches(os->limit) ||
+	    !mk_heap_reaches(reach(CVAL(dmah, UDI_DMA_SCGTH_ADDRESSABLE_BITS))) ||
+	    (os->boundary != 0 && (type == UDI_DMA_FIXED_VALUE || os->boundary < os->align)) ||
 	    !(CVAL(dmah, UDI_DMA_SCGTH_FORMAT) & (UDI_SCGTH_32 | UDI_SCGTH_64)))
 		mk_panic("udi: DMA constraints this host cannot meet "
-			 "(< 32 address bits, or no list format)");
+			 "(address bits, fixed bits, or no list format)");
 	return UDI_OK;
 }
 
 /*
  * Align small objects to the next power of two so they never cross a
- * page boundary. Larger objects are page aligned.
+ * page boundary. Larger objects are page aligned. With a boundary, that
+ * applies up to its size, and build_scgth() splits what is longer there.
  */
 static void *
 dma_block(osdep_dma_t *os, udi_size_t len)
 {
-	udi_size_t a = 32;
+	udi_size_t a = 32, max = os->boundary > MK_PAGE ? os->boundary : MK_PAGE;
 
-	while (a < len && a < MK_PAGE)
+	if (os->boundary != 0 && os->one_list && len > os->boundary)
+		return NULL;
+	while (a < len && a < max)
 		a <<= 1;
-	return mk_heap_alloc(len ? len : 1, a > os->align ? a : os->align);
+	return mk_heap_alloc_below(len ? len : 1, a > os->align ? a : os->align,
+				   os->limit);
 }
 
 static void heap_xfree(void *c, udi_ubit8_t *p, udi_size_t n) { (void)c; (void)n; mk_heap_free(p); }
@@ -416,7 +460,8 @@ build_scgth(struct _udi_dma_handle *dmah, void *va, udi_size_t len)
 	if ((maxn != 0 && n > maxn) || n > 0xFFFF)
 		return UDI_STAT_NOT_SUPPORTED;
 	_OSDEP_ASSERT(os->elems == NULL);
-	os->elems = mk_heap_alloc(n * esize, (udi_size_t)1 << salign);
+	os->elems = mk_heap_alloc_below(n * esize, (udi_size_t)1 << salign,
+					reach(CVAL(dmah, UDI_DMA_SCGTH_ADDRESSABLE_BITS)));
 	if (os->elems == NULL)
 		return UDI_STAT_RESOURCE_UNAVAIL;
 	udi_memset(os->elems, 0, n * esize);
@@ -607,7 +652,7 @@ osdep_register_isr(int (*isr)(void *), udi_cb_t *gcb, void *ctx,
 	mk_u32 lines;
 	int i, line, level;
 
-	if (d == NULL || idx > 1)
+	if (d == NULL || idx >= MK_ISA_IRQS)
 		return UDI_STAT_RESOURCE_UNAVAIL;
 	if (ide_compat(d, 0) && ide_compat(d, 1)) {
 		if (idx != 0)
@@ -615,11 +660,11 @@ osdep_register_isr(int (*isr)(void *), udi_cb_t *gcb, void *ctx,
 		lines = 1U << 14 | 1U << 15;
 		level = 0;
 	} else {
-		line = idx == 0 ? d->irq : d->aux_irq;
-		if (line == 0 || line > 15)
+		line = d->isa != NULL ? d->isa->irq[idx] : idx == 0 ? d->irq : 0;
+		if (line == 0 || line >= MK_IRQ_LINES)
 			return UDI_STAT_RESOURCE_UNAVAIL;
 		lines = 1U << line;
-		level = d->bdf < MK_ISA_BASE;
+		level = d->isa == NULL;
 	}
 	for (i = 0; i < NISR && isrs[i].used; i++)
 		;
@@ -630,7 +675,7 @@ osdep_register_isr(int (*isr)(void *), udi_cb_t *gcb, void *ctx,
 	isrs[i].isr = isr;
 	isrs[i].ctx = ctx;
 	((osdep_intr_t *)attach_osinfo)->slot = i;
-	for (line = 1; line < 16; line++)
+	for (line = 1; line < MK_IRQ_LINES; line++)
 		if (lines & (1U << line))
 			mk_irq_claim(line, level);
 	return UDI_OK;
@@ -645,7 +690,7 @@ osdep_unregister_isr(int (*isr)(void *), udi_cb_t *gcb, void *ctx,
 	(void)isr; (void)gcb; (void)ctx; (void)enum_osinfo;
 	_OSDEP_ASSERT(i >= 0 && i < NISR && isrs[i].used);
 	isrs[i].used = 0;
-	for (line = 1; line < 16; line++) {
+	for (line = 1; line < MK_IRQ_LINES; line++) {
 		if (!(isrs[i].lines & (1U << line)))
 			continue;
 		for (j = 0; j < NISR; j++)

@@ -31,21 +31,35 @@ typedef struct blk { udi_size_t size; struct blk *next; udi_size_t magic, pad; }
 #define MAGIC_FREE	0x46524545UL
 
 static blk_t *free_list;
-static udi_size_t heap_used;
+static udi_size_t heap_used, heap_base;
 
 static void
 heap_init(void)
 {
 	free_list = mk_pages_alloc(HEAP_PAGES);
 	_OSDEP_ASSERT(free_list != NULL);
+	heap_base = (udi_size_t)free_list;
 	free_list->size = HEAP_PAGES * MK_PAGE;
 	free_list->next = NULL;
 	free_list->magic = MAGIC_FREE;
 }
 
+/* The first block's address is the heap's lowest: enough for a yes or no. */
+int
+mk_heap_reaches(udi_size_t limit)
+{
+	return limit == 0 || limit > heap_base + MK_PAGE;
+}
+
 /* `size` bytes whose payload is `align`-aligned (a power of two). */
 void *
 mk_heap_alloc(udi_size_t size, udi_size_t align)
+{
+	return mk_heap_alloc_below(size, align, 0);
+}
+
+void *
+mk_heap_alloc_below(udi_size_t size, udi_size_t align, udi_size_t limit)
 {
 	udi_size_t need = UNIT + ((size + UNIT - 1) & ~(UNIT - 1));
 	blk_t **pp, *b;
@@ -58,6 +72,8 @@ mk_heap_alloc(udi_size_t size, udi_size_t align)
 
 		if (lead != 0 && lead < UNIT)	/* lead must hold a block */
 			lead += align;
+		if (limit != 0 && (size > limit || pay + lead > limit - size))
+			break;			/* the list is in address order */
 		if (b->size < lead + need)
 			continue;
 		if (lead) {			/* keep the lead as a free block */
@@ -345,14 +361,38 @@ _udi_osdep_sprops_deinit(_udi_driver_t *drv)
 	drv->drv_osinfo.sprops = NULL;
 }
 
-/* No persistent attribute store: "none", so driver defaults apply. */
+/*
+ * Custom parameters. There is no persistent attribute store, so driver
+ * defaults apply, except to these: an ISA device's interrupt lines and DMA
+ * channels are the bus's to say, as no enumeration attribute has them.
+ */
 udi_size_t
 osdep_instance_attr_get(struct _udi_dev_node *node, const char *name,
 			void *value, udi_size_t length, udi_ubit8_t *type)
 {
-	(void)node; (void)name; (void)value; (void)length;
+	int bdf = mk_udi_node_bdf(node), i, n, v = -1;
+	const mk_pci_dev_t *d = bdf < 0 ? NULL : mk_pci_find((mk_u32)bdf);
+	udi_ubit32_t answer;
+
 	*type = UDI_ATTR_NONE;			/* set even on lookup failure */
-	return 0;
+	if (d == NULL || d->isa == NULL || length < sizeof (udi_ubit32_t) ||
+	    udi_strlen(name) != 9)
+		return 0;
+	n = name[8] - '0';
+	if (udi_strncmp(name, "%isa_irq", 8) == 0) {
+		if (n >= 0 && n < MK_ISA_IRQS && d->isa->irq[n] != 0)
+			v = d->isa->irq[n];
+	} else if (udi_strncmp(name, "%isa_dma", 8) == 0 && n >= 0) {
+		for (i = 0; i < 8 && v < 0; i++)	/* the nth channel */
+			if ((d->isa->dma >> i & 1) && n-- == 0)
+				v = i;
+	}
+	if (v < 0)
+		return 0;
+	answer = (udi_ubit32_t)v;
+	udi_memcpy(value, &answer, sizeof answer);
+	*type = UDI_ATTR_UBIT32;
+	return sizeof (udi_ubit32_t);
 }
 
 static _OSDEP_DRIVER_T
@@ -510,6 +550,17 @@ mk_unbind_start(const char *driver)
 	return 1;
 }
 
+static void
+print_place(int bdf)
+{
+	const mk_pci_dev_t *d = mk_pci_find((mk_u32)bdf);
+
+	if (d != NULL && d->isa != NULL)
+		mk_printf("isa %04x:%04x", d->vendor, d->device);
+	else
+		mk_printf("pci %02x:%02x.%x", bdf >> 8, (bdf >> 3) & 31, bdf & 7);
+}
+
 /* Boot log: every driver and the nodes it is bound to. */
 void
 mk_udi_report(void)
@@ -530,16 +581,14 @@ mk_udi_report(void)
 			_udi_dev_node_t *p = n->parent_node;
 
 			mk_printf("udi: bound %-12s #%u", drv->drv_name, k++);
-			if (mk_udi_node_bdf(n) >= 0)
-				mk_printf(" to pci %02x:%02x.%x",
-					  mk_udi_node_bdf(n) >> 8,
-					  (mk_udi_node_bdf(n) >> 3) & 31,
-					  mk_udi_node_bdf(n) & 7);
-			else if (p != NULL && mk_udi_node_bdf(p) >= 0)
-				mk_printf(" (child of pci %02x:%02x.%x)",
-					  mk_udi_node_bdf(p) >> 8,
-					  (mk_udi_node_bdf(p) >> 3) & 31,
-					  mk_udi_node_bdf(p) & 7);
+			if (mk_udi_node_bdf(n) >= 0) {
+				mk_printf(" to ");
+				print_place(mk_udi_node_bdf(n));
+			} else if (p != NULL && mk_udi_node_bdf(p) >= 0) {
+				mk_printf(" (child of ");
+				print_place(mk_udi_node_bdf(p));
+				mk_printf(")");
+			}
 			mk_printf("\n");
 		}
 	}
