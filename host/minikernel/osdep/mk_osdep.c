@@ -432,7 +432,7 @@ check_names(const char *list)
 		for (end = list; *end && *end != ' '; end++)
 			;
 		for (i = 0; i < mk_nmodules; i++)
-			if (mk_modules[i].groups == NULL &&
+			if (mk_modules[i].groups == NULL && !mk_modules[i].is_meta &&
 			    udi_strlen(mk_modules[i].name) == (udi_size_t)(end - list) &&
 			    udi_memcmp(mk_modules[i].name, list, (udi_size_t)(end - list)) == 0)
 				break;
