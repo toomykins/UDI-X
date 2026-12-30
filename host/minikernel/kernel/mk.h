@@ -85,6 +85,14 @@ const mk_pci_dev_t *mk_pci_find(mk_u32 bdf);
 /* ---- interrupts and time -------------------------------------------- */
 extern volatile mk_u64 mk_ticks;		/* 1 kHz */
 #define MK_HZ	1000
+#ifdef MK_VIRT
+#define MK_IRQ_LINES	32
+/* The line for an interrupt of the board, numbered as at the GIC or PLIC.
+ * 0: no such interrupt, no line left, or in use with another trigger. */
+int	mk_irq_route(mk_u32 id, int edge);
+#else
+#define MK_IRQ_LINES	16
+#endif
 void	mk_udelay(mk_u32 us);			/* busy wait */
 void	mk_irq_claim(int line, int level);			/* defer + unmask this line */
 void	mk_irq_release(int line);		/* mask it again */

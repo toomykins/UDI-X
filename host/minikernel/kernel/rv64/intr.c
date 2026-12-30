@@ -8,15 +8,19 @@
 #define CLOCK_HZ   10000000UL
 #define PLIC       0x0c000000UL
 #define PRIORITY(n) REG32(PLIC + 4UL * (n))
-#define ENABLE     REG32(PLIC + 0x2004) /* M-context 0, sources 32..63 */
+#define ENABLE(id) REG32(PLIC + 0x2000 + 4UL * ((id) / 32)) /* M-context 0 */
 #define THRESHOLD  REG32(PLIC + 0x200000)
 #define CLAIM      REG32(PLIC + 0x200004)
 #define PCI_SOURCE 32
+#define SOURCES    96
 #define MIE        8UL
 
 volatile mk_u64 mk_ticks;
 static volatile mk_u32 pending, active;
-static volatile mk_u64 counts[16];
+static volatile mk_u64 counts[MK_IRQ_LINES];
+/* Each line's PLIC source, 0: unused, and back. Lines 8 to 11 are PCI's.
+ * mk_irq_route() gives the others to devices of the board. */
+static mk_u8 ids[MK_IRQ_LINES], line_of[SOURCES];
 static mk_u64 epoch;
 
 static mk_u64
@@ -53,9 +57,9 @@ trap(void)
 		id = CLAIM;
 		if (id == 0)
 			return;
-		if (id < PCI_SOURCE || id >= PCI_SOURCE + 4)
+		if (id >= SOURCES || !line_of[id])
 			mk_panic("unexpected PLIC source %u", id);
-		line = id - PCI_SOURCE + PCI_IRQ;
+		line = line_of[id];
 		counts[line]++;
 		active |= 1U << line;
 		pending |= 1U << line;
@@ -67,16 +71,43 @@ trap(void)
 	}
 }
 
+static void
+route(int line, mk_u32 id)
+{
+	PRIORITY(id) = 1;
+	ids[line] = (mk_u8)id;
+	line_of[id] = (mk_u8)line;
+}
+
+/* The PLIC's gateways are not configurable: every source is a level. */
+int
+mk_irq_route(mk_u32 id, int edge)
+{
+	int line;
+
+	if (id == 0 || id >= SOURCES || edge)
+		return 0;
+	if (line_of[id])
+		return line_of[id];
+	for (line = 1; line < MK_IRQ_LINES; line++)
+		if (!ids[line]) {
+			route(line, id);
+			return line;
+		}
+	return 0;
+}
+
 void
 mk_intr_init(void)
 {
 	int i;
 
 	__asm__ volatile ("csrw mtvec, %0" :: "r"(trap) : "memory");
-	ENABLE = 0;
+	for (i = 0; i < SOURCES; i += 32)
+		ENABLE(i) = 0;
 	THRESHOLD = 0;
-	for (i = PCI_SOURCE; i < PCI_SOURCE + 4; i++)
-		PRIORITY(i) = 1;
+	for (i = 0; i < 4; i++)
+		route(PCI_IRQ + i, PCI_SOURCE + i);
 	epoch = MTIME;
 	MTIMECMP = epoch + CLOCK_HZ / MK_HZ;
 	__asm__ volatile ("csrw mie, %0" :: "r"(0x880UL) : "memory");
@@ -86,9 +117,9 @@ mk_intr_init(void)
 void
 mk_irq_claim(int line, int level)
 {
-	if (!level || line < PCI_IRQ || line >= PCI_IRQ + 4)
-		mk_panic("bad PCI interrupt %d", line);
-	ENABLE |= 1U << (line - PCI_IRQ);
+	if (!level || line <= 0 || line >= MK_IRQ_LINES || !ids[line])
+		mk_panic("bad interrupt line %d", line);
+	ENABLE(ids[line]) |= 1U << ids[line] % 32;
 }
 
 static void
@@ -97,7 +128,7 @@ complete(int line)
 	if (active & (1U << line)) {
 		active &= ~(1U << line);
 		mk_io_fence();
-		CLAIM = PCI_SOURCE + line - PCI_IRQ;
+		CLAIM = ids[line];
 		mk_io_fence();
 	}
 }
@@ -118,7 +149,7 @@ mk_irq_release(int line)
 
 	pending &= ~(1U << line);
 	complete(line);
-	ENABLE &= ~(1U << (line - PCI_IRQ));
+	ENABLE(ids[line]) &= ~(1U << ids[line] % 32);
 	irq_restore(prev);
 }
 
@@ -133,7 +164,12 @@ mk_irq_take(void)
 	return lines;
 }
 
-mk_u64 mk_irq_count(int line) { return counts[line]; }
+mk_u64
+mk_irq_count(int line)
+{
+	return line >= 0 && line < MK_IRQ_LINES ? counts[line] : 0;
+}
+
 void mk_idle(void) { __asm__ volatile ("wfi" ::: "memory"); }
 
 void

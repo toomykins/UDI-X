@@ -2,9 +2,10 @@
  * host/minikernel/kernel/arm64/intr.c -- GICv2, architected timer, faults
  * for QEMU virt (gic-version=2), CPU 0 at EL1.
  *
- * A PCI INTx line that fires is masked at the distributor before EOI and
- * recorded as pending.  Its level may stay asserted until the UDI handlers
- * have run from the main loop, which then calls mk_irq_unmask().
+ * A line that fires is masked at the distributor before EOI and recorded as
+ * pending.  Its level may stay asserted until the UDI handlers have run from
+ * the main loop, which then calls mk_irq_unmask().  Lines 8 to 11 are PCI's.
+ * mk_irq_route() gives the others to devices of the board.
  *
  * Copyright (c) 2026 the UDI-X port authors.
  * SPDX-License-Identifier: BSD-3-Clause
@@ -30,7 +31,6 @@
 #define TIMER_ID	27		/* PPI: EL1 virtual timer */
 #define PCI_ID		35		/* SPIs 35..38: INTA..INTD */
 #define PCI_LINES	4
-#define PCI_BIT(line)	(1U << (PCI_ID - 32 + (line) - PCI_IRQ))
 #define SPURIOUS	1020		/* and up */
 
 #define READ_SYS(reg) __extension__ ({ \
@@ -56,7 +56,10 @@ int mk_arm64_poll_idle;
 static volatile mk_u32 pending;		/* fired, not yet taken */
 static mk_u32 claimed;			/* lines with an owner */
 static mk_u32 held;			/* masked until mk_irq_unmask() */
-static volatile mk_u64 counts[16];
+static volatile mk_u64 counts[MK_IRQ_LINES];
+static mk_u32 edges;			/* edge triggered lines */
+static mk_u16 ids[MK_IRQ_LINES];	/* each line's GIC ID, 0: unused */
+static mk_u8 line_of[SPURIOUS];		/* and back */
 static mk_u64 epoch, freq, period;	/* counter units */
 
 static mk_u64
@@ -84,8 +87,8 @@ counter(void)
 static mk_u32
 line_bit(int line)
 {
-	if (line < PCI_IRQ || line >= PCI_IRQ + PCI_LINES)
-		mk_panic("bad PCI interrupt %d", line);
+	if (line <= 0 || line >= MK_IRQ_LINES || !ids[line])
+		mk_panic("bad interrupt line %d", line);
 	return 1U << line;
 }
 
@@ -93,14 +96,14 @@ static void
 line_enable(int line)
 {
 	mk_io_fence();			/* device acknowledged before this */
-	GICD_ISENABLER(1) = PCI_BIT(line);
+	GICD_ISENABLER(ids[line] / 32) = 1U << ids[line] % 32;
 	mk_io_fence();
 }
 
 static void
 line_disable(int line)
 {
-	GICD_ICENABLER(1) = PCI_BIT(line);
+	GICD_ICENABLER(ids[line] / 32) = 1U << ids[line] % 32;
 	mk_io_fence();
 }
 
@@ -126,8 +129,7 @@ mk_arm64_irq(void)
 		return;			/* must not be completed */
 	if (id == TIMER_ID) {
 		timer_tick();
-	} else if (id >= PCI_ID && id < PCI_ID + PCI_LINES) {
-		line = (int)(id - PCI_ID) + PCI_IRQ;
+	} else if ((line = line_of[id]) != 0) {
 		line_disable(line);
 		counts[line]++;
 		held |= 1U << line;
@@ -169,11 +171,49 @@ mk_arm64_fault(const struct fault_frame *f, mk_u64 vec)
 	}
 }
 
+/* Give a shared peripheral interrupt this line: CPU 0, one priority. */
+static void
+route(int line, mk_u32 id, int edge)
+{
+	mk_u32 shift = 8 * (id % 4), n;
+
+	n = GICD_IPRIORITYR(id / 4) & ~(0xFFU << shift);
+	GICD_IPRIORITYR(id / 4) = n | 0x80U << shift;
+	n = GICD_ITARGETSR(id / 4) & ~(0xFFU << shift);
+	GICD_ITARGETSR(id / 4) = n | 1U << shift;
+	n = GICD_ICFGR(id / 16) & ~(2U << 2 * (id % 16));
+	GICD_ICFGR(id / 16) = n | (edge ? 2U : 0) << 2 * (id % 16);
+	GICD_ICPENDR(id / 32) = 1U << id % 32;
+	mk_io_fence();
+	ids[line] = (mk_u16)id;
+	line_of[id] = (mk_u8)line;
+	if (edge)
+		edges |= 1U << line;
+}
+
+int
+mk_irq_route(mk_u32 id, int edge)
+{
+	int line;
+
+	if (id < 32 || id >= SPURIOUS || id >= ((GICD_TYPER & 0x1F) + 1) * 32)
+		return 0;
+	line = line_of[id];
+	if (line)
+		return (int)(edges >> line & 1) == !!edge ? line : 0;
+	for (line = 1; line < MK_IRQ_LINES; line++)
+		if (!ids[line]) {
+			route(line, id, edge);
+			return line;
+		}
+	return 0;
+}
+
 void
 mk_intr_init(void)
 {
 	mk_u32 n, shift, words;
-	int id;
+	int i;
 
 	WRITE_SYS(cntv_ctl_el0, 0);
 	ISB();
@@ -188,18 +228,12 @@ mk_intr_init(void)
 	}
 	mk_io_fence();
 
-	/* One priority for all: nothing preempts.  Target CPU 0. */
+	/* One priority for all: nothing preempts. */
 	shift = 8 * (TIMER_ID % 4);
 	n = GICD_IPRIORITYR(TIMER_ID / 4) & ~(0xFFU << shift);
 	GICD_IPRIORITYR(TIMER_ID / 4) = n | 0x80U << shift;
-	for (id = PCI_ID; id < PCI_ID + PCI_LINES; id++) {
-		shift = 8 * (id % 4);
-		n = GICD_IPRIORITYR(id / 4) & ~(0xFFU << shift);
-		GICD_IPRIORITYR(id / 4) = n | 0x80U << shift;
-		n = GICD_ITARGETSR(id / 4) & ~(0xFFU << shift);
-		GICD_ITARGETSR(id / 4) = n | 1U << shift;
-		GICD_ICFGR(id / 16) &= ~(2U << 2 * (id % 16));	/* level */
-	}
+	for (i = 0; i < PCI_LINES; i++)
+		route(PCI_IRQ + i, (mk_u32)(PCI_ID + i), 0);
 	GICC_PMR = 0xFF;
 	GICC_CTLR = 1;
 	GICD_CTLR = 1;
@@ -225,8 +259,8 @@ mk_irq_claim(int line, int level)
 	mk_u32 bit = line_bit(line);
 	mk_u64 prev;
 
-	if (!level)
-		mk_panic("PCI interrupt %d is not edge triggered", line);
+	if ((level == 0) != (edges >> line & 1))
+		mk_panic("interrupt line %d claimed with the wrong trigger", line);
 	prev = irq_save();
 	claimed |= bit;
 	if (!(held & bit))		/* a second owner must not unmask it */
@@ -273,7 +307,7 @@ mk_irq_take(void)
 mk_u64
 mk_irq_count(int line)
 {
-	return line >= 0 && line < 16 ? counts[line] : 0;
+	return line >= 0 && line < MK_IRQ_LINES ? counts[line] : 0;
 }
 
 /* WFI wakes for a masked IRQ too, so none is lost after the check. */
