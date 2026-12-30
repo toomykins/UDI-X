@@ -1,0 +1,5 @@
+archs     x86_64 rv64 arm64
+variants  corrupt
+package   udi_igb
+category  Networking and radio
+history   QEMU frame exchange, filters and hang recovery
