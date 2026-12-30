@@ -480,9 +480,9 @@ k_go(vio_dev_t *v)
 	udi_ubit8_t i;
 
 	for (i = 0; i < VIO_MAX_VQ; i++)
-		if (v->k_pending & (1U << i))
+		if (v->k_pending & ((udi_ubit32_t)1 << i))
 			break;
-	v->k_pending &= (udi_ubit8_t)~(1U << i);
+	v->k_pending &= ~((udi_ubit32_t)1 << i);
 	v->k_busy = TRUE;
 	v->vq[i].n_kicks++;
 	v->k_mem[0] = v->vq[i].index;
@@ -495,7 +495,7 @@ kick(vio_dev_t *v, vio_vq_t *q)
 {
 	if (!v->running || v->broken || v->gone)
 		return;
-	v->k_pending |= (udi_ubit8_t)(1U << (q - v->vq));
+	v->k_pending |= (udi_ubit32_t)1 << (q - v->vq);
 	if (!v->k_busy)
 		k_go(v);
 }
@@ -1419,15 +1419,22 @@ b_step(vio_dev_t *v, udi_status_t st)
 			bind_fail(v, UDI_STAT_NOT_SUPPORTED);
 			return;
 		}
+		/* the optional queues are the last ones */
+		for (v->nvq = 0; v->nvq < v->drv->nvq; v->nvq++)
+			if (v->drv->vq_size[v->nvq] & VIO_VQ_OPTIONAL)
+				break;
 		/* (MMIO has no count: each queue's size says, B_QSIZE) */
 		if (v->regs[VR_NUMQ].width != 0 &&
-		    v->num_queues < v->drv->nvq) {
+		    v->num_queues < v->nvq) {
 			udi_debug_printf("%s: %d queues, need %d\n",
 					 v->drv->name, (int)v->num_queues,
-					 (int)v->drv->nvq);
+					 (int)v->nvq);
 			bind_fail(v, UDI_STAT_NOT_SUPPORTED);
 			return;
 		}
+		v->nvq = v->drv->nvq;
+		if (v->regs[VR_NUMQ].width != 0 && v->num_queues < v->nvq)
+			v->nvq = (udi_ubit8_t)v->num_queues;
 		v->feat[0] = v->dev_feat[0] & v->drv->feat_lo;
 		v->feat[1] = v->legacy ? 0 :
 			     v->dev_feat[1] & (v->drv->feat_hi | 1U);
@@ -1461,7 +1468,7 @@ b_step(vio_dev_t *v, udi_status_t st)
 			bind_fail(v, UDI_STAT_NOT_SUPPORTED);
 			return;
 		}
-		if (v->si == v->drv->nvq) {
+		if (v->si == v->nvq) {
 			v->step = B_INTR;
 			b_step(v, UDI_OK);
 			return;
@@ -1477,6 +1484,13 @@ b_step(vio_dev_t *v, udi_status_t st)
 		q = &v->vq[v->si];
 		sz = s_val(v, v->e_tmp[0]);
 		want = v->drv->vq_size[v->si];
+		if (sz == 0 && (want & VIO_VQ_OPTIONAL)) {
+			v->nvq = v->si;		/* no more of them */
+			v->step = B_INTR;
+			b_step(v, UDI_OK);
+			return;
+		}
+		want &= ~(udi_ubit32_t)VIO_VQ_OPTIONAL;
 		if (want == 0 || want > VIO_VQ_MAX_SIZE)
 			want = VIO_VQ_MAX_SIZE;
 		if (sz < want)
@@ -1524,8 +1538,8 @@ b_step(vio_dev_t *v, udi_status_t st)
 	case B_DRIVER_OK:
 		v->running = TRUE;
 		udi_debug_printf("%s: running (%d queues of %d", v->drv->name,
-				 (int)v->drv->nvq, (int)v->vq[0].size);
-		for (s = 1; s < v->drv->nvq; s++)
+				 (int)v->nvq, (int)v->vq[0].size);
+		for (s = 1; s < v->nvq; s++)
 			udi_debug_printf("/%d", (int)v->vq[s].size);
 		udi_debug_printf(" entries%s)\n", v->event_idx ?
 				 ", event index" : "");

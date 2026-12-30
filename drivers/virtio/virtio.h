@@ -67,8 +67,10 @@
 #include "virtio_hw.h"
 
 #define VIO_PAGE		4096
-#define VIO_MAX_VQ		3
+#define VIO_MAX_VQ		18	/* a console's 8 ports and control */
 #define VIO_VQ_MAX_SIZE		128	/* fits one 4 KiB page */
+#define VIO_VQ_OPTIONAL		0x8000	/* in vq_size[]: the device may lack
+					   this queue and those after it */
 #define VIO_MAX_SEGS		20	/* descriptors in one chain */
 #define VIO_CFG_MAX		128	/* bytes in one vio_cfg_xfer read */
 #define VIO_NUM_EVENT_CBS	2
@@ -109,7 +111,8 @@ typedef struct {
 	const char	*name;		/* for messages */
 	udi_ubit32_t	feat_lo, feat_hi;	/* wanted, besides VERSION_1 */
 	udi_ubit8_t	nvq;		/* queues 0..nvq-1 to set up */
-	udi_ubit16_t	vq_size[VIO_MAX_VQ];	/* wanted entries (power of 2) */
+	udi_ubit16_t	vq_size[VIO_MAX_VQ];	/* wanted entries (power of 2),
+						   maybe | VIO_VQ_OPTIONAL */
 	udi_index_t	ops_intr;	/* ops index of vio_intr_handler_ops */
 	udi_index_t	cb_intr_attach, cb_intr_event, cb_intr_detach;
 	udi_index_t	cb_gcb;		/* a generic cb (udi_gcb_init_t) */
@@ -201,6 +204,7 @@ struct vio_dev {
 	udi_boolean_t	event_idx;
 	udi_ubit16_t	num_queues;
 	vio_vq_t	vq[VIO_MAX_VQ];
+	udi_ubit8_t	nvq;		/* set up, optional ones included */
 	udi_boolean_t	running;	/* DRIVER_OK set */
 	udi_boolean_t	broken;		/* NEEDS_RESET seen, or a failure */
 	udi_boolean_t	gone;		/* reads all ones: surprise removal */
@@ -222,7 +226,7 @@ struct vio_dev {
 	udi_cb_t	*k_gcb;
 	udi_ubit32_t	*k_mem;
 	udi_boolean_t	k_busy;
-	udi_ubit8_t	k_pending;	/* queue bits */
+	udi_ubit32_t	k_pending;	/* queue bits */
 
 	/* allocations (pages, cbs) */
 	udi_cb_t	*a_gcb;
