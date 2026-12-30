@@ -1,3 +1,6 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/* Copyright (c) 2026 the UDI-X port authors. */
+
 /*
  * drivers/udi_atl1e/atl1e_hw.h -- Atheros L1E/L2E (AR8121/AR8113/AR8114)
  * registers and DMA layouts, as used by the UDI driver.

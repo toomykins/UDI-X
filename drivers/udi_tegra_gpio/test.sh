@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+
 set -eu
 cd "$(dirname "$0")"
 t=../../udiref-2001-09-30

@@ -1,3 +1,6 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/* Copyright (c) 2026 the UDI-X port authors. */
+
 /*
  * drivers/udi_atl1e/atl1e.c -- UDI network driver (ND) for the Atheros
  * L1E/L2E Ethernet controllers (AR8121, AR8113, AR8114).

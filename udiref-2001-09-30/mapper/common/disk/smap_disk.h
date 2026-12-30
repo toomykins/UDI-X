@@ -1,3 +1,6 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/* Copyright (c) 2026 the UDI-X port authors. */
+
 /*
  * smap_disk.h -- SCSI disk mapper for a single-threaded host.
  * Units are numbered from zero in bind order. Blocking calls poll

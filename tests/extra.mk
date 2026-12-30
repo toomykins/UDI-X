@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+
 .PHONY: drivers inventory components mock demo source
 drivers:
 	python3 -B tools/driver_matrix.py --check

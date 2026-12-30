@@ -6,7 +6,7 @@ device interfaces for storage, networking, USB, display, input and more.
 
 **Experimental.** Four drivers run on both QEMU targets. One more runs
 against a NIC model and three have component tests. The remaining 46
-packages have compile coverage only in this suite. Distribution review is pending.
+packages have compile coverage only in this suite.
 
 [Driver coverage](DRIVERS.md) · [Architecture](ARCHITECTURE.md) ·
 [Draft interfaces](META_CATALOGUE.md) · [Contributing](CONTRIBUTING.md) ·

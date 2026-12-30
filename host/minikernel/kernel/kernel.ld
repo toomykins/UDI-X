@@ -1,3 +1,6 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/* Copyright (c) 2026 the UDI-X port authors. */
+
 /* host/minikernel/kernel/kernel.ld -- flat image at 1 MiB, identity mapped. */
 OUTPUT_FORMAT("elf64-x86-64")
 ENTRY(_start32)

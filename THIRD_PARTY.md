@@ -1,7 +1,8 @@
 # UDI-X license and attribution guide
 
-The [project license](LICENSE) applies to new original UDI-X code. Existing
-files keep their stated terms. The [two-clause notice](LICENSES/BSD-2-Clause.txt)
+The [project license](LICENSE) applies to new original UDI-X code and to
+files marked `SPDX-License-Identifier: BSD-3-Clause`. Other files keep
+their stated terms. The [two-clause notice](LICENSES/BSD-2-Clause.txt)
 reproduces the UDI-X port authors’ notice from the shared SCSI/ATA translation
 code. Other copyright holders may have their own notices, even when the
 license names match.
@@ -31,4 +32,4 @@ license names match.
 
 Keep the notices for every component you redistribute. Consult the terms
 in the source files and accompanying license texts when preparing binary
-documentation. A missing notice in an older file still needs review.
+documentation.

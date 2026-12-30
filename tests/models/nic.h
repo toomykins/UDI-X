@@ -1,3 +1,6 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/* Copyright (c) 2026 the UDI-X port authors. */
+
 /* Interfaces between the mock VFIO host and its device models. */
 #ifndef MOCK_NIC_H
 #define MOCK_NIC_H

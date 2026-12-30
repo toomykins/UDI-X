@@ -2,7 +2,7 @@
 
 This experimental kernel boots directly in QEMU on x86-64 and RV64. It runs the UDI 1.01
 reference environment in the guest, binds drivers to PCI devices and tests
-storage and networking. Distribution review is pending.
+storage and networking.
 
 ## Boot and test
 
