@@ -205,7 +205,7 @@ build_usbd() {
     -Dudi_init_info=usbd_init_info "$2"
 }
 build_usbd usbd -UUSBD_RNDIS_FIRST
-build_usbd usbd_rndis -DUSBD_RNDIS_FIRST
+[ -n "$MK_ONLY" ] || build_usbd usbd_rndis -DUSBD_RNDIS_FIRST
 drv umass "$D/udi_umass/umass.c" -std=c90 -pedantic -I$T/meta/usbdi -Dudi_init_info=umass_init_info
 drv uhid "$D/udi_uhid/uhid.c" -std=c90 -pedantic -I$T/meta/usbdi -I$T/meta/input -Dudi_init_info=uhid_init_info
 drv cdce "$D/udi_cdce/cdce.c" -std=c90 -pedantic -I$T/meta/usbdi -I$D/usbnet -Dudi_init_info=cdce_init_info
