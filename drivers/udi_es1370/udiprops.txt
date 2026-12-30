@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# Ensoniq AudioPCI ES1370 with its AK4531 codec, a udi_x_audio provider with
+# one child. The later ES1371 and ES1373 have the same PCM engines but another
+# codec and other clocks. They are not supported: see PROVENANCE.md.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Ensoniq AudioPCI ES1370 audio driver
+supplier 1
+contact 2
+name 3
+shortname udi_es1370
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_audio 0x091
+
+meta 1 udi_bridge
+meta 2 udi_x_audio
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_audio provider: one child
+
+message 101 Ensoniq AudioPCI ES1370
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x1274 pci_device_id ubit32 0x5000
+
+module udi_es1370
+region 0
+
+source_files es1370.c
