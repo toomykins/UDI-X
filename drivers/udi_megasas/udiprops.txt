@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# drivers/udi_megasas: UDI driver for LSI MegaRAID SAS controllers with the
+# MFI firmware interface, SAS1078 and SAS2108.  A udi_scsi host adapter: one
+# child per logical disk, per disk the firmware exposes directly, and per
+# other physical device.  Read-only unless the controller is QEMU's, the
+# instance attribute %megasas_writes is nonzero or the driver is built with
+# -DMEGASAS_ALLOW_WRITES.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 LSI MegaRAID SAS (MFI) host adapter driver
+supplier 1
+contact 2
+name 3
+shortname udi_megasas
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_scsi 0x101
+
+meta 1 udi_bridge
+meta 2 udi_scsi
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_scsi HD: one child per logical or physical device
+
+message 101 LSI MegaRAID SAS 1078
+message 102 LSI MegaRAID SAS 2108
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x1000 pci_device_id ubit32 0x0060
+device 102 1 bus_type string pci pci_vendor_id ubit32 0x1000 pci_device_id ubit32 0x0079
+
+module udi_megasas
+region 0
+
+source_files megasas.c mfi_hw.h
