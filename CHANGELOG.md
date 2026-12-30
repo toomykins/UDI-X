@@ -17,12 +17,16 @@ and host integration points may change.
 - Standalone x86-64 and RV64 kernels exercising virtio block, virtio network,
   AHCI and e1000 in QEMU.
 - Linux userspace NIC models and AC100 component tests.
+- A synchronous UDI test host for the AC100 RTC, PWM, persistent log,
+  normal I²C and F3307 drivers. All eight AC100 packages now have public
+  driver or component checks.
 - Cross-target compile checks, interface layout checks, a generated
   [driver inventory](DRIVERS.md) and two reproducible source archives.
 
 ### Known limitations
 
-- Most packages have compile coverage only in the standalone suite.
+- The public suite compiles 41 packages without running them. The
+  [inventory](DRIVERS.md) lists earlier runs and hardware reports separately.
 - AC100 RT3070 Wi-Fi has stopped passing traffic after one to two minutes
   in hardware tests. The frame codec test does not exercise a live link.
 - The minikernel writes to attached disks. Use the supplied launcher and

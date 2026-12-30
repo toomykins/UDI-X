@@ -4,9 +4,11 @@ UDI-X is a collection of portable C device drivers, a runtime and tools
 for the Uniform Driver Interface. It targets UDI 1.01 and adds experimental
 device interfaces for storage, networking, USB, display, input and more.
 
-**Experimental.** Four drivers run on both QEMU targets. One more runs
-against a NIC model and three have component tests. The remaining 46
-packages have compile coverage only in this suite.
+**Experimental.** You can run tests for **13 of 54 packages** here. Four
+drivers run on both QEMU targets, one runs against a NIC model and eight
+AC100 packages have driver or component tests. The other 41 have compile
+checks here. The [inventory](DRIVERS.md) also records earlier tests for
+all 54 packages, including physical hardware reports for 17.
 
 [Driver coverage](DRIVERS.md) · [Architecture](ARCHITECTURE.md) ·
 [Draft interfaces](META_CATALOGUE.md) · [Contributing](CONTRIBUTING.md) ·
@@ -54,13 +56,18 @@ has a separate build directory and serial log.
 | Command | Coverage | Additional host requirements |
 |---|---|---|
 | `make drivers` | Check the inventory, draft interface versions and layouts, then compile default drivers and their variants for x86-64 and i686 | GCC with 32-bit target support |
-| `make components` | Test AC100 display, GPIO, NVEC and RT3070 frame handling | GCC, Clang with ARM support, ASan and UBSan |
+| `make components` | Run AC100 driver fixtures and component tests for all eight packages and shared GPIO | GCC, Clang with ARM support, ASan and UBSan |
 | `make mock` | Exercise DEC 21143, RTL8029 and RTL8168 NICs in a Linux userspace VFIO mock | Multilib GCC, 32-bit development libraries, Linux headers, iproute2 and ping. TAP checks need TUN/TAP and unprivileged user and network namespaces |
 | `make inventory` | Regenerate [DRIVERS.md](DRIVERS.md) after reviewing coverage in `tools/driver_matrix.py` | Python 3 |
 
-The AC100 packages are experimental. The frame codec test does not establish
-a stable Wi-Fi connection. Hardware reports describe a link that stopped
-passing traffic after one to two minutes.
+Run `sh tests/ac100/run.sh` for just the five UDI fixtures. They exercise
+the RTC, PWM backlight, persistent log reader, I²C codec probe and F3307
+modem interfaces using synthetic devices. The other AC100 tests cover
+display, GPIO, NVEC and RT3070 frame handling.
+
+On a physical AC100, RT3070 Wi-Fi joined a WPA2 network and passed traffic
+before the link went silent after one to two minutes. The frame codec test
+does not exercise the radio.
 
 ## Porting Tegra20 devices
 
@@ -75,9 +82,6 @@ operations for NVEC. It has no standalone device binding. The optional
 [NVEC touch profile](drivers/udi_nvec/touch.txt) needs a host input mapper
 that preserves contact slots. Board resource management, firmware and
 physical device setup belong to the host.
-
-Driver notes describe historical tests from external host environments.
-[DRIVERS.md](DRIVERS.md) lists the checks available here.
 
 ## Source layout and archives
 

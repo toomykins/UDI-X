@@ -35,7 +35,9 @@ checks and why. Include the first failing log section for a regression.
    and test limits in `PROVENANCE.md`. Explain which code was ported and
    which documents supplied hardware facts. Keep firmware out of the tree.
 4. Add the package to [the inventory generator](tools/driver_matrix.py).
-   Leave it at compile-only coverage until a repeatable test exercises it.
+   Leave public coverage at compile only until a test in this tree
+   exercises it. Record earlier runs and board observations separately,
+   including the profile and limits of each result.
    Run `make inventory` and include the generated [driver list](DRIVERS.md).
 5. Add a focused test, including an error or removal path where possible.
    Record the exact hardware revision and profile if you tested a board.

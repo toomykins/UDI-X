@@ -17,5 +17,6 @@ blocks further changes until teardown. Unbind restores the exact
 initial register, including a non-table duty. Keep ownership and the
 clock until unbind completes. A process crash cannot restore state.
 
-The PWM tests used a synthetic model. Neither brightness nor the live firmware state has been
-verified on hardware.
+The `make components` fixture checks all 17 levels, a readback mismatch
+and restoration of the inherited register on unbind. Physical brightness
+and the live firmware state remain unverified.

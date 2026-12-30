@@ -86,7 +86,7 @@ QoS alignment and USB termination. There is no hardware encryption,
 aggregation, HT, measured RSSI or per-frame TX success feedback.
 External model tests cover missing RX, invalid power, malformed frame, restart, association
 to an open simulated AP, Ethernet echo and pending RX unplug tests.
-Neither DHCP nor protected networks nor physical RF have been verified.
+The model does not exercise DHCP, protected networks or physical RF.
 
 ## Receive only
 
@@ -131,8 +131,6 @@ value. MAC_TX_EN is not needed for receiving.
 
 ## Restart and lost links (tegra-usb-station)
 
-Older text above says a radio failure needs an external reset and that DHCP
-and protected networks are unverified. For the station profile both changed.
 On 2026-12-26 the AC100 joined a WPA2 network, got an address by DHCP and
 answered pings. The link then went silent after one to two minutes. The cause
 is not known yet.

@@ -27,5 +27,6 @@ The header is checked before each read. A corrupt or uninitialized
 header, partial header request, or access beyond valid data fails.
 Payload corruption is possible because parity is skipped.
 
-External model tests cover
-synthetic read-only memory including wrapped console and message rings.
+The `make components` fixture checks a wrapped crash record, bounds,
+write refusal and corrupt headers. Earlier model tests also covered
+wrapped console and message rings.

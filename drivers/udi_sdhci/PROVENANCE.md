@@ -138,10 +138,12 @@ MMC08G. Other capacities need independent review. Identification and
 user reads use the existing udi_x_mmc and udi_x_blk path and sdmap.h.
 Boot area contents are never probed.
 
-The local
-SDHCI model validates the allowed commands, user-area end, invalid
+An earlier SDHCI model validated the allowed commands, user-area end, invalid
 capacity, both boot selections, RPMB, invalid width, wrong host, a
 refused or ignored SWITCH, the AC100's power classes, a refused class and other
 classes.
-This is synthetic controller coverage. On the AC100 itself, 1-bit reads
-are verified; the 8-bit bus and high speed are not yet.
+
+AC100 hardware runs read the eMMC user area with 1-bit and 8-bit buses.
+A separate host configuration also exercised writes. The supplied
+[SDHCI](emmc.txt) and [SD/MMC](../udi_sdmmc/emmc.txt) eMMC profiles
+both select `TEGRA_EMMC_RO` and expose read-only access.

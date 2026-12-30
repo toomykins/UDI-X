@@ -25,27 +25,89 @@ GROUPS = {
 COVERAGE = {
     **dict.fromkeys(("ahci", "em", "vioblk", "vionet"), "QEMU × 2"),
     "rtl8168": "Linux mock",
+    **dict.fromkeys(("f3307", "ramoops", "tegra_i2c", "tegra_pwm", "tegra_rtc"), "UDI fixture"),
     "rt3070usb": "Frame codec",
     "tegra_dc": "Scanout",
     "nvec": "Core and adapter",
 }
 
-# Historical observations from board reports. Scope matters more than a badge.
+# One recorded exercise per package. A model can stand in for one peripheral
+# even when the underlying controller runs in QEMU.
+HISTORY = {
+    "ahci": "QEMU SATA disk I/O",
+    "ata": "Model ATA and ATAPI reads",
+    "blkpart": "QEMU USB disk partitions",
+    "nvme": "QEMU two namespaces and read-only I/O",
+    "ramdisk": "Model block I/O round trips",
+    "sd": "QEMU USB disk reads and flushes",
+    "sdhci": "QEMU PCI SDSC and SDHC",
+    "sdmmc": "QEMU SD I/O and removal",
+    "sunxi_mmc": "QEMU Orange Pi SDHC",
+    "vioblk": "QEMU disk I/O and flushes",
+    "atl1e": "Model frame exchange",
+    "cdce": "Model NCM and ECM traffic",
+    "em": "QEMU ARP and ICMP",
+    "rt2800": "Model TX/RX without radio",
+    "rtl8168": "Model frames and interrupts",
+    "smsc": "Model LAN9512 on xHCI. One EHCI unbind failed.",
+    "sun8i_emac": "QEMU Orange Pi interrupts",
+    "ubt": "Model Bluetooth HCI and ACL echo",
+    "ure": "Model RTL8152 and RTL8153",
+    "vionet": "QEMU ARP and ICMP",
+    "dwc2": "QEMU Raspberry Pi USB",
+    "ehci": "QEMU Orange Pi disk and keyboard",
+    "ohci": "QEMU Orange Pi interrupts and polling",
+    "uhci": "Model hub and replug",
+    "uhid": "Model keyboard and mouse",
+    "umass": "QEMU USB disk I/O",
+    "usbd": "Model hub enumeration and detach",
+    "uvc": "Model YUYV, MJPG and unplug",
+    "xhci": "QEMU xHCI and NEC xHCI",
+    "bcm2835_fb": "QEMU Raspberry Pi framebuffer",
+    "bochs_display": "QEMU display modes",
+    "gma950": "Model display modes",
+    "hda": "QEMU ICH6 duplex and ICH9 output",
+    "i8042": "Model PS/2 input",
+    "vioinput": "QEMU keyboard, mouse and tablet",
+    "bcm2835_rng": "QEMU Raspberry Pi entropy reads",
+    "bcm2835_wdt": "QEMU Raspberry Pi watchdog",
+    "ec": "Model ownership and timeouts",
+    "pl011": "QEMU Arm virt live unbind",
+    "resnull": "QEMU Orange Pi with resources already enabled",
+    "rtc": "Model CMOS time and alarm",
+    "sun8i_ccu": "QEMU Orange Pi clocks and resets",
+    "sunxi_rtc": "QEMU H3 clock reads",
+    "sunxi_wdt": "QEMU H3 watchdog reset",
+    "uart16550": "Model UART I/O",
+    "viorng": "QEMU entropy reads",
+    "f3307": "Model ACM and WDM transfers",
+    "nvec": "Model keyboard, touch and power",
+    "ramoops": "Model ring ordering and bounds",
+    "rt3070usb": "Model association and Ethernet echo",
+    "tegra_dc": "Model scanout binding and mapping refusal",
+    "tegra_i2c": "Model codec ID and DVC sensor faults",
+    "tegra_pwm": "Model duty readback and restore",
+    "tegra_rtc": "Model latch order and invalid samples",
+}
+
 HARDWARE = {
     "ata": "901 SSD reads",
-    "sdhci": "AC100 1-bit eMMC reads",
-    "sdmmc": "AC100 1-bit eMMC reads",
+    "sdhci": "AC100 1-bit and 8-bit eMMC reads",
+    "sdmmc": "AC100 1-bit and 8-bit eMMC reads",
     "atl1e": "901 bring-up",
     "rtl8168": "RTL8168H MAC loopback",
-    "ehci": "901 BIOS handoff only",
+    "ehci": "901 BIOS handoff and AC100 hub discovery",
     "uhci": "901 USB storage path",
     "umass": "901 USB stick MBR read",
-    "usbd": "901 enumeration and storage read",
+    "usbd": "901 USB storage and AC100 hub discovery",
     "gma950": "901 internal display",
     "i8042": "901 keyboard",
     "ec": "901 temperature and hotkey queries",
     "nvec": "AC100 keyboard",
-    "rt3070usb": "**Unstable** on AC100 after 1–2 min",
+    "rt3070usb": "AC100 station profile, WPA2, DHCP and ping. **Link lost after 1–2 min**",
+    "tegra_dc": "AC100 inherited LCD scanout",
+    "tegra_i2c": "AC100 ALC5632 codec ID via [normal I²C](drivers/udi_tegra_i2c/normal.txt)",
+    "tegra_rtc": "AC100 clock read",
 }
 
 
@@ -67,8 +129,9 @@ def row(key):
     notes = path.parent / "PROVENANCE.md"
     if (ROOT / notes).is_file():
         label += f" · [notes]({notes})"
-    return " | ".join([label, title, f'**{COVERAGE.get(key, "Compile only")}**',
-                       HARDWARE.get(key, "—"), ", ".join(f"`{x}`" for x in ext) or "—"])
+    return " | ".join([f"{label}<br>{title}", f'**{COVERAGE.get(key, "Compile only")}**',
+                       HISTORY.get(key, "—"), HARDWARE.get(key, "—"),
+                       ", ".join(f"`{x}`" for x in ext) or "—"])
 
 
 def render():
@@ -77,51 +140,68 @@ def render():
     expected = ["udi_" + k for keys in GROUPS.values() for k in keys.split()]
     if set(expected) != actual or len(expected) != len(actual):
         raise SystemExit(f"Review driver groups in {__file__}: {sorted(actual ^ set(expected))}")
-    if not (COVERAGE.keys() | HARDWARE.keys()) <= {name[4:] for name in actual}:
+    if not (COVERAGE.keys() | HISTORY.keys() | HARDWARE.keys()) <= {name[4:] for name in actual}:
         raise SystemExit("Coverage references an unknown package")
     qemu = list(COVERAGE.values()).count("QEMU × 2")
     mock = list(COVERAGE.values()).count("Linux mock")
+    fixtures = list(COVERAGE.values()).count("UDI fixture")
     variants = len(list((ROOT / "drivers").glob("*/**/*.txt"))) - len(actual)
     lines = [f"""# UDI-X driver coverage
 
-The tree has **{len(actual)} driver packages** and {variants} additional property files.
+This tree has **{len(actual)} driver packages** and {variants} additional property files.
+The public suite runs code from **{len(COVERAGE)} packages**. The scope ranges from
+a single component to a driver running in a guest kernel.
 
-| Standalone coverage | Packages |
+| Public suite | Packages |
 |---|---:|
 | QEMU on two architectures | {qemu} |
 | Linux NIC model | {mock} |
-| Component test | {len(COVERAGE) - qemu - mock} |
+| AC100 UDI fixture | {fixtures} |
+| AC100 component test | {len(COVERAGE) - qemu - mock - fixtures} |
 | Compile only | {len(actual) - len(COVERAGE)} |
 
-{len(HARDWARE)} packages also have historical board reports. These can overlap any row.
+## How to read the tables
 
-The tables below cover each default `udiprops.txt`. Click a package for its
-device IDs, interfaces and sources. Alternate manifests can select different
-build options and target hardware.
+* **Public suite** lists checks you can run from this checkout. **Compile only**
+  means the package has no runtime check here. `make drivers` compiles the
+  defaults and variants for x86-64 and i686.
+* **Earlier run** gives one example from recorded tests for each of
+  {len(HISTORY)} packages. QEMU means an emulated device. Model means a synthetic
+  device or host fixture. Earlier runs may use different revisions,
+  profiles and test hosts that are unavailable here.
+* **Hardware** summarizes physical observations for {len(HARDWARE)} packages.
+  The 901 is the Asus Eee PC 901. The AC100 is the Toshiba AC100. A dash
+  means no board result is claimed here. These reports do not certify
+  this revision or a device family.
+
+Package links point to the default `udiprops.txt`. The description and draft
+interfaces refer to that manifest. Tests may exercise a different profile.
+
+## Running the tests
 
 * **QEMU × 2** runs the same driver on x86-64 and RV64 with `make check`
   and `make check-rv64`. Both exercise disk I/O or packet traffic.
 * **Linux mock** uses `make mock` to run a UDI driver against a NIC model.
-* **Frame codec, scanout, GPIO and NVEC** are component tests in
-  `make components`. The shared [GPIO component](drivers/udi_tegra_gpio/PROVENANCE.md)
-  is used by NVEC and has no separate binding.
-* **Compile only** means the standalone suite has no runtime test for
-  that package. `make drivers` compiles defaults and variants for x86-64 and i686.
-* **Board reports** describe earlier observations on the Asus Eee PC 901,
-  Toshiba AC100 or the indicated device. A dash means no physical test is
-  claimed here. These reports do not certify this revision or a device family.
+* **UDI fixture** uses a [synchronous test host](tests/ac100/host.c) to call
+  driver entry points with modeled registers or USB transfers. Run
+  `sh tests/ac100/run.sh` for these five tests. I²C uses the
+  [normal controller](drivers/udi_tegra_i2c/normal.txt), not the default DVC.
+* **Frame codec, scanout and NVEC** are focused component tests.
+  `make components` runs them, the UDI fixtures and the shared
+  [GPIO tests](drivers/udi_tegra_gpio/PROVENANCE.md) with GCC and Clang.
+  GPIO has no separate binding. These checks need no board or firmware.
 
 Draft interfaces can change. Each package remains experimental.
 """]
     for title, keys in GROUPS.items():
         lines.extend([f"## {title}", "",
-                      "| Package | Function | Standalone test | Board report | Draft interfaces |",
+                      "| Package and function | Public suite | Earlier run | Hardware | Draft interfaces |",
                       "|---|---|---|---|---|"])
         lines.extend(f"| {row(key)} |" for key in keys.split())
         lines.append("")
     lines.extend(["## Alternative manifests", "",
-                  "These profiles are compile-tested. Board reports for a default package",
-                  "do not establish support for its alternatives.", ""])
+                  "These profiles are compile-tested. A result for one profile does not",
+                  "establish support for the others.", ""])
     for variant in sorted((ROOT / "drivers").glob("*/*.txt")):
         if variant.name == "udiprops.txt":
             continue

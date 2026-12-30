@@ -2,7 +2,8 @@
 
 This directory contains a C90 core, UDI PIO/input adapter and platform module. It serves
 the Tegra20 I2C target role only. The EC owns the bus. Registration is local to the nvec build profile.
-No board access or hardware testing is included.
+The tests here use a model. An earlier physical AC100 run exercised the
+keyboard.
 
 ## Evidence
 

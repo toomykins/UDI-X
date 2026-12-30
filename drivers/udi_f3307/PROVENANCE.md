@@ -26,7 +26,8 @@ size is 256..512 bytes. ACM reads one USB packet, without line processing
 or serial status notifications. No automatic replay after a transport
 error. The synchronous mapper must continue servicing the bus.
 
-The host tegra USB model exercises all five channels, DTR/RTS,
-wrong-interface notification rejection, short reads and simultaneous
-enumeration with Ethernet and the camera. The descriptors, messages and
-endpoints are synthetic. No hardware commands were issued.
+The `make components` fixture exercises all five channels, DTR/RTS,
+wrong-interface notification rejection, short reads and a malformed
+ACM pairing. An earlier USB model also covered simultaneous enumeration
+with Ethernet and the camera. Both use synthetic devices. Neither test
+sends commands to a physical modem.

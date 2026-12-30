@@ -43,6 +43,12 @@ do not establish electrical or clock behavior on the AC100.
 
 ## Normal controllers
 
+An AC100 hardware run read the ALC5632 codec ID through I2C1 using the
+[normal profile](normal.txt). That observation covers neither audio
+playback nor the default DVC profile. The `make components` fixture
+checks the 16-byte codec snapshot, a NACK and refusal of further reads
+after the fault.
+
 Use tegra-i2c once per exclusive nvidia,tegra20-i2c grant. The
 tegra20-paz00.dts and tegra20.dtsi bus assignments are fixed. Prepare
 the clocks, reset, pins, FIFO and masked interrupts before handing over.

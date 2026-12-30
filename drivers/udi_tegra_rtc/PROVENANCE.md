@@ -12,6 +12,7 @@ register set zero at 0x7000e000 of length 0x100. No IRQ, write, alarm
 or PMIC access is required. The UDI metalanguage includes milliseconds.
 The original host mapper exports whole seconds.
 
-Synthetic MMIO checks the latch order and refuses
-writes. The test compares dates with gmtime_r and exercises invalid
-milliseconds, unbind and a short register grant. No hardware testing.
+The `make components` fixture checks latch order, compares 2,048 samples
+with `gmtime_r` and exercises invalid milliseconds, write refusal, unbind
+and a short register grant. An earlier AC100 hardware run read the RTC.
+It did not measure accuracy or test alarms.

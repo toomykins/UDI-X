@@ -36,7 +36,8 @@ using paz_display_ops and the same context. Call paz_invalidate before
 revoking ownership. Keep resources live until pending capture completes
 and the child has unbound. Reattach to take a fresh snapshot.
 
-Run sh drivers/udi_tegra_dc/test.sh from the repository root. The tests
-use synthetic register state, UDI buffer reads and guarded RAM. External model tests cover the platform
-bind, display channel and mapping refusal tests. No physical scanout
-has been tested.
+Run `sh drivers/udi_tegra_dc/test.sh` from the repository root. The tests
+use synthetic register state, UDI buffer reads and guarded RAM. Earlier
+model tests covered platform binding, the display channel and refusal of
+invalid mappings. A physical AC100 displayed a desktop using inherited
+LCD scanout. The test started with a panel already running.
