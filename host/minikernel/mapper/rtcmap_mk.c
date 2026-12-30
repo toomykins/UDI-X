@@ -13,6 +13,14 @@
 #define RTC_CB_BIND	1
 #define RTC_CB_TIME	2
 
+/* The PC test needs an alarm that is reported while running. host/qtest also
+ * tests clocks without one. */
+#ifdef RTCMAP_ANY
+#define NEEDED	0
+#else
+#define NEEDED	(UDI_X_RTC_CAP_ALARM | UDI_X_RTC_CAP_ALARM_IRQ)
+#endif
+
 typedef struct {
 	udi_init_context_t init;
 	udi_channel_event_cb_t *channel;
@@ -165,9 +173,7 @@ bind_ack(udi_x_rtc_bind_cb_t *cb, udi_status_t status)
 {
 	rtc_region_t *r = UDI_GCB(cb)->context;
 
-	/* The test needs an alarm that is reported while running. */
-	if (status == UDI_OK && (bound != NULL || !(cb->caps & UDI_X_RTC_CAP_ALARM) ||
-				 !(cb->caps & UDI_X_RTC_CAP_ALARM_IRQ)))
+	if (status == UDI_OK && (bound != NULL || (cb->caps & NEEDED) != NEEDED))
 		status = UDI_STAT_CANNOT_BIND;
 	if (status != UDI_OK) {
 		udi_channel_event_complete(r->channel, status);

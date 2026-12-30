@@ -55,6 +55,14 @@ static struct {
 	int result;
 } req;
 
+/* In the minikernel a write must never reach a disk. host/qtest gives QEMU
+ * only images that belong to the test and defines BLKMAP_WRITES. */
+#ifdef BLKMAP_WRITES
+#define WRITES(r)	1
+#else
+#define WRITES(r)	((r)->media.ramdisk)
+#endif
+
 /* ---- mk_block.h ------------------------------------------------------- */
 
 static blk_region_t *
@@ -84,7 +92,7 @@ write_ready(udi_cb_t *gcb, udi_buf_t *buf)
 	blk_region_t *r = gcb->context;
 
 	if (buf == NULL || req.owner != r || !r->bound || r->unbind != NULL ||
-	    !r->media.ramdisk || r->io->media_gen != r->media.media_gen) {
+	    !WRITES(r) || r->io->media_gen != r->media.media_gen) {
 		if (buf != NULL)
 			udi_buf_free(buf);
 		finish(r, E_IO);
@@ -146,7 +154,7 @@ transfer(unsigned unit, unsigned op, unsigned lba, unsigned count, unsigned char
 		return E_UNAVAILABLE;
 	if (req.owner != NULL || r->io_busy)
 		return E_BUSY;
-	if (op != UDI_X_BLK_OP_READ && (!r->media.ramdisk || !mk_ramdisk_boot()))
+	if (op != UDI_X_BLK_OP_READ && (!WRITES(r) || !mk_ramdisk_boot()))
 		return E_UNAVAILABLE;
 	if (!r->media.block_size || count > UDI_X_BLK_MAX_XFER_BYTES / r->media.block_size)
 		return E_IO;
@@ -318,7 +326,7 @@ got_io(udi_cb_t *gcb, udi_cb_t *new_cb)
 	new_cb->context = r;
 	r->io = UDI_MCB(new_cb, udi_x_blk_io_cb_t);
 	r->io->data_buf = NULL;
-	if (r->media.ramdisk)
+	if (WRITES(r))
 		udi_buf_path_alloc(got_path, gcb);
 	else
 		got_path(gcb, UDI_NULL_BUF_PATH);

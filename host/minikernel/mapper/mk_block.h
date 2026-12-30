@@ -16,7 +16,8 @@ int mk_block_info(unsigned unit, struct mk_block_info *info);
 /* Return blocks read, -3 on provider RANGE, or another negative error.
  * The caller supplies space for count blocks of the reported block size. */
 int mk_block_read(unsigned unit, unsigned lba, unsigned count, unsigned char *buf);
-/* Mutating operations are available on the RAM disk fixture only. */
+/* Mutating operations, UDI_X_BLK_OP_*. They are available on the RAM disk
+ * fixture only, and in host/qtest on every unit. */
 int mk_ramdisk_op(unsigned unit, unsigned op, unsigned lba, unsigned count,
 		  unsigned char *buf);
 #endif
