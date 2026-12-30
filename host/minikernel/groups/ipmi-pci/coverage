@@ -1,0 +1,5 @@
+# QEMU has these devices for x86 machines only.
+archs     x86_64
+variants  swapped polled badfru
+package   udi_ipmi
+category  Platform, serial and time

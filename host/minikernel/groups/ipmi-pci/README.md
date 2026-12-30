@@ -1,0 +1,60 @@
+# ipmi-pci
+
+QEMU's `pci-ipmi-kcs` and `pci-ipmi-bt` through
+[`udi_ipmi`](../../../../drivers/udi_ipmi/PROVENANCE.md). QEMU has them only
+in its x86 programs, so the group runs on x86-64 alone.
+
+`make check-ipmi-pci` boots four times. The two interfaces are functions of
+one slot and share an interrupt line. One has QEMU's simulated BMC. The BMC of
+the other is [`drive.py`](drive.py), through `ipmi-bmc-extern`. QEMU 8.2 does
+not start with two BMCs of the same kind.
+
+| Boot | Simulator | `drive.py` | Machine |
+|---|---|---|---|
+| plain | KCS | BT | q35 |
+| `swapped` | BT | KCS | q35 |
+| `polled` | KCS without an interrupt line | BT, refuses interrupts | pc |
+| `badfru` | KCS, with one bit of the FRU image changed | none | q35 |
+
+With the simulator, eleven checks:
+
+* The GUID, and in the log the maker and product, are those from QEMU's
+  command line.
+* All 2048 bytes of a FRU image from the launcher arrive, in pieces of 1 to
+  240 bytes. The guest then writes 249 bytes and reads everything again.
+* A message to the simulated IPMB comes back through the receive queue, after
+  an attention event.
+* A watchdog pre-timeout raises attention while the interface is idle, with
+  exactly one interrupt.
+* Bad requests are refused without a transfer. A response that does not fit is
+  an error, and the BMC's own error codes pass through.
+* Nine queued requests complete and the tenth gets `UDI_STAT_BUSY`.
+* With INTx disabled in the PCI command register, requests finish by the
+  timer.
+* A cold reset of the BMC turns its interrupts off. The driver turns them on
+  again, and the number of interrupts for the next request is exact.
+* The test writes to the registers behind the driver's back: a started
+  transfer and an illegal command for KCS, a foreign request for BT. The next
+  request succeeds.
+* Unbind returns three requests. The test then asks the BMC through the bare
+  registers whether its enables are as before.
+
+With `drive.py`, six checks:
+
+* Requests of 3 to 254 bytes arrive exactly, and responses of 3 to 254 bytes
+  return. Both sides compare them with patterns.
+* A response after 300 ms.
+* A BMC that never answers: `UDI_STAT_TIMEOUT` after 300 ms, then
+  `UDI_STAT_HW_PROBLEM` while the interface is stuck, then success once QEMU
+  has given up on the BMC.
+* A response to another command, one of 280 bytes (KCS), and one with another
+  sequence number (BT).
+* Attention with an interrupt and without one.
+* Unbind while the BMC is silent.
+
+`drive.py` connects late, so the driver first finds a BMC that is not ready.
+It also checks which interrupt enables the driver has set.
+
+`polled` runs five of the simulator's checks and the first two with
+`drive.py`, and both unbinds. No interrupt may arrive. The `badfru` boot shows
+that the comparison can fail: the guest must report the changed last byte.
