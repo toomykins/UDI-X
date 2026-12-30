@@ -31,9 +31,9 @@ COVERAGE = {
     "ramdisk": "Guest fixture",
     "rtl8168": "Linux mock",
     **dict.fromkeys(("f3307", "ramoops", "tegra_i2c", "tegra_pwm", "tegra_rtc"), "UDI fixture"),
-    "rt3070usb": "Frame codec",
-    "tegra_dc": "Scanout",
-    "nvec": "Core and adapter",
+    "rt3070usb": "Component only (frame codec)",
+    "tegra_dc": "Component only (scanout)",
+    "nvec": "Component only (core and adapter)",
 }
 
 # One recorded exercise per package. A model can stand in for one peripheral
@@ -171,8 +171,20 @@ appears once under its most extensive public check.
 | Linux NIC model | {mock} |
 | AC100 UDI fixture | {fixtures} |
 | Component test | {len(COVERAGE) - qemu - x86 - guest - mock - fixtures} |
-| Compile only | {len(actual) - len(COVERAGE)} |
+| [Compile only](#compile-only-packages) | {len(actual) - len(COVERAGE)} |
 
+## Compile-only packages
+
+The public suite builds these packages and has no runtime tests for them.
+For example, the AArch64 [test console](host/minikernel/kernel/console.c)
+accesses the PL011 directly. It never loads `udi_pl011`. The tables below
+list earlier QEMU, model and hardware results separately.
+"""]
+    for title, keys in GROUPS.items():
+        names = [f"`udi_{key}`" for key in keys.split() if key not in COVERAGE]
+        if names:
+            lines.append(f"* **{title}** " + ", ".join(names))
+    lines.append(f"""
 ## How to read the tables
 
 * **Public suite** lists checks you can run from this checkout. **Compile only**
@@ -182,7 +194,7 @@ appears once under its most extensive public check.
   {len(HISTORY)} packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
-* **Hardware** summarizes physical observations for {len(HARDWARE)} packages.
+* **Earlier hardware** summarizes physical observations for {len(HARDWARE)} packages.
   The 901 is the Asus Eee PC 901. The AC100 is the Toshiba AC100. A dash
   means no board result is claimed here. These reports do not certify
   this revision or a device family.
@@ -227,10 +239,10 @@ Its result covers that emulated card only.
   directly. It runs no UDI drivers and adds no packages to the counts.
 
 Draft interfaces can change. Each package remains experimental.
-"""]
+""")
     for title, keys in GROUPS.items():
         lines.extend([f"## {title}", "",
-                      "| Package and function | Public suite | Earlier run | Hardware | Draft interfaces |",
+                      "| Package and function | Public suite | Earlier run | Earlier hardware | Draft interfaces |",
                       "|---|---|---|---|---|"])
         lines.extend(f"| {row(key)} |" for key in keys.split())
         lines.append("")

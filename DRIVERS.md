@@ -13,7 +13,20 @@ appears once under its most extensive public check.
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
 | Component test | 3 |
-| Compile only | 19 |
+| [Compile only](#compile-only-packages) | 19 |
+
+## Compile-only packages
+
+The public suite builds these packages and has no runtime tests for them.
+For example, the AArch64 [test console](host/minikernel/kernel/console.c)
+accesses the PL011 directly. It never loads `udi_pl011`. The tables below
+list earlier QEMU, model and hardware results separately.
+
+* **Storage** `udi_sunxi_mmc`
+* **Networking and radio** `udi_atl1e`, `udi_rt2800`, `udi_smsc`, `udi_sun8i_emac`, `udi_ubt`, `udi_ure`
+* **USB bus and peripherals** `udi_dwc2`, `udi_uvc`
+* **Display, sound and input** `udi_bcm2835_fb`, `udi_gma950`
+* **Platform, serial and time** `udi_bcm2835_rng`, `udi_bcm2835_wdt`, `udi_ec`, `udi_pl011`, `udi_resnull`, `udi_sun8i_ccu`, `udi_sunxi_rtc`, `udi_sunxi_wdt`
 
 ## How to read the tables
 
@@ -24,7 +37,7 @@ appears once under its most extensive public check.
   54 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
-* **Hardware** summarizes physical observations for 20 packages.
+* **Earlier hardware** summarizes physical observations for 20 packages.
   The 901 is the Asus Eee PC 901. The AC100 is the Toshiba AC100. A dash
   means no board result is claimed here. These reports do not certify
   this revision or a device family.
@@ -72,7 +85,7 @@ Draft interfaces can change. Each package remains experimental.
 
 ## Storage
 
-| Package and function | Public suite | Earlier run | Hardware | Draft interfaces |
+| Package and function | Public suite | Earlier run | Earlier hardware | Draft interfaces |
 |---|---|---|---|---|
 | [`udi_ahci`](drivers/udi_ahci/udiprops.txt) · [notes](drivers/udi_ahci/PROVENANCE.md)<br>AHCI SATA host adapter | **QEMU × 3** | QEMU SATA disk I/O | — | — |
 | [`udi_ata`](drivers/udi_ata/udiprops.txt) · [notes](drivers/udi_ata/PROVENANCE.md)<br>PCI IDE ATA/ATAPI host adapter | **QEMU x86-64** | Model ATA and ATAPI reads | 901 SSD reads | — |
@@ -88,7 +101,7 @@ Draft interfaces can change. Each package remains experimental.
 
 ## Networking and radio
 
-| Package and function | Public suite | Earlier run | Hardware | Draft interfaces |
+| Package and function | Public suite | Earlier run | Earlier hardware | Draft interfaces |
 |---|---|---|---|---|
 | [`udi_atl1e`](drivers/udi_atl1e/udiprops.txt) · [notes](drivers/udi_atl1e/PROVENANCE.md)<br>Atheros L1E/L2E Ethernet driver | **Compile only** | Model frame exchange | 901 bring-up | — |
 | [`udi_cdce`](drivers/udi_cdce/udiprops.txt) · [notes](drivers/udi_cdce/PROVENANCE.md)<br>USB CDC Ethernet (ECM, NCM, RNDIS) | **QEMU × 3** | Model NCM and ECM traffic | — | `udi_usbdi` |
@@ -103,7 +116,7 @@ Draft interfaces can change. Each package remains experimental.
 
 ## USB bus and peripherals
 
-| Package and function | Public suite | Earlier run | Hardware | Draft interfaces |
+| Package and function | Public suite | Earlier run | Earlier hardware | Draft interfaces |
 |---|---|---|---|---|
 | [`udi_dwc2`](drivers/udi_dwc2/udiprops.txt) · [notes](drivers/udi_dwc2/PROVENANCE.md)<br>Synopsys DWC2 USB host controller driver | **Compile only** | QEMU Raspberry Pi USB | — | `udi_usbhc` |
 | [`udi_ehci`](drivers/udi_ehci/udiprops.txt)<br>Intel EHCI USB 2.0 host controller driver | **QEMU × 3** | QEMU Orange Pi disk and keyboard | 901 BIOS handoff and AC100 hub, camera and mouse transfers | `udi_usbhc` |
@@ -117,7 +130,7 @@ Draft interfaces can change. Each package remains experimental.
 
 ## Display, sound and input
 
-| Package and function | Public suite | Earlier run | Hardware | Draft interfaces |
+| Package and function | Public suite | Earlier run | Earlier hardware | Draft interfaces |
 |---|---|---|---|---|
 | [`udi_bcm2835_fb`](drivers/udi_bcm2835_fb/udiprops.txt) · [notes](drivers/udi_bcm2835_fb/PROVENANCE.md)<br>Raspberry Pi VideoCore framebuffer (BCM2835 mailbox) | **Compile only** | QEMU Raspberry Pi framebuffer | — | `udi_x_display` |
 | [`udi_bochs_display`](drivers/udi_bochs_display/udiprops.txt) · [notes](drivers/udi_bochs_display/PROVENANCE.md)<br>Bochs DISPI display (QEMU bochs-display, std VGA) | **QEMU × 3** | QEMU display modes | — | `udi_x_display` |
@@ -129,7 +142,7 @@ Draft interfaces can change. Each package remains experimental.
 
 ## Platform, serial and time
 
-| Package and function | Public suite | Earlier run | Hardware | Draft interfaces |
+| Package and function | Public suite | Earlier run | Earlier hardware | Draft interfaces |
 |---|---|---|---|---|
 | [`udi_bcm2835_rng`](drivers/udi_bcm2835_rng/udiprops.txt) · [notes](drivers/udi_bcm2835_rng/PROVENANCE.md)<br>BCM2835 hardware random number generator driver | **Compile only** | QEMU Raspberry Pi entropy reads | — | — |
 | [`udi_bcm2835_wdt`](drivers/udi_bcm2835_wdt/udiprops.txt) · [notes](drivers/udi_bcm2835_wdt/PROVENANCE.md)<br>BCM2835 watchdog, reset and power-off driver | **Compile only** | QEMU Raspberry Pi watchdog | — | — |
@@ -146,13 +159,13 @@ Draft interfaces can change. Each package remains experimental.
 
 ## AC100 development packages
 
-| Package and function | Public suite | Earlier run | Hardware | Draft interfaces |
+| Package and function | Public suite | Earlier run | Earlier hardware | Draft interfaces |
 |---|---|---|---|---|
 | [`udi_f3307`](drivers/udi_f3307/udiprops.txt) · [notes](drivers/udi_f3307/PROVENANCE.md)<br>Ericsson F3307 ACM and device management channels | **UDI fixture** | Model ACM and WDM transfers | — | `udi_usbdi` |
-| [`udi_nvec`](drivers/udi_nvec/udiprops.txt) · [notes](drivers/udi_nvec/PROVENANCE.md)<br>Tegra20 NVEC input and power | **Core and adapter** | Model keyboard, touch and power | AC100 keyboard | `udi_x_input` |
+| [`udi_nvec`](drivers/udi_nvec/udiprops.txt) · [notes](drivers/udi_nvec/PROVENANCE.md)<br>Tegra20 NVEC input and power | **Component only (core and adapter)** | Model keyboard, touch and power | AC100 keyboard | `udi_x_input` |
 | [`udi_ramoops`](drivers/udi_ramoops/udiprops.txt) · [notes](drivers/udi_ramoops/PROVENANCE.md)<br>Paz00 persistent log reader | **UDI fixture** | Model ring ordering and bounds | — | — |
-| [`udi_rt3070usb`](drivers/udi_rt3070usb/udiprops.txt) · [notes](drivers/udi_rt3070usb/PROVENANCE.md)<br>RT3070 USB firmware and calibration | **Frame codec** | Model association and Ethernet echo | AC100 station profile, WPA2, DHCP and ping. **Link lost after 1–2 min** | `udi_usbdi`, `udi_x_wlan` |
-| [`udi_tegra_dc`](drivers/udi_tegra_dc/udiprops.txt) · [notes](drivers/udi_tegra_dc/PROVENANCE.md)<br>Tegra20 inherited LCD scanout | **Scanout** | Model scanout binding and mapping refusal | AC100 inherited LCD scanout | `udi_x_display` |
+| [`udi_rt3070usb`](drivers/udi_rt3070usb/udiprops.txt) · [notes](drivers/udi_rt3070usb/PROVENANCE.md)<br>RT3070 USB firmware and calibration | **Component only (frame codec)** | Model association and Ethernet echo | AC100 station profile, WPA2, DHCP and ping. **Link lost after 1–2 min** | `udi_usbdi`, `udi_x_wlan` |
+| [`udi_tegra_dc`](drivers/udi_tegra_dc/udiprops.txt) · [notes](drivers/udi_tegra_dc/PROVENANCE.md)<br>Tegra20 inherited LCD scanout | **Component only (scanout)** | Model scanout binding and mapping refusal | AC100 inherited LCD scanout | `udi_x_display` |
 | [`udi_tegra_i2c`](drivers/udi_tegra_i2c/udiprops.txt) · [notes](drivers/udi_tegra_i2c/PROVENANCE.md)<br>Paz00 DVC RTC and temperature | **UDI fixture** | Model codec ID and DVC sensor faults | AC100 ALC5632 codec ID via [normal I²C](drivers/udi_tegra_i2c/normal.txt) | `udi_x_rtc` |
 | [`udi_tegra_pwm`](drivers/udi_tegra_pwm/udiprops.txt) · [notes](drivers/udi_tegra_pwm/PROVENANCE.md)<br>Paz00 inherited PWM backlight | **UDI fixture** | Model duty readback and restore | — | — |
 | [`udi_tegra_rtc`](drivers/udi_tegra_rtc/udiprops.txt) · [notes](drivers/udi_tegra_rtc/PROVENANCE.md)<br>Tegra20 real-time clock | **UDI fixture** | Model latch order and invalid samples | AC100 clock read | `udi_x_rtc` |

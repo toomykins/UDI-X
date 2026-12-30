@@ -5,12 +5,17 @@ for the Uniform Driver Interface. It targets UDI 1.01 and adds experimental
 device interfaces for storage, networking, USB, display, input and more.
 
 **Experimental.** The public suite runs code from **38 of 57 packages**.
-QEMU exercises 25 drivers on x86-64, RV64 and AArch64, plus three on x86-64
-only. A guest fixture exercises the RAM disk, a Linux mock runs one NIC
-driver and eight AC100 packages have fixtures or component tests. The
-remaining 19 packages have compile checks here. The [inventory](DRIVERS.md)
-separates these results from earlier runs for 54 packages, including
-hardware reports for 20.
+
+* **28 drivers** run against QEMU devices. Of these, 25 run on x86-64,
+  RV64 and AArch64. Three require the x86 PC.
+* **10 packages** have other tests. Fixtures exercise the RAM disk and
+  five AC100 drivers, a Linux mock runs one NIC driver and three AC100
+  packages have component tests only.
+* **[19 packages are compile only](DRIVERS.md#compile-only-packages)**.
+  This checkout has no runtime tests for them.
+
+See the **Public suite** column in the [driver inventory](DRIVERS.md) for
+each package. Earlier runs and hardware reports are listed separately.
 
 [Driver coverage](DRIVERS.md) · [Architecture](ARCHITECTURE.md) ·
 [Draft interfaces](META_CATALOGUE.md) · [Contributing](CONTRIBUTING.md) ·
