@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# Intel PRO/100 (8255x) Ethernet, a udi_nic driver. The three device IDs are
+# those of the models that were tested. The family has others: PROVENANCE.md.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Intel 8255x (PRO/100) Ethernet driver
+supplier 1
+contact 2
+name 3
+shortname udi_i8255x
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_nic 0x101
+
+meta 1 udi_bridge
+meta 2 udi_nic
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# NIC control: the Tx and Rx channels come from it
+
+message 101 Intel 82557, 82558 or 82559 Fast Ethernet
+message 102 Intel 82550, 82551 or 82559ER Fast Ethernet
+message 103 Intel 82801BA/BAM/CA (ICH2, ICH3) Fast Ethernet
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x1229
+device 102 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x1209
+device 103 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x2449
+
+module udi_i8255x
+region 0
+
+source_files i8255x.c i8255x_hw.h
