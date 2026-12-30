@@ -103,8 +103,8 @@
 
 #define ESP_L_INIT	0	/* stop everything, reset and set up the chip */
 #define ESP_L_COMMAND	1	/* a chip command without data */
-#define ESP_L_SELECT	2	/* flush the FIFO, name the target, go on: */
-#define ESP_L_XFER	3	/* DMA of the CDB or of data */
+#define ESP_L_SELECT	2	/* name the target, go on: */
+#define ESP_L_XFER	3	/* flush the FIFO, DMA of the CDB or of data */
 #define ESP_L_RESULT	4	/* what the last DMA did */
 #define ESP_L_COMPLETE	5	/* fetch status and message ... */
 #define ESP_L_STATUS	6	/* ... read them */
@@ -139,7 +139,10 @@
 	P_SET(ESP_CMD, ESP_C_RESET), P_USEC(10), P_SET(ESP_CMD, ESP_C_NOP), \
 	P_SET(ESP_CLOCK, ESP_FACTOR & 7)
 
-/* ESP_TCH reads as the chip's ID between a reset with a DMA NOP and the first
+/* Before each transfer the FIFO is flushed: a target need not have taken all of
+ * the CDB, or of the data before, and the rest would mix with the new data.
+ *
+ * ESP_TCH reads as the chip's ID between a reset with a DMA NOP and the first
  * write. Transfers here fit into 16 bits, so it is 0 from then on. */
 #define ESP_PIO_REGS \
 	FE_DMA_STOP, \
@@ -159,9 +162,9 @@
 	P_END(0), \
 	\
 	P_LABEL(ESP_L_SELECT), \
-	P_SET(ESP_CMD, ESP_C_FLUSH), \
 	P_LOAD(UDI_PIO_R0, ESP_M_TARGET), P_OUT(ESP_DESTID, UDI_PIO_R0), \
 	P_LABEL(ESP_L_XFER), \
+	P_SET(ESP_CMD, ESP_C_FLUSH), \
 	FE_DMA_SETUP, \
 	P_LOAD(UDI_PIO_R0, ESP_M_COUNT), P_OUT(ESP_TCL, UDI_PIO_R0), \
 	{ UDI_PIO_SHIFT_RIGHT + UDI_PIO_R0, UDI_PIO_4BYTE, 8 }, \
