@@ -1,0 +1,8 @@
+# Read by the Makefile, build.sh, run-group.sh, tools/driver_matrix.py and
+# tools/export_source.py. The format is in groups/README.md.
+archs     x86_64 rv64 arm64
+variants  badimage
+targets   check-usb
+package   udi_uhci
+category  USB bus and peripherals
+history   QEMU USB hot-plug
