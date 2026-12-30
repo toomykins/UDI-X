@@ -82,9 +82,24 @@ with IRQ delivery and polling.
   high-bandwidth isochronous capture, malformed payloads and detach.
 * A separate single-TT hub connects LS and FS keyboards with a FS disk.
 
-The host tests use synthetic hubs and need no external devices. Only
-the fields identified above come from the physical AC100 USB2 run.
-Modem commands, cellular service and camera modes remain unverified.
+## Physical AC100 reports
+
+On 2026-12-25, separate board runs exercised the following paths. USB2
+and USB3 here are Tegra controller numbers. Both use EHCI.
+
+* On USB2, the Bluetooth adapter answered HCI Reset, Read Local Version
+  and Read Local Supported Features. Two consecutive inquiries each
+  found one visible device. Pairing and audio were outside these tests.
+* On USB3, the [Tegra camera profile](../udi_uvc/tegra.txt) listed seven
+  YUYV modes from 160×120 to 1280×1024. The driver captured nine good
+  frames at 160×120. One image transferred with a matching checksum.
+  The other resolutions and sustained streaming remain unverified.
+* A USB mouse connected through the USB3 hub reported wheel movement
+  in both directions. The host counted events without moving a desktop
+  pointer. The [report parser test](../udi_uhid/test.c) runs independently.
+* The USB3 bus driver read the F3307 modem descriptors. The enumeration
+  profile left the modem unconfigured. No physical modem command or
+  cellular data transfer was recorded.
 
 ## Tegra USB memory budget
 

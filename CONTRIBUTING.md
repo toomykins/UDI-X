@@ -15,7 +15,7 @@ Use the supplied QEMU launcher with its disposable disks.
 |---|---|
 | Portable driver or interface | `make drivers` |
 | Runtime, storage, network or minikernel | `make check` and `make check-rv64` |
-| AC100 component | `make components` |
+| AC100 component or USB mouse parser | `make components` |
 | Linux host or NIC model | `make mock` |
 | Source packaging | `make source demo`, then build from both extracted archives in fresh directories |
 

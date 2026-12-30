@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
 This tree has **54 driver packages** and 9 additional property files.
-The public suite runs code from **13 packages**. The scope ranges from
+The public suite runs code from **14 packages**. The scope ranges from
 a single component to a driver running in a guest kernel.
 
 | Public suite | Packages |
@@ -9,8 +9,8 @@ a single component to a driver running in a guest kernel.
 | QEMU on two architectures | 4 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
-| AC100 component test | 3 |
-| Compile only | 41 |
+| Component test | 4 |
+| Compile only | 40 |
 
 ## How to read the tables
 
@@ -21,7 +21,7 @@ a single component to a driver running in a guest kernel.
   54 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
-* **Hardware** summarizes physical observations for 17 packages.
+* **Hardware** summarizes physical observations for 20 packages.
   The 901 is the Asus Eee PC 901. The AC100 is the Toshiba AC100. A dash
   means no board result is claimed here. These reports do not certify
   this revision or a device family.
@@ -38,7 +38,10 @@ interfaces refer to that manifest. Tests may exercise a different profile.
   driver entry points with modeled registers or USB transfers. Run
   `sh tests/ac100/run.sh` for these five tests. I²C uses the
   [normal controller](drivers/udi_tegra_i2c/normal.txt), not the default DVC.
-* **Frame codec, scanout and NVEC** are focused component tests.
+* **Mouse parser, frame codec, scanout and NVEC** are component tests.
+  The [mouse test](drivers/udi_uhid/test.c) checks report descriptors,
+  signed motion, wheel and button fields, and malformed input. It exercises
+  the parser in isolation.
   `make components` runs them, the UDI fixtures and the shared
   [GPIO tests](drivers/udi_tegra_gpio/PROVENANCE.md) with GCC and Clang.
   GPIO has no separate binding. These checks need no board or firmware.
@@ -71,7 +74,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_rtl8168`](drivers/udi_rtl8168/udiprops.txt) · [notes](drivers/udi_rtl8168/PROVENANCE.md)<br>Realtek RTL8168 Ethernet driver | **Linux mock** | Model frames and interrupts | RTL8168H MAC loopback | — |
 | [`udi_smsc`](drivers/udi_smsc/udiprops.txt) · [notes](drivers/udi_smsc/PROVENANCE.md)<br>SMSC LAN95xx USB Ethernet | **Compile only** | Model LAN9512 on xHCI. One EHCI unbind failed. | — | `udi_usbdi` |
 | [`udi_sun8i_emac`](drivers/udi_sun8i_emac/udiprops.txt) · [notes](drivers/udi_sun8i_emac/PROVENANCE.md)<br>Allwinner sun8i EMAC Ethernet driver | **Compile only** | QEMU Orange Pi interrupts | — | — |
-| [`udi_ubt`](drivers/udi_ubt/udiprops.txt) · [notes](drivers/udi_ubt/PROVENANCE.md)<br>Bluetooth HCI USB transport | **Compile only** | Model Bluetooth HCI and ACL echo | — | `udi_usbdi`, `udi_x_bt` |
+| [`udi_ubt`](drivers/udi_ubt/udiprops.txt) · [notes](drivers/udi_ubt/PROVENANCE.md)<br>Bluetooth HCI USB transport | **Compile only** | Model Bluetooth HCI and ACL echo | AC100 HCI commands and two discovery runs | `udi_usbdi`, `udi_x_bt` |
 | [`udi_ure`](drivers/udi_ure/udiprops.txt) · [notes](drivers/udi_ure/PROVENANCE.md)<br>Realtek RTL8152/RTL8153 USB Ethernet | **Compile only** | Model RTL8152 and RTL8153 | — | `udi_usbdi` |
 | [`udi_vionet`](drivers/udi_vionet/udiprops.txt)<br>virtio network device driver | **QEMU × 2** | QEMU ARP and ICMP | — | — |
 
@@ -80,13 +83,13 @@ Draft interfaces can change. Each package remains experimental.
 | Package and function | Public suite | Earlier run | Hardware | Draft interfaces |
 |---|---|---|---|---|
 | [`udi_dwc2`](drivers/udi_dwc2/udiprops.txt) · [notes](drivers/udi_dwc2/PROVENANCE.md)<br>Synopsys DWC2 USB host controller driver | **Compile only** | QEMU Raspberry Pi USB | — | `udi_usbhc` |
-| [`udi_ehci`](drivers/udi_ehci/udiprops.txt)<br>Intel EHCI USB 2.0 host controller driver | **Compile only** | QEMU Orange Pi disk and keyboard | 901 BIOS handoff and AC100 hub discovery | `udi_usbhc` |
+| [`udi_ehci`](drivers/udi_ehci/udiprops.txt)<br>Intel EHCI USB 2.0 host controller driver | **Compile only** | QEMU Orange Pi disk and keyboard | 901 BIOS handoff and AC100 hub, camera and mouse transfers | `udi_usbhc` |
 | [`udi_ohci`](drivers/udi_ohci/udiprops.txt) · [notes](drivers/udi_ohci/PROVENANCE.md)<br>OpenHCI USB host controller driver | **Compile only** | QEMU Orange Pi interrupts and polling | — | `udi_usbhc` |
 | [`udi_uhci`](drivers/udi_uhci/udiprops.txt) · [notes](drivers/udi_uhci/PROVENANCE.md)<br>Intel UHCI USB host controller driver | **Compile only** | Model hub and replug | 901 USB storage path | `udi_usbhc` |
-| [`udi_uhid`](drivers/udi_uhid/udiprops.txt) · [notes](drivers/udi_uhid/PROVENANCE.md)<br>USB HID boot keyboard and mouse | **Compile only** | Model keyboard and mouse | — | `udi_usbdi`, `udi_x_input` |
-| [`udi_umass`](drivers/udi_umass/udiprops.txt) · [notes](drivers/udi_umass/PROVENANCE.md)<br>USB mass storage (Bulk-Only Transport) | **Compile only** | QEMU USB disk I/O | 901 USB stick MBR read | `udi_usbdi` |
-| [`udi_usbd`](drivers/udi_usbd/udiprops.txt) · [notes](drivers/udi_usbd/PROVENANCE.md)<br>USB bus driver | **Compile only** | Model hub enumeration and detach | 901 USB storage and AC100 hub discovery | `udi_usbhc`, `udi_usbdi` |
-| [`udi_uvc`](drivers/udi_uvc/udiprops.txt) · [notes](drivers/udi_uvc/PROVENANCE.md)<br>USB Video Class camera | **Compile only** | Model YUYV, MJPG and unplug | — | `udi_usbdi`, `udi_x_video` |
+| [`udi_uhid`](drivers/udi_uhid/udiprops.txt) · [notes](drivers/udi_uhid/PROVENANCE.md)<br>USB HID boot keyboard and mouse | **Mouse parser** | Model keyboard and mouse | AC100 mouse wheel in both directions | `udi_usbdi`, `udi_x_input` |
+| [`udi_umass`](drivers/udi_umass/udiprops.txt) · [notes](drivers/udi_umass/PROVENANCE.md)<br>USB mass storage (Bulk-Only Transport) | **Compile only** | QEMU USB disk I/O | 901 USB stick and card reader reads | `udi_usbdi` |
+| [`udi_usbd`](drivers/udi_usbd/udiprops.txt) · [notes](drivers/udi_usbd/PROVENANCE.md)<br>USB bus driver | **Compile only** | Model hub enumeration and detach | 901 USB storage and AC100 hub and device enumeration | `udi_usbhc`, `udi_usbdi` |
+| [`udi_uvc`](drivers/udi_uvc/udiprops.txt) · [notes](drivers/udi_uvc/PROVENANCE.md)<br>USB Video Class camera | **Compile only** | Model YUYV, MJPG and unplug | AC100 [Tegra profile](drivers/udi_uvc/tegra.txt), seven modes listed and 160×120 capture | `udi_usbdi`, `udi_x_video` |
 | [`udi_xhci`](drivers/udi_xhci/udiprops.txt)<br>xHCI USB 3 host controller driver | **Compile only** | QEMU xHCI and NEC xHCI | — | `udi_usbhc` |
 
 ## Display, sound and input

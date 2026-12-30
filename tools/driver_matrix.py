@@ -26,6 +26,7 @@ COVERAGE = {
     **dict.fromkeys(("ahci", "em", "vioblk", "vionet"), "QEMU × 2"),
     "rtl8168": "Linux mock",
     **dict.fromkeys(("f3307", "ramoops", "tegra_i2c", "tegra_pwm", "tegra_rtc"), "UDI fixture"),
+    "uhid": "Mouse parser",
     "rt3070usb": "Frame codec",
     "tegra_dc": "Scanout",
     "nvec": "Core and adapter",
@@ -96,10 +97,13 @@ HARDWARE = {
     "sdmmc": "AC100 1-bit and 8-bit eMMC reads",
     "atl1e": "901 bring-up",
     "rtl8168": "RTL8168H MAC loopback",
-    "ehci": "901 BIOS handoff and AC100 hub discovery",
+    "ubt": "AC100 HCI commands and two discovery runs",
+    "ehci": "901 BIOS handoff and AC100 hub, camera and mouse transfers",
     "uhci": "901 USB storage path",
-    "umass": "901 USB stick MBR read",
-    "usbd": "901 USB storage and AC100 hub discovery",
+    "uhid": "AC100 mouse wheel in both directions",
+    "umass": "901 USB stick and card reader reads",
+    "usbd": "901 USB storage and AC100 hub and device enumeration",
+    "uvc": "AC100 [Tegra profile](drivers/udi_uvc/tegra.txt), seven modes listed and 160×120 capture",
     "gma950": "901 internal display",
     "i8042": "901 keyboard",
     "ec": "901 temperature and hotkey queries",
@@ -157,7 +161,7 @@ a single component to a driver running in a guest kernel.
 | QEMU on two architectures | {qemu} |
 | Linux NIC model | {mock} |
 | AC100 UDI fixture | {fixtures} |
-| AC100 component test | {len(COVERAGE) - qemu - mock - fixtures} |
+| Component test | {len(COVERAGE) - qemu - mock - fixtures} |
 | Compile only | {len(actual) - len(COVERAGE)} |
 
 ## How to read the tables
@@ -186,7 +190,10 @@ interfaces refer to that manifest. Tests may exercise a different profile.
   driver entry points with modeled registers or USB transfers. Run
   `sh tests/ac100/run.sh` for these five tests. I²C uses the
   [normal controller](drivers/udi_tegra_i2c/normal.txt), not the default DVC.
-* **Frame codec, scanout and NVEC** are focused component tests.
+* **Mouse parser, frame codec, scanout and NVEC** are component tests.
+  The [mouse test](drivers/udi_uhid/test.c) checks report descriptors,
+  signed motion, wheel and button fields, and malformed input. It exercises
+  the parser in isolation.
   `make components` runs them, the UDI fixtures and the shared
   [GPIO tests](drivers/udi_tegra_gpio/PROVENANCE.md) with GCC and Clang.
   GPIO has no separate binding. These checks need no board or firmware.

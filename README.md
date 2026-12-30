@@ -4,11 +4,12 @@ UDI-X is a collection of portable C device drivers, a runtime and tools
 for the Uniform Driver Interface. It targets UDI 1.01 and adds experimental
 device interfaces for storage, networking, USB, display, input and more.
 
-**Experimental.** You can run tests for **13 of 54 packages** here. Four
-drivers run on both QEMU targets, one runs against a NIC model and eight
-AC100 packages have driver or component tests. The other 41 have compile
-checks here. The [inventory](DRIVERS.md) also records earlier tests for
-all 54 packages, including physical hardware reports for 17.
+**Experimental.** You can run tests for **14 of 54 packages** here. Four
+drivers run on both QEMU targets and one runs against a NIC model.
+Component tests and driver fixtures exercise the USB mouse parser and
+all eight AC100 packages. The other 40 have compile checks here.
+The [inventory](DRIVERS.md) also records earlier tests for all 54
+packages, including physical hardware reports for 20.
 
 [Driver coverage](DRIVERS.md) · [Architecture](ARCHITECTURE.md) ·
 [Draft interfaces](META_CATALOGUE.md) · [Contributing](CONTRIBUTING.md) ·
@@ -56,7 +57,7 @@ has a separate build directory and serial log.
 | Command | Coverage | Additional host requirements |
 |---|---|---|
 | `make drivers` | Check the inventory, draft interface versions and layouts, then compile default drivers and their variants for x86-64 and i686 | GCC with 32-bit target support |
-| `make components` | Run AC100 driver fixtures and component tests for all eight packages and shared GPIO | GCC, Clang with ARM support, ASan and UBSan |
+| `make components` | Test the USB mouse parser, all eight AC100 packages and shared GPIO | GCC, Clang with ARM support, ASan and UBSan |
 | `make mock` | Exercise DEC 21143, RTL8029 and RTL8168 NICs in a Linux userspace VFIO mock | Multilib GCC, 32-bit development libraries, Linux headers, iproute2 and ping. TAP checks need TUN/TAP and unprivileged user and network namespaces |
 | `make inventory` | Regenerate [DRIVERS.md](DRIVERS.md) after reviewing coverage in `tools/driver_matrix.py` | Python 3 |
 

@@ -20,12 +20,14 @@ and host integration points may change.
 - A synchronous UDI test host for the AC100 RTC, PWM, persistent log,
   normal I²C and F3307 drivers. All eight AC100 packages now have public
   driver or component checks.
+- USB mouse report parser tests and historical AC100 hardware results for
+  USB video, mouse input and Bluetooth discovery.
 - Cross-target compile checks, interface layout checks, a generated
   [driver inventory](DRIVERS.md) and two reproducible source archives.
 
 ### Known limitations
 
-- The public suite compiles 41 packages without running them. The
+- The public suite compiles 40 packages without running them. The
   [inventory](DRIVERS.md) lists earlier runs and hardware reports separately.
 - AC100 RT3070 Wi-Fi has stopped passing traffic after one to two minutes
   in hardware tests. The frame codec test does not exercise a live link.
