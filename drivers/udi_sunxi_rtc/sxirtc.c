@@ -1,11 +1,13 @@
 /*
  * drivers/udi_sunxi_rtc/sxirtc.c -- UDI driver for the real-time clock of
  * the Allwinner A31 / H3 family ("allwinner,sun6i-a31-rtc",
- * "allwinner,sun8i-h3-rtc"): a udi_x_rtc provider (meta/rtc/udi_x_rtc.h).
+ * "allwinner,sun8i-h3-rtc") and of the A10 ("allwinner,sun4i-a10-rtc"):
+ * a udi_x_rtc provider (meta/rtc/udi_x_rtc.h).
  *
  * Parent: the platform bus (udi_bridge metalanguage, meta/platform
  *         udi_x_platform.h 0.9 draft): register set 0 is the node's
- *         `reg' entry 0 (H3: 0x01f00000, 1 KiB), 32-bit registers.
+ *         `reg' entry 0 (H3: 0x01f00000, 1 KiB; A10: 0x01c20d00,
+ *         32 bytes), 32-bit registers.
  *         The two interrupts (alarm 0, alarm 1) are not used.
  * Child:  one, through udi_x_rtc.
  *
@@ -30,6 +32,8 @@
  *                   year, 22 leap year (set by software)
  *   0x14 HH_MM_SS   bits 5:0 s, 13:8 min, 20:16 hour, 31:29 weekday
  *                   (0 = Monday)
+ * The A10 has the same registers and fields, but YY_MM_DD is at 0x04 and
+ * HH_MM_SS at 0x08.  The node's `compatible' selects the layout.
  *
  * The base year is a software convention: the hardware counts 0..63 and
  * takes the leap flag from bit 22.  Linux (rtc-sun6i) and QEMU's sun6i
@@ -38,6 +42,7 @@
  * Linux on the same board and with QEMU.  A year field of 0 (the reset
  * value, i.e. 1970) is reported as UDI_X_RTC_F_INVALID, as OpenBSD
  * does; so the usable range is 1971..2033 and SET_TIME refuses 1970.
+ * For the A10 everyone uses 2010, so its range is 2011..2073.
  *
  * Reading: YY_MM_DD, HH_MM_SS, then both again in one PIO trans; the two
  * pairs must agree (a carry between the two registers would give a
@@ -105,7 +110,8 @@
 #ifndef SXIRTC_BASE_YEAR
 #define SXIRTC_BASE_YEAR	1970
 #endif
-#define SXIRTC_MAX_YEAR		(SXIRTC_BASE_YEAR + 63)
+#define SXIRTC_A10_BASE_YEAR	2010
+#define SXIRTC_YEARS		63	/* the largest year field */
 #define SXIRTC_READS		8	/* torn read retries */
 #define SXIRTC_SPIN		64	/* ACC polls per trans */
 #define SXIRTC_RETRIES		50	/* timer retries of a busy wait */
@@ -113,8 +119,10 @@
 
 /* registers */
 #define R_LOSC_CTRL		0x00
-#define R_YMD			0x10
+#define R_YMD			0x10	/* sun6i layout */
 #define R_HMS			0x14
+#define R_A10_YMD		0x04	/* sun4i layout */
+#define R_A10_HMS		0x08
 
 #define LOSC_EXT_SEL		0x0001
 #define LOSC_EXT_EN		0x0010
@@ -186,28 +194,30 @@
  *   6  write YY_MM_DD from M_WYMD, wait for YMD_ACC clear
  *   7  wait for YMD_ACC clear (retry of 6's wait)
  */
-static udi_pio_trans_t sr_list[] = {
-	LABEL(1),
-	RD(R_YMD, M_YMD), RD(R_HMS, M_HMS),
-	RD(R_YMD, M_YMD2), RD(R_HMS, M_HMS2),
-	ENDI(TR_OK),
-	LABEL(2),
-	RD(R_LOSC_CTRL, M_LOSC),
-	ENDI(TR_OK),
-	LABEL(3),
-	ACC_WAIT(10, LOSC_ACC_ALL),
-	ENDI(TR_OK),
-	LABEL(4),
-	WR(R_HMS, M_WHMS),
-	LABEL(5),
-	ACC_WAIT(20, LOSC_HMS_ACC),
-	ENDI(TR_OK),
-	LABEL(6),
-	WR(R_YMD, M_WYMD),
-	LABEL(7),
-	ACC_WAIT(30, LOSC_YMD_ACC),
-	ENDI(TR_OK)
-};
+#define SR_LIST(ymd, hms) { \
+	LABEL(1), \
+	RD(ymd, M_YMD), RD(hms, M_HMS), \
+	RD(ymd, M_YMD2), RD(hms, M_HMS2), \
+	ENDI(TR_OK), \
+	LABEL(2), \
+	RD(R_LOSC_CTRL, M_LOSC), \
+	ENDI(TR_OK), \
+	LABEL(3), \
+	ACC_WAIT(10, LOSC_ACC_ALL), \
+	ENDI(TR_OK), \
+	LABEL(4), \
+	WR(hms, M_WHMS), \
+	LABEL(5), \
+	ACC_WAIT(20, LOSC_HMS_ACC), \
+	ENDI(TR_OK), \
+	LABEL(6), \
+	WR(ymd, M_WYMD), \
+	LABEL(7), \
+	ACC_WAIT(30, LOSC_YMD_ACC), \
+	ENDI(TR_OK) \
+}
+static udi_pio_trans_t sr_list[] = SR_LIST(R_YMD, R_HMS);
+static udi_pio_trans_t sr_a10_list[] = SR_LIST(R_A10_YMD, R_A10_HMS);
 
 #define NELEM(a)	(sizeof (a) / sizeof ((a)[0]))
 
@@ -218,6 +228,21 @@ static udi_pio_trans_t sr_list[] = {
 #define L_WAIT_HMS	5
 #define L_WRITE_YMD	6
 #define L_WAIT_YMD	7
+
+/* ---- layouts ------------------------------------------------------------ */
+
+typedef struct {
+	const char	*compatible;	/* NULL: every other listed device */
+	const char	*identifier;	/* of the child */
+	udi_pio_trans_t	*list;
+	int		base_year;
+} sr_layout_t;
+
+static const sr_layout_t sr_layouts[] = {
+	{ "allwinner,sun4i-a10-rtc", "sun4i-rtc", sr_a10_list,
+	  SXIRTC_A10_BASE_YEAR },
+	{ NULL, "sun6i-rtc", sr_list, SXIRTC_BASE_YEAR }
+};
 
 /* ---- state -------------------------------------------------------------- */
 
@@ -243,6 +268,8 @@ typedef struct sr_rdata {
 	/* parent */
 	udi_cb_t	*active_cb;	/* channel event (BOUND) */
 	udi_bus_bind_cb_t *bind_cb;
+	const sr_layout_t *hw;
+	char		compatible[UDI_MAX_ATTR_SIZE];
 	udi_pio_handle_t pio;
 	udi_ubit32_t	*mem;		/* trans memory */
 	udi_cb_t	*io_gcb;	/* udi_pio_trans */
@@ -309,12 +336,12 @@ weekday(int y, int m, int d)
  * fields are filled either way (the client sees what is there).
  */
 static udi_boolean_t
-decode(udi_ubit32_t ymd, udi_ubit32_t hms, udi_x_rtc_time_t *t)
+decode(int base_year, udi_ubit32_t ymd, udi_ubit32_t hms, udi_x_rtc_time_t *t)
 {
 	int yf = (int)((ymd >> 16) & 0x3F), hw_wday = (int)((hms >> 29) & 7);
 	udi_boolean_t ok;
 
-	t->year = (udi_ubit16_t)(SXIRTC_BASE_YEAR + yf);
+	t->year = (udi_ubit16_t)(base_year + yf);
 	t->month = (udi_ubit8_t)((ymd >> 8) & 0x0F);
 	t->day = (udi_ubit8_t)(ymd & 0x1F);
 	t->hour = (udi_ubit8_t)((hms >> 16) & 0x1F);
@@ -336,9 +363,9 @@ decode(udi_ubit32_t ymd, udi_ubit32_t hms, udi_x_rtc_time_t *t)
 }
 
 static udi_boolean_t
-time_valid(const udi_x_rtc_time_t *t)
+time_valid(int base_year, const udi_x_rtc_time_t *t)
 {
-	return t->year > SXIRTC_BASE_YEAR && t->year <= SXIRTC_MAX_YEAR &&
+	return t->year > base_year && t->year <= base_year + SXIRTC_YEARS &&
 		t->month >= 1 && t->month <= 12 && t->day >= 1 &&
 		t->day <= days_in(t->year, t->month) && t->hour <= 23 &&
 		t->min <= 59 && t->sec <= 59 &&
@@ -348,12 +375,13 @@ time_valid(const udi_x_rtc_time_t *t)
 /* the register values for a valid time; wday is set (from the date when
  * the client gave ANY) */
 static void
-encode(udi_x_rtc_time_t *t, udi_ubit32_t *ymd, udi_ubit32_t *hms)
+encode(int base_year, udi_x_rtc_time_t *t, udi_ubit32_t *ymd,
+       udi_ubit32_t *hms)
 {
 	if (t->wday == UDI_X_RTC_ANY)
 		t->wday = (udi_ubit8_t)weekday(t->year, t->month, t->day);
 	*ymd = (udi_ubit32_t)t->day | (udi_ubit32_t)t->month << 8 |
-		(udi_ubit32_t)(t->year - SXIRTC_BASE_YEAR) << 16 |
+		(udi_ubit32_t)(t->year - base_year) << 16 |
 		(is_leap(t->year) ? YMD_LEAP : 0);
 	*hms = (udi_ubit32_t)t->sec | (udi_ubit32_t)t->min << 8 |
 		(udi_ubit32_t)t->hour << 16 |
@@ -429,7 +457,8 @@ req_step(sr_rdata_t *rd, udi_ubit16_t result)
 			req_done(rd, UDI_STAT_HW_PROBLEM);
 			return;
 		}
-		valid = decode(rd->mem[M_YMD], rd->mem[M_HMS], &t);
+		valid = decode(rd->hw->base_year, rd->mem[M_YMD],
+			       rd->mem[M_HMS], &t);
 		cb->time = t;
 		cb->flags = valid ? 0 : UDI_X_RTC_F_INVALID;
 		cb->tz_min = UDI_X_RTC_TZ_NONE;
@@ -481,7 +510,7 @@ trans_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st,
 		udi_debug_printf("sxirtc: LOSC_CTRL 0x%08x: %s 32 kHz "
 				 "oscillator; base year %d\n",
 				 (unsigned)rd->losc, (rd->losc & LOSC_EXT_SEL) ?
-				 "external" : "internal", SXIRTC_BASE_YEAR);
+				 "external" : "internal", rd->hw->base_year);
 		rd->eng = E_IDLE;
 		udi_channel_event_complete(UDI_MCB(rd->active_cb,
 					   udi_channel_event_cb_t), UDI_OK);
@@ -517,7 +546,8 @@ eng_kick(sr_rdata_t *rd)
 			run(rd, L_READ);
 			return;
 		}
-		encode(&cb->time, &rd->mem[M_WYMD], &rd->mem[M_WHMS]);
+		encode(rd->hw->base_year, &cb->time, &rd->mem[M_WYMD],
+		       &rd->mem[M_WHMS]);
 		rd->step = S_WAIT_ALL;
 		run(rd, L_WAIT_ALL);
 		return;
@@ -557,8 +587,8 @@ sr_x_bind_req(udi_x_rtc_bind_cb_t *cb)
 	cb->instance_flags = 0;
 	cb->caps = UDI_X_RTC_CAP_CENTURY | UDI_X_RTC_CAP_WDAY;
 	cb->alarm_res = 0;
-	cb->min_year = SXIRTC_BASE_YEAR + 1;
-	cb->max_year = SXIRTC_MAX_YEAR;
+	cb->min_year = (udi_ubit16_t)(rd->hw->base_year + 1);
+	cb->max_year = (udi_ubit16_t)(rd->hw->base_year + SXIRTC_YEARS);
 	cb->resolution_ms = 1000;
 	cb->alarm_max_ahead = 0;
 	cb->set_phase_ns = 0;
@@ -613,7 +643,7 @@ sr_x_time_req(udi_x_rtc_time_cb_t *cb)
 	case UDI_X_RTC_GET_TIME:
 		break;
 	case UDI_X_RTC_SET_TIME:
-		if (!time_valid(&cb->time)) {
+		if (!time_valid(rd->hw->base_year, &cb->time)) {
 			udi_x_rtc_time_ack(cb, UDI_STAT_INVALID_STATE);
 			return;
 		}
@@ -688,6 +718,23 @@ bind_pio_got(udi_cb_t *gcb, udi_pio_handle_t h)
 }
 
 static void
+bind_compat_got(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t len)
+{
+	sr_rdata_t *rd = gcb->context;
+	const sr_layout_t *hw = sr_layouts;
+
+	while (hw->compatible != NULL &&
+	       (type != UDI_ATTR_STRING || len == 0 ||
+		udi_strcmp(rd->compatible, hw->compatible) != 0))
+		hw++;
+	rd->hw = hw;
+	/* both lists have the same length */
+	udi_pio_map(bind_pio_got, gcb, SR_REGSET, 0, SR_MAPLEN, hw->list,
+		    NELEM(sr_list),
+		    UDI_PIO_LITTLE_ENDIAN | UDI_PIO_STRICTORDER, 0, 0);
+}
+
+static void
 sr_bus_bind_ack(udi_bus_bind_cb_t *cb, udi_dma_constraints_t constraints,
 		udi_ubit8_t endianness, udi_status_t st)
 {
@@ -699,9 +746,8 @@ sr_bus_bind_ack(udi_bus_bind_cb_t *cb, udi_dma_constraints_t constraints,
 		bind_fail(rd, st);
 		return;
 	}
-	udi_pio_map(bind_pio_got, UDI_GCB(cb), SR_REGSET, 0, SR_MAPLEN,
-		    sr_list, NELEM(sr_list),
-		    UDI_PIO_LITTLE_ENDIAN | UDI_PIO_STRICTORDER, 0, 0);
+	udi_instance_attr_get(bind_compat_got, UDI_GCB(cb), "compatible", 0,
+			      rd->compatible, sizeof rd->compatible);
 }
 
 static void
@@ -811,7 +857,7 @@ sr_enumerate_req(udi_enumerate_cb_t *cb, udi_ubit8_t level)
 			rd->enum_pos = 1;
 			attr32(a++, "rtc_losc_external",
 			       (rd->losc & LOSC_EXT_SEL) != 0);
-			attrstr(a++, "identifier", "sun6i-rtc");
+			attrstr(a++, "identifier", rd->hw->identifier);
 			attrstr(a++, "address_locator", "0");
 			cb->attr_valid_length = (udi_ubit8_t)(a - cb->attr_list);
 			cb->child_ID = 0;

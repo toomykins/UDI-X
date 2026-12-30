@@ -1,6 +1,8 @@
 # sunxi-rtc
 
-[`udi_sunxi_rtc`](../../../drivers/udi_sunxi_rtc/PROVENANCE.md) on `orangepi-pc`.
+[`udi_sunxi_rtc`](../../../drivers/udi_sunxi_rtc/PROVENANCE.md) on `orangepi-pc`
+(cases `clock` and `busy`) and, with the A10's register layout and its base year 2010, on
+`cubieboard` (`a10-clock` and `a10-busy`).
 
     make check-qtest GROUP=sunxi-rtc
 
