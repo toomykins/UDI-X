@@ -11,7 +11,7 @@
 static mk_pci_dev_t devs[MAX_DEVS];
 static int ndevs;
 
-#ifdef __riscv
+#ifdef MK_VIRT
 #define NUM_BUSES 1
 void virt_assign_pci(mk_pci_dev_t *d);
 #else
@@ -133,7 +133,7 @@ mk_pci_scan(void)
 					 (mk_u8)mk_pci_read(bdf, 0x3C, 1) : 0xFF;
 				if ((mk_pci_read(bdf, 0x0E, 1) & 0x7F) == 0) {
 					size_bars(d);
-#ifdef __riscv
+#ifdef MK_VIRT
 					virt_assign_pci(d);
 #endif
 				}
@@ -166,7 +166,7 @@ mk_pci_find(mk_u32 bdf)
 	return 0;
 }
 
-#ifndef __riscv
+#ifdef __x86_64__
 /*
  * Expose the PC's fixed I/O ports under the bridge identities specified
  * by the RTC and i8042 manifests. They have no PCI configuration space.

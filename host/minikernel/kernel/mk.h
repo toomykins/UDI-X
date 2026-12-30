@@ -37,8 +37,14 @@ unsigned long mk_pages_free_count(void);
 /* Make [pa, pa+len) reachable, uncached; returns its VA (== pa). */
 void	*mk_mmio_map(mk_u64 pa, mk_u64 len);
 
-#ifdef __riscv
+#if defined(__riscv) || defined(__aarch64__)
+#define MK_VIRT 1
+#ifdef __aarch64__
+#include "arm64/virt.h"
+#else
 #include "rv64/virt.h"
+#endif
+#include "virt.h"
 #else
 /* ---- port I/O ------------------------------------------------------- */
 static __inline__ mk_u8  mk_inb(mk_u16 p) { mk_u8 v; __asm__ __volatile__("inb %1,%0" : "=a"(v) : "Nd"(p)); return v; }
@@ -65,7 +71,7 @@ typedef struct {
 
 /* Legacy bridge children live outside the PCI address space. */
 #define MK_ISA_BASE 0x10000U
-#ifndef __riscv
+#ifdef __x86_64__
 void mk_pc_devices(void);
 int mk_pc_tests(void);
 #endif

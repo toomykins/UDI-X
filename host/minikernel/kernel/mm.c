@@ -43,7 +43,7 @@ mk_mm_init(mk_u32 addr, mk_u32 len)
 	unsigned long i, first;
 
 	memset(bitmap, 0xFF, sizeof bitmap);
-#ifdef __riscv
+#ifdef MK_VIRT
 	add_ram(addr, len);
 #else
 	/* Multiboot v1 memory map. The size precedes each entry. */
@@ -116,12 +116,12 @@ mk_pages_free_count(void)
 	return nfree;
 }
 
-#ifdef __riscv
+#ifdef MK_VIRT
 void *
 mk_mmio_map(mk_u64 pa, mk_u64 len)
 {
-	/* Bare M-mode, no address translation. */
-	if (pa < VIRT_MMIO || pa >= VIRT_RAM || len > VIRT_RAM - pa)
+	/* Only the PCI memory window may be mapped by a driver. */
+	if (pa < VIRT_MMIO || pa >= VIRT_MMIO_END || len > VIRT_MMIO_END - pa)
 		return 0;
 	return (void *)pa;
 }

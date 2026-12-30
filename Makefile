@@ -14,8 +14,8 @@ common_groups := all $(usb_groups) $(partitions_groups) sdcard ramdisk nvme \
                  bochs hda uart $(virtio_groups)
 pc_groups := ata pc
 
-.PHONY: kernel-x86_64 kernel-rv64
-kernel-x86_64 kernel-rv64:
+.PHONY: kernel-x86_64 kernel-rv64 kernel-arm64
+kernel-x86_64 kernel-rv64 kernel-arm64:
 	MK_ARCH=$(@:kernel-%=%) sh host/minikernel/build.sh
 
 # Give each boot one target so overlapping checks can run under make -j
@@ -44,6 +44,7 @@ endef
 
 $(eval $(call kernel_checks,x86_64,,$(pc_groups)))
 $(eval $(call kernel_checks,rv64,-rv64))
+$(eval $(call kernel_checks,arm64,-arm64))
 
 .PHONY: check-ata check-pc
 check-ata: boot-x86_64-ata

@@ -26,7 +26,7 @@ COVERAGE = {
     **dict.fromkeys(("ahci", "blkpart", "bochs_display", "cdce", "ehci", "em", "hda", "nvme",
                      "ohci", "sd", "sdhci", "sdmmc", "uart16550", "uhci", "uhid", "umass",
                      "usbd", "vioblk", "viogpu", "vioinput", "vionet", "viorng", "vioscsi",
-                     "vioserial", "xhci"), "QEMU × 2"),
+                     "vioserial", "xhci"), "QEMU × 3"),
     **dict.fromkeys(("ata", "i8042", "rtc"), "QEMU x86-64"),
     "ramdisk": "Guest fixture",
     "rtl8168": "Linux mock",
@@ -150,7 +150,7 @@ def render():
         raise SystemExit(f"Review driver groups in {__file__}: {sorted(actual ^ set(expected))}")
     if not (COVERAGE.keys() | HISTORY.keys() | HARDWARE.keys()) <= {name[4:] for name in actual}:
         raise SystemExit("Coverage references an unknown package")
-    qemu = list(COVERAGE.values()).count("QEMU × 2")
+    qemu = list(COVERAGE.values()).count("QEMU × 3")
     x86 = list(COVERAGE.values()).count("QEMU x86-64")
     guest = list(COVERAGE.values()).count("Guest fixture")
     mock = list(COVERAGE.values()).count("Linux mock")
@@ -165,9 +165,9 @@ appears once under its most extensive public check.
 
 | Public suite | Packages |
 |---|---:|
-| QEMU on two architectures | {qemu} |
+| QEMU on three architectures | {qemu} |
 | QEMU on x86-64 only | {x86} |
-| Guest software fixture on two architectures | {guest} |
+| Guest software fixture on three architectures | {guest} |
 | Linux NIC model | {mock} |
 | AC100 UDI fixture | {fixtures} |
 | Component test | {len(COVERAGE) - qemu - x86 - guest - mock - fixtures} |
@@ -194,12 +194,12 @@ Its result covers that emulated card only.
 
 ## Running the tests
 
-* **QEMU × 2** runs the same driver on x86-64 and RV64 with `make check`
-  and `make check-rv64`. Each target exercises disk I/O, network packets,
-  input reports, entropy transfers and USB hot-plug. Focused targets include
-  `make check-usb`, `make check-usbnet`, `make check-sdcard`,
+* **QEMU × 3** runs the same driver on x86-64, RV64 and AArch64 using
+  `make check`, `make check-rv64` and `make check-arm64`. Each target exercises
+  disk I/O, network packets, input reports, entropy transfers and USB hot-plug.
+  Focused targets include `make check-usb`, `make check-usbnet`, `make check-sdcard`,
   `make check-partitions`, `make check-nvme` and `make check-virtio`. Append
-  `-rv64` to any of these targets for RISC-V. See the
+  `-rv64` for RISC-V or `-arm64` for AArch64. See the
   [minikernel tests](host/minikernel/README.md) for the scope of each check.
   `make check-display`, `make check-hda` and `make check-serial` run
   display, audio output and serial transfers respectively.
@@ -209,7 +209,8 @@ Its result covers that emulated card only.
   `make check-ata` for PIIX IDE and ATAPI, and `make check-pc` for
   the PS/2 controller and CMOS real-time clock.
 * **Guest fixture** runs the RAM disk under the real UDI environment with
-  `make check-ramdisk` or `make check-ramdisk-rv64`. The storage is software.
+  `make check-ramdisk`, `make check-ramdisk-rv64` or `make check-ramdisk-arm64`.
+  The storage is software.
 * **Linux mock** uses `make mock` to run a UDI driver against a NIC model.
 * **UDI fixture** uses a [synchronous test host](tests/ac100/host.c) to call
   driver entry points with modeled registers or USB transfers. Run

@@ -5,7 +5,7 @@ for the Uniform Driver Interface. It targets UDI 1.01 and adds experimental
 device interfaces for storage, networking, USB, display, input and more.
 
 **Experimental.** The public suite runs code from **38 of 57 packages**.
-QEMU exercises 25 drivers on both x86-64 and RV64, plus three on x86-64
+QEMU exercises 25 drivers on x86-64, RV64 and AArch64, plus three on x86-64
 only. A guest fixture exercises the RAM disk, a Linux mock runs one NIC
 driver and eight AC100 packages have fixtures or component tests. The
 remaining 19 packages have compile checks here. The [inventory](DRIVERS.md)
@@ -42,39 +42,50 @@ supports sparse files for the 4 GiB SD card and the 128 GiB IDE test.
 **Never attach a real disk or an image you want to keep.** No guest OS,
 root privileges, physical devices or additional OS checkout are needed.
 
-## Run on RISC-V
+## Run on AArch64 or RISC-V
 
-Install a `riscv64-unknown-elf-` GCC and binutils toolchain plus
-`qemu-system-riscv64`. On Ubuntu these are provided by
-`gcc-riscv64-unknown-elf`, `binutils-riscv64-unknown-elf` and `qemu-system-misc`.
+The same UDI environment and portable drivers run on QEMU `virt`.
+Each target runs **202 guest checks in 21 boots**. The PIIX IDE, PS/2
+and CMOS clock tests require the x86 PC board.
+
+On Ubuntu, install the tools for your chosen target. The AArch64 guest
+boots at EL1 on an emulated Cortex-A57.
 
 ```sh
+sudo apt-get install build-essential python3 qemu-system-arm gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
+make check-arm64
+```
+
+The RV64 guest boots in machine mode.
+
+```sh
+sudo apt-get install build-essential python3 qemu-system-misc gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf
 make check-rv64
 ```
 
-The RV64 guest boots in machine mode on QEMU `virt`. Expect **202 guest
-checks in 21 boots**. Both guests use the same portable drivers and UDI
-environment. The PIIX IDE, PS/2 and CMOS clock tests require the x86 PC
-board. Each build directory has one serial log per boot.
-
 ## Other checks
+
+The focused kernel checks below default to x86-64. Append `-arm64` or
+`-rv64` to select a different guest, for example `make check-virtio-arm64`.
+Only `check-ata` and `check-pc` are exclusive to x86-64.
 
 | Command | Coverage | Additional host requirements |
 |---|---|---|
-| `make check-usb` or `make check-usb-rv64` | Test hot-plug on four controllers and both USB Ethernet modes | Same as the corresponding kernel build |
-| `make check-usbnet` or `make check-usbnet-rv64` | Check USB Ethernet with CDC-ECM and RNDIS | Same as the corresponding kernel build |
-| `make check-sdcard` or `make check-sdcard-rv64` | Read SDSC and SDHC cards through PCI SDHCI | Same as the corresponding kernel build |
-| `make check-partitions` or `make check-partitions-rv64` | Verify MBR, logical partitions, GPT and recovery using the backup GPT | Same as the corresponding kernel build |
-| `make check-virtio` or `make check-virtio-rv64` | Test all seven virtio drivers in this tree | Same as the corresponding kernel build |
-| `make check-nvme` or `make check-nvme-rv64` | Read two NVMe namespaces and verify both disk images | Same as the corresponding kernel build |
-| `make check-display` or `make check-display-rv64` | Compare Bochs and virtio GPU screen captures | Same as the corresponding kernel build |
-| `make check-hda` or `make check-hda-rv64` | Check Intel HD Audio playback against a WAV recording | Same as the corresponding kernel build |
-| `make check-serial` or `make check-serial-rv64` | Transfer binary data through a PCI UART and a virtio console | Same as the corresponding kernel build |
-| `make check-ramdisk` or `make check-ramdisk-rv64` | Test four software disks through the block interface | Same as the corresponding kernel build |
+| `make check-usb` | Test hot-plug on four controllers and both USB Ethernet modes | Same as the corresponding kernel build |
+| `make check-usbnet` | Check USB Ethernet with CDC-ECM and RNDIS | Same as the corresponding kernel build |
+| `make check-sdcard` | Read SDSC and SDHC cards through PCI SDHCI | Same as the corresponding kernel build |
+| `make check-partitions` | Verify MBR, logical partitions, GPT and recovery using the backup GPT | Same as the corresponding kernel build |
+| `make check-virtio` | Test all seven virtio drivers in this tree | Same as the corresponding kernel build |
+| `make check-nvme` | Read two NVMe namespaces and verify both disk images | Same as the corresponding kernel build |
+| `make check-display` | Compare Bochs and virtio GPU screen captures | Same as the corresponding kernel build |
+| `make check-hda` | Check Intel HD Audio playback against a WAV recording | Same as the corresponding kernel build |
+| `make check-serial` | Transfer binary data through a PCI UART and a virtio console | Same as the corresponding kernel build |
+| `make check-ramdisk` | Test four software disks through the block interface | Same as the corresponding kernel build |
 | `make check-ata` | Test PIIX IDE disks and ATAPI drives | x86-64 guest and sparse file support |
 | `make check-pc` | Test PS/2 keyboard, mouse and CMOS clock | x86-64 guest |
 | `make usb-models` | Test six simulated USB controllers and peripherals in isolation | GCC or Clang with ASan and UBSan |
 | `make drivers` | Check the inventory, draft interface versions and layouts, then compile default drivers and their variants for x86-64 and i686 | GCC with 32-bit target support |
+| `UDI_VARIANTS=1 sh tests/freestanding.sh arm64` | Cross-compile the full driver collection and variants | AArch64 GCC and binutils |
 | `make components` | Test the USB mouse parser, all eight AC100 packages and shared GPIO | GCC, Clang with ARM support, ASan and UBSan |
 | `make mock` | Exercise DEC 21143, RTL8029 and RTL8168 NICs in a Linux userspace VFIO mock | Multilib GCC, 32-bit development libraries, Linux headers, iproute2 and ping. TAP checks need TUN/TAP and unprivileged user and network namespaces |
 | `make inventory` | Regenerate [DRIVERS.md](DRIVERS.md) after reviewing coverage in `tools/driver_matrix.py` | Python 3 |
@@ -113,7 +124,7 @@ physical device setup belong to the host.
   `udiprops.txt` declares dependencies, sources and device matching rules.
 * `udiref-2001-09-30/` holds the reference environment, public headers,
   interface libraries and class mappers. See the [original reference notice](udiref-2001-09-30/tools/copyrights/msgs/udi_reference).
-* `host/minikernel/` supplies the two QEMU targets. The optional Linux host
+* `host/minikernel/` supplies the three QEMU targets. The optional Linux host
   lives under `udiref-2001-09-30/env/linux-vfio/`.
 * `tests/models/` contains NIC and USB models. The Acess2 driver has separate
   [provenance](third_party/acess2/PROVENANCE.md) and [terms](third_party/acess2/COPYING).

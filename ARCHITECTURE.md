@@ -1,8 +1,8 @@
 # How UDI-X runs a driver
 
 The [minikernel](host/minikernel/README.md) is the smallest working host.
-QEMU provides devices for 25 drivers on both x86-64 and RV64. The x86
-PC also supplies PIIX IDE, PS/2 and CMOS clock hardware. Both guests
+QEMU provides devices for 25 drivers on x86-64, RV64 and AArch64. The x86
+PC also supplies PIIX IDE, PS/2 and CMOS clock hardware. All three guests
 include a separate software RAM disk test. Start with a disk read to
 see where the operating system ends and the driver begins.
 
@@ -190,6 +190,22 @@ The runtime installs the modules. The PCI bridge enumerates children,
 and the management agent matches the reported attributes against the
 loaded drivers. The serial log records the bindings.
 
+## Boot the AArch64 guest
+
+The [startup code](host/minikernel/kernel/arm64/boot.S) sets up the EL1
+stack, exception table and memory attributes. It maps the first GiB as
+device memory and the next 256 MiB as normal, cacheable RAM. The kernel
+and DMA buffers use identical virtual, physical and bus addresses.
+
+Both `virt` guests share [PCI configuration and BAR allocation](host/minikernel/kernel/virt_pci.c).
+The [Arm board constants](host/minikernel/kernel/arm64/virt.h) keep PCI
+memory BARs below the port window at `0x3eff0000`. The
+[interrupt handler](host/minikernel/kernel/arm64/intr.c) masks a level
+interrupt at the GIC distributor before completing it. The main loop
+dispatches the UDI handler and re-enables the line once the device has
+been serviced. Timer ticks follow the virtual counter so delayed interrupt
+delivery does not stop elapsed time from advancing.
+
 ## Porting to a host
 
 Start with the [public headers](udiref-2001-09-30/pub_include/) and one
@@ -199,7 +215,7 @@ device. The minikernel provides an example of each host responsibility.
 |---|---|
 | Initialization, allocation, timers and scheduling | [mk_osdep.c](host/minikernel/osdep/mk_osdep.c). The poll loop runs deferred allocations, regions, timers and interrupt work. |
 | Device I/O, DMA and interrupt dispatch | [mk_physio.c](host/minikernel/osdep/mk_physio.c). Review its address and coherency assumptions before adapting it. |
-| Bus discovery and resource assignment | [x86-64 PCI](host/minikernel/kernel/pci.c) and [RV64 PCI](host/minikernel/kernel/rv64/pci.c). The two guests get BAR assignments differently. |
+| Bus discovery and resource assignment | [x86-64 PCI](host/minikernel/kernel/pci.c) and [virt PCI](host/minikernel/kernel/virt_pci.c). The PC uses firmware-assigned BARs. RV64 and AArch64 assign their own. |
 | Host class API | [SCSI](host/minikernel/mapper/scsimap_mk.c), [block](host/minikernel/mapper/blkmap_mk.c), [network](host/minikernel/mapper/netmap_mk.c), [input](host/minikernel/mapper/inputmap_mk.c) and [RNG](host/minikernel/mapper/rngmap_mk.c) adapters. |
 | Selecting modules | The explicit source and property lists in [build.sh](host/minikernel/build.sh). |
 

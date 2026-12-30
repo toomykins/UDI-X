@@ -55,7 +55,7 @@ virt_assign_pci(mk_pci_dev_t *d)
 	for (i = 0; i < 6; i++) {
 		mk_u64 size = d->bar[i].size;
 		mk_u64 *next = d->bar[i].io ? &io : &mem;
-		mk_u64 limit = d->bar[i].io ? 0x10000UL : VIRT_RAM;
+		mk_u64 limit = d->bar[i].io ? 0x10000UL : VIRT_MMIO_END;
 		mk_u32 off = 0x10 + 4 * i;
 		mk_u64 base;
 

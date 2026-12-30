@@ -154,6 +154,8 @@ def boot(args, log, success, result, exercise, context):
             if log.exists():
                 print(log.read_text(errors="replace"), end="")
     lines = log.read_text(errors="replace").splitlines()
+    if args[0] == "qemu-system-aarch64" and lines[-1:] != ["MK EXIT: 0"]:
+        raise RuntimeError("no successful guest exit before PSCI power-off")
     if rc != int(success) or result not in lines or any(line.startswith("FAIL:") for line in lines):
         raise RuntimeError(f"guest did not finish successfully (QEMU exit {rc})")
 

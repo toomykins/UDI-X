@@ -15,14 +15,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [check, check-rv64]
+        include:
+          - target: check
+            packages: qemu-system-x86 seabios
+          - target: check-rv64
+            packages: qemu-system-misc gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf
+          - target: check-arm64
+            packages: qemu-system-arm gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install kernel tools
+        env:
+          PACKAGES: ${{ matrix.packages }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential python3 \
-            qemu-system-x86 seabios qemu-system-misc gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf
+          sudo apt-get install -y --no-install-recommends build-essential python3 $PACKAGES
+      - name: Cross-compile the full driver collection for AArch64
+        if: matrix.target == 'check-arm64'
+        run: UDI_VARIANTS=1 sh tests/freestanding.sh arm64
       - name: Boot the extracted demo
         run: |
           make demo

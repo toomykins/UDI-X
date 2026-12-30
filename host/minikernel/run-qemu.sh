@@ -4,8 +4,8 @@
 #   host/minikernel/run-qemu.sh [group]    default group is all
 #   See README.md for the devices and checks in each group.
 #
-# Both guests use PCI virtio-blk, virtio-net, e1000 and ICH9 AHCI.
-# x86-64 uses SeaBIOS and multiboot. MK_ARCH=rv64 uses virt in M-mode.
+# All three guests use PCI virtio-blk, virtio-net, e1000 and ICH9 AHCI.
+# x86-64 uses SeaBIOS and multiboot. RV64 and AArch64 boot directly on virt.
 # Each NIC has its own user network. Check both raw disk images after
 # shutdown as well as guest exit status and per-device test results.
 #
@@ -29,7 +29,14 @@ case ${MK_ARCH:-x86_64} in
     OPTIONS="-bios none -smp 1"
     IMAGE=$OUT/mk.elf
     SUCCESS=0 ;;
-  *) echo "MK_ARCH must be x86_64 or rv64" >&2; exit 2 ;;
+  arm64)
+    OUT=${MK_OUT:-$R/build/minikernel-arm64}
+    QEMU=qemu-system-aarch64
+    MACHINE=virt,gic-version=2,highmem=off
+    OPTIONS="-cpu cortex-a57 -smp 1"
+    IMAGE=$OUT/mk.elf
+    SUCCESS=0 ;;
+  *) echo "MK_ARCH must be x86_64, rv64 or arm64" >&2; exit 2 ;;
 esac
 SET=${1:-all}
 case "$SET" in
@@ -75,7 +82,7 @@ if [ "$SET" = sdcard ]; then
   # a temporary snapshot. Slots 4 and 5 are free on pc and virt.
   SDCARDS="7:32768 8:8388608"
   export TMPDIR="$RUN"
-  case $MACHINE in virt|*q35*) ROOT=pcie.0 ;; *) ROOT=pci.0 ;; esac
+  case $MACHINE in virt|virt,*|*q35*) ROOT=pcie.0 ;; *) ROOT=pci.0 ;; esac
   slot=4
   for c in $SDCARDS; do
     t=${c%:*}
@@ -208,14 +215,23 @@ timeout "${MK_TIMEOUT:-120}" "$QEMU" -M "$MACHINE" -m 256M -display none -no-reb
 cat "$RUN/boot.log"
 rc=0
 expected=$SUCCESS
+guest=0
 case $SET in
   vioscsi-badimage|vioscsi-nodisk)
-    # isa-debug-exit encodes guest status 1 as 3, the virt test device as 1.
-    if [ "$SUCCESS" = 1 ]; then expected=3; else expected=1; fi
+    guest=1
+    case $QEMU in
+      qemu-system-x86_64) expected=3 ;;  # isa-debug-exit
+      qemu-system-riscv64) expected=1 ;; # virt test device
+    esac
     n=$(grep -c '^FAIL' "$RUN/boot.log" || true)
     [ "$n" = 1 ] || { echo "FAIL: expected one guest failure, saw $n"; rc=1; } ;;
   *) if grep -q '^FAIL' "$RUN/boot.log"; then rc=1; fi ;;
 esac
+# PSCI power-off always exits QEMU with zero. Require the guest status too.
+if [ "$QEMU" = qemu-system-aarch64 ]; then
+  [ "$(tail -n 1 "$RUN/boot.log" | tr -d '\r')" = "MK EXIT: $guest" ] ||
+    { echo "FAIL: missing Arm64 exit status $guest"; rc=1; }
+fi
 [ "$QRC" = "$expected" ] || { echo "FAIL: QEMU exit $QRC (expected $expected)"; rc=1; }
 
 # A passing I/O result must come through the expected driver stack.
@@ -379,7 +395,7 @@ n=$(grep -c "^PASS: disk .*written, read back" "$RUN/boot.log" || true)
 [ "$n" = $NDISK ] || { echo "FAIL: $n of $NDISK disks passed the write test"; rc=1; }
 n=$(grep -c "^PASS: nic .*ARP + ICMP" "$RUN/boot.log" || true)
 [ "$n" = $NNIC ] || { echo "FAIL: $n of $NNIC NICs exchanged packets"; rc=1; }
-if [ "${MK_ARCH:-x86_64}" = rv64 ]; then
+if [ "${MK_ARCH:-x86_64}" != x86_64 ]; then
   # The root bus slots in these four configurations use distinct INTx lines.
   n=$(grep -Ec '^mk: IRQ (8|9|10|11): [1-9][0-9]* interrupts' "$RUN/boot.log" || true)
   [ "$n" = "$((NDISK + NNIC))" ] || { echo "FAIL: missing PCI interrupts ($n lines)"; rc=1; }

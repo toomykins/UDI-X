@@ -14,7 +14,7 @@
 void
 osdep_pio_fence(void)
 {
-#ifdef __riscv
+#ifdef MK_VIRT
 	mk_io_fence();
 #else
 	__asm__ __volatile__("mfence" ::: "memory");
@@ -103,7 +103,7 @@ typedef void raw_t(_udi_pio_handle_t *, udi_ubit32_t, udi_ubit8_t *, udi_size_t,
 static void
 mmio_barrier(void)
 {
-#ifdef __riscv
+#ifdef MK_VIRT
 	mk_io_fence();
 #else
 	/* Uncached x86 MMIO is ordered. */

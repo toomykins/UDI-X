@@ -7,9 +7,9 @@ appears once under its most extensive public check.
 
 | Public suite | Packages |
 |---|---:|
-| QEMU on two architectures | 25 |
+| QEMU on three architectures | 25 |
 | QEMU on x86-64 only | 3 |
-| Guest software fixture on two architectures | 1 |
+| Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
 | Component test | 3 |
@@ -36,12 +36,12 @@ Its result covers that emulated card only.
 
 ## Running the tests
 
-* **QEMU × 2** runs the same driver on x86-64 and RV64 with `make check`
-  and `make check-rv64`. Each target exercises disk I/O, network packets,
-  input reports, entropy transfers and USB hot-plug. Focused targets include
-  `make check-usb`, `make check-usbnet`, `make check-sdcard`,
+* **QEMU × 3** runs the same driver on x86-64, RV64 and AArch64 using
+  `make check`, `make check-rv64` and `make check-arm64`. Each target exercises
+  disk I/O, network packets, input reports, entropy transfers and USB hot-plug.
+  Focused targets include `make check-usb`, `make check-usbnet`, `make check-sdcard`,
   `make check-partitions`, `make check-nvme` and `make check-virtio`. Append
-  `-rv64` to any of these targets for RISC-V. See the
+  `-rv64` for RISC-V or `-arm64` for AArch64. See the
   [minikernel tests](host/minikernel/README.md) for the scope of each check.
   `make check-display`, `make check-hda` and `make check-serial` run
   display, audio output and serial transfers respectively.
@@ -51,7 +51,8 @@ Its result covers that emulated card only.
   `make check-ata` for PIIX IDE and ATAPI, and `make check-pc` for
   the PS/2 controller and CMOS real-time clock.
 * **Guest fixture** runs the RAM disk under the real UDI environment with
-  `make check-ramdisk` or `make check-ramdisk-rv64`. The storage is software.
+  `make check-ramdisk`, `make check-ramdisk-rv64` or `make check-ramdisk-arm64`.
+  The storage is software.
 * **Linux mock** uses `make mock` to run a UDI driver against a NIC model.
 * **UDI fixture** uses a [synchronous test host](tests/ac100/host.c) to call
   driver entry points with modeled registers or USB transfers. Run
@@ -73,58 +74,58 @@ Draft interfaces can change. Each package remains experimental.
 
 | Package and function | Public suite | Earlier run | Hardware | Draft interfaces |
 |---|---|---|---|---|
-| [`udi_ahci`](drivers/udi_ahci/udiprops.txt) · [notes](drivers/udi_ahci/PROVENANCE.md)<br>AHCI SATA host adapter | **QEMU × 2** | QEMU SATA disk I/O | — | — |
+| [`udi_ahci`](drivers/udi_ahci/udiprops.txt) · [notes](drivers/udi_ahci/PROVENANCE.md)<br>AHCI SATA host adapter | **QEMU × 3** | QEMU SATA disk I/O | — | — |
 | [`udi_ata`](drivers/udi_ata/udiprops.txt) · [notes](drivers/udi_ata/PROVENANCE.md)<br>PCI IDE ATA/ATAPI host adapter | **QEMU x86-64** | Model ATA and ATAPI reads | 901 SSD reads | — |
-| [`udi_blkpart`](drivers/udi_blkpart/udiprops.txt)<br>Partition component (MBR, GPT) | **QEMU × 2** | QEMU USB disk partitions | — | `udi_x_blk` |
-| [`udi_nvme`](drivers/udi_nvme/udiprops.txt) · [notes](drivers/udi_nvme/PROVENANCE.md)<br>NVM Express controller (PCIe) | **QEMU × 2** | QEMU two namespaces and read-only I/O | — | — |
+| [`udi_blkpart`](drivers/udi_blkpart/udiprops.txt)<br>Partition component (MBR, GPT) | **QEMU × 3** | QEMU USB disk partitions | — | `udi_x_blk` |
+| [`udi_nvme`](drivers/udi_nvme/udiprops.txt) · [notes](drivers/udi_nvme/PROVENANCE.md)<br>NVM Express controller (PCIe) | **QEMU × 3** | QEMU two namespaces and read-only I/O | — | — |
 | [`udi_ramdisk`](drivers/udi_ramdisk/udiprops.txt)<br>RAM disk (udi_x_blk test provider) | **Guest fixture** | Model block I/O round trips | — | `udi_x_blk` |
-| [`udi_sd`](drivers/udi_sd/udiprops.txt)<br>SCSI disk (udi_x_blk provider) | **QEMU × 2** | QEMU USB disk reads and flushes | — | `udi_x_blk` |
-| [`udi_sdhci`](drivers/udi_sdhci/udiprops.txt) · [notes](drivers/udi_sdhci/PROVENANCE.md)<br>SD Host Controller (SDHCI) | **QEMU × 2** | QEMU PCI SDSC and SDHC | AC100 1-bit and 8-bit eMMC reads | `udi_x_mmc` |
-| [`udi_sdmmc`](drivers/udi_sdmmc/udiprops.txt) · [notes](drivers/udi_sdmmc/PROVENANCE.md)<br>SD/MMC card (udi_x_blk provider) | **QEMU × 2** | QEMU SD I/O and removal | AC100 1-bit and 8-bit eMMC reads | `udi_x_mmc`, `udi_x_blk` |
+| [`udi_sd`](drivers/udi_sd/udiprops.txt)<br>SCSI disk (udi_x_blk provider) | **QEMU × 3** | QEMU USB disk reads and flushes | — | `udi_x_blk` |
+| [`udi_sdhci`](drivers/udi_sdhci/udiprops.txt) · [notes](drivers/udi_sdhci/PROVENANCE.md)<br>SD Host Controller (SDHCI) | **QEMU × 3** | QEMU PCI SDSC and SDHC | AC100 1-bit and 8-bit eMMC reads | `udi_x_mmc` |
+| [`udi_sdmmc`](drivers/udi_sdmmc/udiprops.txt) · [notes](drivers/udi_sdmmc/PROVENANCE.md)<br>SD/MMC card (udi_x_blk provider) | **QEMU × 3** | QEMU SD I/O and removal | AC100 1-bit and 8-bit eMMC reads | `udi_x_mmc`, `udi_x_blk` |
 | [`udi_sunxi_mmc`](drivers/udi_sunxi_mmc/udiprops.txt) · [notes](drivers/udi_sunxi_mmc/PROVENANCE.md)<br>Allwinner SD/MMC host controller | **Compile only** | QEMU Orange Pi SDHC | — | `udi_x_mmc` |
-| [`udi_vioblk`](drivers/udi_vioblk/udiprops.txt)<br>virtio block device driver | **QEMU × 2** | QEMU disk I/O and flushes | — | — |
-| [`udi_vioscsi`](drivers/udi_vioscsi/udiprops.txt) · [notes](drivers/udi_vioscsi/PROVENANCE.md)<br>virtio SCSI host adapter driver (read-only) | **QEMU × 2** | — | — | — |
+| [`udi_vioblk`](drivers/udi_vioblk/udiprops.txt)<br>virtio block device driver | **QEMU × 3** | QEMU disk I/O and flushes | — | — |
+| [`udi_vioscsi`](drivers/udi_vioscsi/udiprops.txt) · [notes](drivers/udi_vioscsi/PROVENANCE.md)<br>virtio SCSI host adapter driver (read-only) | **QEMU × 3** | — | — | — |
 
 ## Networking and radio
 
 | Package and function | Public suite | Earlier run | Hardware | Draft interfaces |
 |---|---|---|---|---|
 | [`udi_atl1e`](drivers/udi_atl1e/udiprops.txt) · [notes](drivers/udi_atl1e/PROVENANCE.md)<br>Atheros L1E/L2E Ethernet driver | **Compile only** | Model frame exchange | 901 bring-up | — |
-| [`udi_cdce`](drivers/udi_cdce/udiprops.txt) · [notes](drivers/udi_cdce/PROVENANCE.md)<br>USB CDC Ethernet (ECM, NCM, RNDIS) | **QEMU × 2** | Model NCM and ECM traffic | — | `udi_usbdi` |
-| [`udi_em`](drivers/udi_em/udiprops.txt) · [notes](drivers/udi_em/PROVENANCE.md)<br>Intel PRO/1000 Ethernet driver | **QEMU × 2** | QEMU ARP and ICMP | — | — |
+| [`udi_cdce`](drivers/udi_cdce/udiprops.txt) · [notes](drivers/udi_cdce/PROVENANCE.md)<br>USB CDC Ethernet (ECM, NCM, RNDIS) | **QEMU × 3** | Model NCM and ECM traffic | — | `udi_usbdi` |
+| [`udi_em`](drivers/udi_em/udiprops.txt) · [notes](drivers/udi_em/PROVENANCE.md)<br>Intel PRO/1000 Ethernet driver | **QEMU × 3** | QEMU ARP and ICMP | — | — |
 | [`udi_rt2800`](drivers/udi_rt2800/udiprops.txt) · [notes](drivers/udi_rt2800/PROVENANCE.md)<br>Ralink RT2860 family wireless LAN driver | **Compile only** | Model TX/RX without radio | — | `udi_x_wlan` |
 | [`udi_rtl8168`](drivers/udi_rtl8168/udiprops.txt) · [notes](drivers/udi_rtl8168/PROVENANCE.md)<br>Realtek RTL8168 Ethernet driver | **Linux mock** | Model frames and interrupts | RTL8168H MAC loopback | — |
 | [`udi_smsc`](drivers/udi_smsc/udiprops.txt) · [notes](drivers/udi_smsc/PROVENANCE.md)<br>SMSC LAN95xx USB Ethernet | **Compile only** | Model LAN9512 on xHCI. One EHCI unbind failed. | — | `udi_usbdi` |
 | [`udi_sun8i_emac`](drivers/udi_sun8i_emac/udiprops.txt) · [notes](drivers/udi_sun8i_emac/PROVENANCE.md)<br>Allwinner sun8i EMAC Ethernet driver | **Compile only** | QEMU Orange Pi interrupts | — | — |
 | [`udi_ubt`](drivers/udi_ubt/udiprops.txt) · [notes](drivers/udi_ubt/PROVENANCE.md)<br>Bluetooth HCI USB transport | **Compile only** | Model Bluetooth HCI and ACL echo | AC100 HCI commands and two discovery runs | `udi_usbdi`, `udi_x_bt` |
 | [`udi_ure`](drivers/udi_ure/udiprops.txt) · [notes](drivers/udi_ure/PROVENANCE.md)<br>Realtek RTL8152/RTL8153 USB Ethernet | **Compile only** | Model RTL8152 and RTL8153 | — | `udi_usbdi` |
-| [`udi_vionet`](drivers/udi_vionet/udiprops.txt)<br>virtio network device driver | **QEMU × 2** | QEMU ARP and ICMP | — | — |
+| [`udi_vionet`](drivers/udi_vionet/udiprops.txt)<br>virtio network device driver | **QEMU × 3** | QEMU ARP and ICMP | — | — |
 
 ## USB bus and peripherals
 
 | Package and function | Public suite | Earlier run | Hardware | Draft interfaces |
 |---|---|---|---|---|
 | [`udi_dwc2`](drivers/udi_dwc2/udiprops.txt) · [notes](drivers/udi_dwc2/PROVENANCE.md)<br>Synopsys DWC2 USB host controller driver | **Compile only** | QEMU Raspberry Pi USB | — | `udi_usbhc` |
-| [`udi_ehci`](drivers/udi_ehci/udiprops.txt)<br>Intel EHCI USB 2.0 host controller driver | **QEMU × 2** | QEMU Orange Pi disk and keyboard | 901 BIOS handoff and AC100 hub, camera and mouse transfers | `udi_usbhc` |
-| [`udi_ohci`](drivers/udi_ohci/udiprops.txt) · [notes](drivers/udi_ohci/PROVENANCE.md)<br>OpenHCI USB host controller driver | **QEMU × 2** | QEMU Orange Pi interrupts and polling | — | `udi_usbhc` |
-| [`udi_uhci`](drivers/udi_uhci/udiprops.txt) · [notes](drivers/udi_uhci/PROVENANCE.md)<br>Intel UHCI USB host controller driver | **QEMU × 2** | Model hub and replug | 901 USB storage path | `udi_usbhc` |
-| [`udi_uhid`](drivers/udi_uhid/udiprops.txt) · [notes](drivers/udi_uhid/PROVENANCE.md)<br>USB HID boot keyboard and mouse | **QEMU × 2** | Model keyboard and mouse | AC100 mouse wheel in both directions | `udi_usbdi`, `udi_x_input` |
-| [`udi_umass`](drivers/udi_umass/udiprops.txt) · [notes](drivers/udi_umass/PROVENANCE.md)<br>USB mass storage (Bulk-Only Transport) | **QEMU × 2** | QEMU USB disk I/O | 901 USB stick and card reader reads | `udi_usbdi` |
-| [`udi_usbd`](drivers/udi_usbd/udiprops.txt) · [notes](drivers/udi_usbd/PROVENANCE.md)<br>USB bus driver | **QEMU × 2** | Model hub enumeration and detach | 901 USB storage and AC100 hub and device enumeration | `udi_usbhc`, `udi_usbdi` |
+| [`udi_ehci`](drivers/udi_ehci/udiprops.txt)<br>Intel EHCI USB 2.0 host controller driver | **QEMU × 3** | QEMU Orange Pi disk and keyboard | 901 BIOS handoff and AC100 hub, camera and mouse transfers | `udi_usbhc` |
+| [`udi_ohci`](drivers/udi_ohci/udiprops.txt) · [notes](drivers/udi_ohci/PROVENANCE.md)<br>OpenHCI USB host controller driver | **QEMU × 3** | QEMU Orange Pi interrupts and polling | — | `udi_usbhc` |
+| [`udi_uhci`](drivers/udi_uhci/udiprops.txt) · [notes](drivers/udi_uhci/PROVENANCE.md)<br>Intel UHCI USB host controller driver | **QEMU × 3** | Model hub and replug | 901 USB storage path | `udi_usbhc` |
+| [`udi_uhid`](drivers/udi_uhid/udiprops.txt) · [notes](drivers/udi_uhid/PROVENANCE.md)<br>USB HID boot keyboard and mouse | **QEMU × 3** | Model keyboard and mouse | AC100 mouse wheel in both directions | `udi_usbdi`, `udi_x_input` |
+| [`udi_umass`](drivers/udi_umass/udiprops.txt) · [notes](drivers/udi_umass/PROVENANCE.md)<br>USB mass storage (Bulk-Only Transport) | **QEMU × 3** | QEMU USB disk I/O | 901 USB stick and card reader reads | `udi_usbdi` |
+| [`udi_usbd`](drivers/udi_usbd/udiprops.txt) · [notes](drivers/udi_usbd/PROVENANCE.md)<br>USB bus driver | **QEMU × 3** | Model hub enumeration and detach | 901 USB storage and AC100 hub and device enumeration | `udi_usbhc`, `udi_usbdi` |
 | [`udi_uvc`](drivers/udi_uvc/udiprops.txt) · [notes](drivers/udi_uvc/PROVENANCE.md)<br>USB Video Class camera | **Compile only** | Model YUYV, MJPG and unplug | AC100 [Tegra profile](drivers/udi_uvc/tegra.txt), seven modes listed and 160×120 capture | `udi_usbdi`, `udi_x_video` |
-| [`udi_xhci`](drivers/udi_xhci/udiprops.txt)<br>xHCI USB 3 host controller driver | **QEMU × 2** | QEMU xHCI and NEC xHCI | — | `udi_usbhc` |
+| [`udi_xhci`](drivers/udi_xhci/udiprops.txt)<br>xHCI USB 3 host controller driver | **QEMU × 3** | QEMU xHCI and NEC xHCI | — | `udi_usbhc` |
 
 ## Display, sound and input
 
 | Package and function | Public suite | Earlier run | Hardware | Draft interfaces |
 |---|---|---|---|---|
 | [`udi_bcm2835_fb`](drivers/udi_bcm2835_fb/udiprops.txt) · [notes](drivers/udi_bcm2835_fb/PROVENANCE.md)<br>Raspberry Pi VideoCore framebuffer (BCM2835 mailbox) | **Compile only** | QEMU Raspberry Pi framebuffer | — | `udi_x_display` |
-| [`udi_bochs_display`](drivers/udi_bochs_display/udiprops.txt) · [notes](drivers/udi_bochs_display/PROVENANCE.md)<br>Bochs DISPI display (QEMU bochs-display, std VGA) | **QEMU × 2** | QEMU display modes | — | `udi_x_display` |
+| [`udi_bochs_display`](drivers/udi_bochs_display/udiprops.txt) · [notes](drivers/udi_bochs_display/PROVENANCE.md)<br>Bochs DISPI display (QEMU bochs-display, std VGA) | **QEMU × 3** | QEMU display modes | — | `udi_x_display` |
 | [`udi_gma950`](drivers/udi_gma950/udiprops.txt) · [notes](drivers/udi_gma950/PROVENANCE.md)<br>Intel GMA 950 display (945G/GM/GSE) | **Compile only** | Model display modes | 901 internal display | `udi_x_display` |
-| [`udi_hda`](drivers/udi_hda/udiprops.txt)<br>Intel High Definition Audio driver | **QEMU × 2** | QEMU ICH6 duplex and ICH9 output | — | `udi_x_audio` |
+| [`udi_hda`](drivers/udi_hda/udiprops.txt)<br>Intel High Definition Audio driver | **QEMU × 3** | QEMU ICH6 duplex and ICH9 output | — | `udi_x_audio` |
 | [`udi_i8042`](drivers/udi_i8042/udiprops.txt) · [notes](drivers/udi_i8042/PROVENANCE.md)<br>PC keyboard controller with PS/2 keyboard and mouse | **QEMU x86-64** | Model PS/2 input | 901 keyboard | `udi_x_input` |
-| [`udi_viogpu`](drivers/udi_viogpu/udiprops.txt) · [notes](drivers/udi_viogpu/PROVENANCE.md)<br>virtio GPU 2D display driver | **QEMU × 2** | — | — | `udi_x_display` |
-| [`udi_vioinput`](drivers/udi_vioinput/udiprops.txt)<br>virtio input device driver | **QEMU × 2** | QEMU keyboard, mouse and tablet | — | `udi_x_input` |
+| [`udi_viogpu`](drivers/udi_viogpu/udiprops.txt) · [notes](drivers/udi_viogpu/PROVENANCE.md)<br>virtio GPU 2D display driver | **QEMU × 3** | — | — | `udi_x_display` |
+| [`udi_vioinput`](drivers/udi_vioinput/udiprops.txt)<br>virtio input device driver | **QEMU × 3** | QEMU keyboard, mouse and tablet | — | `udi_x_input` |
 
 ## Platform, serial and time
 
@@ -139,9 +140,9 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_sun8i_ccu`](drivers/udi_sun8i_ccu/udiprops.txt) · [notes](drivers/udi_sun8i_ccu/PROVENANCE.md)<br>Allwinner H3 clock control unit (clocks and resets) | **Compile only** | QEMU Orange Pi clocks and resets | — | `udi_x_clk`, `udi_x_reset` |
 | [`udi_sunxi_rtc`](drivers/udi_sunxi_rtc/udiprops.txt) · [notes](drivers/udi_sunxi_rtc/PROVENANCE.md)<br>Allwinner A31/H3 real-time clock | **Compile only** | QEMU H3 clock reads | — | `udi_x_rtc` |
 | [`udi_sunxi_wdt`](drivers/udi_sunxi_wdt/udiprops.txt) · [notes](drivers/udi_sunxi_wdt/PROVENANCE.md)<br>Allwinner A31/H3 watchdog | **Compile only** | QEMU H3 watchdog reset | — | `udi_x_wdt` |
-| [`udi_uart16550`](drivers/udi_uart16550/udiprops.txt) · [notes](drivers/udi_uart16550/PROVENANCE.md)<br>PC serial port (16550 family) | **QEMU × 2** | Model UART I/O | — | `udi_x_serial` |
-| [`udi_viorng`](drivers/udi_viorng/udiprops.txt)<br>virtio entropy device driver | **QEMU × 2** | QEMU entropy reads | — | — |
-| [`udi_vioserial`](drivers/udi_vioserial/udiprops.txt) · [notes](drivers/udi_vioserial/PROVENANCE.md)<br>virtio console device driver | **QEMU × 2** | — | — | `udi_x_serial` |
+| [`udi_uart16550`](drivers/udi_uart16550/udiprops.txt) · [notes](drivers/udi_uart16550/PROVENANCE.md)<br>PC serial port (16550 family) | **QEMU × 3** | Model UART I/O | — | `udi_x_serial` |
+| [`udi_viorng`](drivers/udi_viorng/udiprops.txt)<br>virtio entropy device driver | **QEMU × 3** | QEMU entropy reads | — | — |
+| [`udi_vioserial`](drivers/udi_vioserial/udiprops.txt) · [notes](drivers/udi_vioserial/PROVENANCE.md)<br>virtio console device driver | **QEMU × 3** | — | — | `udi_x_serial` |
 
 ## AC100 development packages
 

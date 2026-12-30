@@ -3,9 +3,9 @@
 # metalanguage and portable mapper, using C90, -pedantic, -Wall, -Wextra,
 # -ffreestanding, -fno-builtin and -nostdinc.
 #
-#   tests/freestanding.sh [x86_64|i686|rv64|arm ...]   (default: all four)
+#   tests/freestanding.sh [x86_64|i686|arm64|rv64|arm ...]   (default: all five)
 #
-# x86_64 and i686 compile the full collection. rv64 and arm cover a
+# x86_64, i686 and arm64 compile the full collection. rv64 and arm cover a
 # subset. Set UDI_HOST_BUILD to include a downstream host's NIC build.
 #
 # Prints one line per arch:  PASS freestanding-<arch> (N units, 0 warnings)
@@ -18,7 +18,7 @@ R=$(cd "$(dirname "$0")/.." && pwd)
 T=$R/udiref-2001-09-30
 OUT=$R/build/freestanding
 mkdir -p "$OUT"
-ARCHS=${*:-"x86_64 i686 rv64 arm"}
+ARCHS=${*:-"x86_64 i686 arm64 rv64 arm"}
 
 # every project meta directory (headers for the drivers)
 METAINC=
@@ -58,6 +58,9 @@ for a in $ARCHS; do
 	case $a in
 	x86_64) CC=gcc AF="-m64"; U=units_all ;;
 	i686)	CC=gcc AF="-m32 -march=i686"; U=units_all ;;
+	arm64)	CC=aarch64-linux-gnu-gcc
+		AF="-march=armv8-a -mgeneral-regs-only -mstrict-align -mno-outline-atomics"
+		U=units_all ;;
 	rv64)	CC=riscv64-unknown-elf-gcc
 		AF="-march=rv64imac -mabi=lp64 -mcmodel=medany"; U=units_dt ;;
 	arm)	CC=arm-none-eabi-gcc AF="-mcpu=cortex-a7"; U=units_dt ;;

@@ -281,6 +281,8 @@ def main():
         raise RuntimeError("unexpected bytes from the guest after the test")
     port.check_guest()
     lines = port.lines()
+    if args[0] == "qemu-system-aarch64" and lines[-1:] != ["MK EXIT: 0"]:
+        raise RuntimeError("no successful guest exit before PSCI power-off")
     if rc != int(success) or f"MK {mode.upper()} RESULT: {passed} passed, 0 failed" not in lines:
         raise RuntimeError(f"guest did not finish successfully (QEMU exit {rc})")
     if sum(line.startswith(f"PASS: {mode} ") for line in lines) != passed:

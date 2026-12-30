@@ -2,13 +2,15 @@
 
 ## Unreleased
 
+- Boot the minikernel on AArch64 with `make check-arm64`. Run 202 checks
+  in 21 boots on QEMU `virt` and cross-compile the full driver collection.
 - Exercise PCI OHCI USB hot-plug, two read-only NVMe namespaces, virtio
-  input and virtio RNG on both x86-64 and RV64.
+  input and virtio RNG on x86-64, RV64 and AArch64.
 - Read SDSC and SDHC cards through PCI SDHCI. Use the same block client
   for MBR, extended partitions, GPT and backup GPT recovery on virtio disks.
 - Test USB Ethernet traffic in both CDC-ECM and RNDIS configurations.
 - Add read-only virtio SCSI, a single-port virtio console and a 2D
-  virtio GPU driver. Test all seven virtio drivers on both guests.
+  virtio GPU driver. Test all seven virtio drivers on all three guests.
 - Compare Bochs and virtio scanout with expected pixels. Check Intel HD
   Audio playback against recorded samples. Exercise the 16550 driver
   with a single-port PCI profile and reject requests above its advertised

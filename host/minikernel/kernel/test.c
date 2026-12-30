@@ -597,7 +597,7 @@ mk_tests(void)
 
 	if (mk_ramdisk_boot())
 		return mk_ramdisk_tests();
-#ifndef __riscv
+#ifdef __x86_64__
 	if (mk_pci_find(MK_ISA_BASE))
 		return mk_pc_tests();
 #endif

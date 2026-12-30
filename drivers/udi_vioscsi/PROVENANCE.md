@@ -24,5 +24,5 @@ follows the queue and teardown conventions of [udi_vioblk](../udi_vioblk/).
   one, QEMU reports an impossible (negative) residual, and the driver fails the
   command with `UDI_STAT_HW_PROBLEM`.
 
-Tested with QEMU's `virtio-scsi-pci` and `scsi-hd` on x86-64 and RV64 only.
+Tested with QEMU's `virtio-scsi-pci` and `scsi-hd` on x86-64, RV64 and AArch64.
 The timeout and device removal paths have not been exercised.

@@ -1,8 +1,9 @@
 # UDI-X minikernel
 
-This experimental kernel boots directly in QEMU on x86-64 and RV64. It runs the UDI 1.01
-reference environment in the guest, binds drivers to emulated devices and
-tests storage, networking, input, entropy, display, audio and serial I/O.
+This experimental kernel boots directly in QEMU on x86-64, RV64 and
+AArch64. It runs the UDI 1.01 reference environment in the guest,
+binds drivers to emulated devices and tests storage, networking, input,
+entropy, display, audio and serial I/O.
 The x86 PC tests also exercise the real-time clock.
 
 ## Boot and test
@@ -19,9 +20,14 @@ The run uses software emulation and QEMU user networking. It needs no root
 privileges, hardware passthrough, guest OS image or external code checkout.
 
 With the default stress settings, expect **23 boots and 229 guest checks**
-on x86-64 and **21 boots and 202 checks** on RV64. Each boot must report
-zero failed checks and a matching `RUN-QEMU` pass. The launcher also
-checks guest exit status and validates the disk images.
+on x86-64. The RV64 and AArch64 targets each run **21 boots and 202 checks**.
+Each boot must report zero failed checks and a matching `RUN-QEMU` pass.
+The launcher also checks guest exit status and validates the disk images.
+
+Run `make check-arm64` or `make check-rv64` for the other guests. Append the
+same suffix to any focused check except `check-pc` and `check-ata`, for
+example `make check-display-arm64`. Each architecture has a separate build
+directory so the checks can run together.
 
 | Group | Guest checks | What runs |
 |---|---:|---|
@@ -101,7 +107,7 @@ their contents and the read-only CD image after exit.
 
 ## Software RAM disks
 
-Run `make check-ramdisk` or `make check-ramdisk-rv64`. A PCI test device
+Run `make check-ramdisk`. A PCI test device
 in slot 6 tells the minikernel to expose the RAM disk's synthetic bridge
 identity. The driver stores data in memory. All four disks initially read
 as zero. The test writes different data to the same offset on each disk,
@@ -112,7 +118,7 @@ fixture and only for units identified as RAM disks.
 
 ## SD cards
 
-Run `make check-sdcard` or `make check-sdcard-rv64`. The launcher creates
+Run `make check-sdcard`. The launcher creates
 two sparse images with distinct patterns at the beginning, middle and
 end. The guest checks 12 reads per card, ranging from one to 128 sectors,
 including the last sector of the SDHC card at LBA 8,388,607. It checks
@@ -125,7 +131,7 @@ leaves SDMA, programmed I/O, eMMC and card removal untested.
 
 ## Partitions
 
-Run `make check-partitions` or `make check-partitions-rv64`. Each boot
+Run `make check-partitions`. Each boot
 attaches two read-only virtio disks. One has two primary MBR partitions
 and two logical partitions linked by extended boot records. The other
 has three GPT partitions. In `gpt-backup` the primary header fails its
@@ -141,7 +147,7 @@ card driver. The guest checks that the destination stays untouched.
 
 ## NVMe namespaces
 
-Run `make check-nvme` or `make check-nvme-rv64`. One controller exposes
+Run `make check-nvme`. One controller exposes
 two read-only namespaces of 2,048 and 3,072 sectors. The guest identifies
 them by their contents and capacity, reads every sector and repeats the
 last read as a single block. The SCSI mapper rejects out-of-range reads
@@ -150,7 +156,7 @@ host compares both complete images with their originals after shutdown.
 
 ## Virtio devices
 
-Run `make check-virtio` or `make check-virtio-rv64` for seven boots.
+Run `make check-virtio` for seven boots.
 
 * `virtio` pairs the block and network drivers.
 * `viorng` reads a known byte stream from a file through QEMU's RNG
@@ -171,16 +177,15 @@ Run `make check-virtio` or `make check-virtio-rv64` for seven boots.
   so the last command stays in flight until unbind starts.
 * `viogpu` and `vioserial` run the display and serial tests below.
 
-Two optional fault tests run with `make check-vioscsi-errors` or
-`make check-vioscsi-errors-rv64`. Each expects one specific guest
-failure and a nonzero guest exit status. `vioscsi-badimage` changes block
-3,000 and `vioscsi-nodisk` omits the disk. Look for a launcher pass for
-each fault.
+Run `make check-vioscsi-errors` for two optional fault tests. Each
+expects one specific guest failure and a nonzero guest exit status.
+`vioscsi-badimage` changes block 3,000 and `vioscsi-nodisk` omits the disk.
+Look for a launcher pass for each fault.
 
 ## Serial ports
 
-Run `make check-serial` or `make check-serial-rv64`. Both tests use
-a local socket pair for data and a separate console for the guest log.
+Run `make check-serial`. Both tests use a local socket pair for data and a
+separate console for the guest log.
 
 * `vioserial` sends binary data through port 0 of a virtio console.
   The test includes a slow reader, a 64 KiB full-duplex exchange, a
@@ -212,7 +217,7 @@ Changes are confined to this guest. IRQ 8 is untested.
 
 ## Display
 
-Run `make check-display` or `make check-display-rv64`. The launcher removes
+Run `make check-display`. The launcher removes
 the default VGA device and selects the display by its QEMU device ID.
 For each frame the host captures the screen over QMP and compares every
 pixel with an independently generated pattern. The guest waits for a
@@ -228,7 +233,7 @@ pixel. The host checks both the change and its repair.
 
 ## HD Audio
 
-Run `make check-hda` or `make check-hda-rv64`. The guest plays four stereo
+Run `make check-hda`. The guest plays four stereo
 16-bit PCM test signals through an emulated Intel controller and output
 codec. It checks buffer ordering, interrupts, stream position, invalid
 requests and closure with buffers queued. The host checks QEMU's WAV
@@ -243,7 +248,7 @@ buffers, the sample comparison can fail.
 
 ## USB hot-plug
 
-Run `make check-usb` or `make check-usb-rv64` for the four hot-plug
+Run `make check-usb` for the four hot-plug
 boots and both Ethernet boots. For hot-plug, the launcher uses QEMU's
 control protocol (QMP) to send input
 when the guest is ready. The guest verifies a disk read, a key press,
@@ -257,7 +262,7 @@ images read-only and the launcher compares them byte for byte after exit.
 
 ## USB Ethernet
 
-Run `make check-usbnet` or `make check-usbnet-rv64`. Both boots use
+Run `make check-usbnet`. Both boots use
 QEMU's `usb-net` behind NEC xHCI. The default kernel selects CDC-ECM.
 The `mk-rndis` kernel selects RNDIS through the USB bus driver's
 `USBD_RNDIS_FIRST` option. The launcher checks the protocol, driver
@@ -265,6 +270,32 @@ bindings and MAC address. The guest exchanges ARP and ICMP traffic
 with the emulated gateway, checks nine frame lengths from 63 to 1,514
 bytes without retries and runs two rounds of 100 echoes by default.
 These boots do not test NCM, link notifications or Ethernet hot-plug.
+
+## AArch64 on QEMU virt
+
+Run `make check-arm64` with `aarch64-linux-gnu-gcc`, the matching binutils
+and `qemu-system-aarch64`. On Ubuntu these come from
+`gcc-aarch64-linux-gnu`, `binutils-aarch64-linux-gnu` and `qemu-system-arm`.
+Use `CROSS_COMPILE` to change the tool prefix. Logs are under
+`build/minikernel-arm64/run-<group>/boot.log`.
+
+```sh
+make kernel-arm64
+MK_ARCH=arm64 sh host/minikernel/run-qemu.sh all
+```
+
+This example runs the disk and network boot alone. It checks interrupts on
+all four PCI lines. The launcher selects one Cortex-A57, 256 MiB of RAM
+and `virt,gic-version=2,highmem=off`. The ELF kernel starts at EL1, sets
+up an identity map and uses the PL011 console and virtual timer.
+The PCI host uses ECAM and a memory-mapped port window. GICv2 routes
+PCI interrupts 35–38 to logical lines 8–11. The guest prints `MK EXIT: 0`
+on success before PSCI power-off. The launcher checks that line because
+PSCI carries no exit code.
+
+The port assumes this fixed layout and coherent DMA. It has no firmware
+or device tree dependency. It covers the emulated board only. The
+32-bit ARM compile check is a separate target.
 
 ## RV64 on QEMU virt
 

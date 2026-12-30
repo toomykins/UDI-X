@@ -1,5 +1,5 @@
 /*
- * host/minikernel/kernel/console.c -- COM1 console, printf, panic, exit,
+ * host/minikernel/kernel/console.c -- polled console, printf, panic, exit,
  * and the few C library functions the kernel and GCC need.
  *
  * Copyright (c) 2026 the UDI-X port authors.
@@ -8,7 +8,33 @@
 #include <stdarg.h>
 #include "mk.h"
 
-#ifdef __riscv
+#ifdef __aarch64__
+/* PL011 at 24 MHz. No interrupts or flow control on the test console. */
+#define UART_DR   REG32(VIRT_UART)
+#define UART_FR   REG32(VIRT_UART + 0x18)
+#define UART_CR   REG32(VIRT_UART + 0x30)
+#define UART_BUSY (1U << 3)
+#define UART_TXFF (1U << 5)
+
+void
+mk_console_init(void)
+{
+	UART_CR = 0;
+	REG32(VIRT_UART + 0x38) = 0;    /* mask interrupts */
+	REG32(VIRT_UART + 0x24) = 13;   /* 115200 baud */
+	REG32(VIRT_UART + 0x28) = 1;
+	REG32(VIRT_UART + 0x2c) = 0x60; /* 8N1 */
+	UART_CR = 0x101;                /* UARTEN | TXE */
+}
+
+static void
+putc_raw(char c)
+{
+	while (UART_FR & UART_TXFF)
+		;
+	UART_DR = (mk_u8)c;
+}
+#elif defined(__riscv)
 void mk_console_init(void) { REG8(VIRT_UART + 1) = 0; }
 
 static void
@@ -173,7 +199,18 @@ mk_printf(const char *fmt, ...)
 void
 mk_exit(int code)
 {
-#ifdef __riscv
+#ifdef __aarch64__
+	/* PSCI SYSTEM_OFF has no status argument. Report the guest result
+	 * on the serial console before asking QEMU to power down. */
+	__asm__ __volatile__("msr daifset, #0xf" ::: "memory");
+	mk_printf("MK EXIT: %d\n", code);
+	while (UART_FR & UART_BUSY)
+		;
+	__asm__ __volatile__("mov x0, #8\n\tmovk x0, #0x8400, lsl #16\n\thvc #0"
+			     ::: "x0", "x1", "x2", "x3", "memory");
+	for (;;)
+		mk_idle();
+#elif defined(__riscv)
 	mk_io_fence();
 	REG32(VIRT_TEST) = code ? ((mk_u32)code << 16) | 0x3333U : 0x5555U;
 	for (;;)
@@ -193,7 +230,9 @@ mk_panic(const char *fmt, ...)
 	va_list ap;
 	int n;
 
-#ifdef __riscv
+#ifdef __aarch64__
+	__asm__ __volatile__("msr daifset, #0xf" ::: "memory");
+#elif defined(__riscv)
 	__asm__ __volatile__("csrci mstatus, 8" ::: "memory");
 #else
 	__asm__ __volatile__("cli");

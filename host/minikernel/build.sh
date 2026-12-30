@@ -5,6 +5,8 @@
 #
 #   MK_ARCH=rv64 host/minikernel/build.sh -> build/minikernel-rv64/mk.elf
 #
+#   MK_ARCH=arm64 host/minikernel/build.sh -> build/minikernel-arm64/mk.elf
+#
 # Each image contains the kernel (kernel/), the UDI environment (env/common + the
 # minikernel osdep, osdep/), the interface libraries, the common PCI bridge
 # mapper, OS-side mappers (NICs, SCSI disks, udi_x_blk, input, entropy,
@@ -52,7 +54,14 @@ case ${MK_ARCH:-x86_64} in
     ARCH="-march=rv64imac_zicsr -mabi=lp64 -mcmodel=medany -mstrict-align"
     MACHINE=elf64lriscv
     PLATFORM=$HERE/kernel/rv64 ;;
-  *) echo "MK_ARCH must be x86_64 or rv64" >&2; exit 2 ;;
+  arm64)
+    OUT=${MK_OUT:-$R/build/minikernel-arm64}
+    CROSS=${CROSS_COMPILE:-aarch64-linux-gnu-}
+    CC=${CROSS}gcc
+    ARCH="-march=armv8-a -mgeneral-regs-only -mstrict-align -mno-outline-atomics"
+    MACHINE=aarch64elf
+    PLATFORM=$HERE/kernel/arm64 ;;
+  *) echo "MK_ARCH must be x86_64, rv64 or arm64" >&2; exit 2 ;;
 esac
 ARCH="$ARCH -fno-pie -fno-stack-protector"
 mkdir -p "$OUT/o" "$OUT/p"
@@ -73,9 +82,12 @@ drv() { n=$1 srcs=$2; shift 2; objs=
 
 # the kernel
 $CC $ARCH -c -o "$OUT/o/k_boot.o" "$PLATFORM/boot.S"
+if [ "$MACHINE" = aarch64elf ]; then
+  $CC $ARCH -c -o "$OUT/o/k_vectors.o" "$PLATFORM/vectors.S"
+fi
 cc1 k_intr "$PLATFORM/intr.c" -std=gnu99 -Wextra
-if [ "$MACHINE" = elf64lriscv ]; then
-  cc1 k_ecam "$PLATFORM/pci.c" -std=gnu99 -Wextra
+if [ "$MACHINE" != elf_x86_64 ]; then
+  cc1 k_ecam "$HERE/kernel/virt_pci.c" -std=gnu99 -Wextra
 fi
 for f in console mm pci main; do cc1 k_$f "$HERE/kernel/$f.c" -std=gnu99 -Wextra; done
 for f in test usb input nvme rng sdcard partitions display ramdisk ata hda vioscsi; do

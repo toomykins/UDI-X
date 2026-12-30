@@ -9,25 +9,27 @@ so reviewers can trace the effect of each patch.
 
 Follow the [build instructions](README.md#run-the-kernel), then read the
 [walkthrough](ARCHITECTURE.md) for a request from the guest to the device.
-Use the supplied QEMU launcher with its disposable disks.
+Use the supplied QEMU launcher with its disposable disks. For focused
+kernel tests run the listed target and its `-rv64` and `-arm64` variants.
+The `check-pc` and `check-ata` targets run on x86-64 only.
 
 | Change | Checks to run |
 |---|---|
-| Portable driver or interface | `make drivers` |
-| Runtime, storage, network or minikernel | `make check` and `make check-rv64` |
-| Virtio driver or transport | `make check-virtio` and `make check-virtio-rv64` |
-| Virtio SCSI fault handling | `make check-vioscsi-errors` and `make check-vioscsi-errors-rv64` |
-| Display | `make check-display` and `make check-display-rv64` |
-| HD Audio | `make check-hda` and `make check-hda-rv64` |
-| Serial ports | `make check-serial` and `make check-serial-rv64` |
-| Software RAM disks | `make check-ramdisk` and `make check-ramdisk-rv64` |
+| Portable driver or interface | `make drivers` and `UDI_VARIANTS=1 sh tests/freestanding.sh arm64` |
+| Runtime, storage, network or minikernel | `make check`, `make check-rv64` and `make check-arm64` |
+| Virtio driver or transport | `make check-virtio` |
+| Virtio SCSI fault handling | `make check-vioscsi-errors` |
+| Display | `make check-display` |
+| HD Audio | `make check-hda` |
+| Serial ports | `make check-serial` |
+| Software RAM disks | `make check-ramdisk` |
 | PC IDE or ATAPI | `make check-ata` |
 | PC keyboard, mouse or clock | `make check-pc` |
-| NVMe | `make check-nvme` and `make check-nvme-rv64` |
-| SDHCI or SD card handling | `make check-sdcard` and `make check-sdcard-rv64` |
-| SCSI disk driver or partition tables | `make check-partitions` and `make check-partitions-rv64` |
-| USB Ethernet | `make check-usbnet` and `make check-usbnet-rv64` |
-| USB hot-plug or HID | `make check-usb` and `make check-usb-rv64` |
+| NVMe | `make check-nvme` |
+| SDHCI or SD card handling | `make check-sdcard` |
+| SCSI disk driver or partition tables | `make check-partitions` |
+| USB Ethernet | `make check-usbnet` |
+| USB hot-plug or HID | `make check-usb` |
 | USB device model | `make usb-models` and `make usb-models CC=clang` |
 | AC100 component or USB mouse parser | `make components` |
 | Linux host or NIC model | `make mock` |
