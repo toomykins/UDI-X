@@ -3343,8 +3343,11 @@ iso_event(xhci_rdata_t *rd, udi_ubit8_t ei, udi_ubit16_t idx,
 	xhci_pk_t *pk;
 	udi_ubit8_t i, k;
 
-	if (iso == NULL || idx == 0xFFFF)
-		return;		/* underrun/overrun: no TRB named */
+	/* An empty ring (4.10.3.1) names no packet.  The pointer may still be
+	   where the next TRB goes, and one may have been put there since. */
+	if (iso == NULL || idx == 0xFFFF || cc == CC_RING_UNDERRUN ||
+	    cc == CC_RING_OVERRUN)
+		return;
 	for (i = 0; i < iso->n; i++) {
 		k = (udi_ubit8_t)((iso->head + i) % iso->nslot);
 		pk = &iso->pk[k];
