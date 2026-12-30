@@ -2290,6 +2290,8 @@ p_intr_detach_ack(udi_intr_detach_cb_t *cb)
 
 	udi_cb_free(UDI_GCB(cb));
 	rd->intr_attached = FALSE;
+	udi_channel_close(rd->intr_chan);
+	rd->intr_chan = UDI_NULL_CHANNEL;
 	rd->detaching = FALSE;
 	teardown_try(rd);
 }

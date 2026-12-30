@@ -2154,6 +2154,8 @@ sx_intr_detach_ack(udi_intr_detach_cb_t *cb)
 
 	udi_cb_free(UDI_GCB(cb));
 	rd->intr_attached = FALSE;
+	udi_channel_close(rd->intr_channel);
+	rd->intr_channel = UDI_NULL_CHANNEL;
 	rd->have_isr = FALSE;		/* the bridge released it */
 	rd->td_step = TD_UNBIND;
 	teardown_step(rd);
@@ -2602,6 +2604,12 @@ unbind_try(sx_rdata_t *rd)
 	cb = rd->unbind_cb;
 	rd->unbind_cb = NULL;
 	rd->nic_bound = FALSE;
+	/* a region's end destroys its bind channels only */
+	if (rd->tx_channel != UDI_NULL_CHANNEL)
+		udi_channel_close(rd->tx_channel);
+	if (rd->rx_channel != UDI_NULL_CHANNEL)
+		udi_channel_close(rd->rx_channel);
+	rd->tx_channel = rd->rx_channel = UDI_NULL_CHANNEL;
 	udi_nsr_unbind_ack(cb, UDI_OK);
 	if (rd->unbind_mgmt != NULL)
 		teardown_step(rd);
