@@ -1,14 +1,18 @@
 #
 # drivers/udi_uhid/udiprops.txt -- USB HID boot-protocol keyboard and
-# mouse: a udi_usbdi client (parent udi_usbd) and a udi_x_input provider
-# (one child per bound interface).
+# mouse, and tablets: a udi_usbdi client (parent udi_usbd) and a
+# udi_x_input provider (one child per bound interface).
+#
+# Most HID interfaces are 3/0/0, and few of them are tablets. So a tablet
+# is matched by its IDs as well. The driver itself takes any that the
+# report descriptor describes as an absolute pointer.
 #
 # Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
 #
 properties_version 0x101
 message 1 UDI-X
 message 2 https://github.com/toomykins/udi-x
-message 3 USB HID boot keyboard and mouse
+message 3 USB HID keyboard, mouse and tablet
 supplier 1
 contact 2
 name 3
@@ -24,8 +28,12 @@ parent_bind_ops 1 0 1 1	# udi_usbdi client: region 0, ops 1, bind cb 1
 child_bind_ops 2 0 2	# udi_x_input provider: one child (the device)
 message 101 USB HID boot keyboard
 message 102 USB HID boot mouse
+message 103 QEMU USB tablet
+message 104 Wacom PenPartner USB tablet
 device 101 1 usb_intfc_class ubit32 3 usb_intfc_subclass ubit32 1 usb_intfc_protocol ubit32 1
 device 102 1 usb_intfc_class ubit32 3 usb_intfc_subclass ubit32 1 usb_intfc_protocol ubit32 2
+device 103 1 usb_vendor_id ubit32 0x0627 usb_product_id ubit32 0x0001 usb_intfc_class ubit32 3 usb_intfc_subclass ubit32 0 usb_intfc_protocol ubit32 0
+device 104 1 usb_vendor_id ubit32 0x056A usb_product_id ubit32 0x0000 usb_intfc_class ubit32 3 usb_intfc_subclass ubit32 1 usb_intfc_protocol ubit32 2
 module udi_uhid
 region 0
 source_files uhid.c hidmouse.h

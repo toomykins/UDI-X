@@ -1,7 +1,10 @@
 /*
- * drivers/udi_uhid/uhid.c -- UDI USB HID boot-protocol keyboard and mouse
- * driver.  One instance per USB interface of class 3 (HID), subclass 1
- * (boot interface), protocol 1 (keyboard) or 2 (mouse).
+ * drivers/udi_uhid/uhid.c -- UDI USB HID keyboard, mouse and tablet driver.
+ * One instance per USB interface of class 3 (HID):
+ *   subclass 1 (boot interface), protocol 1 (keyboard) or 2 (mouse);
+ *   subclass 0: a pointer whose report descriptor has absolute X and Y;
+ *   the Wacom PenPartner, 056a:0000, which looks like a boot mouse until
+ *   it is told to report its pen.
  *
  * Parent: udi_usbd through udi_usbdi (we are its client).
  * Child:  one, through udi_x_input (we are its provider).
@@ -12,10 +15,12 @@
  * 4.3), the boot keyboard and boot mouse report formats and the boot
  * keyboard LED output report (Appendix B.1, B.2), the keyboard's array
  * handling and ErrorRollOver (Appendix C), the report descriptor's
- * short items (6.2.2, to find the fields of a mouse), and from the
- * HID Usage Tables
+ * short items (6.2.2, to find the fields of a mouse or tablet), and from
+ * the HID Usage Tables
  * (Keyboard/Keypad page 0x07, Button page 0x09, Generic Desktop page
- * 0x01, LED page 0x08).  No code was taken from any other driver.
+ * 0x01, LED page 0x08).  The PenPartner's reports are not in any public
+ * specification: PROVENANCE.md says where these facts are from.  No code
+ * was taken from any other driver.
  *
  * Copyright (c) 2026 the UDI-X port authors.
  *
@@ -83,6 +88,8 @@
 
 /* HID 1.11 7.2: class-specific requests */
 #define HID_REQ_OUT		0x21	/* host-to-device, class, interface */
+#define HID_REQ_IN		0xA1
+#define HID_GET_REPORT		0x01
 #define STD_REQ_IN_INTFC	0x81	/* device-to-host, standard, intfc */
 #define STD_GET_DESCRIPTOR	0x06
 #define DESC_HID		0x21	/* HID 1.11 7.1 */
@@ -91,7 +98,9 @@
 #define HID_SET_REPORT		0x09
 #define HID_SET_IDLE		0x0A
 #define HID_SET_PROTOCOL	0x0B
-#define HID_REPORT_OUTPUT	2	/* SET_REPORT wValue high byte */
+#define HID_REPORT_INPUT	1	/* GET/SET_REPORT wValue high byte */
+#define HID_REPORT_OUTPUT	2
+#define HID_REPORT_FEATURE	3
 #define HID_PROTOCOL_BOOT	0
 #define HID_PROTOCOL_REPORT	1
 
@@ -100,6 +109,18 @@
 #define KBD_KEYS		6
 #define MOUSE_REPORT_LEN	3	/* buttons, X, Y */
 #define MOUSE_BUTTONS		3
+
+/* Wacom PenPartner (PROVENANCE.md) */
+#define PEN_VENDOR		0x056A
+#define PEN_PRODUCT		0x0000
+#define PEN_ID			2	/* its feature and pen reports */
+#define PEN_MODE_PEN		2	/* feature: report the pen, not a mouse */
+#define PEN_REPORT_LEN		7	/* ID, X, Y, flags, pressure */
+#define PEN_MAX_X		5040
+#define PEN_MAX_Y		3780
+#define PEN_ERASER		0x20	/* flags */
+#define PEN_BARREL		0x40
+#define PEN_TOUCH		(-80)	/* the tip is down above this */
 
 /* usage pages and usages (HID Usage Tables) */
 #define PAGE_GDESKTOP		0x01
@@ -137,7 +158,11 @@ typedef struct {
 } uhid_chan_t;
 
 /* attach steps */
-enum { A_NONE, A_BIND, A_OPEN, A_PROTO, A_IDLE, A_RDESC, A_DONE, A_FAILED };
+enum { A_NONE, A_BIND, A_OPEN, A_PROTO, A_IDLE, A_RDESC, A_PENMODE,
+       A_PENSTATE, A_DONE, A_FAILED };
+
+/* what the interface is */
+enum { K_NONE, K_KEYBOARD, K_MOUSE, K_TABLET, K_PEN };
 
 /* child channel */
 enum { C_NONE, C_BINDING, C_BOUND, C_UNBINDING };
@@ -165,14 +190,15 @@ typedef struct uhid_rdata {
 
 	/* the interface */
 	udi_ubit8_t	intfc, alt;
-	udi_ubit8_t	proto;		/* HID_PROTO_* */
+	udi_ubit8_t	kind;		/* K_* */
 	udi_ubit8_t	ep_in;
 	udi_ubit16_t	mps;
 	udi_ubit32_t	rlen;		/* interrupt IN length asked for */
 	udi_ubit16_t	rdesc_len;	/* report descriptor length (HID
 					   descriptor), 0 if none */
 	udi_boolean_t	parsed;		/* mouse: report protocol, with the
-					   fields at `at`; else boot */
+					   fields at `at`; else boot.
+					   Always for a tablet */
 	hm_layout_t	at;
 	udi_ubit16_t	vid, pid;
 
@@ -208,6 +234,9 @@ typedef struct uhid_rdata {
 	int		cur_nkeys, seen_nkeys;
 	udi_ubit8_t	cur_btn, seen_btn;
 	udi_sbit32_t	acc_x, acc_y, acc_w;
+	udi_boolean_t	cur_pos, seen_pos;	/* x and y are known */
+	udi_ubit16_t	cur_x, cur_y;	/* 0..UDI_X_INPUT_ABS_MAX */
+	udi_ubit16_t	seen_x, seen_y;
 	udi_boolean_t	dropped;
 	unsigned	n_dropped;
 
@@ -223,6 +252,7 @@ static void ctl_kick(uhid_rdata_t *rd);
 static void teardown_step(uhid_rdata_t *rd);
 static void child_unbind_try(uhid_rdata_t *rd);
 static void attach_next(uhid_rdata_t *rd);
+static void attach_fail(uhid_rdata_t *rd, const char *why);
 
 /* ---- helpers --------------------------------------------------------------- */
 
@@ -257,7 +287,11 @@ usb_status(udi_ubit8_t r)
 static const char *
 kind_name(uhid_rdata_t *rd)
 {
-	return rd->proto == HID_PROTO_KEYBOARD ? "keyboard" : "mouse";
+	static const char *const name[] = {
+		"device", "keyboard", "mouse", "tablet", "pen tablet"
+	};
+
+	return name[rd->kind];
 }
 
 static void
@@ -310,6 +344,15 @@ has_wheel(uhid_rdata_t *rd)
 	return rd->parsed && rd->at.wheel.size != 0;
 }
 
+static udi_ubit8_t
+input_kinds(uhid_rdata_t *rd)
+{
+	return (udi_ubit8_t)((rd->kind == K_KEYBOARD ? UDI_X_INPUT_KIND_KEYBOARD :
+			      rd->kind == K_MOUSE ? UDI_X_INPUT_KIND_POINTER :
+			      UDI_X_INPUT_KIND_ABSOLUTE) |
+			     (has_wheel(rd) ? UDI_X_INPUT_KIND_WHEEL : 0));
+}
+
 static void
 pipe_send(uhid_rdata_t *rd, udi_ubit8_t op)
 {
@@ -352,8 +395,8 @@ ev_put(udi_x_input_event_t *ev, int *n, udi_ubit16_t page,
 
 /*
  * The changes from what the client last saw (seen_*) to the device's
- * present state (cur_*, acc_*): releases first, then presses, then
- * relative motion.  Returns the number of events.
+ * present state (cur_*, acc_*): an absolute position, releases, presses,
+ * then relative motion.  Returns the number of events.
  */
 static int
 build_batch(uhid_rdata_t *rd, udi_x_input_event_t *ev)
@@ -361,7 +404,7 @@ build_batch(uhid_rdata_t *rd, udi_x_input_event_t *ev)
 	int n = 0, i;
 	udi_ubit8_t bit;
 
-	if (rd->proto == HID_PROTO_KEYBOARD) {
+	if (rd->kind == K_KEYBOARD) {
 		for (i = 0; i < 8; i++) {
 			bit = (udi_ubit8_t)(1 << i);
 			if ((rd->seen_mod & bit) && !(rd->cur_mod & bit))
@@ -388,6 +431,10 @@ build_batch(uhid_rdata_t *rd, udi_x_input_event_t *ev)
 				       0, 1);
 		return n;
 	}
+	if (rd->cur_pos && (!rd->seen_pos || rd->cur_x != rd->seen_x))
+		ev_put(ev, &n, PAGE_GDESKTOP, GD_X, UDI_X_INPUT_ABS, rd->cur_x);
+	if (rd->cur_pos && (!rd->seen_pos || rd->cur_y != rd->seen_y))
+		ev_put(ev, &n, PAGE_GDESKTOP, GD_Y, UDI_X_INPUT_ABS, rd->cur_y);
 	for (i = 0; i < MOUSE_BUTTONS; i++) {
 		bit = (udi_ubit8_t)(1 << i);
 		if ((rd->seen_btn & bit) && !(rd->cur_btn & bit))
@@ -416,6 +463,9 @@ mark_seen(uhid_rdata_t *rd)
 	udi_memcpy(rd->seen_keys, rd->cur_keys, sizeof rd->seen_keys);
 	rd->seen_nkeys = rd->cur_nkeys;
 	rd->seen_btn = rd->cur_btn;
+	rd->seen_pos = rd->cur_pos;
+	rd->seen_x = rd->cur_x;
+	rd->seen_y = rd->cur_y;
 	rd->acc_x = rd->acc_y = rd->acc_w = 0;
 }
 
@@ -492,11 +542,43 @@ acc_add(udi_sbit32_t acc, udi_sbit32_t d)
 	return acc;
 }
 
-/* one report of `n` bytes: boot (Appendix B), or a mouse's own */
+static void
+set_position(uhid_rdata_t *rd, udi_ubit16_t x, udi_ubit16_t y)
+{
+	rd->cur_x = x;
+	rd->cur_y = y;
+	rd->cur_pos = TRUE;
+}
+
+static void
+pen_report(uhid_rdata_t *rd, const udi_ubit8_t *d, udi_ubit32_t n)
+{
+	udi_ubit32_t x, y;
+	int pressure;
+
+	if (n < PEN_REPORT_LEN || d[0] != PEN_ID)
+		return;
+	x = le16(d + 1);
+	y = le16(d + 3);
+	if (x <= PEN_MAX_X && y <= PEN_MAX_Y)
+		set_position(rd,
+			     (udi_ubit16_t)(x * UDI_X_INPUT_ABS_MAX / PEN_MAX_X),
+			     (udi_ubit16_t)(y * UDI_X_INPUT_ABS_MAX / PEN_MAX_Y));
+	pressure = d[6] < 0x80 ? d[6] : (int)d[6] - 0x100;
+	rd->cur_btn = 0;
+	if (d[5] & PEN_ERASER)
+		rd->cur_btn |= 4;
+	else if (pressure > PEN_TOUCH)
+		rd->cur_btn |= 1;
+	if (d[5] & PEN_BARREL)
+		rd->cur_btn |= 2;
+}
+
+/* one report of `n` bytes: boot (Appendix B), or the device's own */
 static void
 on_report(uhid_rdata_t *rd, const udi_ubit8_t *d, udi_ubit32_t n)
 {
-	if (rd->proto == HID_PROTO_KEYBOARD) {
+	if (rd->kind == K_KEYBOARD) {
 		udi_ubit8_t keys[KBD_KEYS];
 		int nk = 0, rollover = 0;
 		udi_ubit32_t i;
@@ -525,8 +607,11 @@ on_report(uhid_rdata_t *rd, const udi_ubit8_t *d, udi_ubit32_t n)
 			udi_memcpy(rd->cur_keys, keys, (udi_size_t)nk);
 			rd->cur_nkeys = nk;
 		}
+	} else if (rd->kind == K_PEN) {
+		pen_report(rd, d, n);
 	} else if (rd->parsed) {
 		const hm_layout_t *l = &rd->at;
+		udi_ubit16_t x, y;
 		int i;
 
 		if (n < l->bytes || (l->id != 0 && d[0] != l->id))
@@ -536,8 +621,14 @@ on_report(uhid_rdata_t *rd, const udi_ubit8_t *d, udi_ubit32_t n)
 			if (l->button[i].size != 0 &&
 			    hm_get(d, &l->button[i], 0) != 0)
 				rd->cur_btn |= (udi_ubit8_t)(1 << i);
-		rd->acc_x = acc_add(rd->acc_x, hm_get(d, &l->x, 1));
-		rd->acc_y = acc_add(rd->acc_y, hm_get(d, &l->y, 1));
+		if (rd->kind == K_TABLET) {
+			if (hm_get_abs(d, l, 0, UDI_X_INPUT_ABS_MAX, &x) &&
+			    hm_get_abs(d, l, 1, UDI_X_INPUT_ABS_MAX, &y))
+				set_position(rd, x, y);
+		} else {
+			rd->acc_x = acc_add(rd->acc_x, hm_get(d, &l->x, 1));
+			rd->acc_y = acc_add(rd->acc_y, hm_get(d, &l->y, 1));
+		}
 		if (l->wheel.size != 0)
 			rd->acc_w = acc_add(rd->acc_w, hm_get(d, &l->wheel, 1));
 	} else {
@@ -718,6 +809,21 @@ ctl_kick(uhid_rdata_t *rd)
 	}
 }
 
+static const char *
+step_name(uhid_rdata_t *rd)
+{
+	switch (rd->attach) {
+	case A_PROTO:
+		return "SET_PROTOCOL";
+	case A_IDLE:
+		return "SET_IDLE(0)";
+	case A_PENSTATE:
+		return "GET_REPORT(pen)";
+	default:
+		return "GET_DESCRIPTOR(report)";
+	}
+}
+
 static void
 ctl_done(uhid_rdata_t *rd, udi_usbdi_xfer_cb_t *x)
 {
@@ -734,11 +840,20 @@ ctl_done(uhid_rdata_t *rd, udi_usbdi_xfer_cb_t *x)
 		if (n > sizeof d)
 			n = sizeof d;
 		udi_buf_read(x->data_buf, 0, n, d);
-		rd->parsed = n == rd->rdesc_len &&
-			hm_parse(d, n, UHID_MAX_REPORT, &rd->at);
+		rd->parsed = n == rd->rdesc_len && (rd->kind == K_TABLET ?
+			hm_parse_abs(d, n, UHID_MAX_REPORT, &rd->at) :
+			hm_parse(d, n, UHID_MAX_REPORT, &rd->at));
 		/* whole packets, so that no report is cut */
 		while (rd->parsed && rd->rlen < rd->at.bytes)
 			rd->rlen += rd->mps;
+	}
+	if (rd->attach == A_PENSTATE && x->result == UDI_USB_OK &&
+	    x->data_buf != NULL && x->actual >= PEN_REPORT_LEN &&
+	    x->data_buf->buf_size >= PEN_REPORT_LEN) {
+		udi_ubit8_t d[PEN_REPORT_LEN];
+
+		udi_buf_read(x->data_buf, 0, sizeof d, d);
+		on_report(rd, d, sizeof d);
 	}
 	xfer_free_buf(x);
 	if (rd->attach != A_DONE) {
@@ -748,15 +863,15 @@ ctl_done(uhid_rdata_t *rd, udi_usbdi_xfer_cb_t *x)
 		}
 		if (x->result == UDI_USB_NO_DEVICE) {
 			rd->gone = TRUE;
+		} else if (x->result != UDI_USB_OK &&
+			   rd->attach == A_PENMODE) {
+			attach_fail(rd, "the PenPartner refuses its pen mode");
+			return;
 		} else if (x->result != UDI_USB_OK) {
 			/* HID 7.2: a boot device should take these; go on */
 			udi_debug_printf("uhid: %s: %s failed (usb result "
 					 "%d), continuing\n", kind_name(rd),
-					 rd->attach == A_PROTO ?
-					 "SET_PROTOCOL" :
-					 rd->attach == A_IDLE ? "SET_IDLE(0)" :
-					 "GET_DESCRIPTOR(report)",
-					 (int)x->result);
+					 step_name(rd), (int)x->result);
 		}
 		attach_next(rd);
 		return;
@@ -803,20 +918,19 @@ ev_got(udi_cb_t *gcb, udi_cb_t *new_cb)
 		return;
 	}
 	rd->child_bind = NULL;
-	b->kinds = (udi_ubit8_t)(rd->proto == HID_PROTO_KEYBOARD ?
-				 UDI_X_INPUT_KIND_KEYBOARD :
-				 UDI_X_INPUT_KIND_POINTER |
-				 (has_wheel(rd) ? UDI_X_INPUT_KIND_WHEEL : 0));
-	b->n_buttons = (udi_ubit8_t)(rd->proto == HID_PROTO_MOUSE ?
-				     MOUSE_BUTTONS : 0);
-	b->leds = (udi_ubit8_t)(rd->proto == HID_PROTO_KEYBOARD ? 0x1F : 0);
+	b->kinds = input_kinds(rd);
+	b->n_buttons = (udi_ubit8_t)(rd->kind == K_KEYBOARD ? 0 :
+				     MOUSE_BUTTONS);
+	b->leds = (udi_ubit8_t)(rd->kind == K_KEYBOARD ? 0x1F : 0);
 	b->max_contacts = 0;
 	b->vendor_id = rd->vid;
 	b->product_id = rd->pid;
 	b->version = 0;
 	b->bus_type = UDI_X_INPUT_BUS_USB;
-	b->props = (udi_ubit16_t)(rd->proto == HID_PROTO_MOUSE ?
-				  UDI_X_INPUT_PROP_POINTER : 0);
+	b->props = (udi_ubit16_t)(rd->kind == K_KEYBOARD ? 0 :
+				  rd->kind == K_TABLET ?
+				  UDI_X_INPUT_PROP_DIRECT :
+				  UDI_X_INPUT_PROP_POINTER);
 	b->n_desc = 0;
 	b->meta_version = UDI_X_INPUT_VERSION;
 	b->max_req = UHID_CTRLQ;
@@ -828,6 +942,7 @@ ev_got(udi_cb_t *gcb, udi_cb_t *new_cb)
 	rd->seen_nkeys = 0;
 	udi_memset(rd->seen_keys, 0, sizeof rd->seen_keys);
 	rd->seen_btn = 0;
+	rd->seen_pos = FALSE;
 	rd->acc_x = rd->acc_y = rd->acc_w = 0;
 	rd->dropped = FALSE;
 	rd->gone_pending = FALSE;
@@ -910,7 +1025,7 @@ uhid_in_ctrl_req(udi_x_input_ctrl_cb_t *cb)
 	uhid_rdata_t *rd = ch->rd;
 
 	if (cb->op != UDI_X_INPUT_CTRL_SET_LEDS ||
-	    rd->proto != HID_PROTO_KEYBOARD) {
+	    rd->kind != K_KEYBOARD) {
 		udi_x_input_ctrl_ack(cb, UDI_STAT_NOT_SUPPORTED);
 		return;
 	}
@@ -968,16 +1083,35 @@ attach_fail(uhid_rdata_t *rd, const char *why)
 }
 
 static void
+pen_mode_buf(udi_cb_t *gcb, udi_buf_t *buf)
+{
+	uhid_rdata_t *rd = gcb->context;
+
+	ctl_send(rd, HID_SET_REPORT,
+		 (udi_ubit16_t)(HID_REPORT_FEATURE << 8 | PEN_ID), buf, 2);
+}
+
+static void
 attach_next(uhid_rdata_t *rd)
 {
+	static const udi_ubit8_t pen_mode[2] = { PEN_ID, PEN_MODE_PEN };
+
 	if (rd->gone) {
 		attach_fail(rd, "device gone");
 		return;
 	}
 	switch (rd->attach) {
 	case A_OPEN:
-		if (rd->proto == HID_PROTO_MOUSE && rd->rdesc_len > 0) {
-			/* 7.1: where the mouse puts its fields */
+		if (rd->kind == K_PEN) {
+			rd->attach = A_PENMODE;
+			rd->ctl_busy = TRUE;
+			udi_buf_write(pen_mode_buf, UDI_GCB(rd->ctl_cb),
+				      pen_mode, sizeof pen_mode, NULL, 0, 0,
+				      rd->buf_path);
+			return;
+		}
+		if (rd->kind != K_KEYBOARD && rd->rdesc_len > 0) {
+			/* 7.1: where the mouse or tablet puts its fields */
 			rd->attach = A_RDESC;
 			ctl_send_t(rd, STD_REQ_IN_INTFC, STD_GET_DESCRIPTOR,
 				   (udi_ubit16_t)(DESC_REPORT << 8), NULL,
@@ -988,36 +1122,53 @@ attach_next(uhid_rdata_t *rd)
 		}
 		/* FALLTHROUGH */
 	case A_RDESC:
+		if (rd->kind == K_TABLET) {
+			if (!rd->parsed) {
+				attach_fail(rd, "no usable absolute X and Y in "
+					    "the report descriptor");
+				return;
+			}
+			break;		/* only boot devices have protocols */
+		}
 		/* HID 7.2.6: devices power up in report protocol, but another
 		 * system may have left it in boot protocol */
 		rd->attach = A_PROTO;
 		ctl_send(rd, HID_SET_PROTOCOL, rd->parsed ?
 			 HID_PROTOCOL_REPORT : HID_PROTOCOL_BOOT, NULL, 0);
 		return;
+	case A_PENMODE:
+		/* 7.2.1: where the pen is now, as reports tell changes only */
+		rd->attach = A_PENSTATE;
+		ctl_send_t(rd, HID_REQ_IN, HID_GET_REPORT,
+			   (udi_ubit16_t)(HID_REPORT_INPUT << 8 | PEN_ID), NULL,
+			   PEN_REPORT_LEN);
+		return;
 	case A_PROTO:
-		if (rd->proto == HID_PROTO_KEYBOARD) {
+		if (rd->kind == K_KEYBOARD) {
 			/* 7.2.4: duration 0 = report only on change; id 0 */
 			rd->attach = A_IDLE;
 			ctl_send(rd, HID_SET_IDLE, 0, NULL, 0);
 			return;
 		}
-		/* FALLTHROUGH */
+		break;
 	case A_IDLE:
-		rd->attach = A_DONE;
-		udi_debug_printf("uhid: %s %s %04x:%04x interface %d, "
-				 "interrupt IN 0x%02x (%d bytes)%s\n",
-				 rd->parsed ? "report" : "boot",
-				 kind_name(rd), (int)rd->vid, (int)rd->pid,
-				 (int)rd->intfc, (int)rd->ep_in, (int)rd->mps,
-				 has_wheel(rd) ? ", wheel" : "");
-		udi_channel_event_complete(UDI_MCB(rd->bound_cb,
-					   udi_channel_event_cb_t), UDI_OK);
-		rd->bound_cb = NULL;
-		intr_arm(rd);
-		return;
+	case A_PENSTATE:
+		break;
 	default:
 		return;
 	}
+	rd->attach = A_DONE;
+	udi_debug_printf("uhid: %s %s %04x:%04x interface %d, "
+			 "interrupt IN 0x%02x (%d bytes)%s\n",
+			 rd->parsed ? "report" :
+			 rd->kind == K_PEN ? "vendor" : "boot",
+			 kind_name(rd), (int)rd->vid, (int)rd->pid,
+			 (int)rd->intfc, (int)rd->ep_in, (int)rd->mps,
+			 has_wheel(rd) ? ", wheel" : "");
+	udi_channel_event_complete(UDI_MCB(rd->bound_cb,
+				   udi_channel_event_cb_t), UDI_OK);
+	rd->bound_cb = NULL;
+	intr_arm(rd);
 }
 
 /* our interface (bind's alt) and its interrupt IN endpoint, in desc_buf */
@@ -1028,6 +1179,7 @@ parse_desc(uhid_rdata_t *rd, udi_buf_t *buf)
 	udi_size_t len = buf != NULL ? buf->buf_size : 0;
 	udi_size_t o;
 	int in_ours = 0;
+	udi_ubit32_t min;
 
 	if (len > sizeof d)
 		len = sizeof d;
@@ -1037,16 +1189,25 @@ parse_desc(uhid_rdata_t *rd, udi_buf_t *buf)
 	rd->vid = le16(d + 8);
 	rd->pid = le16(d + 10);
 	rd->ep_in = 0;
-	rd->proto = 0;
+	rd->kind = K_NONE;
 	rd->rdesc_len = 0;
 	rd->parsed = FALSE;
 	for (o = 18; o + 2 <= len && d[o] >= 2 && o + d[o] <= len;
 	     o += d[o]) {
 		if (d[o + 1] == DESC_INTERFACE && d[o] >= 9) {
 			in_ours = d[o + 2] == rd->intfc && d[o + 3] == rd->alt;
-			if (in_ours && d[o + 5] == HID_CLASS &&
-			    d[o + 6] == HID_SUBCLASS_BOOT)
-				rd->proto = d[o + 7];
+			if (!in_ours || d[o + 5] != HID_CLASS)
+				continue;
+			if (rd->vid == PEN_VENDOR && rd->pid == PEN_PRODUCT)
+				rd->kind = K_PEN;
+			else if (d[o + 6] == 0)
+				rd->kind = K_TABLET;
+			else if (d[o + 6] == HID_SUBCLASS_BOOT)
+				rd->kind = (udi_ubit8_t)
+					(d[o + 7] == HID_PROTO_KEYBOARD ?
+					 K_KEYBOARD :
+					 d[o + 7] == HID_PROTO_MOUSE ?
+					 K_MOUSE : K_NONE);
 		} else if (in_ours && rd->rdesc_len == 0 &&
 			   d[o + 1] == DESC_HID && d[o] >= 9 &&
 			   d[o + 6] == DESC_REPORT) {
@@ -1060,16 +1221,16 @@ parse_desc(uhid_rdata_t *rd, udi_buf_t *buf)
 			rd->mps = (udi_ubit16_t)(le16(d + o + 4) & 0x7FF);
 		}
 	}
-	if (rd->ep_in == 0 || rd->mps == 0 ||
-	    (rd->proto != HID_PROTO_KEYBOARD && rd->proto != HID_PROTO_MOUSE))
+	if (rd->ep_in == 0 || rd->mps == 0 || rd->kind == K_NONE)
 		return 0;
 	rd->rlen = rd->mps;
 	if (rd->rlen > UHID_MAX_REPORT)
 		rd->rlen = UHID_MAX_REPORT;
-	if (rd->proto == HID_PROTO_KEYBOARD && rd->rlen < KBD_REPORT_LEN)
-		rd->rlen = KBD_REPORT_LEN;
-	if (rd->proto == HID_PROTO_MOUSE && rd->rlen < MOUSE_REPORT_LEN)
-		rd->rlen = MOUSE_REPORT_LEN;
+	/* a tablet's descriptor will tell */
+	min = rd->kind == K_KEYBOARD ? KBD_REPORT_LEN :
+	      rd->kind == K_PEN ? PEN_REPORT_LEN : MOUSE_REPORT_LEN;
+	if (rd->rlen < min)
+		rd->rlen = min;
 	return 1;
 }
 
@@ -1167,7 +1328,8 @@ uhid_di_bind_ack(udi_usbdi_bind_cb_t *cb, udi_status_t st)
 		cb->desc_buf = NULL;
 	}
 	if (!ok) {
-		attach_fail(rd, "no boot keyboard/mouse interrupt IN endpoint");
+		attach_fail(rd, "no keyboard, mouse or tablet with an interrupt "
+			    "IN endpoint");
 		return;
 	}
 	rd->attach = A_OPEN;
@@ -1373,9 +1535,7 @@ child_attrs(uhid_rdata_t *rd, udi_enumerate_cb_t *cb)
 	udi_instance_attr_list_t *a = cb->attr_list;
 	char s[16];
 
-	attr32(a++, "input_kinds", rd->proto == HID_PROTO_KEYBOARD ?
-	       UDI_X_INPUT_KIND_KEYBOARD : UDI_X_INPUT_KIND_POINTER |
-	       (has_wheel(rd) ? UDI_X_INPUT_KIND_WHEEL : 0));
+	attr32(a++, "input_kinds", input_kinds(rd));
 	attr32(a++, "usb_vendor_id", rd->vid);
 	attr32(a++, "usb_product_id", rd->pid);
 	udi_snprintf(s, sizeof s, "%04x:%04x", (int)rd->vid, (int)rd->pid);
