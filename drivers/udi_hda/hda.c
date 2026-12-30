@@ -3966,6 +3966,10 @@ s_sd_setup(hda_rdata_t *rd, hda_eng_t *e, hda_stream_t *st)
 	rd->e_tmp[8] = R16(e, sd + HDA_SD_FIFOS);
 	st->done_slot = 0;
 	st->lpib = 0;
+	/* The controller writes the position only while the stream runs.  Until
+	 * then the entry holds where the descriptor's last stream stopped. */
+	put_le32((udi_ubit8_t *)rd->ctl.va + HDA_DPL_OFF + 8 * st->sd, 0);
+	udi_dma_mem_barrier(rd->ctl.dmah);
 }
 
 static void
