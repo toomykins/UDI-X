@@ -469,7 +469,10 @@ mk_udi_start(void)
 
 			if (drv == NULL || _udi_MA_install_driver(drv) != UDI_OK) {
 				mk_printf("udi: %s failed to install\n", m->name);
-				return -1;
+				/* A group may test what a driver refuses. The
+				 * agent has unloaded it. */
+				if (mk_group() == NULL)
+					return -1;
 			}
 		}
 	}
