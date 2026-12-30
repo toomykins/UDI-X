@@ -350,6 +350,15 @@ _udi_post_init(udi_init_t *init_info,
 			this_meta = interface->if_meta;
 
 			/*
+			 * 2026: cb numbers are only unique within a meta.
+			 * Another meta's cb of the same number has its
+			 * inline pointer elsewhere.  Interface 0 is the
+			 * management one, whose cb template has meta 0 too.
+			 */
+			if (cb_template->meta_idx != this_meta->meta_idx)
+				continue;
+
+			/*
 			 * For each set of ops in the ops_vec_template list
 			 * of this meta (even ones we aren't directly using).
 			 */
