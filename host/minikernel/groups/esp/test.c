@@ -241,29 +241,47 @@ writes(void)
 	return mk_pass("esp: %u blocks written, flushed and read back", end);
 }
 
+/* INQUIRY data of n bytes, with that much room or more. */
+static int
+inquiry(unsigned n, unsigned room)
+{
+	static const char id[28] = "UDI-X   MKESP-2         1.0";
+	mk_u8 c[6] = { 0x12 };
+	mk_u32 got = 0, sense;
+	int r;
+
+	c[4] = (mk_u8)n;
+	memset(buf, 0xEE, sizeof buf);
+	r = smap_cdb(unit[2], c, 6, 1, buf, room, &got, &sense);
+	if (r != 0 || got != n || !untouched(n) ||
+	    memcmp(buf + 8, id, n < 8 + sizeof id ? n - 8 : sizeof id) != 0)
+		return mk_fail("esp disk 2: INQUIRY of %u with room for %u: rc %d, %u bytes",
+			       n, room, r, got);
+	return 1;
+}
+
 /* The target sends less than there is room for, or more. */
 static int
 lengths(void)
 {
-	static const mk_u8 inquiry[6] = { 0x12, 0, 0, 0, 200 };
 	static const mk_u8 report_luns[12] = { 0xA0, 0, 0, 0, 0, 0, 0, 0, 0x9C, 0x40 };
 	/* what it brings for LUNs 0 and 5 */
 	static const mk_u8 luns[24] = { 0, 0, 0, 16, [17] = 5 };
 	static const mk_u8 read9[10] = { 0x28, 0, 0, 0, 0, 77, 0, 0, 9 };
 	static const mk_u8 read100[10] = { 0x28, 0, 0, 0, 0, 77, 0, 0, 100 };
-	mk_u32 got = 0, sense;
-	char name[18];
+	unsigned n;
 
 	/* 24 bytes in room for 40000, then 200 (QEMU pads them) */
 	memset(buf, 0xEE, sizeof buf);
 	if (!cdb(2, "REPORT LUNS", report_luns, 12, 1, 40000, 0, sizeof luns, 0) ||
 	    memcmp(buf, luns, sizeof luns) != 0 || !untouched(sizeof luns))
 		return mk_fail("esp disk 2: wrong list of LUNs");
-	name_of(name, 2);
-	memset(buf, 0xEE, sizeof buf);
-	if (smap_cdb(unit[2], inquiry, 6, 1, buf, 40000, &got, &sense) != 0 || got != 200 ||
-	    got != 5U + buf[4] || memcmp(buf + 16, name + 6, 7) != 0 || !untouched(got))
-		return mk_fail("esp disk 2: INQUIRY data of %u bytes", got);
+	if (!inquiry(200, 40000))
+		return 0;
+	/* odd and even numbers, with room for just that, for one more and a lot */
+	for (n = 17; n <= 35; n++)
+		if (!inquiry(n, n) || !inquiry(n, n + 1) || !inquiry(n, 40000))
+			return 0;
 
 	/* 8 blocks of room for 9 and for 100 */
 	memset(buf, 0xEE, sizeof buf);
@@ -307,7 +325,8 @@ errors(void)
 	if (r != -4 || sense != EIO_SENSE)
 		return mk_fail("esp disk 5: read across the bad block: rc %d, sense %06x", r,
 			       sense);
-	if (!read_ok(5, 5, BAD_BLOCK - 70, 70) || !read_ok(5, 5, BAD_BLOCK + 1, 128))
+	if (!read_ok(5, 5, BAD_BLOCK - 70, 70) || !read_ok(5, 5, BAD_BLOCK + 1, 128) ||
+	    !read_ok(5, 5, BAD_BLOCK + 129, disks[4].blocks - (BAD_BLOCK + 129)))
 		return 0;
 
 	/* a write that the mapper lets through and the disk does not */

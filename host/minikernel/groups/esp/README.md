@@ -16,7 +16,8 @@ disk. The host fills them all with patterns.
 * 40 pairs of simultaneous reads, on one adapter and on both, do not mix.
 * All blocks of one disk but the last are overwritten, flushed and read back.
   The host compares the image afterwards. READ(6) and READ(16) work.
-* A short reply is reported with its length. Surplus data makes the command
+* A short reply is reported with its length, also if that is odd: INQUIRY data
+  of 17 to 35 bytes arrives to the last byte. Surplus data makes the command
   fail and does not get into the buffer or past it.
 * A read past the end, an unknown command, a failing block and a write to a
   read-only disk bring the right sense data. A CDB of the wrong length is
