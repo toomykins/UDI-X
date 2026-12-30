@@ -5030,6 +5030,8 @@ teardown_step(hda_rdata_t *rd)
 				udi_cb_free(rd->g[i]);
 				rd->g[i] = NULL;
 			}
+		udi_cb_free(rd->bind_gcb);	/* ours since the bind */
+		rd->bind_gcb = NULL;
 		m = rd->unbind_mgmt;
 		rd->unbind_mgmt = NULL;
 		udi_debug_printf("hda: unbound (%u verbs, %u unsolicited, "
@@ -5070,6 +5072,7 @@ hda_intr_detach_ack(udi_intr_detach_cb_t *cb)
 
 	udi_cb_free(UDI_GCB(cb));
 	rd->intr_attached = FALSE;
+	udi_channel_close(rd->intr_channel);
 	rd->td_step = TD_UNBIND;
 	teardown_step(rd);
 }
