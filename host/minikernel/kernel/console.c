@@ -8,6 +8,33 @@
 #include <stdarg.h>
 #include "mk.h"
 
+#ifdef MK_VIRT
+/*
+ * These boards have one UART that the kernel can use. A group whose driver
+ * needs it sets LOG=pci, and the launcher then puts the log on a pci-serial
+ * card in slot 31. The kernel uses it by polling and leaves it out of the PCI
+ * scan. Its registers are 16550 ports, below those that virt_pci.c assigns.
+ */
+#define LOG_CARD	(31U << 3)
+#define LOG_PORT	0x400
+static int on_card;
+
+int mk_console_on_board(void) { return !on_card; }
+
+static int
+card_init(void)
+{
+	if (mk_pci_read(LOG_CARD, 0, 4) != 0x00021b36)
+		return 0;
+	mk_pci_write(LOG_CARD, 0x10, 4, LOG_PORT | 1);
+	mk_pci_write(LOG_CARD, 4, 2, 0x401);	/* I/O on, INTx off */
+	mk_outb(LOG_PORT + 1, 0);
+	mk_outb(LOG_PORT + 3, 0x03);		/* 8N1 */
+	mk_outb(LOG_PORT + 2, 0x07);		/* FIFO */
+	return on_card = 1;
+}
+#endif
+
 #ifdef __aarch64__
 /* PL011 at 24 MHz. No interrupts or flow control on the test console. */
 #define UART_DR   REG32(VIRT_UART)
@@ -20,6 +47,8 @@
 void
 mk_console_init(void)
 {
+	if (card_init())
+		return;
 	UART_CR = 0;
 	REG32(VIRT_UART + 0x38) = 0;    /* mask interrupts */
 	REG32(VIRT_UART + 0x24) = 13;   /* 115200 baud */
@@ -28,21 +57,27 @@ mk_console_init(void)
 	UART_CR = 0x301;                /* UARTEN | TXE | RXE */
 }
 
-int mk_getc(void) { return UART_FR & UART_RXFE ? -1 : (int)(UART_DR & 0xff); }
+static int board_getc(void) { return UART_FR & UART_RXFE ? -1 : (int)(UART_DR & 0xff); }
 
 static void
-putc_raw(char c)
+board_putc(char c)
 {
 	while (UART_FR & UART_TXFF)
 		;
 	UART_DR = (mk_u8)c;
 }
 #elif defined(__riscv)
-void mk_console_init(void) { REG8(VIRT_UART + 1) = 0; }
-int mk_getc(void) { return REG8(VIRT_UART + 5) & 1 ? REG8(VIRT_UART) : -1; }
+void
+mk_console_init(void)
+{
+	if (!card_init())
+		REG8(VIRT_UART + 1) = 0;
+}
+
+static int board_getc(void) { return REG8(VIRT_UART + 5) & 1 ? REG8(VIRT_UART) : -1; }
 
 static void
-putc_raw(char c)
+board_putc(char c)
 {
 	while (!(REG8(VIRT_UART + 5) & 0x20))
 		;
@@ -73,6 +108,28 @@ putc_raw(char c)
 	mk_outb(COM1, (mk_u8)c);
 }
 
+#endif
+
+#ifdef MK_VIRT
+int
+mk_getc(void)
+{
+	if (!on_card)
+		return board_getc();
+	return mk_inb(LOG_PORT + 5) & 1 ? mk_inb(LOG_PORT) : -1;
+}
+
+static void
+putc_raw(char c)
+{
+	if (!on_card) {
+		board_putc(c);
+		return;
+	}
+	while (!(mk_inb(LOG_PORT + 5) & 0x20))
+		;
+	mk_outb(LOG_PORT, (mk_u8)c);
+}
 #endif
 
 void
@@ -210,7 +267,7 @@ mk_exit(int code)
 	 * on the serial console before asking QEMU to power down. */
 	__asm__ __volatile__("msr daifset, #0xf" ::: "memory");
 	mk_printf("MK EXIT: %d\n", code);
-	while (UART_FR & UART_BUSY)
+	while (on_card ? !(mk_inb(LOG_PORT + 5) & 0x40) : UART_FR & UART_BUSY)
 		;
 	__asm__ __volatile__("mov x0, #8\n\tmovk x0, #0x8400, lsl #16\n\thvc #0"
 			     ::: "x0", "x1", "x2", "x3", "memory");

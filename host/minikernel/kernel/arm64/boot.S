@@ -57,7 +57,8 @@ _start:
 	msr	sctlr_el1, x0
 	isb
 
-	mov	w0, wzr
+	/* For an ELF file QEMU puts the device tree at the start of RAM. */
+	ldr	x0, =0x40000000
 	bl	kmain
 .Lpark:
 	wfi

@@ -50,8 +50,7 @@ class Guest:
         with far:
             fd = far.fileno()
             self.vm = subprocess.Popen(
-                args + ["-S", "-qmp", "stdio", "-chardev", f"socket,id=console,fd={fd}",
-                        "-serial", "chardev:console"],
+                args + ["-S", "-qmp", "stdio", "-chardev", f"socket,id=console,fd={fd}"],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, pass_fds=(fd,))
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.reader.start()

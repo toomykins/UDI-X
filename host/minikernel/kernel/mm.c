@@ -120,8 +120,8 @@ mk_pages_free_count(void)
 void *
 mk_mmio_map(mk_u64 pa, mk_u64 len)
 {
-	/* Only the PCI memory window may be mapped by a driver. */
-	if (pa < VIRT_MMIO || pa >= VIRT_MMIO_END || len > VIRT_MMIO_END - pa)
+	/* Devices are below RAM, and always mapped. */
+	if (pa >= VIRT_RAM || len > VIRT_RAM - pa)
 		return 0;
 	return (void *)pa;
 }

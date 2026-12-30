@@ -61,6 +61,8 @@ result() {
 # ---- run.sh sets these before or in prepare() ----
 DEV=			# QEMU devices, split at blanks
 DRIVE=			# "drive.py": its drive(guest) runs alongside the guest
+LOG=board		# "pci" frees the UART of a virt board: its device is then
+			# the one of DEV's -serial. kernel/console.c finds the card.
 GUEST_FAILS=0		# checks that must fail in the guest, for a negative variant
 prepare() { :; }
 verify() { fail "run.sh defines no verify()"; }
@@ -68,11 +70,17 @@ checked=
 . "$G/run.sh"
 prepare
 
+case $LOG:$MACHINE in
+  board:*) CONSOLE="-serial chardev:console" ;;
+  pci:virt*) CONSOLE="-device pci-serial,bus=pcie.0,addr=1f.0,chardev=console" ;;
+  *) die "LOG=$LOG does not work on $MACHINE" ;;
+esac
+
 set -- "$QEMU" -M "$MACHINE" -m 256M -display none -no-reboot
 FW="-fw_cfg name=opt/org.udi-x/group,string=$GROUP"
 [ -z "$VARIANT" ] || FW="$FW -fw_cfg name=opt/org.udi-x/variant,string=$VARIANT"
 # shellcheck disable=SC2086
-set -- "$@" $OPTIONS -net none $FW $DEV -kernel "$IMAGE"
+set -- "$@" $OPTIONS -net none $FW $DEV $CONSOLE -kernel "$IMAGE"
 QRC=0
 # From $RUN, because the full path can be too long for a Unix socket.
 (
@@ -80,7 +88,7 @@ QRC=0
   if [ -n "$DRIVE" ]; then
     timeout "${MK_TIMEOUT:-120}" python3 -I "$HERE/drive_group.py" run "$G/$DRIVE" "$RUN" "$VARIANT" "$@"
   else
-    timeout "${MK_TIMEOUT:-120}" "$@" -serial file:"$RUN/boot.log"
+    timeout "${MK_TIMEOUT:-120}" "$@" -chardev file,id=console,path=boot.log
   fi
 ) || QRC=$?
 cat "$RUN/boot.log"

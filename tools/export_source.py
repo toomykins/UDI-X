@@ -20,7 +20,7 @@ DEMO_DRIVERS = ("common/sat", "usbnet", "virtio", "udi_ahci", "udi_ata", "udi_bl
                 "udi_vioblk", "udi_viogpu", "udi_vioinput", "udi_vionet", "udi_viorng",
                 "udi_vioscsi", "udi_vioserial", "udi_xhci")
 DEMO_METAS = ("audio", "blk", "bridge", "display", "gio", "input", "mgmt", "mmc", "network",
-              "rtc", "scsi", "serial", "usbdi", "usbhc")
+              "platform", "rtc", "scsi", "serial", "usbdi", "usbhc")
 GROUPS = "host/minikernel/groups"
 QTEST = ("host/qtest", "tests/qtest")
 
@@ -58,7 +58,7 @@ def selection(full):
     }
     folders = ["host/minikernel", f"{REF}/pub_include", f"{REF}/env/common",
                f"{REF}/mapper/common/bridge", f"{REF}/mapper/common/net",
-               f"{REF}/mapper/common/disk"]
+               f"{REF}/mapper/common/disk", f"{REF}/mapper/common/platform"]
     if full:
         files.update({
             "README.md", "DRIVERS.md", "ARCHITECTURE.md", "META_CATALOGUE.md",
@@ -73,7 +73,7 @@ def selection(full):
         })
         folders.extend(["drivers", "tests/ac100", "tests/models", *QTEST,
                         "third_party/acess2/UDI/drivers/net_ne2000",
-                        f"{REF}/meta", f"{REF}/mapper/common/platform", f"{REF}/mapper/linux-vfio",
+                        f"{REF}/meta", f"{REF}/mapper/linux-vfio",
                         f"{REF}/env/linux-vfio", f"{REF}/driver/shrkudi"])
         for driver in ("udi_tegra_dc", "udi_tegra_gpio", "udi_nvec"):
             files.add(f"drivers/{driver}/test.sh")

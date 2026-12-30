@@ -125,6 +125,10 @@ mk_pci_scan(void)
 				mk_u32 id = mk_pci_read(bdf, 0, 4), c, s;
 				mk_pci_dev_t *d;
 
+#ifdef MK_VIRT
+				if (dev == 31 && !mk_console_on_board())
+					break;		/* the kernel's log */
+#endif
 				if ((id & 0xFFFF) == 0xFFFF) {
 					if (fn == 0)
 						break;

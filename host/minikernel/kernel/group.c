@@ -123,6 +123,10 @@ mk_group_init(void)
 	if (!group)
 		mk_panic("group %s is not in this kernel", name);
 	mk_printf("mk: group %s%s%s\n", name, variant[0] ? ", variant " : "", variant);
+#ifndef MK_VIRT
+	if (group->compatible)
+		mk_panic("group %s: this machine has no device tree", name);
+#endif
 	for (isa = group->isa; isa && isa->vendor; isa++)
 #ifdef __x86_64__
 		mk_isa_add(isa);

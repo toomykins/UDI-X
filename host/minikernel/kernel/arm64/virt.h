@@ -14,6 +14,8 @@
 #define VIRT_IO       0x3eff0000UL
 #define VIRT_MMIO     0x10000000UL
 #define VIRT_MMIO_END VIRT_IO
+#define VIRT_RAM_END  0x50000000UL
+#define VIRT_OWN      { 0x08000000UL, 0x00100000UL } /* GIC */
 #define PCI_IRQ       8           /* logical lines 8..11 map to GIC IDs 35..38 */
 
 extern int mk_arm64_poll_idle;

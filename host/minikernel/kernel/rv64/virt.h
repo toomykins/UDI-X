@@ -14,6 +14,10 @@
 #define VIRT_MMIO   0x40000000UL
 #define VIRT_MMIO_END VIRT_RAM
 #define VIRT_ARCH   "rv64"
+#define VIRT_RAM_END  0x90000000UL
+#define VIRT_OWN      { 0x02000000UL, 0x00010000UL } /* CLINT */, \
+				{ 0x0c000000UL, 0x00600000UL } /* PLIC */, \
+				{ VIRT_TEST, 0x1000UL }
 #define PCI_IRQ     8             /* logical lines 8..11 map to PLIC 32..35 */
 
 static __inline__ void mk_io_fence(void)

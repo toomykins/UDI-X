@@ -103,6 +103,34 @@ int	mk_pci_count(void);
 const mk_pci_dev_t *mk_pci_dev(int i);
 const mk_pci_dev_t *mk_pci_find(mk_u32 bdf);
 
+/* ---- devices of the virt boards, from the device tree ----------------- */
+#define MK_PLAT_REGS	6
+#define MK_PLAT_IRQS	4
+typedef struct {
+	const char *name;		/* the node, such as virtio_mmio@a003e00 */
+	const char *compatible;		/* the string that the group asked for */
+	int	node;
+	mk_u32	bdf;			/* MK_PLAT_BASE and up */
+	mk_u32	virtio;			/* device ID behind virtio,mmio, else 0 */
+	struct {
+		mk_u64	base, size;	/* size 0: not there */
+	} reg[MK_PLAT_REGS];
+	mk_u8	irq[MK_PLAT_IRQS];	/* lines for mk_irq_count(), 0: none */
+	mk_u8	edge;			/* a bit for each irq */
+} mk_plat_dev_t;
+#define MK_PLAT_BASE 0x20000U
+#ifdef MK_VIRT
+void	mk_plat_init(mk_uptr dtb, const char *wanted);
+const void *mk_plat_tree(void);
+const mk_plat_dev_t *mk_plat_dev(int i);
+const mk_plat_dev_t *mk_plat_find(mk_u32 bdf);
+/* The nth device that the group got for this string, or 0. */
+const mk_plat_dev_t *mk_plat_by_compatible(const char *compatible, int n);
+int	mk_console_on_board(void);	/* 0: LOG=pci, the board's UART is free */
+#else
+static __inline__ const mk_plat_dev_t *mk_plat_find(mk_u32 bdf) { (void)bdf; return 0; }
+#endif
+
 /* ---- interrupts and time -------------------------------------------- */
 extern volatile mk_u64 mk_ticks;		/* 1 kHz */
 #define MK_HZ	1000

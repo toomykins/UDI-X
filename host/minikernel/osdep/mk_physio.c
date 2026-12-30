@@ -69,11 +69,15 @@ osdep_enumerate_pci_device(bridge_mapper_child_data_t *cd,
 	return TRUE;
 }
 
-/* A node's PCI function: its pci_unit_address enumeration attribute. */
+/* Which device a node is: a PCI function by its pci_unit_address enumeration
+ * attribute, a device of the board by its path in the device tree. */
 int
 mk_udi_node_bdf(_udi_dev_node_t *node)
 {
 	udi_queue_t *e, *t;
+#ifdef MK_VIRT
+	int place;
+#endif
 
 	if (node->node_osinfo.known)
 		return (int)node->node_osinfo.bdf;
@@ -87,6 +91,15 @@ mk_udi_node_bdf(_udi_dev_node_t *node)
 			node->node_osinfo.known = 1;
 			return (int)node->node_osinfo.bdf;
 		}
+#ifdef MK_VIRT
+		if (((char *)a->value)[0] == '/' &&
+		    udi_strcmp(a->name, "physical_locator") == 0 &&
+		    (place = mk_plat_place((char *)a->value)) >= 0) {
+			node->node_osinfo.bdf = (unsigned int)place;
+			node->node_osinfo.known = 1;
+			return place;
+		}
+#endif
 	}
 	return -1;
 }
@@ -286,19 +299,39 @@ ide_compat(const mk_pci_dev_t *d, udi_ubit32_t channel)
  * function.  The PCI binding owns the command register (drivers never
  * write it): turn on the BAR's decode and bus mastering here.  BARs 0-3 of
  * a compatibility mode IDE function are its ISA command and control ports.
+ * On the platform bus the register sets are the device tree's `reg' entries.
  */
+static void
+map_memory(_udi_pio_handle_t *pio, mk_u64 base, mk_u64 size)
+{
+	void *va = mk_mmio_map(base, size);
+
+	_OSDEP_ASSERT(va != NULL && "no memory for MMIO page tables");
+	pio->pio_osinfo.addr = (unsigned long)va + pio->offset;
+	pio->address_type = _UDI_PIO_MEM_SPACE;
+	pio->pio_ops = &mmio_pops;
+}
+
 void
 osdep_get_pio_mapping(void *handle, struct _udi_dev_node *node)
 {
 	_udi_pio_handle_t *pio = handle;
 	int bdf = mk_udi_node_bdf(node);
 	const mk_pci_dev_t *d = bdf < 0 ? NULL : mk_pci_find((mk_u32)bdf);
+	const mk_plat_dev_t *p = bdf < 0 ? NULL : mk_plat_find((mk_u32)bdf);
 	udi_ubit32_t r = pio->regset_idx;
 	mk_u64 base, size;
 	mk_u32 cmd;
 	int io;
 
-	_OSDEP_ASSERT(d != NULL && "PIO map on a node that is no PCI function");
+	if (p != NULL) {
+		_OSDEP_ASSERT(r < MK_PLAT_REGS);
+		_OSDEP_ASSERT(pio->length <= p->reg[r].size &&
+			      pio->offset <= p->reg[r].size - pio->length);
+		map_memory(pio, p->reg[r].base, p->reg[r].size);
+		return;
+	}
+	_OSDEP_ASSERT(d != NULL && "PIO map on a node that no bus enumerated");
 	pio->pio_osinfo.bdf = d->bdf;
 	if (r == MK_ISA_DMA_REGS) {
 		_OSDEP_ASSERT(d->isa != NULL && d->isa->dma != 0);
@@ -340,12 +373,7 @@ osdep_get_pio_mapping(void *handle, struct _udi_dev_node *node)
 		pio->address_type = _UDI_PIO_IO_SPACE;
 		pio->pio_ops = &port_pops;
 	} else {
-		void *va = mk_mmio_map(base, size);
-
-		_OSDEP_ASSERT(va != NULL && "no memory for MMIO page tables");
-		pio->pio_osinfo.addr = (unsigned long)va + pio->offset;
-		pio->address_type = _UDI_PIO_MEM_SPACE;
-		pio->pio_ops = &mmio_pops;
+		map_memory(pio, base, size);
 	}
 }
 
@@ -647,14 +675,21 @@ udi_status_t
 osdep_register_isr(int (*isr)(void *), udi_cb_t *gcb, void *ctx,
 		   void *enum_osinfo, void *attach_osinfo)
 {
-	const mk_pci_dev_t *d = mk_pci_find(((osdep_bridge_child_t *)enum_osinfo)->bdf);
+	mk_u32 bdf = ((osdep_bridge_child_t *)enum_osinfo)->bdf;
+	const mk_pci_dev_t *d = mk_pci_find(bdf);
+	const mk_plat_dev_t *p = mk_plat_find(bdf);
 	udi_index_t idx = UDI_MCB(gcb, udi_intr_attach_cb_t)->interrupt_idx;
 	mk_u32 lines;
 	int i, line, level;
 
-	if (d == NULL || idx >= MK_ISA_IRQS)
+	if (p != NULL) {
+		if (idx >= MK_PLAT_IRQS || p->irq[idx] == 0)
+			return UDI_STAT_RESOURCE_UNAVAIL;
+		lines = 1U << p->irq[idx];
+		level = !(p->edge >> idx & 1);
+	} else if (d == NULL || idx >= MK_ISA_IRQS) {
 		return UDI_STAT_RESOURCE_UNAVAIL;
-	if (ide_compat(d, 0) && ide_compat(d, 1)) {
+	} else if (ide_compat(d, 0) && ide_compat(d, 1)) {
 		if (idx != 0)
 			return UDI_STAT_RESOURCE_UNAVAIL;
 		lines = 1U << 14 | 1U << 15;

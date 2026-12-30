@@ -450,6 +450,8 @@ selected(const mk_module_t *m)
 		if (mk_word_in(name, g->use))
 			return 1;
 	}
+	if (udi_strcmp(name, "plat_map") == 0)
+		return g != NULL && g->compatible != NULL;
 	if (udi_strcmp(name, "scsimap") == 0)
 		return !mk_partition_boot();
 	if (udi_strcmp(name, "udi_sd") == 0)
@@ -555,7 +557,9 @@ print_place(int bdf)
 {
 	const mk_pci_dev_t *d = mk_pci_find((mk_u32)bdf);
 
-	if (d != NULL && d->isa != NULL)
+	if (mk_plat_find((mk_u32)bdf) != NULL)
+		mk_printf("plat %s", mk_plat_find((mk_u32)bdf)->name);
+	else if (d != NULL && d->isa != NULL)
 		mk_printf("isa %04x:%04x", d->vendor, d->device);
 	else
 		mk_printf("pci %02x:%02x.%x", bdf >> 8, (bdf >> 3) & 31, bdf & 7);

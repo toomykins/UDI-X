@@ -48,10 +48,10 @@ boot_option(const struct mb_info *mbi)
 #endif
 
 void
-kmain(mk_u32 mbi_pa)
+kmain(mk_uptr boot_info)		/* multiboot information or device tree */
 {
 #ifdef __x86_64__
-	const struct mb_info *mbi = (const struct mb_info *)(mk_uptr)mbi_pa;
+	const struct mb_info *mbi = (const struct mb_info *)boot_info;
 	const char *option = boot_option(mbi);
 	int pc = strlen(option) == 5 && !memcmp(option, "mk=pc", 5);
 #elif defined(__aarch64__)
@@ -62,7 +62,6 @@ kmain(mk_u32 mbi_pa)
 
 	mk_console_init();
 #ifdef MK_VIRT
-	(void)mbi_pa;
 	mk_printf("\nmk: minikernel (" VIRT_ARCH ", QEMU virt), UDI hosted in-kernel\n");
 	mk_mm_init(VIRT_RAM, VIRT_LIMIT - VIRT_RAM);
 #else
@@ -76,6 +75,10 @@ kmain(mk_u32 mbi_pa)
 	mk_intr_init();
 	mk_pci_scan();
 	mk_group_init();
+#ifdef MK_VIRT
+	if (mk_group() && mk_group()->compatible)
+		mk_plat_init(boot_info, mk_group()->compatible);
+#endif
 #ifdef __x86_64__
 	if (pc)
 		mk_pc_devices();

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * QEMU virt, -bios none. The reset ROM enters in M-mode with a0 = hart.
+ * QEMU virt, -bios none. The reset ROM enters in M-mode with a0 = hart and
+ * a1 = the device tree.
  */
 	.section .text.boot, "ax"
 	.globl _start
@@ -19,6 +20,7 @@ _start:
 	addi	t0, t0, 8
 	j	.Lzero
 .Lrun:
+	mv	a0, a1			/* the device tree */
 	call	kmain
 .Lpark:
 	wfi
