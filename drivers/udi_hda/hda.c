@@ -35,9 +35,10 @@
  * SDnSTS with its bit in INTSTS, and folds into the 16-bit result:
  * RIRBWP (7:0), RIRB response (8), RIRB overrun (9), a stream IOC (10),
  * a stream error (11), the index of the last errored stream (15:12).
- * The level line drops at once (no gating), so there is nothing to
- * ungate.  A timer still polls the RIRB while a batch is out, so the
- * driver also works with no interrupt delivery at all.
+ * It repeats until INTSTS is 0, so the level line drops at once (no
+ * gating) and there is nothing to ungate.  A timer still polls the RIRB
+ * while a batch is out, so the driver also works with no interrupt
+ * delivery at all.
  *
  * HDA_PROBE_ONLY=1 builds the read-only probe for the first run on new
  * hardware: controller reset, then Get verbs only (immediate command
@@ -311,11 +312,15 @@ static udi_pio_trans_t vm_list[] = {
 
 /*
  * Interrupt preprocessing.  INTSTS 0 is not ours.  Otherwise: acknowledge
- * RIRBSTS and CORBSTS when CIS is set, acknowledge each SDnSTS whose SIS bit is set (30 at most), and
- * fold everything into the result (see the top of the file).
+ * RIRBSTS and CORBSTS when CIS is set, acknowledge each SDnSTS whose SIS
+ * bit is set (30 at most), and fold everything into the result (see the
+ * top of the file).  Then look again: a stream may have finished a period
+ * meanwhile.  The line has stayed high for that one, and an interrupt
+ * controller that latches edges, or MSI, does not report it.
  *   R0 INTSTS (shifted), R1 scratch, R2 status byte, R3 result,
- *   R4 SDnSTS offset, R5 streams left, R6 stream index
+ *   R4 SDnSTS offset, R5 streams left, R6 stream index, R7 rounds left
  */
+#define ISR_ROUNDS	4	/* a bit that stays set must not hold us */
 #define IR_RIRBWP	0x00FF
 #define IR_RIRB		0x0100
 #define IR_RIRB_OVR	0x0200
@@ -331,7 +336,8 @@ static udi_pio_trans_t isr_list[] = {
 	LABEL(1), LABEL(2), LABEL(3),		/* normal, flow-ctl, overrun */
 	{ UDI_PIO_IN + UDI_PIO_DIRECT + R0, B4, HDA_INTSTS },
 	SKIPNZ(R0), BR(9),			/* nothing: not ours */
-	IMM(R3, 0),
+	IMM(R3, 0), IMM(R7, ISR_ROUNDS),
+	LABEL(16),
 	MOV(R1, R0), SHR(R1, 30), ANDI(R1, 1),
 	SKIPNZ(R1), BR(10),			/* no CIS */
 	IMM(R2, 0),
@@ -346,7 +352,7 @@ static udi_pio_trans_t isr_list[] = {
 	LABEL(10),
 	IMM(R2, 0),
 	{ UDI_PIO_IN + UDI_PIO_DIRECT + R2, B2, HDA_RIRBWP },
-	ANDI(R2, 0xFF), OR(R3, R2),
+	ANDI(R2, 0xFF), ANDI(R3, 0xFF00), OR(R3, R2),
 	IMM(R4, HDA_SD(0) + HDA_SD_STS), IMM(R5, 30), IMM(R6, 0),
 	LABEL(11),
 	MOV(R1, R0), ANDI(R1, 1),
@@ -368,6 +374,10 @@ static udi_pio_trans_t isr_list[] = {
 	LABEL(12),
 	SHR(R0, 1), ADDI(R4, 0x20), ADDI(R6, 1),
 	ADDI(R5, MINUS(1)), SKIPZ(R5), BR(11),
+	ADDI(R7, MINUS(1)), SKIPNZ(R7), BR(17),
+	{ UDI_PIO_IN + UDI_PIO_DIRECT + R0, B4, HDA_INTSTS },
+	SKIPZ(R0), BR(16),
+	LABEL(17),
 	{ UDI_PIO_END, B2, R3 },
 	LABEL(9),
 	IMM(R0, UDI_INTR_UNCLAIMED), IMM(R1, 0),
