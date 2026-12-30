@@ -2570,10 +2570,11 @@ _udi_MA_install_driver(_udi_driver_t *drv)
 		_udi_MA_bind(drv, child_node, _udi_operation_done,
 			     &child_node->event, &drv->MA_status);
 		_OSDEP_EVENT_WAIT(&child_node->event);
-		if (drv->MA_status != UDI_OK) {
+		status = drv->MA_status;	/* drv may not outlive this */
+		if (status != UDI_OK) {
 			_udi_MA_destroy_driver_by_name(drv->drv_name);
 		}
-		return drv->MA_status;
+		return status;
 	}
 
 	/*
