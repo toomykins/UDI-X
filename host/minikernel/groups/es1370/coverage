@@ -1,0 +1,6 @@
+# The format is in ../README.md.
+archs     x86_64 rv64 arm64
+variants  capture
+package   udi_es1370
+category  Display, sound and input
+history   QEMU playback and capture
