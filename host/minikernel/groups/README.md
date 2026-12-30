@@ -281,4 +281,5 @@ returns, the guest has 30 seconds to finish.
   assigns them.
 * DMA addresses are 32 bits or wider. 256 MiB of RAM. One CPU.
 * fw_cfg on all three, which is how the launcher names the group.
-* No interrupts from devices of the Arm and RISC-V boards outside PCI.
+* No interrupts from devices of the Arm and RISC-V boards outside PCI. For
+  those, and for all other boards, the full source has a qtest host in `host/qtest`.

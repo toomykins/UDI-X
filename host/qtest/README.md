@@ -51,7 +51,17 @@ A test is a new directory. Nothing else has to change.
 [`sun8i-emac`](../../tests/qtest/sun8i-emac/test.c) uses the shared NIC checks,
 [`sunxi-mmc`](../../tests/qtest/sunxi-mmc/test.c) is a disk with DMA and
 [`pci-hosts`](../../tests/qtest/pci-hosts/test.c) runs a PCI card on four
-machines. `NAME` consists of lower-case letters, digits and `-`.
+machines. `NAME` consists of lower-case letters, digits and `-`. A driver that
+is new as well needs its [package](../../CONTRIBUTING.md#add-a-driver).
+
+    make check-qtest GROUP=NAME
+    make check-qtest-faults GROUP=NAME
+    python3 -B tools/driver_matrix.py --check      may only say "stale"
+
+Do not edit the sources while a test runs. As for the
+[minikernel groups](../minikernel/groups/README.md#run-it), a branch that is
+merged later leaves shared documents alone and does not commit `DRIVERS.md`.
+Whoever merges runs `make inventory`.
 
 ### test.conf
 
@@ -102,6 +112,8 @@ still bound and checks, for every test:
   a driver frees in its `*_unbind_ack`, and the interrupt channel, which it
   closes in `udi_intr_detach_ack`.
 * Nothing wrote to DMA memory that was not allocated.
+* No interrupt was asserted that every handler on it refused. If the test
+  causes one, take it away with `qt_unclaimed()`.
 * The model logged no "guest error". If it has a reason to, give it in
   `.guest_errors`.
 * QEMU exits cleanly.
@@ -132,20 +144,21 @@ network of the host.
     history   QEMU H3 clock reads
 
 The format is that of the [minikernel groups](../minikernel/groups/README.md#coverage).
-`boards` replaces `archs` and lists the QEMU machines. `package` names a driver
-whose behaviour the test really checks, once per driver. `category` is needed
-for one that `tools/driver_matrix.py` does not list yet, and `history` is
-optional. The label is "QEMU qtest" by itself. Whoever merges runs
-`make inventory`. On a branch, do not commit `DRIVERS.md`.
+`boards` replaces `archs` and lists the QEMU machines, without options: exactly
+those that the cases use. `variants` and `targets` do not exist here. `package`
+names a driver of `test.conf` whose behaviour the test really checks, once per
+driver. `category` is needed for one that `tools/driver_matrix.py` does not list
+yet, and `history` is optional. The label is "QEMU qtest" by itself.
 
 ### Show that it can fail
 
     if (qt_fault("other-day"))
         expected.day++;
 
-`make check-qtest-faults` runs each `fault` line and passes if a check fails.
-A crash or a timeout does not count. Change the data under test, such as a bit
-on the medium or on the wire, not the outcome of `qt_check`. One
+`make check-qtest-faults` runs each case that has a `fault` line, first without
+and then with each fault. It passes if a check fails only with the fault. A
+crash, a timeout or the end of QEMU does not count. Change the data under test,
+such as a bit on the medium or on the wire, not the outcome of `qt_check`. One
 fault is built in: `no-interrupts` keeps all interrupts from the drivers. It
 finds tests that pass thanks to a driver's fallback timer, and needs a check on
 `qt_interrupts()` or on the virtual time an operation took.
@@ -202,10 +215,15 @@ put a description that only your test needs into its `test.c`.
 
 Find the facts with QEMU itself:
 
-    qemu-system-arm -M orangepi-pc -display none -S -monitor stdio
+    python3 -B host/qtest/run.py --qemu arm -M orangepi-pc
     (qemu) info qom-tree        paths of the devices
     (qemu) info mtree           addresses, and the start of RAM
     (qemu) info qtree           sysbus devices with their addresses
+
+This is `qemu-system-arm` as the tests start it, with its monitor on the
+terminal. Use it rather than an ordinary QEMU: machines leave out devices such
+as CPU timers without a CPU, so the `N` in paths like
+`/machine/unattached/device[N]` is not the same.
 
 Interrupt numbers are in the board's source or device tree. Some machines
 stop without a sound backend: add `-audiodev none,id=x`, or `-audio none`,
@@ -249,6 +267,9 @@ QEMU reports the lines of one device per process, `.intercept`:
 * `{ .path = ".../uart0", .output = "sysbus-irq" }`: the interrupt outputs of
   one device, for other controllers. `QT_LINE(0)` is its first. Set it in the
   case, as each test wants another device.
+
+The run fails if the device does not have the line, which `info qom-tree` lists
+as `unnamed-gpio-in[n]` or `sysbus-irq[n]`.
 
 If neither works, or a test needs interrupts of several devices, name a
 condition: `QT_PENDING(address, bits)` reads a 32-bit register, for example the
@@ -343,7 +364,7 @@ loop busy. Give each wait a limit.
 
 ## If a test fails
 
-`run.py` prints the end of the log and keeps the run's directory with
+`run.py` prints the failed checks and the end of the log. It keeps the run's directory with
 `log.txt`, `guest-errors.log`, `qemu.log` and the images. `--keep` does so for a
 passing run.
 
