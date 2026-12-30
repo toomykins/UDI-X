@@ -14,6 +14,7 @@
 #define UDI_GIO_VERSION 0x101
 
 #include <udi_env.h>
+#include "region_callback.h"
 #include <udi_nic.h>
 #include "netmap_mk.h"
 #include "netmap.h"
@@ -53,25 +54,6 @@ usable(int i)
 	    (r->State != ENABLED && r->State != ACTIVE))
 		return NULL;
 	return r;
-}
-
-/* Queue cbfn(gcb) to run in the region owning gcb's channel end. */
-static void
-region_callback(udi_cb_t *gcb, void (*cbfn)(udi_cb_t *))
-{
-	_udi_region_t *region = ((_udi_channel_t *)gcb->channel)->chan_region;
-	_udi_cb_t *_cb = _UDI_CB_TO_HEADER(gcb);
-
-	_cb->cb_flags |= _UDI_CB_CALLBACK;
-	_cb->cb_func = (_udi_callback_func_t *)cbfn;
-	_cb->op_idx = _UDI_CT_CANCEL;
-	REGION_LOCK(region);
-	_UDI_REGION_Q_APPEND(region, &_cb->cb_qlink);
-	if (!REGION_IS_ACTIVE(region) && !REGION_IN_SCHED_Q(region)) {
-		_OSDEP_REGION_SCHEDULE(region);		/* unlocks */
-		return;
-	}
-	REGION_UNLOCK(region);
 }
 
 /* ------------------------------------------------------- mk_nic.h */

@@ -120,6 +120,101 @@ mk_usb_disk(unsigned unit, unsigned tag)
 	return 1;
 }
 
+/* Read into big[] with a deadline: -7 if the command is still running. */
+static int
+timed_read(unsigned unit, mk_u32 lba, unsigned count, mk_u32 *sense)
+{
+	mk_u64 end = mk_ticks + 5000;
+	int r;
+
+	*sense = 0;
+	memset(big, 0xEE, sizeof big);
+	r = smap_start(unit, SMAP_OP_READ, lba, 0, count, big);
+	if (r < 0)
+		return r;
+	while ((r = smap_poll(unit, sense)) == -7 && mk_ticks < end) {
+		mk_udi_poll();
+		mk_idle();
+	}
+	return r;
+}
+
+/*
+ * One read-only NVMe namespace: every block, both bounds, write refusal.
+ * The tag in sector 0 names it and must go with the right capacity.
+ */
+int
+mk_nvme_disk(unsigned unit)
+{
+	mk_u32 bs, lo, hi, fl, sense, lba;
+	unsigned n;
+	int tag, r, k;
+
+	if (smap_info(unit, &bs, &lo, &hi, &fl) != 0 || bs != 512 || hi ||
+	    fl != SMAP_READ_ONLY) {
+		mk_printf("FAIL: NVMe unit %u: no info, block size or flags\n", unit);
+		return 0;
+	}
+	r = timed_read(unit, 0, 1, &sense);
+	tag = r == 1 ? disk_tag(big) : -1;
+	if (!(tag == 5 && lo == 2048) && !(tag == 6 && lo == 3072)) {
+		mk_printf("FAIL: NVMe unit %u: read rc %d sense %x, tag %d with %u blocks\n",
+			  unit, r, sense, tag, lo);
+		return 0;
+	}
+
+	for (lba = 0; lba < lo; lba += n) {
+		n = lo - lba < 128 ? lo - lba : 128;
+		r = timed_read(unit, lba, n, &sense);
+		if (r != (int)n || check(big, (unsigned)tag, lba, n, 0) != 0) {
+			mk_printf("FAIL: NVMe tag %d: read LBA %u+%u rc %d sense %x\n",
+				  tag, lba, n, r, sense);
+			return 0;
+		}
+	}
+	r = timed_read(unit, lo - 1, 1, &sense);
+	if (r != 1 || check(big, (unsigned)tag, lo - 1, 1, 0) != 0) {
+		mk_printf("FAIL: NVMe tag %d: last block rc %d sense %x\n", tag, r, sense);
+		return 0;
+	}
+	mk_printf("PASS: NVMe tag %d (unit %u): all %u blocks verified, last block alone too\n",
+		  tag, unit, lo);
+
+	/* one block past the end, then a transfer straddling the end */
+	r = timed_read(unit, lo, 1, &sense);
+	k = timed_read(unit, lo - 1, 2, &sense);
+	if (r != -3 || k != -3) {
+		mk_printf("FAIL: NVMe tag %d: past-end reads rc %d, %d\n", tag, r, k);
+		return 0;
+	}
+	mk_printf("PASS: NVMe tag %d: past-end reads rejected by the mapper\n", tag);
+
+	/* Only an unarmed unit is tried: the mapper refuses without a command. */
+	for (k = 0; k < 2; k++) {
+		lba = k ? lo - 1 : 0;
+		if (smap_info(unit, &bs, &lo, &hi, &fl) != 0 || fl != SMAP_READ_ONLY) {
+			mk_printf("FAIL: NVMe tag %d: unit not read-only, no write tried\n", tag);
+			return 0;
+		}
+		make_sector(big, (unsigned)tag, lba, 1);
+		r = smap_write(unit, lba, 0, 1, big, &sense);
+		if (r != -5) {
+			mk_printf("FAIL: NVMe tag %d: write LBA %u rc %d sense %x\n",
+				  tag, lba, r, sense);
+			return 0;
+		}
+		r = timed_read(unit, lba, 1, &sense);
+		if (r != 1 || check(big, (unsigned)tag, lba, 1, 0) != 0) {
+			mk_printf("FAIL: NVMe tag %d: LBA %u after refusal rc %d sense %x\n",
+				  tag, lba, r, sense);
+			return 0;
+		}
+	}
+	mk_printf("PASS: NVMe tag %d: writes refused by the mapper (unarmed), blocks unchanged\n",
+		  tag);
+	return tag;
+}
+
 static void
 disk_test(unsigned unit)
 {
@@ -411,8 +506,16 @@ mk_tests(void)
 	for (i = 0; i < mk_pci_count(); i++) {
 		const mk_pci_dev_t *p = mk_pci_dev(i);
 		if (p->cls == 0x0c && p->sub == 3 &&
-		    (p->progif == 0 || p->progif == 0x20 || p->progif == 0x30))
+		    (p->progif == 0 || p->progif == 0x10 ||
+		     p->progif == 0x20 || p->progif == 0x30))
 			return mk_usb_tests(p->irq);
+		if (p->vendor == MK_VIRTIO_VENDOR && p->device == MK_VIRTIO_INPUT)
+			return mk_input_tests();
+		/* Transitional and modern virtio RNG device IDs. */
+		if (p->vendor == MK_VIRTIO_VENDOR && (p->device == 0x1005 || p->device == 0x1044))
+			return mk_rng_tests(p->irq);
+		if (p->cls == 1 && p->sub == 8 && p->progif == 2)
+			return mk_nvme_tests(p->irq);
 	}
 
 	/* let the disks come up (INQUIRY, READ CAPACITY) */

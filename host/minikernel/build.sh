@@ -7,11 +7,12 @@
 #
 # One image: the kernel (kernel/), the UDI environment (env/common + the
 # minikernel osdep, osdep/), the interface libraries, the common PCI bridge
-# mapper, three OS-side mappers (NICs, disks and input) and the drivers:
-#   drivers/udi_vionet, drivers/udi_vioblk (+ drivers/virtio)   virtio
+# mapper, four OS-side mappers (NICs, disks, input and entropy) and the drivers:
+#   drivers/udi_vionet, udi_vioblk, udi_vioinput, udi_viorng   virtio
 #   drivers/udi_em                                              e1000
+#   drivers/udi_nvme                                            NVMe
 #   drivers/udi_ahci (+ drivers/common/sat)                     AHCI
-#   drivers/udi_xhci, udi_ehci, udi_uhci                       USB controllers
+#   drivers/udi_xhci, udi_ehci, udi_uhci, udi_ohci             USB controllers
 #   drivers/udi_usbd, udi_umass, udi_uhid                      USB bus and devices
 # Every module is linked statically; the module table comes from each
 # udiprops.txt. Drivers are built freestanding with -std=c90 -pedantic.
@@ -64,7 +65,7 @@ if [ "$MACHINE" = elf64lriscv ]; then
   cc1 k_ecam "$PLATFORM/pci.c" -std=gnu99 -Wextra
 fi
 for f in console mm pci main; do cc1 k_$f "$HERE/kernel/$f.c" -std=gnu99 -Wextra; done
-for f in test usb; do
+for f in test usb input nvme rng; do
   cc1 k_$f "$HERE/kernel/$f.c" -std=gnu99 -Wextra -I$HERE/mapper -I$T/mapper/common/disk
 done
 
@@ -86,6 +87,7 @@ cc1 meta_scsi   $T/meta/scsi/udi_scsi.c     -Dudi_meta_info=udi_scsi_meta_info -
 cc1 meta_usbhc  $T/meta/usbhc/udi_usbhc.c -I$T/meta/usbhc -Dudi_meta_info=udi_usbhc_meta_info
 cc1 meta_usbdi  $T/meta/usbdi/udi_usbdi.c -I$T/meta/usbdi -Dudi_meta_info=udi_usbdi_meta_info
 cc1 meta_input  $T/meta/input/udi_x_input.c -I$T/meta/input -Dudi_meta_info=udi_x_input_meta_info -DUDI_X_INPUT_VERSION=0x091
+cc1 map_rng "$HERE/mapper/rngmap_mk.c" -std=c90 -Wextra -Dudi_init_info=rngmap_init_info
 cc1 map_input $HERE/mapper/inputmap_mk.c -I$T/meta/input -std=c90 -pedantic -Wextra -Dudi_init_info=inputmap_init_info
 cc1 map_bridge  $T/mapper/common/bridge/udi_bridge.c -I$T/mapper/common/bridge -Dudi_init_info=bridge_mapper_init_info \
   -DBRIDGE_MAPPER_BRIDGE_META=1 -DUDI_PHYSIO_VERSION=0x101 -DUDI_PCI_VERSION=0x101
@@ -99,14 +101,19 @@ cc1 map_scsimap "$HERE/mapper/scsimap_mk.c" -std=c90 -I"$T/mapper/common/disk" \
 
 # the drivers, unmodified
 VIO=$D/virtio
+drv viorng "$VIO/virtio.c $D/udi_viorng/viorng.c" -std=c90 -pedantic -I$VIO -Dudi_init_info=viorng_init_info
+drv vioinput "$VIO/virtio.c $D/udi_vioinput/vioinput.c" -std=c90 -pedantic -I$VIO -I$T/meta/input \
+  -Dudi_init_info=vioinput_init_info
 drv vionet "$VIO/virtio.c $D/udi_vionet/vionet.c" -std=c90 -pedantic -I$VIO -Dudi_init_info=vionet_init_info
 drv vioblk "$VIO/virtio.c $D/udi_vioblk/vioblk.c $D/udi_vioblk/vioblk_scsi.c" -std=c90 -pedantic \
   -I$VIO -I$D/udi_vioblk -Dudi_init_info=vioblk_init_info -DUDI_SCSI_VERSION=0x101
 drv em "$D/udi_em/em.c" -std=c90 -pedantic -I$D/udi_em -Dudi_init_info=em_init_info
+drv nvme "$D/udi_nvme/nvme.c $D/udi_nvme/nvme_scsi.c" -std=c90 -pedantic \
+  -I$D/udi_nvme -Dudi_init_info=nvme_init_info
 drv ahci "$D/udi_ahci/ahci.c $D/common/sat/sat.c" -std=c90 -pedantic -I$D/udi_ahci -I$D/common/sat \
   -Dudi_init_info=ahci_init_info -DUDI_SCSI_VERSION=0x101 -DUDI_PCI_VERSION=0x101 -DUDI_PHYSIO_VERSION=0x101
 
-for hc in xhci ehci uhci; do
+for hc in xhci ehci uhci ohci; do
   drv "$hc" "$D/udi_$hc/$hc.c" -std=c90 -pedantic -I$T/meta/usbhc -Dudi_init_info=${hc}_init_info
 done
 drv usbd "$D/udi_usbd/usbd.c" -std=c90 -pedantic -I$T/meta/usbhc -I$T/meta/usbdi -Dudi_init_info=usbd_init_info
@@ -124,22 +131,27 @@ python3 -I "$R/tools/gen_sprops.py" --target mk -o "$OUT/mk_modules.c" \
   $T/meta/usbdi/udiprops.txt:udi_usbdi_meta_info \
   $T/meta/input/udiprops.txt:udi_x_input_meta_info \
   $T/mapper/common/bridge/udiprops.txt:bridge_mapper_init_info \
+  $HERE/mapper/rng.txt:rngmap_init_info \
   $HERE/mapper/input.txt:inputmap_init_info \
   $HERE/mapper/net.txt:netmap_init_info \
   $HERE/mapper/scsi.txt:scsimap_init_info \
+  $D/udi_viorng/udiprops.txt:viorng_init_info \
+  $D/udi_vioinput/udiprops.txt:vioinput_init_info \
   $D/udi_vionet/udiprops.txt:vionet_init_info \
   $D/udi_vioblk/udiprops.txt:vioblk_init_info \
   $D/udi_em/udiprops.txt:em_init_info \
+  $D/udi_nvme/udiprops.txt:nvme_init_info \
   $D/udi_ahci/udiprops.txt:ahci_init_info \
   $D/udi_uhid/udiprops.txt:uhid_init_info \
   $D/udi_umass/udiprops.txt:umass_init_info \
   $D/udi_usbd/udiprops.txt:usbd_init_info \
   $D/udi_uhci/udiprops.txt:uhci_init_info \
+  $D/udi_ohci/udiprops.txt:ohci_init_info \
   $D/udi_ehci/udiprops.txt:ehci_init_info \
   $D/udi_xhci/udiprops.txt:xhci_init_info
 cc1 os_modules "$OUT/mk_modules.c"
 
-# a driver's globals are private to it (two carry the virtio library)
+# a driver's globals are private to it (each virtio driver links its own transport)
 for o in "$OUT"/o/drv_*.o; do
   ii=$("${CROSS}nm" "$o" | awk '$2 ~ /^[DRB]$/ && $3 ~ /_init_info$/ {print $3}')
   [ "$(echo "$ii" | grep -c .)" = 1 ] || { echo "$o: want one *_init_info, got: $ii"; exit 1; }

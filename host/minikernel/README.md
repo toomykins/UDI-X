@@ -2,7 +2,7 @@
 
 This experimental kernel boots directly in QEMU on x86-64 and RV64. It runs the UDI 1.01
 reference environment in the guest, binds drivers to PCI devices and tests
-storage, networking and USB input.
+storage, networking, input and entropy transfers.
 
 ## Boot and test
 
@@ -17,15 +17,19 @@ awk, grep, Python 3 and `qemu-system-x86_64` with its standard PC firmware.
 The run uses software emulation and QEMU user networking. It needs no root
 privileges, hardware passthrough, guest OS image or external code checkout.
 
-The first boot exercises two disks and two network cards. Expect
+Expect nine boots with 70 guest checks per architecture. The first boot
+exercises two disks and two network cards. Look for
 `MK RESULT: 14 passed, 0 failed`, two successful image checks and
-`RUN-QEMU all: PASS`. Each of three USB boots should then report
-`MK USB RESULT: 7 passed, 0 failed` and a matching `RUN-QEMU` pass.
+`RUN-QEMU all: PASS`. Each of four USB boots should then report
+`MK USB RESULT: 7 passed, 0 failed` and a matching `RUN-QEMU` pass. The last
+four boots report seven NVMe checks, six RNG checks, seven keyboard and
+mouse checks, and eight tablet checks.
 
 Read the serial logs in `build/minikernel/run-<group>/boot.log`. After
 building, run `sh host/minikernel/run-qemu.sh <group>` to repeat one
 group. Use `all` for the first boot or `virtio`, `em` or `ahci` for a
-subset. Use `usb`, `usb-ehci` or `usb-uhci` for a single USB controller.
+subset. USB groups are `usb` (xHCI), `usb-ehci`, `usb-uhci` and `usb-ohci`.
+The other groups are `nvme`, `viorng`, `vioinput` and `viotablet`.
 Rebuild with `make check` after editing sources.
 
 | Driver | Emulated device | Checks |
@@ -34,9 +38,13 @@ Rebuild with `make check` after editing sources.
 | udi_ahci | ICH9 AHCI with a SATA disk | Block I/O, flush and random writes with readback |
 | udi_vionet | virtio-net PCI | ARP and ICMP through QEMU user networking |
 | udi_em | Intel e1000 | ARP and ICMP through QEMU user networking |
+| udi_nvme | PCI NVMe with two namespaces | Verify every block, capacity, bounds, write refusal and interrupts |
+| udi_viorng | virtio RNG PCI | Check read lengths, byte sequence, buffer guards and write refusal |
+| udi_vioinput | virtio keyboard, mouse and tablet | Check key and button transitions, relative and absolute coordinates |
 | udi_xhci | QEMU xHCI | Enumeration, transfers, interrupts and hot-plug |
 | udi_ehci | ICH9 EHCI | Same tests on EHCI |
 | udi_uhci | PIIX3 UHCI with a USB hub | Same tests through a hub |
+| udi_ohci | PCI OHCI with three root ports | Same tests plus full-speed enumeration on each port |
 | udi_usbd | USB bus | Discover, bind and remove downstream devices |
 | udi_umass | USB storage | Read two distinct disks, check bounds and reject stale reads |
 | udi_uhid | USB keyboard and mouse | Key and button press/release, signed pointer motion |
@@ -46,9 +54,34 @@ guest enables writes after checking the size, tag and sector pattern
 of each SATA or virtio scratch disk. The host checks all 2,048 sectors
 of each image after shutdown. These tests cover emulated devices only.
 
+## NVMe namespaces
+
+Run `make check-nvme` or `make check-nvme-rv64`. One controller exposes
+two read-only namespaces of 2,048 and 3,072 sectors. The guest identifies
+them by their contents and capacity, reads every sector and repeats the
+last read as a single block. The SCSI mapper rejects out-of-range reads
+and writes to the unarmed disks. Those checks stop at the mapper. The
+host compares both complete images with their originals after shutdown.
+
+## Virtio devices
+
+Run `make check-virtio` or `make check-virtio-rv64` for four boots.
+
+* `virtio` pairs the block and network drivers.
+* `viorng` reads a known byte stream from a file through QEMU's RNG
+  device and the UDI GIO client. The guest compares 39 nonempty reads
+  of 1 to 12,289 bytes with the expected sequence. It checks buffer
+  boundaries, an empty read and a rejected write. This tests the
+  transport. The deterministic data is unsuitable as entropy.
+* `vioinput` checks key and button presses and releases with motion in
+  both directions. `viotablet` checks absolute coordinates at an interior
+  point and a corner, then button events at each point. Both tests verify
+  the event flags and interrupts. Separate boots keep pointer routing
+  unambiguous.
+
 ## USB hot-plug
 
-Run `make check-usb` or `make check-usb-rv64` for the three USB boots
+Run `make check-usb` or `make check-usb-rv64` for the four USB boots
 alone. The launcher uses QEMU's control protocol (QMP) to send input
 when the guest is ready. The guest verifies a disk read, a key press,
 mouse movement and a click. After unplugging all three devices it checks
@@ -77,10 +110,11 @@ The x86-64 guest uses multiboot, firmware-assigned BARs and the PC PIC.
 ## Where to start reading
 
 * `host/minikernel/kernel/` contains the boot code, memory allocator,
-  console, interrupts, PCI enumeration and the tests in `test.c` and `usb.c`.
-* `host/minikernel/run_usb.py` drives USB input and device changes over QMP.
+  console, interrupts and PCI enumeration. Start with `test.c` for test
+  selection, then see `usb.c`, `input.c`, `nvme.c` and `rng.c`.
+* `host/minikernel/run_qmp.py` drives input and USB device changes over QMP.
 * `host/minikernel/osdep/` supplies host services to the common UDI runtime.
-* `host/minikernel/mapper/` exposes disk, packet and input operations.
+* `host/minikernel/mapper/` exposes disk, packet, input and entropy operations.
   The shared SCSI disk implementation is in `udiref-2001-09-30/mapper/common/disk/`.
 * `tools/gen_sprops.py` builds the static module table from driver properties.
 * `udiref-2001-09-30/` contains the reference code, headers and interface libraries.

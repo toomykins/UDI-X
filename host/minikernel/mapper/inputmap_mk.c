@@ -32,7 +32,8 @@ mk_input_read(struct mk_input *event)
 }
 
 static void
-push(input_region_t *r, enum mk_input_type type, unsigned page, unsigned usage, int value)
+push(input_region_t *r, enum mk_input_type type, unsigned page, unsigned usage, int value,
+     unsigned event_flags)
 {
 	struct mk_input *e;
 
@@ -47,13 +48,14 @@ push(input_region_t *r, enum mk_input_type type, unsigned page, unsigned usage, 
 	e->page = page;
 	e->usage = usage;
 	e->value = value;
+	e->flags = event_flags;
 }
 
 static void
 remove_device(input_region_t *r)
 {
 	if (r->id) {
-		push(r, MK_REMOVE, 0, 0, 0);
+		push(r, MK_REMOVE, 0, 0, 0, 0);
 		r->id = 0;
 	}
 }
@@ -83,7 +85,7 @@ bind_ack(udi_x_input_bind_cb_t *cb, udi_status_t status)
 	if (status == UDI_OK) {
 		r->id = ++next_id;
 		r->keyboard = !!(cb->kinds & UDI_X_INPUT_KIND_KEYBOARD);
-		push(r, MK_ATTACH, 0, 0, 0);
+		push(r, MK_ATTACH, 0, 0, 0, 0);
 	}
 	udi_channel_event_complete(event, status);
 }
@@ -100,7 +102,7 @@ input_event(udi_x_input_event_cb_t *cb)
 	} else {
 		for (i = 0; i < cb->count; i++) {
 			udi_x_input_event_t *e = &cb->ev[i];
-			push(r, MK_REPORT, e->page, e->usage, e->value);
+			push(r, MK_REPORT, e->page, e->usage, e->value, e->flags);
 		}
 	}
 	if (cb->flags & UDI_X_INPUT_GONE)

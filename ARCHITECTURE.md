@@ -1,8 +1,8 @@
 # How UDI-X runs a driver
 
 The [minikernel](host/minikernel/README.md) is the smallest working host.
-It discovers PCI devices and runs the same ten C drivers on x86-64 and
-RV64 across four QEMU boots per target. Start with a disk read to see where the
+It discovers PCI devices and runs the same 14 C drivers on x86-64 and
+RV64 across nine QEMU boots per target. Start with a disk read to see where the
 operating system ends and the driver begins.
 
 ## Trace a disk read
@@ -33,6 +33,11 @@ Emulated hardware          virtio-blk       ICH9 AHCI
    completes the request, the mapper returns to its caller, and the test
    compares the data with the expected sector pattern.
 
+The [NVMe driver](drivers/udi_nvme/) exposes each namespace as a SCSI
+device to the same mapper. The [NVMe test](host/minikernel/kernel/nvme.c)
+reads both namespaces with writes disabled. The mapper checks bounds
+and rejects writes before either request can reach the controller.
+
 The write tests use disposable images. The [launcher](host/minikernel/run-qemu.sh)
 runs [a second check](host/minikernel/disk_image.py) outside the guest
 to detect changes outside the expected sectors. Never attach a real disk
@@ -45,7 +50,7 @@ QEMU user networks.
 
 ## Follow a USB device
 
-Each USB boot starts with one PCI controller. The xHCI, EHCI or UHCI
+Each USB boot starts with one PCI controller. The xHCI, EHCI, UHCI or OHCI
 driver provides `udi_usbhc` to [the USB bus driver](drivers/udi_usbd/).
 The bus driver enumerates devices and exposes their interfaces through
 `udi_usbdi`. A USB disk binds to `udi_umass`, which accepts SCSI requests
@@ -53,11 +58,24 @@ from the same disk mapper used for virtio and AHCI. A keyboard or mouse
 binds to `udi_uhid`. Its decoded events reach the guest through the
 [input mapper](host/minikernel/mapper/inputmap_mk.c).
 
-The [QMP launcher](host/minikernel/run_usb.py) waits for serial messages
+The [QMP launcher](host/minikernel/run_qmp.py) waits for serial messages
 from the [guest test](host/minikernel/kernel/usb.c) before sending input
 or changing devices. The guest checks the input reports and the loss of
 the old disk before the launcher connects the replacements. The UHCI
 configuration also exercises enumeration through a hub.
+
+## Trace virtio input and RNG requests
+
+The [virtio input driver](drivers/udi_vioinput/) shares the input mapper
+with USB HID. The [guest](host/minikernel/kernel/input.c) checks device IDs,
+usage pages, values and flags so it can distinguish relative mouse motion
+from absolute tablet position. The QMP launcher supplies the events.
+
+The [virtio RNG driver](drivers/udi_viorng/) provides the UDI 1.01
+`udi_gio` interface. The [GIO client](host/minikernel/mapper/rngmap_mk.c)
+queues a request in the client region and returns the completion status
+and buffer contents to the [guest test](host/minikernel/kernel/rng.c).
+A read larger than a page requires multiple virtqueue transfers.
 
 ## What connects the layers
 
@@ -103,7 +121,7 @@ device. The minikernel provides an example of each host responsibility.
 | Initialization, allocation, timers and scheduling | [mk_osdep.c](host/minikernel/osdep/mk_osdep.c). The poll loop runs deferred allocations, regions, timers and interrupt work. |
 | Device I/O, DMA and interrupt dispatch | [mk_physio.c](host/minikernel/osdep/mk_physio.c). Review its address and coherency assumptions before adapting it. |
 | Bus discovery and resource assignment | [x86-64 PCI](host/minikernel/kernel/pci.c) and [RV64 PCI](host/minikernel/kernel/rv64/pci.c). The two guests get BAR assignments differently. |
-| Host class API | [Storage](host/minikernel/mapper/scsimap_mk.c), [network](host/minikernel/mapper/netmap_mk.c) and [input](host/minikernel/mapper/inputmap_mk.c) adapters. |
+| Host class API | [Storage](host/minikernel/mapper/scsimap_mk.c), [network](host/minikernel/mapper/netmap_mk.c), [input](host/minikernel/mapper/inputmap_mk.c) and [RNG](host/minikernel/mapper/rngmap_mk.c) adapters. |
 | Selecting modules | The explicit source and property lists in [build.sh](host/minikernel/build.sh). |
 
 The [Linux userspace host](udiref-2001-09-30/env/linux-vfio/) provides

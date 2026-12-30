@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 the UDI-X port authors.
-"""Drive a USB-only minikernel boot over QMP, synchronized by guest reports."""
+"""Drive a USB or virtio input minikernel boot over QMP, synchronized by guest reports."""
 
 import json
 from pathlib import Path
@@ -50,11 +50,28 @@ def send_input(vm, cycle, down):
     command(vm, "input-send-event", events=events)
 
 
-def exercise(vm, log, port):
-    if "QMP" not in json.loads(vm.stdout.readline()):
-        raise RuntimeError("no QMP greeting")
-    command(vm, "qmp_capabilities")
-    command(vm, "cont")
+def send_tablet(vm, cycle, action):
+    # Motion and button state are separate reports. The guest has the same values.
+    if action == "MOVE":
+        events = [{"type": "abs", "data": {"axis": axis, "value": value}}
+                  for axis, value in zip("xy", ((4660, 25923), (32767, 0))[cycle])]
+    else:
+        events = [{"type": "btn", "data": {"down": action == "PRESS", "button": "left"}}]
+    command(vm, "input-send-event", events=events)
+
+
+def exercise_virtio(vm, log, mode):
+    actions = ("MOVE", "PRESS", "RELEASE") if mode == "viotablet" else ("PRESS", "RELEASE")
+    for cycle in range(2):
+        for action in actions:
+            wait_for(vm, log, f"{mode.upper()} {action} {cycle}")
+            if mode == "viotablet":
+                send_tablet(vm, cycle, action)
+            else:
+                send_input(vm, cycle, action == "PRESS")
+
+
+def exercise_usb(vm, log, port):
     for cycle in range(2):
         if cycle:
             command(vm, "device_add", driver="usb-storage", bus="hc.0", port=port + "1",
@@ -70,12 +87,50 @@ def exercise(vm, log, port):
         wait_for(vm, log, f"PASS: USB removed {cycle} keyboard, mouse and disk gone")
 
 
+def boot(args, log, success, result, exercise, context):
+    """Run QEMU and exercise(vm, log, context); require its exit code and result line."""
+    args = args + ["-S", "-qmp", "stdio", "-serial", f"file:{log}"]
+    with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as vm:
+        try:
+            if "QMP" not in json.loads(vm.stdout.readline()):
+                raise RuntimeError("no QMP greeting")
+            command(vm, "qmp_capabilities")
+            command(vm, "cont")
+            exercise(vm, log, context)
+            rc = vm.wait(timeout=20)
+        finally:
+            if vm.poll() is None:
+                vm.kill()
+            if log.exists():
+                print(log.read_text(errors="replace"), end="")
+    lines = log.read_text(errors="replace").splitlines()
+    if rc != int(success) or result not in lines or any(line.startswith("FAIL:") for line in lines):
+        raise RuntimeError(f"guest did not finish successfully (QEMU exit {rc})")
+
+
 def main():
     mode, directory, success, *args = sys.argv[1:]
     run = Path(directory)
     log = run / "boot.log"
-    controller = {"usb": "qemu-xhci", "usb-ehci": "ich9-usb-ehci1", "usb-uhci": "piix3-usb-uhci"}[mode]
-    args += ["-S", "-qmp", "stdio", "-serial", f"file:{log}", "-device", f"{controller},id=hc"]
+    if mode in ("vioinput", "viotablet"):
+        # Fixed slots give the keyboard and mouse distinct INTx lines.
+        devices, passed = {
+            "vioinput": (("virtio-keyboard-pci,addr=4", "virtio-mouse-pci,addr=5"), 7),
+            "viotablet": (("virtio-tablet-pci,addr=4",), 8),
+        }[mode]
+        for device in devices:
+            args += ["-device", device]
+        boot(args, log, success, f"MK {mode.upper()} RESULT: {passed} passed, 0 failed",
+             exercise_virtio, mode)
+        print(f"RUN-QEMU {mode}: PASS")
+        return
+    controller = {
+        "usb": "qemu-xhci",
+        "usb-ehci": "ich9-usb-ehci1",
+        "usb-uhci": "piix3-usb-uhci",
+        "usb-ohci": "pci-ohci,num-ports=3",
+    }[mode]
+    args += ["-device", f"{controller},id=hc"]
     # UHCI has only two root ports. Exercise hub discovery and downstream removal.
     port = ""
     if mode == "usb-uhci":
@@ -89,17 +144,14 @@ def main():
     args += ["-device", f"usb-storage,bus=hc.0,port={port}1,id=disk0,drive=stick3",
              "-device", f"usb-kbd,bus=hc.0,port={port}2,id=kbd0",
              "-device", f"usb-mouse,bus=hc.0,port={port}3,id=mouse0"]
-    with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as vm:
-        try:
-            exercise(vm, log, port)
-            rc = vm.wait(timeout=10)
-        finally:
-            if vm.poll() is None:
-                vm.kill()
-            if log.exists():
-                print(log.read_text(errors="replace"), end="")
-    if rc != int(success) or "MK USB RESULT: 7 passed, 0 failed" not in log.read_text().splitlines():
-        raise RuntimeError(f"USB guest did not finish successfully (QEMU exit {rc})")
+    boot(args, log, success, "MK USB RESULT: 7 passed, 0 failed", exercise_usb, port)
+    if mode == "usb-ohci":
+        # Verify the negotiated speed from the guest on each enumeration.
+        report = log.read_text()
+        if "usbd: bound to OHCI, 3 ports" not in report or any(
+                report.count(f"usbd: port {port}: full speed device ") != 2
+                for port in (1, 2, 3)):
+            raise RuntimeError("expected three OHCI ports with full-speed devices before and after hot-plug")
     for path, original in images.items():
         if path.read_bytes() != original:
             raise RuntimeError(f"{path} changed")

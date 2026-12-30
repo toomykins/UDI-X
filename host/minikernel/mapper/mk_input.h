@@ -10,7 +10,12 @@ struct mk_input {
 	unsigned id, keyboard;
 	unsigned page, usage;
 	int value;
+	unsigned flags;		/* of a report: MK_INPUT_REL, MK_INPUT_ABS */
 };
+
+/* The values of UDI_X_INPUT_REL and UDI_X_INPUT_ABS. */
+#define MK_INPUT_REL 1
+#define MK_INPUT_ABS 2
 
 /* 1 for an event, 0 if empty, -1 if the stream lost events. */
 int mk_input_read(struct mk_input *event);

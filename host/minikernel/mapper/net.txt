@@ -107,4 +107,4 @@ compile_options \
 	-DNSRMAP_TX_REG_IDX=1 \
 	-DNSR_LINKUP_SECS=0 -DNSR_LINKUP_NSECS=0 \
 	-DTX_TIMER_REMV=1
-source_files netmap_mk.c netmap_mk.h
+source_files netmap_mk.c netmap_mk.h region_callback.h

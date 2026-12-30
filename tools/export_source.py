@@ -13,8 +13,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REF = "udiref-2001-09-30"
-DEMO_DRIVERS = ("common/sat", "virtio", "udi_ahci", "udi_em", "udi_vioblk", "udi_vionet",
-                "udi_xhci", "udi_ehci", "udi_uhci", "udi_usbd", "udi_umass", "udi_uhid")
+DEMO_DRIVERS = ("common/sat", "virtio", "udi_ahci", "udi_nvme", "udi_em",
+                "udi_vioblk", "udi_vionet", "udi_vioinput", "udi_viorng",
+                "udi_xhci", "udi_ehci", "udi_uhci", "udi_ohci", "udi_usbd", "udi_umass", "udi_uhid")
 DEMO_METAS = ("mgmt", "bridge", "network", "gio", "scsi", "usbhc", "usbdi", "input")
 
 
@@ -26,7 +27,7 @@ def selection(full):
         "host/minikernel/build.sh", "host/minikernel/run-qemu.sh",
         "host/minikernel/disk_image.py", "host/minikernel/mapper/net.txt",
         "host/minikernel/mapper/scsi.txt", "host/minikernel/mapper/input.txt",
-        "host/minikernel/run_usb.py",
+        "host/minikernel/mapper/rng.txt", "host/minikernel/run_qmp.py",
     }
     folders = ["host/minikernel", f"{REF}/pub_include", f"{REF}/env/common",
                f"{REF}/mapper/common/bridge", f"{REF}/mapper/common/net",

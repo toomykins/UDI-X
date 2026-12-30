@@ -16,9 +16,11 @@ source_files inputmap_mk.c mk_input.h
 region 0
 parent_bind_ops 1 0 1 1
 meta 1 udi_x_input
-message 101 USB keyboard
-message 102 USB mouse
-message 103 USB wheel mouse
+message 101 Keyboard
+message 102 Mouse
+message 103 Wheel mouse
+message 104 Absolute pointer with wheel
 device 101 1 input_kinds ubit32 1
 device 102 1 input_kinds ubit32 2
 device 103 1 input_kinds ubit32 6
+device 104 1 input_kinds ubit32 12

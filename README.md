@@ -4,10 +4,10 @@ UDI-X is a collection of portable C device drivers, a runtime and tools
 for the Uniform Driver Interface. It targets UDI 1.01 and adds experimental
 device interfaces for storage, networking, USB, display, input and more.
 
-**Experimental.** The public suite runs code from **19 of 54 packages**.
-Ten drivers run on both QEMU targets, one runs against a Linux NIC model
+**Experimental.** The public suite runs code from **23 of 54 packages**.
+Fourteen drivers run on both QEMU targets, one runs against a Linux NIC model
 and eight AC100 packages have driver fixtures or component tests. The
-remaining 35 packages have compile checks here. The [inventory](DRIVERS.md)
+remaining 31 packages have compile checks here. The [inventory](DRIVERS.md)
 lists earlier runs for all 54 packages, including hardware reports for 20.
 
 [Driver coverage](DRIVERS.md) · [Architecture](ARCHITECTURE.md) ·
@@ -27,14 +27,15 @@ cd udi-x
 make check
 ```
 
-The [minikernel](host/minikernel/README.md) boots four times in QEMU.
+The [minikernel](host/minikernel/README.md) boots nine times in QEMU.
 The first boot checks virtio block, AHCI, virtio network and Intel e1000.
-The next three exercise USB storage, keyboard and mouse through xHCI,
-EHCI and UHCI. Each controller has to handle removal and reconnection.
-Expect **35 guest checks** across four boots and four `RUN-QEMU` passes.
+Four USB boots exercise storage, keyboard and mouse hot-plug through
+xHCI, EHCI, UHCI and OHCI. The other four boots check two NVMe namespaces,
+virtio entropy transfers, a virtio keyboard and mouse, and a virtio tablet.
+Expect **70 guest checks** and nine `RUN-QEMU` passes per architecture.
 
 The launcher creates disposable SATA and virtio disks and verifies every
-sector after the guest writes to them. USB disk images stay read-only.
+sector after the guest writes to them. USB and NVMe images stay read-only.
 **Never attach a real disk or an image you want to keep.** No guest OS,
 root privileges, physical devices or additional OS checkout are needed.
 
@@ -56,7 +57,9 @@ has a separate build directory with one serial log per boot.
 
 | Command | Coverage | Additional host requirements |
 |---|---|---|
-| `make check-usb` or `make check-usb-rv64` | Run just the three USB boots on the selected architecture | Same as the corresponding kernel build |
+| `make check-usb` or `make check-usb-rv64` | Run the four USB boots on the selected architecture | Same as the corresponding kernel build |
+| `make check-virtio` or `make check-virtio-rv64` | Test all four virtio drivers in this tree | Same as the corresponding kernel build |
+| `make check-nvme` or `make check-nvme-rv64` | Read two NVMe namespaces and verify both disk images | Same as the corresponding kernel build |
 | `make usb-models` | Test six simulated USB controllers and peripherals in isolation | GCC or Clang with ASan and UBSan |
 | `make drivers` | Check the inventory, draft interface versions and layouts, then compile default drivers and their variants for x86-64 and i686 | GCC with 32-bit target support |
 | `make components` | Test the USB mouse parser, all eight AC100 packages and shared GPIO | GCC, Clang with ARM support, ASan and UBSan |

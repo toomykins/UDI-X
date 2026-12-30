@@ -1,17 +1,17 @@
 # UDI-X driver coverage
 
 This tree has **54 driver packages** and 9 additional property files.
-The public suite runs code from **19 packages**. The scope ranges from
+The public suite runs code from **23 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
 | Public suite | Packages |
 |---|---:|
-| QEMU on two architectures | 10 |
+| QEMU on two architectures | 14 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
 | Component test | 3 |
-| Compile only | 35 |
+| Compile only | 31 |
 
 ## How to read the tables
 
@@ -34,8 +34,10 @@ interfaces refer to that manifest. Tests may exercise a different profile.
 
 * **QEMU × 2** runs the same driver on x86-64 and RV64 with `make check`
   and `make check-rv64`. Each target exercises disk I/O, network packets,
-  USB enumeration, input and hot-plug. Use `make check-usb` and
-  `make check-usb-rv64` to run just the three USB controller boots.
+  input reports, entropy transfers and USB hot-plug. For a subset use
+  `make check-usb`, `make check-nvme` or `make check-virtio`. Append
+  `-rv64` to any of these targets for RISC-V. See the
+  [minikernel tests](host/minikernel/README.md) for the scope of each check.
 * **Linux mock** uses `make mock` to run a UDI driver against a NIC model.
 * **UDI fixture** uses a [synchronous test host](tests/ac100/host.c) to call
   driver entry points with modeled registers or USB transfers. Run
@@ -60,7 +62,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_ahci`](drivers/udi_ahci/udiprops.txt) · [notes](drivers/udi_ahci/PROVENANCE.md)<br>AHCI SATA host adapter | **QEMU × 2** | QEMU SATA disk I/O | — | — |
 | [`udi_ata`](drivers/udi_ata/udiprops.txt) · [notes](drivers/udi_ata/PROVENANCE.md)<br>PCI IDE ATA/ATAPI host adapter | **Compile only** | Model ATA and ATAPI reads | 901 SSD reads | — |
 | [`udi_blkpart`](drivers/udi_blkpart/udiprops.txt)<br>Partition component (MBR, GPT) | **Compile only** | QEMU USB disk partitions | — | `udi_x_blk` |
-| [`udi_nvme`](drivers/udi_nvme/udiprops.txt) · [notes](drivers/udi_nvme/PROVENANCE.md)<br>NVM Express controller (PCIe) | **Compile only** | QEMU two namespaces and read-only I/O | — | — |
+| [`udi_nvme`](drivers/udi_nvme/udiprops.txt) · [notes](drivers/udi_nvme/PROVENANCE.md)<br>NVM Express controller (PCIe) | **QEMU × 2** | QEMU two namespaces and read-only I/O | — | — |
 | [`udi_ramdisk`](drivers/udi_ramdisk/udiprops.txt)<br>RAM disk (udi_x_blk test provider) | **Compile only** | Model block I/O round trips | — | `udi_x_blk` |
 | [`udi_sd`](drivers/udi_sd/udiprops.txt)<br>SCSI disk (udi_x_blk provider) | **Compile only** | QEMU USB disk reads and flushes | — | `udi_x_blk` |
 | [`udi_sdhci`](drivers/udi_sdhci/udiprops.txt) · [notes](drivers/udi_sdhci/PROVENANCE.md)<br>SD Host Controller (SDHCI) | **Compile only** | QEMU PCI SDSC and SDHC | AC100 1-bit and 8-bit eMMC reads | `udi_x_mmc` |
@@ -89,7 +91,7 @@ Draft interfaces can change. Each package remains experimental.
 |---|---|---|---|---|
 | [`udi_dwc2`](drivers/udi_dwc2/udiprops.txt) · [notes](drivers/udi_dwc2/PROVENANCE.md)<br>Synopsys DWC2 USB host controller driver | **Compile only** | QEMU Raspberry Pi USB | — | `udi_usbhc` |
 | [`udi_ehci`](drivers/udi_ehci/udiprops.txt)<br>Intel EHCI USB 2.0 host controller driver | **QEMU × 2** | QEMU Orange Pi disk and keyboard | 901 BIOS handoff and AC100 hub, camera and mouse transfers | `udi_usbhc` |
-| [`udi_ohci`](drivers/udi_ohci/udiprops.txt) · [notes](drivers/udi_ohci/PROVENANCE.md)<br>OpenHCI USB host controller driver | **Compile only** | QEMU Orange Pi interrupts and polling | — | `udi_usbhc` |
+| [`udi_ohci`](drivers/udi_ohci/udiprops.txt) · [notes](drivers/udi_ohci/PROVENANCE.md)<br>OpenHCI USB host controller driver | **QEMU × 2** | QEMU Orange Pi interrupts and polling | — | `udi_usbhc` |
 | [`udi_uhci`](drivers/udi_uhci/udiprops.txt) · [notes](drivers/udi_uhci/PROVENANCE.md)<br>Intel UHCI USB host controller driver | **QEMU × 2** | Model hub and replug | 901 USB storage path | `udi_usbhc` |
 | [`udi_uhid`](drivers/udi_uhid/udiprops.txt) · [notes](drivers/udi_uhid/PROVENANCE.md)<br>USB HID boot keyboard and mouse | **QEMU × 2** | Model keyboard and mouse | AC100 mouse wheel in both directions | `udi_usbdi`, `udi_x_input` |
 | [`udi_umass`](drivers/udi_umass/udiprops.txt) · [notes](drivers/udi_umass/PROVENANCE.md)<br>USB mass storage (Bulk-Only Transport) | **QEMU × 2** | QEMU USB disk I/O | 901 USB stick and card reader reads | `udi_usbdi` |
@@ -106,7 +108,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_gma950`](drivers/udi_gma950/udiprops.txt) · [notes](drivers/udi_gma950/PROVENANCE.md)<br>Intel GMA 950 display (945G/GM/GSE) | **Compile only** | Model display modes | 901 internal display | `udi_x_display` |
 | [`udi_hda`](drivers/udi_hda/udiprops.txt)<br>Intel High Definition Audio driver | **Compile only** | QEMU ICH6 duplex and ICH9 output | — | `udi_x_audio` |
 | [`udi_i8042`](drivers/udi_i8042/udiprops.txt) · [notes](drivers/udi_i8042/PROVENANCE.md)<br>PC keyboard controller with PS/2 keyboard and mouse | **Compile only** | Model PS/2 input | 901 keyboard | `udi_x_input` |
-| [`udi_vioinput`](drivers/udi_vioinput/udiprops.txt)<br>virtio input device driver | **Compile only** | QEMU keyboard, mouse and tablet | — | `udi_x_input` |
+| [`udi_vioinput`](drivers/udi_vioinput/udiprops.txt)<br>virtio input device driver | **QEMU × 2** | QEMU keyboard, mouse and tablet | — | `udi_x_input` |
 
 ## Platform, serial and time
 
@@ -122,7 +124,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_sunxi_rtc`](drivers/udi_sunxi_rtc/udiprops.txt) · [notes](drivers/udi_sunxi_rtc/PROVENANCE.md)<br>Allwinner A31/H3 real-time clock | **Compile only** | QEMU H3 clock reads | — | `udi_x_rtc` |
 | [`udi_sunxi_wdt`](drivers/udi_sunxi_wdt/udiprops.txt) · [notes](drivers/udi_sunxi_wdt/PROVENANCE.md)<br>Allwinner A31/H3 watchdog | **Compile only** | QEMU H3 watchdog reset | — | `udi_x_wdt` |
 | [`udi_uart16550`](drivers/udi_uart16550/udiprops.txt) · [notes](drivers/udi_uart16550/PROVENANCE.md)<br>PC serial port (16550 family) | **Compile only** | Model UART I/O | — | `udi_x_serial` |
-| [`udi_viorng`](drivers/udi_viorng/udiprops.txt)<br>virtio entropy device driver | **Compile only** | QEMU entropy reads | — | — |
+| [`udi_viorng`](drivers/udi_viorng/udiprops.txt)<br>virtio entropy device driver | **QEMU × 2** | QEMU entropy reads | — | — |
 
 ## AC100 development packages
 

@@ -15,7 +15,9 @@ Use the supplied QEMU launcher with its disposable disks.
 |---|---|
 | Portable driver or interface | `make drivers` |
 | Runtime, storage, network or minikernel | `make check` and `make check-rv64` |
-| USB hot-plug or input | `make check-usb` and `make check-usb-rv64` |
+| Virtio block, network, RNG or input | `make check-virtio` and `make check-virtio-rv64` |
+| NVMe | `make check-nvme` and `make check-nvme-rv64` |
+| USB hot-plug or HID | `make check-usb` and `make check-usb-rv64` |
 | USB device model | `make usb-models` and `make usb-models CC=clang` |
 | AC100 component or USB mouse parser | `make components` |
 | Linux host or NIC model | `make mock` |
