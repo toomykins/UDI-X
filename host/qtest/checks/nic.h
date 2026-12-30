@@ -79,7 +79,7 @@ static inline void nic_send(const char *link, const uint8_t *to, unsigned size, 
 /* The next frame that the driver delivers is this one. */
 static inline bool nic_in(const uint8_t *to, unsigned size, unsigned number, unsigned quirks)
 {
-	uint8_t f[NIC_MAX], got[2048];
+	uint8_t f[NIC_MAX], got[2048] = { 0 };
 	int n = nic_take(got, sizeof got, 1000);
 
 	nic_frame(f, to, nic_peer, size, number);

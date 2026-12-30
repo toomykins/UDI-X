@@ -49,7 +49,9 @@ static void expect_event(const char *reason)
 {
 	const char *event = qt_qmp_event("SHUTDOWN");
 
-	qt_check(event && strstr(event, reason), "the machine stops: %s", event ? event : "no event");
+	/* The event has the time of day in it. Print it only if it is wrong. */
+	if (!qt_check(event && strstr(event, reason), "the machine stops: %s", reason))
+		qt_log("%s", event ? event : "no event");
 }
 
 static void qmp_pause(void)

@@ -110,8 +110,8 @@ static void card(void)
 	/* One CRC error is repaired by a repeat, or else reported. */
 	qt_inject("mmc0", 0, RINT, CRC, 1);
 	n = mk_block_read(0, 4096, 8, got);
-	qt_check(!qt_injections_left() && (n < 0 || !memcmp(got, want, 8 * BLOCK)), "a CRC error gives no wrong data (%d)",
-		 n);
+	qt_check(!qt_injections_left() && (n < 0 || (n == 8 && !memcmp(got, want, 8 * BLOCK))),
+		 "a CRC error gives no wrong data (%d)", n);
 	qt_check(reads(4096, 8, want), "the next read works");
 	qt_inject("mmc0", 0, RINT, CRC, ~0u);
 	n = mk_block_read(0, 4096, 8, got);
