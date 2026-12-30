@@ -50,16 +50,10 @@ def selection(full):
         "Makefile", "tools/gen_sprops.py", f"{REF}/tools/copyrights/msgs/udi_reference",
         "host/minikernel/build.sh", "host/minikernel/run-qemu.sh",
         "host/minikernel/disk_image.py", "host/minikernel/hda_wave.py",
-        "host/minikernel/mapper/audio.txt", "host/minikernel/mapper/blk.txt",
-        "host/minikernel/mapper/display.txt", "host/minikernel/mapper/input.txt",
-        "host/minikernel/mapper/net.txt", "host/minikernel/mapper/rng.txt",
-        "host/minikernel/mapper/rtc.txt", "host/minikernel/mapper/scsi.txt",
-        "host/minikernel/mapper/scsi_cd.txt", "host/minikernel/mapper/serial.txt",
         "host/minikernel/partition_image.py", "host/minikernel/run_display.py",
         "host/minikernel/run_qmp.py", "host/minikernel/run_serial.py",
         "host/minikernel/sparse_image.py", "host/minikernel/drive_group.py",
         "host/minikernel/groups.awk", "host/minikernel/rules.awk", "host/minikernel/run-group.sh",
-        "host/minikernel/mapper/gio.txt",
     }
     folders = ["host/minikernel", f"{REF}/pub_include", f"{REF}/env/common",
                f"{REF}/mapper/common/bridge", f"{REF}/mapper/common/net",
@@ -103,7 +97,8 @@ def selection(full):
             if (name.startswith(GROUPS + "/") and "__pycache__" not in path.parts or
                     path.suffix in (".h", ".c", ".S") or
                     path.name in ("PROVENANCE.md", "udiprops.txt", "kernel.ld") or
-                    (name.startswith("drivers/") and path.suffix == ".txt") or
+                    path.suffix == ".txt" and
+                    name.startswith(("drivers/", "host/minikernel/mapper/")) or
                     name == "drivers/udi_ehci/TEGRA.md"):
                 files.add(name)
     return files
