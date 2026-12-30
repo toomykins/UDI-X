@@ -248,7 +248,9 @@
 
 /*
  * Entry labels:
- *   1  service: gone check, ICR = RIS, drain RX (UARTDR words at M_RX,
+ *   1  service: gone check, ICR = RIS except RX and RT (reading the
+ *      FIFO clears those; cleared by hand they would stay away if the
+ *      drain stops at its limit), drain RX (UARTDR words at M_RX,
  *      count M_RXN), RSR to M_RSR (ECR if non-zero), write up to M_TXN
  *      bytes from M_TX while TXFF is clear (M_TXDONE says how many),
  *      UARTFR to M_FR, IMSC = M_IMSC
@@ -269,6 +271,7 @@ static udi_pio_trans_t pl_list[] = {
 	MOV(R2, R1), SHR(R2, FR_RSVD_SHIFT),
 	SKIPZ(R2), BR(19),			/* reserved bits: gone */
 	IN(R1, R_RIS), STM(R1, M_RIS),
+	ANDI(R1, INT_ALL & ~(INT_RX | INT_RT)),
 	OUT(R1, R_ICR),				/* clear what is latched */
 	IMM(R4, 0),				/* characters */
 	IMM(R5, P_RXMAX),
