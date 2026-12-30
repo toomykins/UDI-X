@@ -1,0 +1,6 @@
+# The format is in ../README.md.
+archs     x86_64 rv64 arm64
+variants  capture faults
+package   udi_viosnd
+category  Display, sound and input
+history   QEMU playback, capture and faults
