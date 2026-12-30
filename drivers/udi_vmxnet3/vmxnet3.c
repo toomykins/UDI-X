@@ -1813,7 +1813,8 @@ nd_ctrl_req(udi_nic_ctrl_cb_t *cb)
 		break;
 	}
 	udi_nsr_ctrl_ack(cb, st);
-	if (st == UDI_OK && rd->enabled)
+	/* also while an enable request runs, which may be past the filters */
+	if (st == UDI_OK)
 		request(rd, REQ_FILTER);
 }
 
