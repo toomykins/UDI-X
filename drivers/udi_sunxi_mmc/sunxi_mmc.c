@@ -1,8 +1,8 @@
 /*
  * drivers/udi_sunxi_mmc/sunxi_mmc.c -- UDI driver for the Allwinner
- * SD/MMC host controller ("sunxi-mmc": A10, A13, A20 and the H3, whose
- * device tree calls its MMC0..2 "allwinner,sun7i-a20-mmc"), as a
- * udi_x_mmc provider (meta/mmc/udi_x_mmc.h, 0.9 draft).  First target:
+ * SD/MMC host controller ("sunxi-mmc": A10, A13, A20, the H3, whose
+ * device tree calls its MMC0..2 "allwinner,sun7i-a20-mmc", and the A64 and
+ * R40), as a udi_x_mmc provider (meta/mmc/udi_x_mmc.h, 0.9 draft).  First target:
  * the H3 MMC0 (microSD slot) of the Orange Pi PC, QEMU `orangepi-pc'.
  *
  * Parent: the platform bus (meta/platform/udi_x_platform.h): register
@@ -38,6 +38,8 @@
  *   clock).  Open item: on real boards the platform must leave CLK_MMC0
  *   enabled at a known rate (and the attribute is the first `clocks'
  *   entry, "ahb", on sunxi nodes: the bus must report the "mmc" one).
+ * - A64 and R40 ("new timing" mode, see s_timing()).  The delay chain is
+ *   set to zero, as NetBSD does, and not tuned: at most 50 MHz.
  * - Card detect.  Neither BSD driver uses the RINT card insert/remove
  *   bits (30/31; defined in NetBSD's header but never unmasked) nor
  *   documents their wiring: both use the board's cd-gpios (H3 boards:
@@ -426,6 +428,7 @@ typedef struct sx_rdata {
 	udi_ubit32_t	mod_hz;		/* module clock */
 	udi_boolean_t	mod_assumed;
 	udi_ubit32_t	fifo_off;
+	udi_boolean_t	a64;		/* new timings, DATA0 mask */
 	udi_ubit32_t	reg_size;
 	udi_boolean_t	use_dma;
 	char		compat[40];
@@ -674,12 +677,34 @@ eng_run(sx_rdata_t *rd, udi_ubit32_t poll_ms, int next_ph)
 	udi_pio_trans(eng_trans_done, rd->eng_gcb, rd->pio, 0, NULL, rd->vm);
 }
 
-/* update clock: CMD START | UPCLK_ONLY | WAIT_PRE_OVER, START clears */
+/*
+ * Set CLKCR and update the card clock: CMD START | UPCLK_ONLY |
+ * WAIT_PRE_OVER, START clears.  The A64's controller waits for a card that
+ * holds DATA0 low before it changes the clock, and a card without a clock
+ * never lets go: DATA0 is masked meanwhile.
+ */
 static void
-s_upclk(sx_rdata_t *rd)
+s_upclk(sx_rdata_t *rd, udi_ubit32_t clkcr)
 {
+	W32(rd, SUNXI_MMC_CLKCR, clkcr |
+	    (rd->a64 ? SUNXI_MMC_CLKCR_MASK_DATA0 : 0));
 	W32(rd, SUNXI_MMC_CMD, SX_UPCLK);
 	POLL(rd, SUNXI_MMC_CMD, SUNXI_MMC_CMD_START, 0);
+	if (rd->a64)
+		W32(rd, SUNXI_MMC_CLKCR, clkcr);
+}
+
+/*
+ * The A64's sample point comes from the controller ("new timing" mode and
+ * its delay chain), not from the clock phases in the CCU.
+ */
+static void
+s_timing(sx_rdata_t *rd)
+{
+	if (!rd->a64)
+		return;
+	RMW(rd, SUNXI_MMC_NTSR, 0xFFFFFFFFUL, SUNXI_MMC_NTSR_MODE_SELECT);
+	W32(rd, SUNXI_MMC_SAMP_DL, SUNXI_MMC_SAMP_DL_SW_EN);
 }
 
 /* the whole controller: soft reset, then every register we own */
@@ -697,9 +722,11 @@ s_reinit(sx_rdata_t *rd)
 	W32(rd, SUNXI_MMC_GCTRL, rd->gctl);
 	W32(rd, SUNXI_MMC_FTRGLEVEL, SUNXI_MMC_FTRGLEVEL_A20);
 	W32(rd, SUNXI_MMC_WIDTH, rd->width_reg);
-	W32(rd, SUNXI_MMC_CLKCR, rd->clkcr);
+	s_timing(rd);
 	if (rd->clkcr & SUNXI_MMC_CLKCR_CARDCLKON)
-		s_upclk(rd);
+		s_upclk(rd, rd->clkcr);
+	else
+		W32(rd, SUNXI_MMC_CLKCR, rd->clkcr);
 	rd->imask = rd->idie = 0;
 }
 
@@ -1410,7 +1437,7 @@ c_step(sx_rdata_t *rd)
 		    SUNXI_MMC_GCTRL_FIFORESET);
 		POLL(rd, SUNXI_MMC_GCTRL, SUNXI_MMC_GCTRL_RESET, 0);
 		if (rd->clkcr & SUNXI_MMC_CLKCR_CARDCLKON)
-			s_upclk(rd);
+			s_upclk(rd, rd->clkcr);
 		W32(rd, SUNXI_MMC_RINT, 0xFFFFFFFFUL);
 		W32(rd, SUNXI_MMC_IDST, 0x3FF);
 		rd->imask = rd->idie = 0;
@@ -1506,11 +1533,8 @@ c_step(sx_rdata_t *rd)
 static void
 s_clock_off(sx_rdata_t *rd)
 {
-	if (rd->clkcr & SUNXI_MMC_CLKCR_CARDCLKON) {
-		W32(rd, SUNXI_MMC_CLKCR, rd->clkcr &
-		    ~SUNXI_MMC_CLKCR_CARDCLKON);
-		s_upclk(rd);
-	}
+	if (rd->clkcr & SUNXI_MMC_CLKCR_CARDCLKON)
+		s_upclk(rd, rd->clkcr & ~SUNXI_MMC_CLKCR_CARDCLKON);
 }
 
 static void
@@ -1568,11 +1592,9 @@ ios_start(sx_rdata_t *rd, udi_x_mmc_ios_cb_t *cb)
 	if (rd->n_clkcr != rd->clkcr) {
 		s_clock_off(rd);
 		if (hz != 0) {
-			W32(rd, SUNXI_MMC_CLKCR, rd->n_clkcr &
-			    ~SUNXI_MMC_CLKCR_CARDCLKON);
-			s_upclk(rd);
-			W32(rd, SUNXI_MMC_CLKCR, rd->n_clkcr);
-			s_upclk(rd);
+			s_timing(rd);
+			s_upclk(rd, rd->n_clkcr & ~SUNXI_MMC_CLKCR_CARDCLKON);
+			s_upclk(rd, rd->n_clkcr);
 		}
 	}
 	eng_run(rd, 1000, PH_IOS_W);
@@ -2159,6 +2181,11 @@ bind_attr_got(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t len)
 	rd->fifo_off = (udi_strcmp(rd->compat, "allwinner,sun4i-a10-mmc") == 0 ||
 			udi_strcmp(rd->compat, "allwinner,sun5i-a13-mmc") == 0) ?
 		SUNXI_MMC_FIFO_A10 : SUNXI_A20_FIFO;
+	if (udi_strcmp(rd->compat, "allwinner,sun50i-a64-mmc") == 0 ||
+	    udi_strcmp(rd->compat, "allwinner,sun8i-r40-mmc") == 0) {
+		rd->a64 = TRUE;
+		rd->fifo_off = SUNXI_MMC_FIFO_A31;
+	}
 	if (f_min(rd) > 400000UL) {
 		udi_debug_printf("sunxi: module clock %u Hz: lowest card "
 				 "clock %u Hz > 400 kHz\n",

@@ -1,9 +1,9 @@
 # drivers/udi_sunxi_mmc: provenance
 
-Allwinner SD/MMC host controller (A10/A13/A20/H3 generation), a UDI
+Allwinner SD/MMC host controller (A10/A13/A20/H3 generation, A64 and R40), a UDI
 udi_bridge child on the platform bus and a udi_x_mmc (0.9 draft) provider.
 
-## Upstream sources (BSD/ISC; no GPL code was read or used)
+## Upstream sources (BSD/ISC; no GPL code was used)
 
 | upstream | file | revision | licence |
 |---|---|---|---|
@@ -24,6 +24,11 @@ Fetched 2026-12-15 from raw.githubusercontent.com.
   - the host reset sequence (`sunxi_mmc_host_reset`);
   - the "update clock" command and the card clock gate/divider sequence
     (`sunxi_mmc_update_clock`, `sunxi_mmc_bus_clock`);
+  - for the A64 and R40, the new timing mode, the delay register and the
+    DATA0 mask around a clock update (`sunxi_mmc_bus_clock`, rev 1.52 of
+    2026).  NetBSD tests the mask with the wrong constant
+    (`flags & SUNXI_MMC_CLKCR_MASK_DATA0`), so it never sets it; this
+    driver does what the configuration table there says;
   - the bus width values (`sunxi_mmc_bus_width`);
   - the CMD register flags per response type, SEND_INIT_SEQ for CMD0, the
     BLKSZ/BYTECNT, the interrupt mask (the auto-stop bit is not used:
@@ -55,11 +60,16 @@ timers, the CMD23/CMD12 handling for the metalanguage, the busy wait on
 STATUS bit 9, the validation and status mapping in `udi_x_mmc.h`.
 
 The Allwinner H3 user manual's SD/MMC chapter is the specification the
-BSD drivers implement; QEMU's model (hw/sd/allwinner-sdhost.c) was not
-read: it is the test oracle.
+BSD drivers implement. The A10 to H3 part was written without reading QEMU's
+model (hw/sd/allwinner-sdhost.c), the test oracle. For the A64 part the
+model's register list and Linux's `sunxi-mmc.c` and `sun8i-r40.dtsi` were
+read for facts: that the DATA0 mask goes with the clock update, and that
+the R40's MMC0, 1 and 3 are A64 controllers.
 
 ## Public test
 
 `make check-qtest GROUP=sunxi-mmc` runs this driver against the model of QEMU 8.2.2.
 Its [README](../../tests/qtest/sunxi-mmc/README.md) lists the checks and what the model
-leaves out.
+leaves out. The boards are `orangepi-pc` (`allwinner,sun7i-a20-mmc`), `cubieboard`
+(`allwinner,sun4i-a10-mmc`) and `bpim2u` (`allwinner,sun8i-r40-mmc`). Not run on hardware
+or in the public tests: the A13 and A64 strings, and `-DSUNXI_FORCE_PIO`.

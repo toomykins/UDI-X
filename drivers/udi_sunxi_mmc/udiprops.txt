@@ -1,15 +1,16 @@
 #
 # drivers/udi_sunxi_mmc/udiprops.txt -- Allwinner SD/MMC host controller
-# (A10/A13/A20/H3 generation): a udi_bridge child on the platform bus
+# (A10/A13/A20/H3 generation, A64 and R40): a udi_bridge child on the platform bus
 # (meta/platform/udi_x_platform.h: register set 0 = reg[0], interrupt 0)
 # and a udi_x_mmc provider (meta/mmc, 0.9 draft) with one slot child.
 #
 # The H3 device tree names MMC0..2 "allwinner,sun7i-a20-mmc".  The A10
 # and A13 strings use the same register map and the same programming
-# here (the driver never uses the A83T/A64 "new timing" mode, which the
-# A10 lacks); they differ in the FIFO offset (0x100, used only with
+# here (the driver uses the "new timing" mode on the A64 and R40 only);
+# they differ in the FIFO offset (0x100, used only with
 # -DSUNXI_FORCE_PIO) and in the per-descriptor limit (8 KiB on A10,
-# more than our 4 KiB pages either way).
+# more than our 4 KiB pages either way).  The eMMC controllers of the A64
+# and R40 (MMC2, "-emmc") differ and are not listed.
 #
 # Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
 #
@@ -36,6 +37,10 @@ message 102 Allwinner A10 SD/MMC controller (allwinner,sun4i-a10-mmc)
 device 102 1 bus_type string platform compatible string allwinner,sun4i-a10-mmc
 message 103 Allwinner A13 SD/MMC controller (allwinner,sun5i-a13-mmc)
 device 103 1 bus_type string platform compatible string allwinner,sun5i-a13-mmc
+message 104 Allwinner A64 SD/MMC controller (allwinner,sun50i-a64-mmc)
+device 104 1 bus_type string platform compatible string allwinner,sun50i-a64-mmc
+message 105 Allwinner R40 SD/MMC controller (allwinner,sun8i-r40-mmc)
+device 105 1 bus_type string platform compatible string allwinner,sun8i-r40-mmc
 module udi_sunxi_mmc
 region 0
 source_files sunxi_mmc.c sunxi_mmc_reg.h
