@@ -168,10 +168,10 @@ class Guest:
             raise RuntimeError(text)
 
     def connect(self, name, timeout=10):
-        """The Unix socket $RUN/<name> of a -chardev socket,server=on,wait=off."""
+        """The Unix socket <name> of a -chardev socket,server=on,wait=off."""
         sock = socket.socket(socket.AF_UNIX)
         sock.settimeout(timeout)
-        sock.connect(str(self.run / name))
+        sock.connect(name)  # QEMU and this script run in $RUN
         return sock
 
 

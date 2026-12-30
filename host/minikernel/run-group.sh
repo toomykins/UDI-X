@@ -10,7 +10,7 @@ G=$HERE/groups/$GROUP
 ARCH=${MK_ARCH:-x86_64}
 
 die() { echo "$*" >&2; exit 2; }
-field() { sed -n "s/^$1[[:space:]]\{1,\}//p" "$G/coverage"; }
+field() { sed -n "s/#.*//; s/^$1[[:space:]]\{1,\}//p" "$G/coverage"; }
 case " $(field archs) " in *" $ARCH "*) ;; *) die "group $GROUP does not support $ARCH" ;; esac
 [ -z "$VARIANT" ] || case " $(field variants) " in
   *" $VARIANT "*) ;; *) die "group $GROUP has no variant '$VARIANT'" ;; esac
@@ -20,8 +20,14 @@ case " $(field archs) " in *" $ARCH "*) ;; *) die "group $GROUP does not support
 IMAGE=$OUT/mk${MK_ONLY:++$MK_ONLY}.${IMAGE##*.}
 [ "$(cat "$OUT/status${MK_ONLY:++$MK_ONLY}" 2>/dev/null)" = ok ] || "$HERE/build.sh"
 
+OUT=$(cd "$OUT" && pwd)
+IMAGE=$OUT/${IMAGE##*/}
 RUN=$OUT/run-$SET
-mkdir -p "$RUN"
+# Two runs of one boot take turns. A run starts with an empty directory, so
+# that verify() cannot take an earlier run's output for its own.
+if command -v flock >/dev/null 2>&1; then exec 8>"$RUN.lock"; flock 8; fi
+rm -rf "$RUN"
+mkdir "$RUN"
 : > "$RUN/boot.log"
 export TMPDIR="$RUN"			# for snapshot=on
 rc=0
@@ -68,11 +74,15 @@ FW="-fw_cfg name=opt/org.udi-x/group,string=$GROUP"
 # shellcheck disable=SC2086
 set -- "$@" $OPTIONS -net none $FW $DEV -kernel "$IMAGE"
 QRC=0
-if [ -n "$DRIVE" ]; then
-  timeout "${MK_TIMEOUT:-120}" python3 -I "$HERE/drive_group.py" run "$G/$DRIVE" "$RUN" "$VARIANT" "$@" || QRC=$?
-else
-  timeout "${MK_TIMEOUT:-120}" "$@" -serial file:"$RUN/boot.log" || QRC=$?
-fi
+# From $RUN, because the full path can be too long for a Unix socket.
+(
+  cd "$RUN"
+  if [ -n "$DRIVE" ]; then
+    timeout "${MK_TIMEOUT:-120}" python3 -I "$HERE/drive_group.py" run "$G/$DRIVE" "$RUN" "$VARIANT" "$@"
+  else
+    timeout "${MK_TIMEOUT:-120}" "$@" -serial file:"$RUN/boot.log"
+  fi
+) || QRC=$?
 cat "$RUN/boot.log"
 tr -d '\r' < "$RUN/boot.log" > "$RUN/log"
 [ -s "$RUN/log" ] || fail "no guest log"
