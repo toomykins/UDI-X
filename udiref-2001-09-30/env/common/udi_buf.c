@@ -1357,6 +1357,13 @@ udi_buf_write(udi_buf_write_call_t *callback,
 			buf_size += extra;
 			_dst_buf->buf_size = buf_size;
 			dst_len += extra;
+			/*
+			 * The write fills them, so they count as real memory.
+			 * Else udi_buf_read takes a read that starts there
+			 * for one past the end and returns filler bytes.
+			 */
+			if (tot_size < buf_size)
+				tot_size = buf_size;
 		}
 	}
 
