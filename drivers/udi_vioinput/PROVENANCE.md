@@ -13,13 +13,14 @@ No code was taken from Linux or QEMU.
 
 ## Tested
 
-With QEMU 8.2.2 on x86-64, RV64 and AArch64:
+With QEMU 8.2.2, in guests on x86-64, RV64 and AArch64, except for the last line:
 
 | Device | Test |
 |---|---|
 | `virtio-keyboard-pci`, `virtio-mouse-pci` | `make check-virtio`, boot `vioinput` |
 | `virtio-tablet-pci` | `make check-virtio`, boot `viotablet` |
 | `virtio-multitouch-pci`, with and without the event index | [`make check-viomultitouch`](../../host/minikernel/groups/viomultitouch/README.md) |
+| `virtio-multitouch-device` on virtio-MMIO, register versions 1 and 2 | `make check-qtest GROUP=viomultitouch`, on Arm `virt` without a guest |
 
 ## Limitations
 
@@ -36,7 +37,8 @@ With QEMU 8.2.2 on x86-64, RV64 and AArch64:
   of other ranges is untested. So are more than 11 slots.
 - `UDI_X_INPUT_DROPPED` means that two reports were merged, or that the device
   sent `SYN_DROPPED`, which QEMU does not.
-- The virtio-MMIO matches in `udiprops.txt` have no test in this tree.
+- On virtio-MMIO only touch is tested. No test covers a slot that is empty or
+  has another device, which the first MMIO match line also finds.
 - Suspend and resume are acknowledged but do nothing.
 
 ## Open question

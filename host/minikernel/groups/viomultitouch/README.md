@@ -40,6 +40,6 @@ x86-64. The other machines have PCI Express in every boot. In the `wrong` boot
 `drive.py` moves one finger to another place than it says, and the guest must
 report exactly that.
 
-`virtio-multitouch-device`, the same device on a virtio-MMIO bus, is not
-tested. The minikernel has no such bus. In the PCI card it is the part behind
-the PCI transport.
+`virtio-multitouch-device`, the same device on a virtio-MMIO bus, has a test
+for the qtest host in the full source: `make check-qtest GROUP=viomultitouch`.
+The minikernel has no such bus.
