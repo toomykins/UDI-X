@@ -78,7 +78,7 @@
 #define CU_TICKS	4	/* a list may take this long */
 #define RETRY_TICKS	4	/* between resets of a dead chip */
 
-/* ---- PIO ------------------------------------------------------------------- */
+/* ---- PIO --------------------------------------------------------------- */
 
 /* words of the trans memory */
 #define M_ARG		0	/* in: pointer, EEPROM bits or MDI command */
@@ -268,7 +268,7 @@ static udi_pio_trans_t cfg_list[] = {
 
 #define NELEM(a)	(sizeof (a) / sizeof ((a)[0]))
 
-/* ---- state ------------------------------------------------------------------- */
+/* ---- state ------------------------------------------------------------- */
 
 typedef struct {
 	udi_dma_handle_t dmah;
@@ -363,7 +363,7 @@ static void leave(rdata_t *rd);
 static void bind_fail(rdata_t *rd, const char *why, udi_status_t st);
 static void bind_pages(rdata_t *rd);
 
-/* ---- shared memory ---------------------------------------------------------------- */
+/* ---- shared memory ----------------------------------------------------- */
 
 typedef volatile udi_ubit8_t vbyte_t;
 
@@ -419,7 +419,7 @@ slot_barrier(rdata_t *rd, int s)
 	udi_dma_mem_barrier(rd->page[SLOT_PAGE(s)].dmah);
 }
 
-/* ---- running a trans ------------------------------------------------------------------ */
+/* ---- running a trans --------------------------------------------------- */
 
 static void io_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st,
 		    udi_ubit16_t result);
@@ -460,7 +460,7 @@ read_phy(rdata_t *rd, int what, udi_ubit32_t reg)
 	io(rd, what, L_MDI);
 }
 
-/* ---- transmit ---------------------------------------------------------------------------- */
+/* ---- transmit ---------------------------------------------------------- */
 
 /* Control blocks go back to the NSR, or stay here while it is disabled. */
 static void
@@ -579,7 +579,7 @@ start_tx(rdata_t *rd)
 		CUS_ACTIVE, 100);
 }
 
-/* ---- the setup list -------------------------------------------------------------------------- */
+/* ---- the setup list ---------------------------------------------------- */
 
 static void
 start_setup(rdata_t *rd)
@@ -669,7 +669,7 @@ cu_check(rdata_t *rd)
 	tx_release(rd, n);
 }
 
-/* ---- receive ------------------------------------------------------------------------------------ */
+/* ---- receive ----------------------------------------------------------- */
 
 /* An empty ring. Only while the chip is quiet and nothing is being copied. */
 static void
@@ -819,7 +819,7 @@ start_ru(rdata_t *rd)
 	return FALSE;
 }
 
-/* ---- link ------------------------------------------------------------------------------------------ */
+/* ---- link -------------------------------------------------------------- */
 
 static void
 status_cb_got(udi_cb_t *gcb, udi_cb_t *new_cb)
@@ -913,7 +913,7 @@ link_next(rdata_t *rd, udi_ubit32_t v)
 	link_set(rd, up);		/* may get as far as pump() */
 }
 
-/* ---- counters ----------------------------------------------------------------------------------------- */
+/* ---- counters ---------------------------------------------------------- */
 
 #define STAT(n)		((vbyte_t *)rd->page[0].va + AT_STATS + 4 * (n))
 
@@ -940,7 +940,7 @@ start_stats(rdata_t *rd)
 	command(rd, IO_STATS, CMD_STATS, 0, 0, 100);
 }
 
-/* ---- the engine ------------------------------------------------------------------------------------------- */
+/* ---- the engine -------------------------------------------------------- */
 
 static void
 chip_fault(rdata_t *rd, const char *why)
@@ -1178,7 +1178,7 @@ tick(void *context, udi_ubit32_t missed)
 	pump(rd);
 }
 
-/* ---- interrupts ---------------------------------------------------------------------------------------------- */
+/* ---- interrupts -------------------------------------------------------- */
 
 static void
 channel_event_ind(udi_channel_event_cb_t *cb)
@@ -1204,7 +1204,7 @@ intr_event_ind(udi_intr_event_cb_t *cb, udi_ubit8_t flags)
 	pump(rd);
 }
 
-/* ---- bind, in the order of the functions ------------------------------------------------------------------------ */
+/* ---- bind, in the order of the functions ------------------------------- */
 
 static void
 bind_fail(rdata_t *rd, const char *why, udi_status_t st)
@@ -1529,7 +1529,7 @@ intr_attach_ack(udi_intr_attach_cb_t *cb, udi_status_t st)
 	udi_cb_alloc(got_event_cb, rd->bus_gcb, CB_INTR_EVENT, rd->intr_channel);
 }
 
-/* ---- unbind ---------------------------------------------------------------------------------------------------------- */
+/* ---- unbind ------------------------------------------------------------ */
 
 static void
 got_detach(udi_cb_t *gcb, udi_cb_t *new_cb)
@@ -1606,7 +1606,7 @@ bus_unbind_ack(udi_bus_bind_cb_t *cb)
 	udi_devmgmt_ack(mgmt, 0, UDI_OK);
 }
 
-/* ---- udi_nic control ----------------------------------------------------------------------------------------------------- */
+/* ---- udi_nic control --------------------------------------------------- */
 
 static void
 got_tx_cb(udi_cb_t *gcb, udi_cb_t *new_cb)
@@ -1833,7 +1833,7 @@ nic_info_req(udi_nic_info_cb_t *cb, udi_boolean_t reset_statistics)
 	udi_nsr_info_ack(cb);
 }
 
-/* ---- management ------------------------------------------------------------------------------------------------------------ */
+/* ---- management -------------------------------------------------------- */
 
 static void
 usage_ind(udi_usage_cb_t *cb, udi_ubit8_t level)
@@ -1916,7 +1916,7 @@ final_cleanup_req(udi_mgmt_cb_t *cb)
 	udi_final_cleanup_ack(cb);
 }
 
-/* ---- init tables ----------------------------------------------------------------------------------------------------------- */
+/* ---- init tables ------------------------------------------------------- */
 
 static udi_mgmt_ops_t mgmt_ops = {
 	usage_ind, enumerate_req, devmgmt_req, final_cleanup_req
