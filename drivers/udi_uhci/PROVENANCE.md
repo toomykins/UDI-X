@@ -45,7 +45,7 @@ retains the upstream attribution from OpenBSD `sys/dev/usb`.
     `drivers/udi_atl1e/atl1e.c`, this project's own driver);
   - the `udi_usbhc` provider ops;
   - child enumeration;
-  - devmgmt.
+  - devmgmt. Unbind halts the controller, then detaches the interrupt.
 - The register-script PIO interpreter (`vm_list`) and its engine. Both
   come from `drivers/udi_atl1e`, extended with 16-bit read, poll and
   read-modify-write ops.
@@ -75,6 +75,34 @@ retains the upstream attribution from OpenBSD `sys/dev/usb`.
 4. **No isochronous transfers.** `EP_OPEN` of an isoc endpoint answers
    `UDI_STAT_NOT_SUPPORTED`.
 5. **Babble guard.** The actual length is capped at the chunk length.
+
+## Tested
+
+QEMU 8.2.2 on x86-64, RV64 and AArch64. The device models served as
+references for the tests, not for the driver.
+
+| Function | PCI ID | Where |
+|---|---|---|
+| `piix3-usb-uhci` | 8086:7020 | `make check-usb`, hub and hot-plug |
+| `piix4-usb-uhci` | 8086:7112 | `make check-uhci` |
+| `ich9-usb-uhci1` to `6` | 8086:2934 to 2939 | `make check-uhci`, and as EHCI companions `make check-ehci` |
+
+The tests cover control, bulk and interrupt transfers at full speed, shared
+interrupts, operation without interrupts, removal during a transfer, a halted
+controller and unbind during transfers.
+
+Not tested:
+
+- Low speed: QEMU 8.2.2 has no low-speed device.
+- Isochronous transfers.
+- The ICH7 IDs 8086:27c8 to 27cb: QEMU has no such model.
+
+Limits:
+
+- After a fatal controller error all transfers fail until the driver is bound
+  again. There is no automatic restart.
+- An interrupt endpoint is polled every frame. A device that always answers,
+  such as QEMU's `usb-net` in CDC mode, interrupts 1000 times a second.
 
 ## Licence (from the upstream files, kept in uhci.c and uhci_hw.h)
 

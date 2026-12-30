@@ -30,9 +30,11 @@ child_bind_ops 2 0 2	# udi_usbhc provider (udi_usbd binds here)
 message 101 Intel ICH7 USB2 EHCI
 message 102 Intel ICH9 USB2 EHCI #1
 message 103 Intel ICH9 USB2 EHCI #2
+message 106 Intel ICH4 USB2 EHCI
 device 101 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x27cc
 device 102 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x293a
 device 103 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x293c
+device 106 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x24cd
 
 # Device-tree EHCIs through the platform bus (meta/platform/udi_x_platform.h,
 # 0.9 draft): register set 0 = reg[0] (capability registers first),
