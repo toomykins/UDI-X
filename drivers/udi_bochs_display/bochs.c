@@ -15,13 +15,20 @@
  * legacy 0x1ce/0x1cf ports are not used (QEMU has had BAR2 on std VGA
  * since 1.3, and bochs-display has nothing else).
  *
+ * The standard VGA and secondary-vga have a VGA core next to DISPI.  Its
+ * attribute controller blanks the screen, DISPI mode or not, until the
+ * palette address source bit is set, and after a reset it is clear.
+ * secondary-vga and bochs-display have the same IDs and class, so the
+ * core is looked for in its registers.
+ *
  * Structure (as drivers/udi_atl1e): register access goes through one
  * generic PIO trans list, a tiny "register script" interpreter (vm_list):
  * the region writes a script of 16-byte entries {op, offset, a, b} into
  * movable memory and runs it with one udi_pio_trans on the handle it
  * targets (BAR2 registers, config space or the BAR0 framebuffer).  Ops:
  * write 8/16/32, read 8/16/32 (into the entry), copy (repeated 16-bit
- * stores from the data area of the same memory, for flush with data).
+ * stores from the data area of the same memory, for flush with data), fill
+ * (the same byte to one register again and again).
  *
  * Requests from the client are served one at a time in arrival order
  * (a small FIFO); the hardware has no interrupts and no vblank, so a
@@ -57,6 +64,15 @@
 #define BX_EDID		0x000		/* EDID blob, 1 KiB window */
 #define BX_VGA(port)	(0x400 + ((port) - 0x3c0))
 #define BX_DISPI(i)	(0x500 + 2 * (i))
+#define VGA_ATTR	0x3c0		/* attribute index, then data */
+#define VGA_MISC_W	0x3c2
+#define VGA_SEQ_INDEX	0x3c4
+#define VGA_DAC_INDEX	0x3c8		/* then r, g, b for each colour */
+#define VGA_DAC_DATA	0x3c9
+#define VGA_MISC_R	0x3cc
+#define VGA_STATUS1	0x3da		/* reading it resets VGA_ATTR to index */
+#define VGA_MISC_COLOR	0x01		/* VGA_STATUS1 is here, not at 0x3ba */
+#define VGA_ATTR_ON	0x20		/* palette address source: display on */
 #define BX_EXT_SIZE	0x600		/* QEMU extended registers */
 #define BX_EXT_ENDIAN	0x604
 
@@ -99,6 +115,7 @@
 #define OP_R16	5
 #define OP_R8	6
 #define OP_COPY	7	/* [off..] = 16-bit words at mem a, b words */
+#define OP_FILL	8	/* [off] = a, b times, 8 bits */
 
 #define B1	UDI_PIO_1BYTE
 #define B2	UDI_PIO_2BYTE
@@ -138,7 +155,7 @@ static udi_pio_trans_t vm_list[] = {
 	ADDI(R6, MINUS(4)),			/* R6 = &entry.a */
 	SKIPNZ(R0), BR(20),
 	NEXT(21), NEXT(22), NEXT(23), NEXT(24), NEXT(25), NEXT(26),
-	NEXT(27),
+	NEXT(27), NEXT(28),
 	ENDI(3),				/* bad op */
 	LABEL(21),				/* W32 */
 	{ UDI_PIO_OUT_IND + R2, B4, R1 }, BR(8),
@@ -156,6 +173,10 @@ static udi_pio_trans_t vm_list[] = {
 	{ UDI_PIO_REP_OUT_IND, B2,
 	  UDI_PIO_REP_ARGS(UDI_PIO_MEM, R2, 1, R1, 1, R3) },
 	BR(8),
+	LABEL(28),				/* FILL */
+	{ UDI_PIO_REP_OUT_IND, B1,
+	  UDI_PIO_REP_ARGS(UDI_PIO_DIRECT, R2, 0, R1, 0, R3) },
+	BR(8),
 	LABEL(20),				/* END */
 	ENDI(0)
 };
@@ -172,7 +193,8 @@ typedef void bx_done_t(struct bx_rdata *rd, udi_status_t st);
 typedef struct bx_rdata {
 	udi_init_context_t init_context;
 	udi_cb_t	*active_cb;	/* bus channel event during bind */
-	udi_cb_t	*bind_gcb;	/* the bus bind cb (kept) */
+	udi_cb_t	*bind_gcb;	/* the bus bind cb, until unbound */
+	udi_mgmt_cb_t	*unbind;	/* UDI_DMGMT_UNBIND in progress */
 	udi_cb_t	*gcb;		/* engine cb */
 	udi_ubit32_t	*mem;		/* script memory */
 	udi_pio_handle_t mmio, cfg, fb;
@@ -183,7 +205,9 @@ typedef struct bx_rdata {
 	int		step;
 	/* identity and capabilities */
 	udi_ubit16_t	vendor, device;
-	udi_boolean_t	vga;		/* std VGA personality */
+	udi_ubit32_t	class_code;
+	udi_boolean_t	vga;		/* there is a VGA core */
+	udi_ubit8_t	vga_misc;	/* its miscellaneous output register */
 	udi_boolean_t	ext_endian;	/* QEMU endianness register */
 	udi_ubit32_t	vram;
 	udi_ubit16_t	max_w, max_h;
@@ -205,7 +229,7 @@ typedef struct bx_rdata {
 	udi_x_display_bind_cb_t *child_bind;
 	udi_x_display_bind_cb_t *child_unbind;	/* waits for q[0] */
 	/* flush with data in progress */
-	udi_ubit32_t	fl_rect, fl_row, fl_boff;
+	udi_ubit32_t	fl_rect, fl_row, fl_col, fl_boff;
 	/* modeset in progress (saved request) */
 	udi_ubit32_t	ms_pitch, ms_off;
 	udi_ubit16_t	ms_w, ms_h;
@@ -283,8 +307,8 @@ static int
 mode_fits(bx_rdata_t *rd, const udi_x_display_mode_t *m)
 {
 	return m->hdisplay <= rd->max_w && m->vdisplay <= rd->max_h &&
-	       (m->hdisplay & 7) == 0 &&
-	       (udi_ubit32_t)m->hdisplay * m->vdisplay * 4 <= rd->vram;
+	       m->hdisplay != 0 && (m->hdisplay & 7) == 0 &&
+	       m->vdisplay <= rd->vram / ((udi_ubit32_t)m->hdisplay * 4);
 }
 
 static void
@@ -454,7 +478,7 @@ serve_connector(bx_rdata_t *rd, udi_x_display_conn_cb_t *cb)
 	}
 	cb->type = UDI_X_DISPLAY_CONN_VIRTUAL;
 	cb->status = UDI_X_DISPLAY_CONNECTED;
-	cb->flags = rd->lit ? UDI_X_DISPLAY_CONN_ACTIVE : 0;
+	cb->flags = rd->lit && !rd->dpms_off ? UDI_X_DISPLAY_CONN_ACTIVE : 0;
 	cb->pipe_mask = 1;
 	cb->width_mm = rd->w_mm;
 	cb->height_mm = rd->h_mm;
@@ -503,8 +527,57 @@ fmt_bpp(udi_ubit8_t fmt)
 	       fmt == UDI_X_DISPLAY_FMT_RGB565 ? 16 : 0;
 }
 
+/* Let the VGA core show something, in a VGA or a DISPI mode. */
+static void
+s_vga_on(bx_rdata_t *rd)
+{
+	if (!rd->vga)
+		return;
+	/* only with colour addressing is VGA_STATUS1 inside BAR2 */
+	W8(rd, BX_VGA(VGA_MISC_W), rd->vga_misc | VGA_MISC_COLOR);
+	R8(rd, BX_VGA(VGA_STATUS1));
+	W8(rd, BX_VGA(VGA_ATTR), VGA_ATTR_ON);
+	R8(rd, BX_VGA(VGA_STATUS1));
+}
+
 /*
- * The DISPI programming for the saved scanout (rd->w/h/fmt/pitch/fb_off):
+ * A dark screen.  With DISPI off a VGA core shows the video memory in some
+ * VGA mode, and its own blanking makes QEMU 8.2 write zeros to the memory.
+ * The client wants its pixels back after DPMS, so show them in 8 bits with
+ * a black palette.  Without a VGA core DISPI is all there is.
+ */
+static void
+s_dark(bx_rdata_t *rd)
+{
+	DW(rd, DISPI_ENABLE, 0);
+	if (!rd->vga)
+		return;
+	W8(rd, BX_VGA(VGA_DAC_INDEX), 0);
+	s_op(rd, OP_FILL, BX_VGA(VGA_DAC_DATA), 0, 3 * 256);
+	DW(rd, DISPI_BPP, 8);
+	DW(rd, DISPI_XRES, rd->w != 0 ? rd->w : 640);
+	DW(rd, DISPI_YRES, rd->h != 0 ? rd->h : 480);
+	DW(rd, DISPI_BANK, 0);
+	DW(rd, DISPI_ENABLE, DISPI_ENABLED | DISPI_LFB | DISPI_NOCLEAR);
+	s_vga_on(rd);
+}
+
+/* The scanout offset, and what the device made of it: it clamps values it
+ * does not like instead of refusing them.  Returns the first read's index. */
+static udi_ubit16_t
+s_offset(bx_rdata_t *rd, udi_ubit32_t x, udi_ubit32_t y)
+{
+	udi_ubit16_t r;
+
+	DW(rd, DISPI_X_OFF, x);
+	DW(rd, DISPI_Y_OFF, y);
+	r = DR(rd, DISPI_X_OFF);
+	DR(rd, DISPI_Y_OFF);
+	return r;
+}
+
+/*
+ * The DISPI programming for the saved scanout (rd->ms_*):
  * disable, geometry, virtual size, offsets, enable with LFB and without
  * clearing (the client's pixels are already there), then read back.
  * Returns the index of the first read-back entry.
@@ -521,10 +594,6 @@ s_program(bx_rdata_t *rd)
 	if (vh > 0xFFFF)
 		vh = 0xFFFF;
 	DW(rd, DISPI_ENABLE, 0);
-	if (rd->vga) {
-		R8(rd, BX_VGA(0x3da));		/* attribute flip-flop: index */
-		W8(rd, BX_VGA(0x3c0), 0x20);	/* PAS: video on */
-	}
 	if (rd->ext_endian)
 		W32(rd, BX_EXT_ENDIAN, BX_ENDIAN_LE);
 	DW(rd, DISPI_BPP, bpp);
@@ -540,14 +609,57 @@ s_program(bx_rdata_t *rd)
 	 * Bochs interface derive them from XRES): set them again */
 	DW(rd, DISPI_VIRT_W, vw);
 	DW(rd, DISPI_VIRT_H, vh);
-	DW(rd, DISPI_X_OFF, x);
-	DW(rd, DISPI_Y_OFF, y);
-	r = DR(rd, DISPI_XRES);
+	r = s_offset(rd, x, y);
+	DR(rd, DISPI_XRES);
 	DR(rd, DISPI_YRES);
 	DR(rd, DISPI_BPP);
 	DR(rd, DISPI_VIRT_W);
 	DR(rd, DISPI_ENABLE);
+	s_vga_on(rd);
 	return r;
+}
+
+/* the scanout in effect becomes the one to program */
+static void
+use_current(bx_rdata_t *rd)
+{
+	rd->ms_w = rd->w;
+	rd->ms_h = rd->h;
+	rd->ms_fmt = rd->fmt;
+	rd->ms_pitch = rd->pitch;
+	rd->ms_off = rd->fb_off;
+}
+
+/* the device has the saved scanout: s_program's reads from r on say so */
+static int
+programmed(bx_rdata_t *rd, udi_ubit16_t r)
+{
+	udi_ubit32_t Bpp = fmt_bpp(rd->ms_fmt) / 8;
+
+	return s_val(rd, r) == (rd->ms_off % rd->ms_pitch) / Bpp &&
+	       s_val(rd, (udi_ubit16_t)(r + 1)) == rd->ms_off / rd->ms_pitch &&
+	       s_val(rd, (udi_ubit16_t)(r + 2)) == rd->ms_w &&
+	       s_val(rd, (udi_ubit16_t)(r + 3)) == rd->ms_h &&
+	       s_val(rd, (udi_ubit16_t)(r + 4)) == Bpp * 8 &&
+	       s_val(rd, (udi_ubit16_t)(r + 5)) == rd->ms_pitch / Bpp &&
+	       (s_val(rd, (udi_ubit16_t)(r + 6)) & DISPI_ENABLED) != 0;
+}
+
+static void
+modeset_answer(bx_rdata_t *rd, udi_status_t st)
+{
+	udi_x_display_modeset_ack(UDI_MCB(rd->q[0],
+					  udi_x_display_modeset_cb_t), st);
+	q_next(rd);
+}
+
+/* the refused mode is gone from the device */
+static void
+modeset_undone(bx_rdata_t *rd, udi_status_t st)
+{
+	if (st != UDI_OK)
+		rd->lit = FALSE;
+	modeset_answer(rd, st == UDI_OK ? UDI_STAT_NOT_SUPPORTED : st);
 }
 
 static void
@@ -555,49 +667,44 @@ modeset_done(bx_rdata_t *rd, udi_status_t st)
 {
 	udi_x_display_modeset_cb_t *cb = UDI_MCB(rd->q[0],
 						 udi_x_display_modeset_cb_t);
-	udi_ubit16_t r = (udi_ubit16_t)rd->step;
-	udi_ubit32_t Bpp = fmt_bpp(rd->ms_fmt) / 8;
 
-	if (st == UDI_OK &&
-	    (s_val(rd, r) != rd->ms_w || s_val(rd, (udi_ubit16_t)(r + 1)) !=
-	     rd->ms_h || s_val(rd, (udi_ubit16_t)(r + 2)) != Bpp * 8 ||
-	     s_val(rd, (udi_ubit16_t)(r + 3)) != rd->ms_pitch / Bpp ||
-	     !(s_val(rd, (udi_ubit16_t)(r + 4)) & DISPI_ENABLED))) {
-		udi_debug_printf("bochs: mode %dx%d-%d not taken (read back "
-				 "%dx%d-%d virt %d)\n", (int)rd->ms_w,
-				 (int)rd->ms_h, (int)(Bpp * 8),
-				 (int)s_val(rd, r),
-				 (int)s_val(rd, (udi_ubit16_t)(r + 1)),
-				 (int)s_val(rd, (udi_ubit16_t)(r + 2)),
-				 (int)s_val(rd, (udi_ubit16_t)(r + 3)));
-		st = UDI_STAT_NOT_SUPPORTED;
-	}
-	if (st == UDI_OK) {
-		rd->lit = TRUE;
-		rd->dpms_off = FALSE;
-		rd->w = rd->ms_w;
-		rd->h = rd->ms_h;
-		rd->fmt = rd->ms_fmt;
-		rd->pitch = rd->ms_pitch;
-		rd->fb_off = rd->ms_off;
-		cb->pitch = rd->pitch;
-		cb->pipe = 0;
-	} else
+	if (st != UDI_OK) {
 		rd->lit = FALSE;
-	udi_x_display_modeset_ack(cb, st);
-	q_next(rd);
+		modeset_answer(rd, st);
+		return;
+	}
+	if (!programmed(rd, (udi_ubit16_t)rd->step)) {
+		udi_debug_printf("bochs: mode %dx%d-%d, pitch %u, offset %u "
+				 "not taken\n", (int)rd->ms_w, (int)rd->ms_h,
+				 (int)fmt_bpp(rd->ms_fmt),
+				 (unsigned)rd->ms_pitch, (unsigned)rd->ms_off);
+		s_begin(rd);
+		if (rd->lit && !rd->dpms_off) {
+			use_current(rd);
+			(void)s_program(rd);
+		} else
+			s_dark(rd);
+		vm_run(rd, rd->mmio, modeset_undone);
+		return;
+	}
+	rd->lit = TRUE;
+	rd->dpms_off = FALSE;
+	rd->w = rd->ms_w;
+	rd->h = rd->ms_h;
+	rd->fmt = rd->ms_fmt;
+	rd->pitch = rd->ms_pitch;
+	rd->fb_off = rd->ms_off;
+	cb->pitch = rd->pitch;
+	cb->pipe = 0;
+	modeset_answer(rd, UDI_OK);
 }
 
 static void
 off_done(bx_rdata_t *rd, udi_status_t st)
 {
-	udi_x_display_modeset_cb_t *cb = UDI_MCB(rd->q[0],
-						 udi_x_display_modeset_cb_t);
-
 	if (st == UDI_OK)
-		rd->lit = FALSE;
-	udi_x_display_modeset_ack(cb, st);
-	q_next(rd);
+		rd->lit = rd->dpms_off = FALSE;
+	modeset_answer(rd, st);
 }
 
 /* a scanout at fb_off of w x h with this pitch fits the DISPI model */
@@ -610,14 +717,14 @@ check_scanout(bx_rdata_t *rd, udi_ubit8_t fmt, udi_ubit32_t w,
 	if (Bpp == 0)
 		return UDI_STAT_NOT_SUPPORTED;
 	if (pitch == 0 || pitch % BX_PITCH_ALIGN != 0 || pitch < w * Bpp ||
-	    pitch / Bpp > 0xFFFF || off % Bpp != 0)
+	    pitch / Bpp > 0xFFFF || off % 4 != 0)	/* the VGA core's unit */
 		return UDI_STAT_INVALID_STATE;
 	/* DISPI scans from (x, y) of a virt_width-wide screen: the visible
 	 * width must not wrap */
 	if ((off % pitch) / Bpp + w > pitch / Bpp)
 		return UDI_STAT_INVALID_STATE;
-	if (off > rd->vram || (udi_ubit32_t)(h - 1) * pitch + w * Bpp >
-	    rd->vram - off)
+	/* the device wants room for whole lines, the last one included */
+	if (off > rd->vram || h > (rd->vram - off) / pitch)
 		return UDI_STAT_INVALID_STATE;
 	if (off / pitch + h > 0xFFFF)
 		return UDI_STAT_INVALID_STATE;
@@ -638,7 +745,7 @@ serve_modeset(bx_rdata_t *rd, udi_x_display_modeset_cb_t *cb)
 	}
 	if (cb->flags & UDI_X_DISPLAY_MODESET_OFF) {
 		s_begin(rd);
-		DW(rd, DISPI_ENABLE, 0);
+		s_dark(rd);
 		vm_run(rd, rd->mmio, off_done);
 		return;
 	}
@@ -674,13 +781,11 @@ serve_modeset(bx_rdata_t *rd, udi_x_display_modeset_cb_t *cb)
 }
 
 static void
-flip_done(bx_rdata_t *rd, udi_status_t st)
+flip_answer(bx_rdata_t *rd, udi_status_t st)
 {
 	udi_x_display_flip_cb_t *cb = UDI_MCB(rd->q[0],
 					      udi_x_display_flip_cb_t);
 
-	if (st == UDI_OK)
-		rd->fb_off = cb->fb_offset;
 	/* no frame counter; latched at once: an estimate, and no env clock
 	 * yet ({0, 0}, META_CATALOGUE.md 1.6) */
 	cb->frame_lo = cb->frame_hi = 0;
@@ -691,9 +796,43 @@ flip_done(bx_rdata_t *rd, udi_status_t st)
 }
 
 static void
+flip_undone(bx_rdata_t *rd, udi_status_t st)
+{
+	flip_answer(rd, st == UDI_OK ? UDI_STAT_NOT_SUPPORTED : st);
+}
+
+static void
+s_flip(bx_rdata_t *rd, udi_ubit32_t off)
+{
+	s_begin(rd);
+	rd->step = s_offset(rd, (off % rd->pitch) / (fmt_bpp(rd->fmt) / 8),
+			    off / rd->pitch);
+}
+
+static void
+flip_done(bx_rdata_t *rd, udi_status_t st)
+{
+	udi_ubit32_t off = UDI_MCB(rd->q[0],
+				   udi_x_display_flip_cb_t)->fb_offset;
+	udi_ubit16_t r = (udi_ubit16_t)rd->step;
+
+	if (st == UDI_OK &&
+	    (s_val(rd, r) != (off % rd->pitch) / (fmt_bpp(rd->fmt) / 8) ||
+	     s_val(rd, (udi_ubit16_t)(r + 1)) != off / rd->pitch)) {
+		udi_debug_printf("bochs: offset %u not taken\n",
+				 (unsigned)off);
+		s_flip(rd, rd->fb_off);
+		vm_run(rd, rd->mmio, flip_undone);
+		return;
+	}
+	if (st == UDI_OK)
+		rd->fb_off = off;
+	flip_answer(rd, st);
+}
+
+static void
 serve_flip(bx_rdata_t *rd, udi_x_display_flip_cb_t *cb)
 {
-	udi_ubit32_t Bpp = fmt_bpp(rd->fmt) / 8;
 	udi_status_t st;
 
 	if (cb->connector != 0)
@@ -704,14 +843,11 @@ serve_flip(bx_rdata_t *rd, udi_x_display_flip_cb_t *cb)
 		st = check_scanout(rd, rd->fmt, rd->w, rd->h, rd->pitch,
 				   cb->fb_offset);
 	if (st != UDI_OK) {
-		udi_x_display_flip_ack(cb, st);
-		q_next(rd);
+		flip_answer(rd, st);
 		return;
 	}
 	/* takes effect at once: QEMU redraws from the new offset */
-	s_begin(rd);
-	DW(rd, DISPI_X_OFF, (cb->fb_offset % rd->pitch) / Bpp);
-	DW(rd, DISPI_Y_OFF, cb->fb_offset / rd->pitch);
+	s_flip(rd, cb->fb_offset);
 	vm_run(rd, rd->mmio, flip_done);
 }
 
@@ -734,8 +870,9 @@ flush_finish(bx_rdata_t *rd, udi_status_t st)
 }
 
 /*
- * Copy the next rows of the flush data into the framebuffer: as many
- * whole rows as fit in the script's data area, one COPY entry each.
+ * Copy the next rows of the flush data into the framebuffer: as much as
+ * fits in the script's data area, one COPY entry for each row or part of
+ * one.  A row can be longer than the data area.
  */
 static void
 flush_step(bx_rdata_t *rd, udi_status_t st)
@@ -743,7 +880,7 @@ flush_step(bx_rdata_t *rd, udi_status_t st)
 	udi_x_display_flush_cb_t *cb = UDI_MCB(rd->q[0],
 					       udi_x_display_flush_cb_t);
 	udi_x_display_rect_t *r;
-	udi_ubit32_t Bpp = fmt_bpp(rd->fmt) / 8, row, data = VM_DATA;
+	udi_ubit32_t Bpp = fmt_bpp(rd->fmt) / 8, n, data = VM_DATA;
 
 	if (st != UDI_OK) {
 		flush_finish(rd, st);
@@ -752,21 +889,26 @@ flush_step(bx_rdata_t *rd, udi_status_t st)
 	s_begin(rd);
 	while (rd->fl_rect < cb->n_rects) {
 		r = &cb->rect[rd->fl_rect];
-		row = (udi_ubit32_t)r->w * Bpp;
-		if (rd->fl_row >= r->h) {
-			rd->fl_rect++;
-			rd->fl_row = 0;
-			continue;
-		}
-		if (data + row > VM_MEMSIZE || rd->n + 1 >= VM_MAX_ENTRIES)
+		n = (udi_ubit32_t)r->w * Bpp - rd->fl_col;
+		if (n > VM_MEMSIZE - data)
+			n = VM_MEMSIZE - data;
+		if (n == 0 || rd->n + 1 >= VM_MAX_ENTRIES)
 			break;
-		udi_buf_read(cb->data_buf, rd->fl_boff, row,
+		udi_buf_read(cb->data_buf, rd->fl_boff, n,
 			     (char *)rd->mem + data);
 		s_op(rd, OP_COPY, rd->fb_off + (r->y + rd->fl_row) *
-		     rd->pitch + (udi_ubit32_t)r->x * Bpp, data, row / 2);
-		data += (row + 3) & ~3UL;
-		rd->fl_boff += row;
-		rd->fl_row++;
+		     rd->pitch + (udi_ubit32_t)r->x * Bpp + rd->fl_col, data,
+		     n / 2);
+		data += (n + 3) & ~3UL;
+		rd->fl_boff += n;
+		rd->fl_col += n;
+		if (rd->fl_col < (udi_ubit32_t)r->w * Bpp)
+			continue;
+		rd->fl_col = 0;
+		if (++rd->fl_row == r->h) {
+			rd->fl_row = 0;
+			rd->fl_rect++;
+		}
 	}
 	if (rd->n == 0) {
 		flush_finish(rd, UDI_OK);
@@ -778,7 +920,7 @@ flush_step(bx_rdata_t *rd, udi_status_t st)
 static void
 serve_flush(bx_rdata_t *rd, udi_x_display_flush_cb_t *cb)
 {
-	udi_ubit32_t Bpp = fmt_bpp(rd->fmt) / 8, need = 0, i;
+	udi_ubit32_t Bpp = fmt_bpp(rd->fmt) / 8, left, n, i;
 	udi_x_display_rect_t *r;
 
 	if (cb->connector != 0 || cb->n_rects == 0 ||
@@ -795,21 +937,23 @@ serve_flush(bx_rdata_t *rd, udi_x_display_flush_cb_t *cb)
 		flush_finish(rd, UDI_STAT_INVALID_STATE);
 		return;
 	}
+	left = cb->data_buf->buf_size;
 	for (i = 0; i < cb->n_rects; i++) {
 		r = &cb->rect[i];
-		if ((udi_ubit32_t)r->x + r->w > rd->w ||
-		    (udi_ubit32_t)r->y + r->h > rd->h ||
-		    (udi_ubit32_t)r->w * Bpp > VM_MEMSIZE - VM_DATA) {
-			flush_finish(rd, UDI_STAT_INVALID_STATE);
+		if (r->w == 0 || r->h == 0 ||
+		    (udi_ubit32_t)r->x + r->w > rd->w ||
+		    (udi_ubit32_t)r->y + r->h > rd->h) {
+			flush_finish(rd, UDI_STAT_NOT_UNDERSTOOD);
 			return;
 		}
-		need += (udi_ubit32_t)r->w * r->h * Bpp;
+		n = (udi_ubit32_t)r->w * r->h * Bpp;
+		if (n > left) {
+			flush_finish(rd, UDI_STAT_NOT_UNDERSTOOD);
+			return;
+		}
+		left -= n;
 	}
-	if (cb->data_buf->buf_size < need) {
-		flush_finish(rd, UDI_STAT_INVALID_STATE);
-		return;
-	}
-	rd->fl_rect = rd->fl_row = rd->fl_boff = 0;
+	rd->fl_rect = rd->fl_row = rd->fl_col = rd->fl_boff = 0;
 	flush_step(rd, UDI_OK);
 }
 
@@ -835,20 +979,18 @@ serve_ctrl(bx_rdata_t *rd, udi_x_display_ctrl_cb_t *cb)
 	if (cb->connector != 0) {
 		st = UDI_STAT_NOT_UNDERSTOOD;
 	} else if (cb->op == UDI_X_DISPLAY_CTRL_DPMS) {
-		if (!rd->lit) {
+		if (cb->value > 3) {
+			st = UDI_STAT_NOT_UNDERSTOOD;
+		} else if (!rd->lit) {
 			st = UDI_STAT_INVALID_STATE;
 		} else {
 			/* off: DISPI disabled (the mode is kept here and
 			 * programmed again for on) */
 			s_begin(rd);
 			if (cb->value != 0) {
-				DW(rd, DISPI_ENABLE, 0);
+				s_dark(rd);
 			} else {
-				rd->ms_w = rd->w;
-				rd->ms_h = rd->h;
-				rd->ms_fmt = rd->fmt;
-				rd->ms_pitch = rd->pitch;
-				rd->ms_off = rd->fb_off;
+				use_current(rd);
 				(void)s_program(rd);
 			}
 			vm_run(rd, rd->mmio, dpms_done);
@@ -1027,18 +1169,27 @@ bx_enumerate_req(udi_enumerate_cb_t *cb, udi_ubit8_t level)
 	}
 }
 
+/* The child is unbound, so nothing is in progress: leave the bus. */
 static void
 bx_devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t mgmt_op, udi_ubit8_t parent_id)
 {
+	bx_rdata_t *rd = UDI_GCB(cb)->context;
+
 	(void)parent_id;
-	(void)mgmt_op;
-	udi_devmgmt_ack(cb, 0, UDI_OK);
+	if (mgmt_op != UDI_DMGMT_UNBIND || rd->bind_gcb == NULL ||
+	    rd->unbind != NULL) {
+		udi_devmgmt_ack(cb, 0, UDI_OK);
+		return;
+	}
+	rd->unbind = cb;
+	udi_bus_unbind_req(UDI_MCB(rd->bind_gcb, udi_bus_bind_cb_t));
 }
 
 static void
-bx_final_cleanup_req(udi_mgmt_cb_t *cb)
+bx_bus_unbind_ack(udi_bus_bind_cb_t *cb)
 {
 	bx_rdata_t *rd = UDI_GCB(cb)->context;
+	udi_mgmt_cb_t *mgmt = rd->unbind;
 
 	if (rd->mmio != UDI_NULL_PIO_HANDLE)
 		udi_pio_unmap(rd->mmio);
@@ -1050,11 +1201,21 @@ bx_final_cleanup_req(udi_mgmt_cb_t *cb)
 	if (rd->mem != NULL)
 		udi_mem_free(rd->mem);
 	rd->mem = NULL;
-	udi_buf_path_free(rd->path);
+	if (rd->path != UDI_NULL_BUF_PATH)
+		udi_buf_path_free(rd->path);
 	rd->path = UDI_NULL_BUF_PATH;
 	if (rd->gcb != NULL)
 		udi_cb_free(rd->gcb);
 	rd->gcb = NULL;
+	rd->bind_gcb = NULL;
+	rd->unbind = NULL;
+	udi_cb_free(UDI_GCB(cb));
+	udi_devmgmt_ack(mgmt, 0, UDI_OK);
+}
+
+static void
+bx_final_cleanup_req(udi_mgmt_cb_t *cb)
+{
 	udi_final_cleanup_ack(cb);
 }
 
@@ -1151,6 +1312,8 @@ bind_pio_got(udi_cb_t *gcb, udi_pio_handle_t h)
 		s_begin(rd);
 		R32(rd, 0x00);
 		R32(rd, 0x08);
+		R32(rd, 0x10);			/* BAR0 */
+		R32(rd, 0x18);			/* BAR2 */
 		vm_run(rd, rd->cfg, probe_cfg_done);
 		return;
 	case 1:			/* BAR2: EDID, VGA ports, DISPI */
@@ -1166,15 +1329,23 @@ bind_pio_got(udi_cb_t *gcb, udi_pio_handle_t h)
 			for (i = 0; i < UDI_X_EDID_LEN; i += 4)
 				R32(rd, BX_EDID + i);	/* 4 .. 35 */
 		}
+		/* A VGA core?  Its sequencer index keeps what is written.
+		 * bochs-display has nothing at this offset. */
+		W8(rd, BX_VGA(VGA_SEQ_INDEX), 5);	/* 36 */
+		R8(rd, BX_VGA(VGA_SEQ_INDEX));		/* 37 */
+		W8(rd, BX_VGA(VGA_SEQ_INDEX), 2);	/* 38 */
+		R8(rd, BX_VGA(VGA_SEQ_INDEX));		/* 39 */
+		R8(rd, BX_VGA(VGA_MISC_R));		/* 40 */
 		vm_run(rd, rd->mmio, probe_done);
 		return;
 	default:		/* BAR0: the framebuffer, for flush data */
 		rd->fb = h;
 		build_modes(rd);
-		udi_debug_printf("bochs: %04x:%04x %s, %u KiB VRAM, max "
+		udi_debug_printf("bochs: %04x:%04x %s, class %06x, %u KiB VRAM, max "
 				 "%ux%u, %d modes%s\n", (unsigned)rd->vendor,
-				 (unsigned)rd->device, rd->vga ? "std VGA" :
-				 "bochs-display", (unsigned)(rd->vram >> 10),
+				 (unsigned)rd->device, rd->vga ? "VGA core" :
+				 "no VGA core", (unsigned)rd->class_code,
+				 (unsigned)(rd->vram >> 10),
 				 (unsigned)rd->max_w, (unsigned)rd->max_h,
 				 rd->n_modes, rd->edid_ok ? " (EDID)" : "");
 		bind_finish(rd, UDI_OK);
@@ -1193,7 +1364,16 @@ probe_cfg_done(bx_rdata_t *rd, udi_status_t st)
 	}
 	rd->vendor = (udi_ubit16_t)(id & 0xFFFF);
 	rd->device = (udi_ubit16_t)(id >> 16);
-	rd->vga = (cls >> 8) == 0x030000UL;	/* VGA compatible */
+	rd->class_code = cls >> 8;
+	/* QEMU leaves BAR2 out with mmio=off */
+	if (s_val(rd, 2) == 0 || (s_val(rd, 2) & 1) || s_val(rd, 3) == 0 ||
+	    (s_val(rd, 3) & 1)) {
+		udi_debug_printf("bochs: no framebuffer or no register BAR "
+				 "(%08x, %08x)\n", (unsigned)s_val(rd, 2),
+				 (unsigned)s_val(rd, 3));
+		bind_finish(rd, UDI_STAT_CANNOT_BIND);
+		return;
+	}
 	rd->step = 1;
 	udi_pio_map(bind_pio_got, rd->bind_gcb, UDI_PCI_BAR_2, 0, BX_MMIO_LEN,
 		    vm_list, NELEM(vm_list), UDI_PIO_LITTLE_ENDIAN, 0, 0);
@@ -1250,6 +1430,8 @@ probe_done(bx_rdata_t *rd, udi_status_t st)
 		rd->edid[4 * i + 3] = (udi_ubit8_t)(w >> 24);
 	}
 	rd->edid_ok = udi_x_edid_valid(rd->edid);
+	rd->vga = s_val(rd, 37) == 5 && s_val(rd, 39) == 2;
+	rd->vga_misc = (udi_ubit8_t)s_val(rd, 40);
 	/*
 	 * Maximum resolution: GETCAPS, unless the firmware left the
 	 * display on (GETCAPS needs it off; we do not blank a console
@@ -1266,12 +1448,6 @@ probe_done(bx_rdata_t *rd, udi_status_t st)
 	DR(rd, DISPI_YRES);
 	DW(rd, DISPI_ENABLE, 0);
 	vm_run(rd, rd->mmio, caps_done);
-}
-
-static void
-bx_bus_unbind_ack(udi_bus_bind_cb_t *cb)
-{
-	(void)cb;
 }
 
 static void
