@@ -295,6 +295,21 @@ one_of_each(const char *what, unsigned want)
 	return mk_fail("vmxnet3 filter, %s: got %02x, then %d bytes", what, got, r);
 }
 
+/* n groups, of which the last is group A */
+static int
+many_groups(unsigned n)
+{
+	static mk_u8 list[65 * 6];
+	unsigned i;
+
+	for (i = 0; i < n; i++) {
+		memcpy(list + 6 * i, group_a, 6);
+		list[6 * i + 4] = (mk_u8)(0x80 + n - 1 - i);
+	}
+	memcpy(list + 6 * (n - 1), group_a, 6);
+	return control(UDI_NIC_ADD_MULTI, list, 6 * n);
+}
+
 static int
 filters(void)
 {
@@ -304,6 +319,9 @@ filters(void)
 	list[5] = 0x77;
 	memcpy(list + 6, group_a, 6);
 	return one_of_each("plain", OWN | TAGGED) &&
+	       many_groups(64) && one_of_each("64 groups", OWN | TAGGED | GROUP_A) &&
+	       /* more than the driver's table holds: all of them */
+	       many_groups(65) && one_of_each("65 groups", OWN | TAGGED | GROUP_A | GROUP_B) &&
 	       netctl(wire, UDI_NIC_ADD_MULTI, 1, list, 12) == UDI_OK &&
 	       one_of_each("one group", OWN | TAGGED | GROUP_A) &&
 	       control(UDI_NIC_ALLMULTI_ON, 0, 0) &&
@@ -374,6 +392,17 @@ overrun(void)
 	       mk_pass("vmxnet3 overrun: 63 frames kept, 37 counted as lost");
 }
 
+/* The device starts to count again whenever the driver starts it. That must
+ * not show. */
+static int
+counted(const char *what)
+{
+	netinfo_t n;
+
+	return info(&n) && (n.rx_overrun == 37 ||
+	       mk_fail("vmxnet3 %s: %u overruns left of 37", what, n.rx_overrun));
+}
+
 static int
 link(void)
 {
@@ -398,14 +427,17 @@ disabled(void)
 {
 	int off = netctl_enable(wire, 0), r, on;
 
-	if (!mk_host("while disabled", 0, 0))
+	/* a request that the next start has to carry out */
+	if (!mk_host("while disabled", 0, 0) || !control(UDI_NIC_PROMISC_ON, 0, 0))
 		return 0;
 	on = netctl_enable(wire, 1);
 	if (off != UDI_OK || on != UDI_OK || !mk_wait(link_is_up, MS))
 		return mk_fail("vmxnet3 disable: status %x, enable: %x", off, on);
 	if ((r = receive(wire, 100)) != 0)
 		return mk_fail("vmxnet3 disable: %d bytes received", r);
-	return ping("enable", 930) && mk_pass("vmxnet3 disabled and enabled");
+	return ping("enable", 930) && one_of_each("set while disabled", ALL) &&
+	       control(UDI_NIC_PROMISC_OFF, 0, 0) && one_of_each("after that", OWN | TAGGED) &&
+	       counted("disable") && mk_pass("vmxnet3 disabled and enabled");
 }
 
 /* With INTx off in the PCI command register, only the timer can tell. */
@@ -464,7 +496,7 @@ dropped(void)
 static int
 reset_request(void)
 {
-	return control(UDI_NIC_HW_RESET, 0, 0) && ping("reset", 950) &&
+	return control(UDI_NIC_HW_RESET, 0, 0) && ping("reset", 950) && counted("reset") &&
 	       mk_pass("vmxnet3 reset on request");
 }
 

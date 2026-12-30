@@ -114,7 +114,7 @@ def drive(guest):
         wire.send(make(guest, 206, 100, EVERYONE))
         guest.answer()
 
-    for _ in range(7):
+    for _ in range(9):
         one_of_each()
     guest.request("send from address 0200000000aa")
     check(300, 1, lambda k: 64, SECOND)
@@ -153,6 +153,8 @@ def drive(guest):
     wire.flush()
     guest.answer()
     ping(930)
+    one_of_each()
+    one_of_each()
 
     ping(940)                           # without INTx
 
