@@ -2479,6 +2479,10 @@ ahci_final_cleanup_req(udi_mgmt_cb_t *cb)
 		udi_cb_free(rd->g_gcb);
 	if (rd->tick_gcb != NULL)
 		udi_cb_free(rd->tick_gcb);
+	udi_buf_path_free(rd->buf_path);
+	udi_dma_constraints_free(rd->constraints);
+	if (rd->bind_gcb != NULL)
+		udi_cb_free(rd->bind_gcb);
 	udi_final_cleanup_ack(cb);
 }
 

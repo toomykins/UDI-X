@@ -1202,6 +1202,7 @@ sd_unbind_ack(udi_scsi_bind_cb_t *cb)
 	udi_mgmt_cb_t *m = rd->unbind_mgmt;
 
 	rd->bind_cb = NULL;
+	udi_cb_free(UDI_GCB(cb));
 	udi_devmgmt_ack(m, 0, UDI_OK);
 }
 

@@ -2013,6 +2013,8 @@ nvme_intr_detach_ack(udi_intr_detach_cb_t *cb)
 	nvme_rdata_t *rd = UDI_GCB(cb)->context;
 
 	udi_cb_free(UDI_GCB(cb));
+	udi_channel_close(rd->intr_channel);
+	rd->intr_channel = UDI_NULL_CHANNEL;
 	rd->intr_attached = FALSE;
 	rd->step = S_UNBIND;
 	teardown(rd);
@@ -2023,6 +2025,8 @@ nvme_bus_unbind_ack(udi_bus_bind_cb_t *cb)
 {
 	nvme_rdata_t *rd = UDI_GCB(cb)->context;
 
+	rd->bind_gcb = NULL;
+	udi_cb_free(UDI_GCB(cb));
 	if (rd->step == S_UNBIND)
 		teardown_finish(rd);
 }
