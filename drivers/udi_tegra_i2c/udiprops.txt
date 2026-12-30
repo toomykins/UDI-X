@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: BSD-2-Clause
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 Paz00 DVC RTC and temperature
+supplier 1
+contact 2
+name 3
+shortname tegradvc
+release 4 0.1
+message 4 0.1
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_rtc 0x091
+requires udi_gio 0x101
+meta 1 udi_bridge
+meta 2 udi_x_rtc
+meta 3 udi_gio
+parent_bind_ops 1 0 1 1
+child_bind_ops 2 0 2
+child_bind_ops 3 0 3
+child_bind_ops 3 0 4
+message 101 Paz00 DVC
+device 101 1 bus_type string platform compatible string nvidia,tegra20-i2c-dvc
+module udi_tegra_i2c
+region 0
+source_files dvc.c rails.h packet.c packet.h ../udi_tegra_rtc/calendar.h

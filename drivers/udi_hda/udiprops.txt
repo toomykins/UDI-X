@@ -1,0 +1,53 @@
+#
+# drivers/udi_hda/udiprops.txt -- Intel High Definition Audio controllers
+# and codecs: a udi_bridge child (PCI class 04/03) and a udi_x_audio
+# provider (one child per audio function group).  Written from the public
+# HDA specification rev 1.0a only; see HDA_DESIGN.md.
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 Intel High Definition Audio driver
+supplier 1
+contact 2
+name 3
+shortname udi_hda
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_audio 0x091
+
+meta 1 udi_bridge
+meta 2 udi_x_audio
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_audio provider: one child per AFG
+
+# Every HD Audio controller is register-compatible (HDA 1.0a): bind by
+# class (multimedia, HD Audio).  The ICH7 line documents the first
+# target, and wins over the class match by rank.
+message 101 Intel ICH7 High Definition Audio (EeePC 901)
+message 102 High Definition Audio controller
+message 103 Intel ICH6 High Definition Audio (QEMU intel-hda)
+message 104 Intel ICH9 High Definition Audio (QEMU ich9-intel-hda)
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x27d8
+device 103 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x2668
+device 104 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x293e
+device 102 1 bus_type string pci pci_base_class ubit32 0x04 pci_sub_class ubit32 0x03
+
+# Overrides (HDA_DESIGN.md sec. 3.3), the quirk table's text format.
+# Without an attribute store, the build-time HDA_PINCFG, HDA_VERBS and
+# HDA_QUIRKS stand in for them there.
+#   %hda_pincfg  "nid=config,..."   %hda_verbs "nid:verb:payload,..."
+#   %hda_quirks  "lpib,no_unsol,single_cmd,eapd_invert,no_msi,
+#                 no_automute,probe_mask=N,gpio=MASK:DIR:DATA"
+
+module udi_hda
+region 0
+
+source_files hda.c hda_hw.h

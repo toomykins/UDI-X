@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-2-Clause
+"""Build a standalone source archive from the working files."""
+import argparse
+import gzip
+import io
+import subprocess
+import tarfile
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+REF = "udiref-2001-09-30"
+DEMO_DRIVERS = ("common/sat", "virtio", "udi_ahci", "udi_em", "udi_vioblk", "udi_vionet")
+DEMO_METAS = ("mgmt", "bridge", "network", "gio", "scsi")
+
+
+def selection(full):
+    """Select source directories explicitly. Leave all downstream trees out."""
+    files = {
+        "Makefile", "tools/gen_sprops.py", f"{REF}/tools/copyrights/msgs/udi_reference",
+        "host/minikernel/build.sh", "host/minikernel/run-qemu.sh",
+        "host/minikernel/disk_image.py", "host/minikernel/mapper/net.txt",
+        "host/minikernel/mapper/scsi.txt",
+    }
+    folders = ["host/minikernel", f"{REF}/pub_include", f"{REF}/env/common",
+               f"{REF}/mapper/common/bridge", f"{REF}/mapper/common/net",
+               f"{REF}/mapper/common/disk"]
+    if full:
+        files.update({
+            "README.md", "DRIVERS.md", "host/minikernel/README.md",
+            ".github/workflows/portable.yml", "tools/driver_matrix.py",
+            "tools/export_source.py", "tests/extra.mk", "tests/meta-check.sh",
+            "tests/meta-layout.c", "tests/meta-layout.sh", "tests/freestanding.sh",
+            "tests/components.sh", "tests/linux-vfio/run-mock.sh",
+            f"{REF}/env/linux-vfio/build.sh", f"{REF}/driver/shrkudi/README",
+            "third_party/acess2/COPYING", "third_party/acess2/PROVENANCE.md",
+        })
+        folders.extend(["drivers", "tests/models", "third_party/acess2/UDI/drivers/net_ne2000",
+                        f"{REF}/meta", f"{REF}/mapper/common/platform", f"{REF}/mapper/linux-vfio",
+                        f"{REF}/env/linux-vfio", f"{REF}/driver/shrkudi"])
+        for driver in ("udi_tegra_dc", "udi_tegra_gpio", "udi_nvec"):
+            files.add(f"drivers/{driver}/test.sh")
+    else:
+        folders.extend(f"drivers/{d}" for d in DEMO_DRIVERS)
+        folders.extend(f"{REF}/meta/{m}" for m in DEMO_METAS)
+
+    for folder in folders:
+        base = ROOT / folder
+        if not base.is_dir() or base.is_symlink():
+            raise SystemExit(f"Expected a source directory: {folder}")
+        for path in base.rglob("*"):
+            if path.is_symlink():
+                raise SystemExit(f"Unexpected symlink: {path}")
+            if not path.is_file():
+                continue
+            name = path.relative_to(ROOT).as_posix()
+            if (path.suffix in (".h", ".c", ".S") or
+                    path.name in ("PROVENANCE.md", "udiprops.txt", "kernel.ld") or
+                    (name.startswith("drivers/") and path.suffix == ".txt") or
+                    name == "drivers/udi_ehci/TEGRA.md"):
+                files.add(name)
+    return files
+
+
+def entries(full):
+    files = {path: path for path in selection(full)}
+    if (ROOT / ".git").exists():
+        tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT)
+        extra = sorted(files.keys() - set(tracked.decode().split("\0")))
+        if extra:
+            raise SystemExit(f"Review untracked source files before packaging: {extra}")
+    if not full:
+        files["README.md"] = "host/minikernel/README.md"
+    files[".gitignore"] = None
+    for dest, source in sorted(files.items()):
+        if source is None:
+            yield dest, b"/build/\n__pycache__/\n"
+        else:
+            path = ROOT / source
+            if not path.is_file() or path.resolve() != path:
+                raise SystemExit(f"Expected regular file: {source}")
+            yield dest, path.read_bytes()
+
+
+def write_archive(full):
+    name = "udi-x" if full else "udi-x-minikernel"
+    archive = ROOT / "build" / f"{name}.tar.gz"
+    archive.parent.mkdir(exist_ok=True)
+    # A failed check must never leave a partial release in place.
+    with tempfile.TemporaryDirectory(dir=archive.parent) as tmp:
+        pending = Path(tmp) / archive.name
+        with gzip.GzipFile(str(pending), "wb", mtime=0) as stream:
+            with tarfile.open(fileobj=stream, mode="w") as tar:
+                for dest, data in entries(full):
+                    entry = tarfile.TarInfo(f"{name}/{dest}")
+                    entry.mode = 0o755 if dest.endswith(".sh") else 0o644
+                    entry.size = len(data)
+                    tar.addfile(entry, io.BytesIO(data))
+        pending.replace(archive)
+    print(archive)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("scope", choices=("demo", "full"))
+    write_archive(parser.parse_args().scope == "full")

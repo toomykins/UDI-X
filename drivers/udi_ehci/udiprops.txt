@@ -1,0 +1,49 @@
+# drivers/udi_ehci/udiprops.txt -- static properties of udi_ehci.
+# Provider of udi_usbhc for high-speed devices (udi_usbd binds as its
+# child); full/low speed goes to the companion UHCIs (PCI) or the OHCI
+# sibling node (device tree).  Built with
+# -DEHCI_HANDOFF_ONLY the driver only takes the controller from the BIOS
+# and leaves every port to the companions: then the meta 2 / child
+# binding below is simply never used (no child is enumerated).
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 Intel EHCI USB 2.0 host controller driver
+supplier 1
+contact 2
+name 3
+shortname udi_ehci
+release 4 0.2
+message 4 0.2
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_usbhc 0x091
+
+meta 1 udi_bridge
+meta 2 udi_usbhc
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_usbhc provider (udi_usbd binds here)
+
+message 101 Intel ICH7 USB2 EHCI
+message 102 Intel ICH9 USB2 EHCI #1
+message 103 Intel ICH9 USB2 EHCI #2
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x27cc
+device 102 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x293a
+device 103 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x293c
+
+# Device-tree EHCIs through the platform bus (meta/platform/udi_x_platform.h,
+# 0.9 draft): register set 0 = reg[0] (capability registers first),
+# interrupt 0; no configuration space, so no BIOS hand-off.  Only the
+# full driver binds these (an -DEHCI_HANDOFF_ONLY build is PCI-only).
+message 104 Generic EHCI (device tree generic-ehci)
+message 105 Allwinner H3 EHCI (device tree allwinner,sun8i-h3-ehci)
+device 104 1 bus_type string platform compatible string generic-ehci
+device 105 1 bus_type string platform compatible string allwinner,sun8i-h3-ehci
+
+module udi_ehci
+region 0
+
+source_files ehci.c

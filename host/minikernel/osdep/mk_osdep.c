@@ -1,0 +1,446 @@
+/*
+ * host/minikernel/osdep/mk_osdep.c -- the minikernel's UDI osdep, core:
+ * (a) memory, (b) events, (c) timers, (h) the run queue and main loop,
+ * (i) library odds, (j) output, (k) static modules, nodes, attributes.
+ * The physical-I/O groups (d)-(g) are in mk_physio.c.
+ *
+ * Kernel services come from ../kernel/mk.h, called directly.
+ *
+ * Copyright (c) 2026 the UDI-X port authors.
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+#include <udi_env.h>
+#include <udi_std_sprops.h>
+#include "mk.h"
+#include "mk_udi.h"
+#include "mk_modules.h"
+
+/* ================================================== (a) memory ====== */
+/*
+ * One heap for everything, carved from a physically contiguous run of
+ * pages.  The kernel identity-maps RAM, so any heap block is also a DMA
+ * buffer whose bus address is its pointer (mk_physio.c relies on this).
+ * First fit over an address-ordered free list; blocks are 32-byte units
+ * with a 32-byte header; free blocks coalesce with both neighbours.
+ */
+#define HEAP_PAGES	4096			/* 16 MiB */
+#define UNIT		32UL
+typedef struct blk { udi_size_t size; struct blk *next; udi_size_t magic, pad; } blk_t;
+#define MAGIC_USED	0x55444955UL
+#define MAGIC_FREE	0x46524545UL
+
+static blk_t *free_list;
+static udi_size_t heap_used;
+
+static void
+heap_init(void)
+{
+	free_list = mk_pages_alloc(HEAP_PAGES);
+	_OSDEP_ASSERT(free_list != NULL);
+	free_list->size = HEAP_PAGES * MK_PAGE;
+	free_list->next = NULL;
+	free_list->magic = MAGIC_FREE;
+}
+
+/* `size` bytes whose payload is `align`-aligned (a power of two). */
+void *
+mk_heap_alloc(udi_size_t size, udi_size_t align)
+{
+	udi_size_t need = UNIT + ((size + UNIT - 1) & ~(UNIT - 1));
+	blk_t **pp, *b;
+
+	if (align < UNIT)
+		align = UNIT;
+	for (pp = &free_list; (b = *pp) != NULL; pp = &b->next) {
+		udi_size_t pay = (udi_size_t)b + UNIT;
+		udi_size_t lead = ((pay + align - 1) & ~(align - 1)) - pay;
+
+		if (lead != 0 && lead < UNIT)	/* lead must hold a block */
+			lead += align;
+		if (b->size < lead + need)
+			continue;
+		if (lead) {			/* keep the lead as a free block */
+			blk_t *nb = (blk_t *)((udi_size_t)b + lead);
+
+			nb->size = b->size - lead;
+			nb->next = b->next;
+			b->size = lead;
+			b->next = nb;
+			pp = &b->next;
+			b = nb;
+		}
+		if (b->size >= need + 2 * UNIT) {	/* split the tail off */
+			blk_t *rest = (blk_t *)((udi_size_t)b + need);
+
+			rest->size = b->size - need;
+			rest->next = b->next;
+			rest->magic = MAGIC_FREE;
+			b->size = need;
+			*pp = rest;
+		} else {
+			*pp = b->next;
+		}
+		b->magic = MAGIC_USED;
+		heap_used += b->size;
+		return (void *)((udi_size_t)b + UNIT);
+	}
+	return NULL;
+}
+
+void
+mk_heap_free(void *p)
+{
+	blk_t *b = (blk_t *)((udi_size_t)p - UNIT), **pp, *prev = NULL;
+
+	if (p == NULL)
+		return;
+	_OSDEP_ASSERT(b->magic == MAGIC_USED);
+	b->magic = MAGIC_FREE;
+	heap_used -= b->size;
+	for (pp = &free_list; *pp != NULL && *pp < b; pp = &(*pp)->next)
+		prev = *pp;
+	b->next = *pp;
+	*pp = b;
+	if (b->next && (udi_size_t)b + b->size == (udi_size_t)b->next) {
+		b->size += b->next->size;
+		b->next = b->next->next;
+	}
+	if (prev && (udi_size_t)prev + prev->size == (udi_size_t)b) {
+		prev->size += b->size;
+		prev->next = b->next;
+	}
+}
+
+udi_size_t mk_udi_heap_used(void) { return heap_used; }
+
+void *
+osdep_mem_alloc(udi_size_t size, int flags, int sleep_ok)
+{
+	void *p = mk_heap_alloc(size, UNIT);
+
+	if (p == NULL) {
+		if (sleep_ok == UDI_NOWAIT)
+			return NULL;		/* env queues it for later */
+		mk_panic("udi: heap exhausted (%lu bytes)", (unsigned long)size);
+	}
+	if (!(flags & UDI_MEM_NOZERO))
+		udi_memset(p, 0, size);
+	return p;
+}
+
+void osdep_mem_free(void *mem) { mk_heap_free(mem); }
+
+static int alloc_pending;
+void osdep_new_alloc(void) { alloc_pending = 1; }	/* run from the loop */
+
+void
+_udi_get_limits_t(udi_limits_t *l)
+{
+	l->max_legal_alloc = 128 * 1024;
+	l->max_safe_alloc = UDI_MIN_ALLOC_LIMIT;
+	l->max_trace_log_formatted_len = _OSDEP_TRLOG_LIMIT;
+	l->max_instance_attr_len = UDI_MIN_INSTANCE_ATTR_LIMIT;
+	l->min_curtime_res = 1000000000UL / _OSDEP_CLK_TCK;
+	l->min_timer_res = l->min_curtime_res;
+}
+
+/* ============================================ (b) events (R3) ====== */
+void
+osdep_event_wait(osdep_event_t *ev)
+{
+	while (!ev->signalled)
+		if (!mk_udi_poll())
+			mk_idle();
+	ev->signalled = 0;
+}
+
+/* ============================================== (c) timers ========= */
+/* env/common multiplexes every UDI timer onto a few one-shots of ours. */
+#define NTIMERS	32
+static struct {
+	int		used;
+	unsigned long	due;
+	void		(*fn)(void *);
+	void		*arg;
+} timers[NTIMERS];
+
+unsigned long
+osdep_timer_start(void (*fn)(void *), void *arg, unsigned long ticks)
+{
+	int i;
+
+	for (i = 0; i < NTIMERS; i++)
+		if (!timers[i].used) {
+			timers[i].used = 1;
+			timers[i].due = mk_ticks + ticks;
+			timers[i].fn = fn;
+			timers[i].arg = arg;
+			return (unsigned long)i + 1;
+		}
+	mk_panic("udi: timer table full");
+}
+
+void
+osdep_timer_cancel(unsigned long id)
+{
+	if (id >= 1 && id <= NTIMERS)
+		timers[id - 1].used = 0;
+}
+
+static int
+run_timers(void)
+{
+	int i, ran = 0;
+
+	for (i = 0; i < NTIMERS; i++)
+		if (timers[i].used && (long)(mk_ticks - timers[i].due) >= 0) {
+			timers[i].used = 0;	/* fn usually re-arms */
+			timers[i].fn(timers[i].arg);
+			ran = 1;
+		}
+	return ran;
+}
+
+/* =================================== (h) run queue, main loop ====== */
+static udi_queue_t run_q;
+
+void
+osdep_region_schedule(_udi_region_t *rgn)
+{
+	if (!rgn->in_sched_q) {
+		rgn->in_sched_q = TRUE;
+		UDI_ENQUEUE_TAIL(&run_q, &rgn->reg_sched_link);
+	}
+	REGION_UNLOCK(rgn);
+}
+
+static int
+run_regions(void)
+{
+	int ran = 0;
+
+	while (!UDI_QUEUE_EMPTY(&run_q)) {
+		_udi_region_t *rgn = UDI_BASE_STRUCT(UDI_DEQUEUE_HEAD(&run_q),
+						     _udi_region_t, reg_sched_link);
+
+		rgn->in_sched_q = FALSE;
+		_udi_run_inactive_region(rgn);
+		ran = 1;
+	}
+	return ran;
+}
+
+int
+mk_udi_poll(void)
+{
+	int did = 0;
+
+	if (alloc_pending) {
+		alloc_pending = 0;
+		while (_udi_alloc_daemon_work())
+			did = 1;
+	}
+	did |= run_regions();
+	did |= run_timers();
+	did |= mk_udi_run_isrs();	/* mk_physio.c */
+	did |= run_regions();
+	return did;
+}
+
+void
+mk_udi_run(unsigned long ms)
+{
+	unsigned long end = mk_ticks + ms;
+
+	while ((long)(mk_ticks - end) < 0)
+		if (!mk_udi_poll())
+			mk_idle();
+}
+
+/* ======================================== (i) library odds ========= */
+udi_ubit32_t
+udi_strtou32(const char *s, char **endptr, int base)
+{
+	udi_ubit32_t v = 0;
+	int d;
+
+	while (*s == ' ' || *s == '\t')
+		s++;
+	if ((base == 0 || base == 16) && s[0] == '0' && (s[1] | 0x20) == 'x') {
+		s += 2;
+		base = 16;
+	} else if (base == 0) {
+		base = s[0] == '0' ? 8 : 10;
+	}
+	for (;; s++) {
+		if (*s >= '0' && *s <= '9')
+			d = *s - '0';
+		else if ((*s | 0x20) >= 'a' && (*s | 0x20) <= 'z')
+			d = (*s | 0x20) - 'a' + 10;
+		else
+			break;
+		if (d >= base)
+			break;
+		v = v * (udi_ubit32_t)base + (udi_ubit32_t)d;
+	}
+	if (endptr)
+		*endptr = (char *)s;
+	return v;
+}
+
+void
+__udi_assert(const char *expr, const char *file, int line)
+{
+	osdep_assert_fail(expr, file, line);
+}
+
+/* ================================================ (j) output ======= */
+int
+osdep_printf(const char *fmt, ...)
+{
+	char buf[256];
+	va_list ap;
+	udi_size_t n;
+
+	va_start(ap, fmt);
+	n = udi_vsnprintf(buf, sizeof buf, fmt, ap);	/* UDI's own % set */
+	va_end(ap);
+	mk_write(buf, n < sizeof buf ? n : sizeof buf - 1);
+	return (int)n;
+}
+
+void
+osdep_assert_fail(const char *expr, const char *file, int line)
+{
+	mk_panic("udi: assertion %s failed at %s:%d", expr, file, line);
+}
+
+void osdep_write(const char *str, udi_size_t len) { mk_write(str, len); }
+
+udi_boolean_t
+osdep_log_data(char *buf, udi_size_t len, struct _udi_cb *cb)
+{
+	(void)cb;
+	mk_write("udi log: ", 9);
+	mk_write(buf, len);
+	mk_write("\n", 1);
+	return 0;				/* complete the log call now */
+}
+
+/* ===================== (k) static modules, nodes, attributes ======= */
+void _udi_osdep_sprops_init(_udi_driver_t *drv) { (void)drv; }
+
+_udi_std_mesgfile_t *
+osdep_get_std_msgfile(struct _udi_driver *drv, char *name, udi_ubit32_t num)
+{
+	(void)drv; (void)name; (void)num;
+	return NULL;			/* no localised message files */
+}
+
+void
+_udi_osdep_sprops_deinit(_udi_driver_t *drv)
+{
+	udi_std_sprops_free(drv->drv_osinfo.sprops);
+	drv->drv_osinfo.sprops = NULL;
+}
+
+/* No persistent attribute store: "none", so driver defaults apply. */
+udi_size_t
+osdep_instance_attr_get(struct _udi_dev_node *node, const char *name,
+			void *value, udi_size_t length, udi_ubit8_t *type)
+{
+	(void)node; (void)name; (void)value; (void)length;
+	*type = UDI_ATTR_NONE;			/* set even on lookup failure */
+	return 0;
+}
+
+static _OSDEP_DRIVER_T
+props(const mk_module_t *m)
+{
+	_OSDEP_DRIVER_T d;
+
+	/* The parser reads one byte past len: the literal's NUL. */
+	d.sprops = udi_std_sprops_parse((char *)m->sprops, (int)m->sprops_len,
+					NULL);
+	_OSDEP_ASSERT(d.sprops != NULL);
+	return d;
+}
+
+/* env/common calls this from _udi_MA_init: load the env module "udi". */
+void
+_udi_MA_osdep_init(void)
+{
+	_OSDEP_ASSERT(mk_nmodules > 0 && udi_strcmp(mk_modules[0].name, "udi") == 0);
+	(void)_udi_MA_meta_load("udi_mgmt", (udi_mei_init_t *)mk_modules[0].info,
+				props(&mk_modules[0]));
+}
+
+/*
+ * Load every linked module in table order (metas, then mappers, then
+ * drivers).  Installing a driver binds it to every node it matches and
+ * returns when those binds are done; the PCI bridge mapper is installed
+ * first and enumerates every PCI function.
+ */
+int
+mk_udi_start(void)
+{
+	unsigned int i;
+
+	heap_init();
+	UDI_QUEUE_INIT(&run_q);
+	_udi_alloc_init();
+	_udi_MA_init();
+	for (i = 1; i < mk_nmodules; i++) {
+		const mk_module_t *m = &mk_modules[i];
+
+		if (m->is_meta) {
+			if (_udi_MA_meta_load(m->name, (udi_mei_init_t *)m->info,
+					      props(m)) == NULL)
+				return -1;
+		} else {
+			_udi_driver_t *drv = _udi_MA_driver_load(m->name,
+					(udi_init_t *)m->info, props(m));
+
+			if (drv == NULL || _udi_MA_install_driver(drv) != UDI_OK) {
+				mk_printf("udi: %s failed to install\n", m->name);
+				return -1;
+			}
+		}
+	}
+	return 0;
+}
+
+/* Boot log: every driver and the nodes it is bound to. */
+void
+mk_udi_report(void)
+{
+	unsigned int i;
+
+	for (i = 0; i < mk_nmodules; i++) {
+		_udi_driver_t *drv;
+		udi_queue_t *e, *t;
+		unsigned int k = 0;
+
+		if (mk_modules[i].is_meta ||
+		    (drv = _udi_driver_lookup_by_name(mk_modules[i].name)) == NULL)
+			continue;
+		UDI_QUEUE_FOREACH(&drv->node_list, e, t) {
+			_udi_dev_node_t *n = UDI_BASE_STRUCT(e, _udi_dev_node_t,
+							     drv_node_list);
+			_udi_dev_node_t *p = n->parent_node;
+
+			mk_printf("udi: bound %-12s #%u", drv->drv_name, k++);
+			if (mk_udi_node_bdf(n) >= 0)
+				mk_printf(" to pci %02x:%02x.%x",
+					  mk_udi_node_bdf(n) >> 8,
+					  (mk_udi_node_bdf(n) >> 3) & 31,
+					  mk_udi_node_bdf(n) & 7);
+			else if (p != NULL && mk_udi_node_bdf(p) >= 0)
+				mk_printf(" (child of pci %02x:%02x.%x)",
+					  mk_udi_node_bdf(p) >> 8,
+					  (mk_udi_node_bdf(p) >> 3) & 31,
+					  mk_udi_node_bdf(p) & 7);
+			mk_printf("\n");
+		}
+	}
+}

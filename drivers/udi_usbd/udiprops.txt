@@ -1,0 +1,35 @@
+#
+# drivers/udi_usbd/udiprops.txt -- UDI USB bus driver (see USB_DESIGN.md)
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 USB bus driver
+supplier 1
+contact 2
+name 3
+shortname udi_usbd
+release 4 0.1
+message 4 0.1
+requires udi 0x101
+requires udi_usbhc 0x091
+requires udi_usbdi 0x091
+meta 1 udi_usbhc
+meta 2 udi_usbdi
+parent_bind_ops 1 0 1 1	# udi_usbhc: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_usbdi provider (class drivers bind here)
+message 101 USB bus on a UHCI host controller
+message 102 USB bus on an OHCI host controller
+message 103 USB bus on an EHCI host controller
+message 104 USB bus on an xHCI host controller
+message 105 USB bus on a DWC2 host controller
+device 101 1 usbhc_type ubit32 1
+device 102 1 usbhc_type ubit32 2
+device 103 1 usbhc_type ubit32 3
+device 104 1 usbhc_type ubit32 4
+device 105 1 usbhc_type ubit32 5
+module udi_usbd
+region 0
+source_files usbd.c

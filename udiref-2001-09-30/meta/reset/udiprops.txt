@@ -1,0 +1,38 @@
+#
+# File: meta/clk/udiprops.txt
+#
+# Static properties for the Reset Service Metalanguage (udi_x_reset),
+# version 0.91 DRAFT, a project extension to UDI 1.01 (see udi_x_reset.h,
+# CLK_RESET_DESIGN.md).
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+
+properties_version 0x101
+
+message 1 UDI-X
+message 2 CLK_RESET_DESIGN.md
+message 3 Reset Service Metalanguage (0.91 draft)
+message 4 Reset
+
+supplier	1
+contact		2
+name		3
+category	4
+
+requires udi		0x101
+requires udi_mei	0x101
+shortname	udi_x_reset
+
+release 1 0.91
+module udi_x_reset
+provides udi_x_reset	0x091
+
+symbols udi_x_reset_attach_req
+symbols udi_x_reset_attach_ack
+symbols udi_x_reset_detach_req
+symbols udi_x_reset_detach_ack
+symbols udi_x_reset_req
+symbols udi_x_reset_ack
+
+source_files udi_x_reset.c udi_x_reset.h

@@ -1,0 +1,55 @@
+#
+# drivers/udi_uart16550/udiprops.txt -- PC serial port (8250, 16450,
+# 16550, 16550A, 16750): a udi_bridge child (register set UDI_PCI_BAR_0 =
+# the UART's 8 registers, interrupt 0) and a udi_x_serial provider.
+#
+# A COM port has no PCI function: the OS presents it with this fake
+# identity ("PC" 0x5043, 0x0501 after the PnP id PNP0501), as the reference
+# bridges do for the PC CMOS.  PCI serial cards would add device lines.
+#
+# Device-tree / ACPI UARTs come through the platform bus
+# (meta/platform/udi_x_platform.h, 0.9 draft): bus_type "platform" and a
+# `compatible' string (any position of the node's list matches).  ACPI
+# PNP0501 is its _HID, which the platform bus reports as `compatible'.
+# Not listed on purpose: brcm,bcm2835-aux-uart (the Pi's mini UART is not
+# a 16550: no DLAB divisor, no MSR) and the dw-apb-uart vendor variants
+# that need the busy-detect (USR) workaround before LCR writes (see
+# PLATFORM_DESIGN.md).
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 PC serial port (16550 family)
+supplier 1
+contact 2
+name 3
+shortname udi_uart
+release 4 0.1
+message 4 0.1
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_serial 0x091
+meta 1 udi_bridge
+meta 2 udi_x_serial
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_serial provider: one child
+message 101 PC serial port (8250/16450/16550/16750)
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x5043 pci_device_id ubit32 0x0501
+message 102 16550A-compatible UART (device tree ns16550a)
+device 102 1 bus_type string platform compatible string ns16550a
+message 103 16550-compatible UART (device tree ns16550)
+device 103 1 bus_type string platform compatible string ns16550
+message 104 8250-compatible UART (device tree ns8250)
+device 104 1 bus_type string platform compatible string ns8250
+message 105 Synopsys DesignWare APB UART (snps,dw-apb-uart)
+device 105 1 bus_type string platform compatible string snps,dw-apb-uart
+message 106 PC serial port (ACPI PNP0501)
+device 106 1 bus_type string platform compatible string PNP0501
+message 107 NVIDIA Tegra20 UART
+device 107 1 bus_type string platform compatible string nvidia,tegra20-uart
+module udi_uart
+region 0
+source_files uart.c

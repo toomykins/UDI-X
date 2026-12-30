@@ -1,0 +1,47 @@
+# drivers/udi_vioblk: UDI driver for the virtio block device over
+# virtio-PCI (modern interface; transitional devices are driven through
+# their modern capabilities), presented as a udi_scsi host adapter with
+# one direct-access LUN until udi_x_blk exists (vioblk_scsi.c translates).
+# Written from the OASIS VIRTIO 1.2 specification; shares drivers/virtio
+# with the other virtio drivers.
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 virtio block device driver
+supplier 1
+contact 2
+name 3
+shortname vioblk
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_scsi 0x101
+
+meta 1 udi_bridge
+meta 2 udi_scsi
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_scsi HD: LUN 0
+
+message 101 virtio block device (transitional)
+message 102 virtio block device
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x1af4 pci_device_id ubit32 0x1001
+device 102 1 bus_type string pci pci_vendor_id ubit32 0x1af4 pci_device_id ubit32 0x1042
+# virtio-MMIO (a device-tree `virtio,mmio' node; the transport is chosen
+# at bind from bus_type).  Every virtio,mmio slot looks alike, so the
+# first line matches any slot (the library refuses one whose DeviceID is
+# not 2); the second, preferred, matches a platform bus that publishes
+# the slot's DeviceID as virtio_device_id (DRAFT, VIRTIO_MMIO_STATUS.md).
+message 201 virtio block device (virtio-mmio)
+device 201 1 bus_type string platform compatible string virtio,mmio
+device 201 1 bus_type string platform compatible string virtio,mmio virtio_device_id ubit32 2
+
+module udi_vioblk
+region 0
+
+source_files vioblk.c vioblk_scsi.c vioblk_scsi.h ../virtio/virtio.c ../virtio/virtio.h ../virtio/virtio_hw.h

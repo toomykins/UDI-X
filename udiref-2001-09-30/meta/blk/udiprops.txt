@@ -1,0 +1,43 @@
+#
+# File: meta/blk/udiprops.txt
+#
+# Static properties for the Block Device Metalanguage (udi_x_blk), a
+# project extension to UDI 1.01.  DRAFT 0.91 (0x091), pending design
+# review: see BLK_DESIGN.md and UDI_X_BLK.md.
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+
+properties_version 0x101
+
+message 1 UDI-X
+message 2 BLK_DESIGN.md
+message 3 Block Device Metalanguage (draft 0.91)
+message 4 Block storage
+
+supplier	1
+contact		2
+name		3
+category	4
+
+requires udi		0x101
+requires udi_mei	0x101
+shortname	udi_x_blk
+
+release 1 0.91
+
+module udi_x_blk
+provides udi_x_blk	0x091
+
+symbols udi_x_blk_bind_req
+symbols udi_x_blk_bind_ack
+symbols udi_x_blk_unbind_req
+symbols udi_x_blk_unbind_ack
+symbols udi_x_blk_info_req
+symbols udi_x_blk_info_ack
+symbols udi_x_blk_io_req
+symbols udi_x_blk_io_ack
+symbols udi_x_blk_event_ind
+symbols udi_x_blk_event_res
+
+source_files udi_x_blk.c udi_x_blk.h

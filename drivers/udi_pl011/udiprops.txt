@@ -1,0 +1,50 @@
+#
+# drivers/udi_pl011/udiprops.txt -- ARM PrimeCell UART (PL011): a child
+# of the platform bus (meta/platform/udi_x_platform.h, 0.9 draft:
+# register set 0 = the node's first `reg' entry, interrupt 0 = its first
+# `interrupts' entry, the clock from plat_clock_frequency) and a
+# udi_x_serial provider.
+#
+# Matched by the device-tree compatible "arm,pl011" (any position of the
+# node's list).  Nodes that name only "arm,primecell" are not taken: that
+# string says "has PrimeCell ID registers", not which PrimeCell.
+#
+# Messages 200-299 are the driver's log strings (udi_log_write).  Every
+# argument is a udi_ubit32_t.
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 ARM PrimeCell UART (PL011)
+supplier 1
+contact 2
+name 3
+shortname pl011
+release 4 0.1
+message 4 0.1
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_serial 0x091
+meta 1 udi_bridge
+meta 2 udi_x_serial
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_serial provider: one child
+message 101 ARM PrimeCell UART (device tree arm,pl011)
+device 101 1 bus_type string platform compatible string arm,pl011
+message 200 pl011: PrimeCell UART r1p%u (PeriphID 0x%08X), %u-entry FIFOs, UARTCLK %u Hz
+message 201 pl011: ID registers outside the %u-byte register window; PL011 assumed from the device tree, %u-entry FIFOs, UARTCLK %u Hz
+message 202 pl011: unexpected ID registers (PeriphID 0x%08X, PCellID 0x%08X); treated as a PL011 with %u-entry FIFOs
+message 203 pl011: no UART answers (UARTFR 0x%08X, UARTIBRD read back 0x%X, UARTFBRD 0x%X)
+message 204 pl011: register window of %u bytes is too small (%u needed)
+message 205 pl011: no UART clock (plat_clock_frequency) in the device tree
+message 206 pl011: %u baud: IBRD %u FBRD %u gives %u baud (error %u.%02u%%)
+message 207 pl011: %u baud cannot be made from a %u Hz UARTCLK
+message 208 pl011: the UART reads as all ones; it has gone away
+message 209 pl011: interrupt attach failed (status %u); polling every %u ms
+message 210 pl011: register access width %u is not supported (the PL011 needs 32-bit accesses)
+module udi_pl011
+region 0
+source_files pl011.c

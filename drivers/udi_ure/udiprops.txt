@@ -1,0 +1,145 @@
+#
+# drivers/udi_ure/udiprops.txt -- Realtek RTL8152/RTL8153/RTL8153B USB
+# Ethernet, ported from OpenBSD if_ure: a udi_usbdi client (parent
+# udi_usbd) and a udi_nic network device (child: the NSR).  The vendor
+# interface (class 0xff) only: the CDC-ECM configuration some of these
+# chips also offer goes to udi_cdce.  The IDs are OpenBSD's ure_devs[]
+# less the RTL8156/8157/8159 parts (not ported); a 8156-class chip that
+# answers on one of these IDs is refused at attach by its version.
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 Realtek RTL8152/RTL8153 USB Ethernet
+supplier 1
+contact 2
+name 3
+shortname udi_ure
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_usbdi 0x091
+requires udi_nic 0x101
+
+meta 1 udi_usbdi
+meta 2 udi_nic
+
+parent_bind_ops 1 0 1 1	# udi_usbdi client: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# NIC control (Tx and Rx are spawned from it)
+
+message 101 BELKIN RTL8152B (0x050d:0x047a)
+device 101 1 usb_vendor_id ubit32 0x050d usb_product_id ubit32 0x047a usb_intfc_class ubit32 255
+message 102 BELKIN RTL8153 (0x050d:0x048a)
+device 102 1 usb_vendor_id ubit32 0x050d usb_product_id ubit32 0x048a usb_intfc_class ubit32 255
+message 103 CISCOLINKSYS USB3GIGV1 (0x13b1:0x0041)
+device 103 1 usb_vendor_id ubit32 0x13b1 usb_product_id ubit32 0x0041 usb_intfc_class ubit32 255
+message 104 CLEVO RTL8153B (0x30da:0x5101)
+device 104 1 usb_vendor_id ubit32 0x30da usb_product_id ubit32 0x5101 usb_intfc_class ubit32 255
+message 105 CLUB3D RTL8153 (0x2d1c:0x8153)
+device 105 1 usb_vendor_id ubit32 0x2d1c usb_product_id ubit32 0x8153 usb_intfc_class ubit32 255
+message 106 DLINK RTL8153_1 (0x2001:0x7e34)
+device 106 1 usb_vendor_id ubit32 0x2001 usb_product_id ubit32 0x7e34 usb_intfc_class ubit32 255
+message 107 DLINK RTL8153_2 (0x2001:0xa710)
+device 107 1 usb_vendor_id ubit32 0x2001 usb_product_id ubit32 0xa710 usb_intfc_class ubit32 255
+message 108 DYNABOOK RTL8153B_1 (0x30f3:0x0419)
+device 108 1 usb_vendor_id ubit32 0x30f3 usb_product_id ubit32 0x0419 usb_intfc_class ubit32 255
+message 109 DYNABOOK RTL8153B_2 (0x30f3:0x0425)
+device 109 1 usb_vendor_id ubit32 0x30f3 usb_product_id ubit32 0x0425 usb_intfc_class ubit32 255
+message 110 ELECOM RTL8153B (0x056e:0x4013)
+device 110 1 usb_vendor_id ubit32 0x056e usb_product_id ubit32 0x4013 usb_intfc_class ubit32 255
+message 111 IOI RTL8153 (0x0f21:0x8153)
+device 111 1 usb_vendor_id ubit32 0x0f21 usb_product_id ubit32 0x8153 usb_intfc_class ubit32 255
+message 112 LENOVO DOCK_ETHERNET (0x17ef:0x3062)
+device 112 1 usb_vendor_id ubit32 0x17ef usb_product_id ubit32 0x3062 usb_intfc_class ubit32 255
+message 113 LENOVO ONELINK (0x17ef:0x720a)
+device 113 1 usb_vendor_id ubit32 0x17ef usb_product_id ubit32 0x720a usb_intfc_class ubit32 255
+message 114 LENOVO ONELINKPLUS (0x17ef:0x3054)
+device 114 1 usb_vendor_id ubit32 0x17ef usb_product_id ubit32 0x3054 usb_intfc_class ubit32 255
+message 115 LENOVO ONELINKPRO (0x17ef:0x304f)
+device 115 1 usb_vendor_id ubit32 0x17ef usb_product_id ubit32 0x304f usb_intfc_class ubit32 255
+message 116 LENOVO RTL8153B_1 (0x17ef:0x3069)
+device 116 1 usb_vendor_id ubit32 0x17ef usb_product_id ubit32 0x3069 usb_intfc_class ubit32 255
+message 117 LENOVO RTL8153B_2 (0x17ef:0x3098)
+device 117 1 usb_vendor_id ubit32 0x17ef usb_product_id ubit32 0x3098 usb_intfc_class ubit32 255
+message 118 LENOVO RTL8153B_3 (0x17ef:0x309b)
+device 118 1 usb_vendor_id ubit32 0x17ef usb_product_id ubit32 0x309b usb_intfc_class ubit32 255
+message 119 LENOVO RTL8153B_4 (0x17ef:0x309c)
+device 119 1 usb_vendor_id ubit32 0x17ef usb_product_id ubit32 0x309c usb_intfc_class ubit32 255
+message 120 LENOVO RTL8153B_5 (0x17ef:0x309d)
+device 120 1 usb_vendor_id ubit32 0x17ef usb_product_id ubit32 0x309d usb_intfc_class ubit32 255
+message 121 LENOVO RTL8153B_6 (0x17ef:0x7214)
+device 121 1 usb_vendor_id ubit32 0x17ef usb_product_id ubit32 0x7214 usb_intfc_class ubit32 255
+message 122 LENOVO RTL8153B_7 (0x17ef:0x721e)
+device 122 1 usb_vendor_id ubit32 0x17ef usb_product_id ubit32 0x721e usb_intfc_class ubit32 255
+message 123 LENOVO RTL8153B_8 (0x17ef:0x8153)
+device 123 1 usb_vendor_id ubit32 0x17ef usb_product_id ubit32 0x8153 usb_intfc_class ubit32 255
+message 124 LENOVO RTL8153B_9 (0x17ef:0xa359)
+device 124 1 usb_vendor_id ubit32 0x17ef usb_product_id ubit32 0xa359 usb_intfc_class ubit32 255
+message 125 LENOVO RTL8153_1 (0x17ef:0x7205)
+device 125 1 usb_vendor_id ubit32 0x17ef usb_product_id ubit32 0x7205 usb_intfc_class ubit32 255
+message 126 LENOVO RTL8153_2 (0x17ef:0x720b)
+device 126 1 usb_vendor_id ubit32 0x17ef usb_product_id ubit32 0x720b usb_intfc_class ubit32 255
+message 127 LENOVO RTL8153_3 (0x17ef:0x720c)
+device 127 1 usb_vendor_id ubit32 0x17ef usb_product_id ubit32 0x720c usb_intfc_class ubit32 255
+message 128 LENOVO TABLETDOCK (0x17ef:0x3052)
+device 128 1 usb_vendor_id ubit32 0x17ef usb_product_id ubit32 0x3052 usb_intfc_class ubit32 255
+message 129 LENOVO TB3DOCK (0x17ef:0xa3c1)
+device 129 1 usb_vendor_id ubit32 0x17ef usb_product_id ubit32 0xa3c1 usb_intfc_class ubit32 255
+message 130 LENOVO TB3DOCKGEN2 (0x17ef:0x3082)
+device 130 1 usb_vendor_id ubit32 0x17ef usb_product_id ubit32 0x3082 usb_intfc_class ubit32 255
+message 131 LENOVO TB3GFXDOCK (0x17ef:0x3065)
+device 131 1 usb_vendor_id ubit32 0x17ef usb_product_id ubit32 0x3065 usb_intfc_class ubit32 255
+message 132 LENOVO USBCDOCKGEN2 (0x17ef:0xa387)
+device 132 1 usb_vendor_id ubit32 0x17ef usb_product_id ubit32 0xa387 usb_intfc_class ubit32 255
+message 133 LENOVO WIGIGDOCK (0x17ef:0x3057)
+device 133 1 usb_vendor_id ubit32 0x17ef usb_product_id ubit32 0x3057 usb_intfc_class ubit32 255
+message 134 LG RTL8153 (0x043e:0x9819)
+device 134 1 usb_vendor_id ubit32 0x043e usb_product_id ubit32 0x9819 usb_intfc_class ubit32 255
+message 135 LG RTL8153B (0x043e:0x9820)
+device 135 1 usb_vendor_id ubit32 0x043e usb_product_id ubit32 0x9820 usb_intfc_class ubit32 255
+message 136 LUXSHARE RTL8153 (0x208e:0xd003)
+device 136 1 usb_vendor_id ubit32 0x208e usb_product_id ubit32 0xd003 usb_intfc_class ubit32 255
+message 137 MICROSOFT DOCKETH (0x045e:0x07ab)
+device 137 1 usb_vendor_id ubit32 0x045e usb_product_id ubit32 0x07ab usb_intfc_class ubit32 255
+message 138 MICROSOFT DOCKETH2 (0x045e:0x07c6)
+device 138 1 usb_vendor_id ubit32 0x045e usb_product_id ubit32 0x07c6 usb_intfc_class ubit32 255
+message 139 MICROSOFT SURFETH (0x045e:0x0927)
+device 139 1 usb_vendor_id ubit32 0x045e usb_product_id ubit32 0x0927 usb_intfc_class ubit32 255
+message 140 MICROSOFT WINDEVETH (0x045e:0x0c5e)
+device 140 1 usb_vendor_id ubit32 0x045e usb_product_id ubit32 0x0c5e usb_intfc_class ubit32 255
+message 141 NVIDIA TEGRAETH (0x0955:0x09ff)
+device 141 1 usb_vendor_id ubit32 0x0955 usb_product_id ubit32 0x09ff usb_intfc_class ubit32 255
+message 142 PIONEERDJ RTL8152B (0x2b73:0x0007)
+device 142 1 usb_vendor_id ubit32 0x2b73 usb_product_id ubit32 0x0007 usb_intfc_class ubit32 255
+message 143 PIONEERDJ RTL8153B (0x2b73:0x0031)
+device 143 1 usb_vendor_id ubit32 0x2b73 usb_product_id ubit32 0x0031 usb_intfc_class ubit32 255
+message 144 REALTEK RTL8152 (0x0bda:0x8152)
+device 144 1 usb_vendor_id ubit32 0x0bda usb_product_id ubit32 0x8152 usb_intfc_class ubit32 255
+message 145 REALTEK RTL8152B (0x0bda:0x8050)
+device 145 1 usb_vendor_id ubit32 0x0bda usb_product_id ubit32 0x8050 usb_intfc_class ubit32 255
+message 146 REALTEK RTL8153 (0x0bda:0x8153)
+device 146 1 usb_vendor_id ubit32 0x0bda usb_product_id ubit32 0x8153 usb_intfc_class ubit32 255
+message 147 SAMSUNG2 RTL8153 (0x04e8:0xa101)
+device 147 1 usb_vendor_id ubit32 0x04e8 usb_product_id ubit32 0xa101 usb_intfc_class ubit32 255
+message 148 TOSHIBA RTL8153B (0x0930:0x0416)
+device 148 1 usb_vendor_id ubit32 0x0930 usb_product_id ubit32 0x0416 usb_intfc_class ubit32 255
+message 149 TPLINK EU300 (0x2357:0x0601)
+device 149 1 usb_vendor_id ubit32 0x2357 usb_product_id ubit32 0x0601 usb_intfc_class ubit32 255
+message 150 TPLINK RTL8152B_1 (0x2357:0x0602)
+device 150 1 usb_vendor_id ubit32 0x2357 usb_product_id ubit32 0x0602 usb_intfc_class ubit32 255
+message 151 TPLINK RTL8152B_2 (0x2357:0x0603)
+device 151 1 usb_vendor_id ubit32 0x2357 usb_product_id ubit32 0x0603 usb_intfc_class ubit32 255
+message 152 TTL RTL8153 (0x1025:0x104e)
+device 152 1 usb_vendor_id ubit32 0x1025 usb_product_id ubit32 0x104e usb_intfc_class ubit32 255
+message 153 TWINHEAD RTL8153B (0x14ff:0x1400)
+device 153 1 usb_vendor_id ubit32 0x14ff usb_product_id ubit32 0x1400 usb_intfc_class ubit32 255
+message 154 XIAOMI RTL8152B (0x2717:0x0011)
+device 154 1 usb_vendor_id ubit32 0x2717 usb_product_id ubit32 0x0011 usb_intfc_class ubit32 255
+
+module udi_ure
+region 0
+
+source_files ure.c urereg.h ../usbnet/usbnet_core.h ../usbnet/usbnet.h

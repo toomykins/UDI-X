@@ -1,0 +1,49 @@
+# drivers/udi_bcm2835_wdt: UDI driver for the BCM2835 (Raspberry Pi 1)
+# power-management block's watchdog, system reset and power-off (halt),
+# on the platform bus (device tree "brcm,bcm2835-pm-wdt" /
+# "brcm,bcm2835-pm"): a udi_gio provider with custom operations
+# (bcm2835_wdt_gio.h, 0.9 DRAFT).  See PROVENANCE.md.
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 BCM2835 watchdog, reset and power-off driver
+supplier 1
+contact 2
+name 3
+shortname bcmwdt
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_gio 0x101
+
+meta 1 udi_bridge
+meta 2 udi_gio
+
+parent_bind_ops 1 0 1 1	# platform bus (udi_bridge): region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_gio provider: one child (the watchdog)
+
+message 101 BCM2835 power management: watchdog, reset and power-off
+device 101 1 bus_type string platform compatible string brcm,bcm2835-pm-wdt
+message 102 BCM2835 power management: watchdog, reset and power-off
+device 102 1 bus_type string platform compatible string brcm,bcm2835-pm
+
+# log messages (udi_log_write)
+message 201 The power-management block does not respond (its registers read all ones).
+message 202 System reset requested.
+message 203 Power-off requested: halting (Raspberry Pi firmware partition 63).
+
+# the last reset's reason (STATUS BCMWDT_ST_REASON r is message 300 + r)
+message 300 Last reset: reason unknown.
+message 301 Last reset: power-on.
+message 302 Last reset: watchdog or software reset.
+message 303 Last reset: woke from a halt (power-off request).
+
+module bcmwdt
+region 0
+
+source_files bcm2835_wdt.c bcm2835_wdt_gio.h

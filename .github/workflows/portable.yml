@@ -1,0 +1,49 @@
+name: UDI-X standalone
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kernel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [check, check-rv64]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install kernel tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential python3 \
+            qemu-system-x86 seabios qemu-system-misc gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf
+      - name: Boot the extracted demo
+        run: |
+          make demo
+          tar -xzf build/udi-x-minikernel.tar.gz -C "$RUNNER_TEMP"
+          make -C "$RUNNER_TEMP/udi-x-minikernel" "${{ matrix.target }}"
+  drivers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install driver tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential gcc-multilib python3 clang libclang-rt-dev
+      - name: Check the extracted collection
+        run: |
+          make source
+          tar -xzf build/udi-x.tar.gz -C "$RUNNER_TEMP"
+          make -C "$RUNNER_TEMP/udi-x" drivers components
+      - name: Run optional Linux mock
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          sudo apt-get install -y --no-install-recommends iproute2 iputils-ping
+          make -C "$RUNNER_TEMP/udi-x" mock

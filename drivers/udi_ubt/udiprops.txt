@@ -1,0 +1,31 @@
+#
+# drivers/udi_ubt/udiprops.txt -- Bluetooth HCI USB transport: a udi_usbdi
+# client (parent udi_usbd) for interface 0 of a Bluetooth controller
+# (class E0, subclass 01, protocol 01; Core Vol 4 Part B), and a udi_x_bt
+# provider (one child: the host stack's HCI layer).  ACL only: interface 1
+# (SCO, isochronous) is not driven, a DFU interface is left alone.
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 Bluetooth HCI USB transport
+supplier 1
+contact 2
+name 3
+shortname udi_ubt
+release 4 0.1
+message 4 0.1
+requires udi 0x101
+requires udi_usbdi 0x091
+requires udi_x_bt 0x091
+meta 1 udi_usbdi
+meta 2 udi_x_bt
+parent_bind_ops 1 0 1 1	# udi_usbdi client: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_bt provider: one child (the HCI)
+message 101 Bluetooth HCI over USB
+device 101 1 usb_intfc_class ubit32 0xe0 usb_intfc_subclass ubit32 1 usb_intfc_protocol ubit32 1 usb_intfc_number ubit32 0
+module udi_ubt
+region 0
+source_files ubt.c

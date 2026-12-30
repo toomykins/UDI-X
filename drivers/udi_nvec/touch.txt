@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: BSD-2-Clause
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 Tegra20 NVEC input and power
+supplier 1
+contact 2
+name 3
+shortname nvec
+release 4 0.1
+message 4 0.1
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_input 0x091
+requires udi_gio 0x101
+meta 1 udi_bridge
+meta 2 udi_x_input
+meta 3 udi_gio
+parent_bind_ops 1 0 1 1
+child_bind_ops 2 0 2
+child_bind_ops 3 0 4
+child_bind_ops 3 0 5
+message 101 Paz00 NVEC I2C target
+device 101 1 bus_type string platform compatible string nvidia,nvec
+module udi_nvec
+region 0
+compile_options -DNVEC_ELAN -DNVEC_TOUCH
+source_files module.c adapter.c nvec.c ../udi_tegra_gpio/gpio.c adapter.h nvec.h ../udi_tegra_gpio/gpio.h

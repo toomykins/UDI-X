@@ -1,0 +1,30 @@
+#
+# drivers/udi_sdmmc/emmc.txt -- SD/MMC slot driver: a udi_x_mmc
+# (0.9 draft) client of one host-controller slot that offers the card in
+# it as one udi_x_blk (0.9 draft) block device.  See SDMMC_DESIGN.md and
+# meta/mmc/UDI_X_MMC.md.
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 MMC08G user area (read-only)
+supplier 1
+contact 2
+name 3
+shortname sdmmc
+release 1 0.9
+requires udi 0x101
+requires udi_x_mmc 0x091
+requires udi_x_blk 0x091
+meta 1 udi_x_mmc
+meta 2 udi_x_blk
+parent_bind_ops 1 0 1 1		# udi_x_mmc client: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2		# udi_x_blk provider: one child
+message 101 SD/MMC slot
+device 101 1 mmc_kind string slot
+module udi_sdmmc
+region 0
+compile_options -DTEGRA_EMMC_RO
+source_files sdmmc.c sdmmc_reg.h

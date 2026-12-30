@@ -1,0 +1,32 @@
+#
+# drivers/udi_sd/udiprops.txt -- SCSI disk component: a udi_scsi
+# peripheral driver for direct-access devices (scsi_dev_type 0) that
+# offers one udi_x_blk (0.9 draft) block device.  See BLK_DESIGN.md.
+#
+# It matches what the host SCSI mapper matches: link only one of the two
+# into an image, or give udi_sd a more specific device line (the usbms
+# host profile adds scsi_product_id so each binds its own disks).
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 SCSI disk (udi_x_blk provider)
+supplier 1
+contact 2
+name 3
+shortname udi_sd
+release 1 0.9
+requires udi 0x101
+requires udi_scsi 0x101
+requires udi_x_blk 0x091
+meta 1 udi_scsi
+meta 2 udi_x_blk
+parent_bind_ops 1 0 1 1		# udi_scsi PD: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2		# udi_x_blk provider: one child
+message 101 SCSI direct-access device
+device 101 1 scsi_dev_type ubit32 0
+module udi_sd
+region 0
+source_files sd.c

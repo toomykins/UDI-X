@@ -1,0 +1,89 @@
+/*
+ * host/minikernel/kernel/mk.h -- the minikernel's services, as the UDI
+ * osdep (../osdep) and the tests (test.c) see them.  Everything is a
+ * direct function call in one address space: no IPC, no system calls.
+ *
+ * Execution model: one CPU, one thread.  Hardware interrupts are short:
+ * the timer bumps mk_ticks; a PCI line claimed with mk_irq_claim() is
+ * held by the interrupt controller and flagged, and the owner runs its handlers later
+ * from the main loop (mk_irq_take) and unmasks the line again.
+ *
+ * Copyright (c) 2026 the UDI-X port authors.
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+#ifndef MK_H
+#define MK_H
+
+typedef unsigned char		mk_u8;
+typedef unsigned short		mk_u16;
+typedef unsigned int		mk_u32;
+typedef unsigned long		mk_u64;	/* LP64 */
+typedef unsigned long		mk_uptr;
+
+#define MK_PAGE		4096UL
+
+/* ---- serial console and exit --------------------------------------- */
+void	mk_write(const char *s, unsigned long len);
+int	mk_printf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+int	mk_vsnprintf(char *buf, unsigned long n, const char *fmt,
+		     __builtin_va_list ap);
+void	mk_panic(const char *fmt, ...) __attribute__((noreturn));
+void	mk_exit(int code) __attribute__((noreturn));	/* emulator exit */
+
+/* ---- physical memory: identity mapped, so VA == PA == bus address --- */
+void	*mk_pages_alloc(unsigned long npages);	/* contiguous, zeroed, or 0 */
+void	mk_pages_free(void *p, unsigned long npages);
+unsigned long mk_pages_free_count(void);
+/* Make [pa, pa+len) reachable, uncached; returns its VA (== pa). */
+void	*mk_mmio_map(mk_u64 pa, mk_u64 len);
+
+#ifdef __riscv
+#include "rv64/virt.h"
+#else
+/* ---- port I/O ------------------------------------------------------- */
+static __inline__ mk_u8  mk_inb(mk_u16 p) { mk_u8 v; __asm__ __volatile__("inb %1,%0" : "=a"(v) : "Nd"(p)); return v; }
+static __inline__ mk_u16 mk_inw(mk_u16 p) { mk_u16 v; __asm__ __volatile__("inw %1,%0" : "=a"(v) : "Nd"(p)); return v; }
+static __inline__ mk_u32 mk_inl(mk_u16 p) { mk_u32 v; __asm__ __volatile__("inl %1,%0" : "=a"(v) : "Nd"(p)); return v; }
+static __inline__ void mk_outb(mk_u16 p, mk_u8 v)  { __asm__ __volatile__("outb %0,%1" :: "a"(v), "Nd"(p)); }
+static __inline__ void mk_outw(mk_u16 p, mk_u16 v) { __asm__ __volatile__("outw %0,%1" :: "a"(v), "Nd"(p)); }
+static __inline__ void mk_outl(mk_u16 p, mk_u32 v) { __asm__ __volatile__("outl %0,%1" :: "a"(v), "Nd"(p)); }
+
+#endif
+
+/* ---- PCI ------------------------------------------------------------ */
+typedef struct {
+	mk_u32	bdf;			/* bus << 8 | dev << 3 | fn */
+	mk_u16	vendor, device, svid, sid;
+	mk_u8	cls, sub, progif, rev;
+	mk_u8	irq;			/* logical interrupt line, 0xFF: none */
+	struct {
+		mk_u64	base, size;	/* size 0: not implemented */
+		mk_u8	io;		/* 1: I/O ports */
+	} bar[6];
+} mk_pci_dev_t;
+
+mk_u32	mk_pci_read(mk_u32 bdf, mk_u32 off, mk_u32 width);
+void	mk_pci_write(mk_u32 bdf, mk_u32 off, mk_u32 width, mk_u32 val);
+int	mk_pci_count(void);
+const mk_pci_dev_t *mk_pci_dev(int i);
+const mk_pci_dev_t *mk_pci_find(mk_u32 bdf);
+
+/* ---- interrupts and time -------------------------------------------- */
+extern volatile mk_u64 mk_ticks;		/* 1 kHz */
+#define MK_HZ	1000
+void	mk_udelay(mk_u32 us);			/* busy wait */
+void	mk_irq_claim(int line);			/* defer + unmask this line */
+void	mk_irq_release(int line);		/* mask it again */
+mk_u32	mk_irq_take(void);			/* pending lines (masked), cleared */
+void	mk_irq_unmask(int line);
+mk_u64	mk_irq_count(int line);			/* interrupts taken */
+void	mk_idle(void);				/* sleep until any interrupt */
+
+/* ---- tiny libc (also what GCC may call) ------------------------------ */
+void	*memset(void *d, int c, unsigned long n);
+void	*memcpy(void *d, const void *s, unsigned long n);
+void	*memmove(void *d, const void *s, unsigned long n);
+int	memcmp(const void *a, const void *b, unsigned long n);
+unsigned long strlen(const char *s);
+
+#endif /* MK_H */

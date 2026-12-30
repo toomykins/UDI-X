@@ -1,0 +1,40 @@
+#
+# drivers/udi_nvme/udiprops.txt -- NVM Express (PCIe) controller driver.
+# Presents each namespace as a udi_scsi direct-access device (one child
+# per namespace) until the udi_x_blk metalanguage exists.  READ-ONLY on
+# anything but QEMU's controller unless the instance attribute
+# %nvme_writes is nonzero (or the build is -DNVME_WRITE_ENABLE).
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 NVM Express controller (PCIe)
+supplier 1
+contact 2
+name 3
+shortname udi_nvme
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_scsi 0x101
+
+meta 1 udi_bridge
+meta 2 udi_scsi
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_scsi HD: one child per namespace
+
+message 101 QEMU NVM Express controller
+message 102 NVM Express controller
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x1b36 pci_device_id ubit32 0x0010
+device 102 1 bus_type string pci pci_base_class ubit32 0x01 pci_sub_class ubit32 0x08 pci_prog_if ubit32 0x02
+
+module udi_nvme
+region 0
+
+source_files nvme.c nvme_scsi.c nvme.h nvme_hw.h

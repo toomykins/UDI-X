@@ -1,0 +1,39 @@
+# drivers/udi_ec: ACPI Embedded Controller transport (ACPI ch. 12).  A
+# udi_bridge child (the EC's ports: data, command/status, and PM1a_CNT
+# read-only for SCI_EN) and the provider of udi_x_ec (meta/ec).  Read-only
+# by default; touches no EC port while the firmware owns the EC
+# (SCI_EN = 0).  See EC_DESIGN.md.
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 ACPI Embedded Controller transport
+supplier 1
+contact 2
+name 3
+shortname udi_ec
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_ec 0x091
+
+meta 1 udi_bridge
+meta 2 udi_x_ec
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_ec provider (one child)
+
+# An ACPI EC (PNP0C09) is not a PCI function.  Like udi_cmos, it is
+# matched by a fake PCI identity the env's legacy-device table presents
+# ('E' 'C' : PNP0C09).
+message 101 ACPI Embedded Controller (PNP0C09)
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x4543 pci_device_id ubit32 0x0c09
+
+module udi_ec
+region 0
+
+source_files ec.c

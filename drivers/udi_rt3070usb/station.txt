@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: BSD-2-Clause
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 RT3070 experimental USB station
+supplier 1
+contact 2
+name 3
+shortname rtusb
+release 4 0.1
+message 4 0.1
+requires udi 0x101
+requires udi_usbdi 0x091
+requires udi_x_wlan 0x091
+meta 1 udi_usbdi
+meta 2 udi_x_wlan
+parent_bind_ops 1 0 1 1
+child_bind_ops 2 0 2
+message 101 Paz00 USB WLAN
+device 101 1 usb_vendor_id ubit32 0x0db0 usb_product_id ubit32 0x871b usb_intfc_class ubit32 255 usb_intfc_number ubit32 0
+module udi_rt3070usb
+region 0
+compile_options -DRT_STATION
+source_files frames.h queues.h station.h radio.c boot.c boot.h filter.h

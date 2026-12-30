@@ -1,0 +1,33 @@
+# drivers/udi_rtl8168: UDI network driver for the Realtek RTL8168/8111
+# PCIe gigabit family, 8168G and later (8168G/GU/EP/H/FP).  Written from
+# OpenBSD re(4) facts (see PROVENANCE.md); tested on the host model only,
+# see RTL8168_STATUS.md.
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 Realtek RTL8168 Ethernet driver
+supplier 1
+contact 2
+name 3
+shortname rtl8168
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_nic 0x101
+
+meta 1 udi_bridge
+meta 2 udi_nic
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# NIC control (Tx and Rx are spawned from it)
+
+message 101 Realtek RTL8168/8111 PCIe Gigabit Ethernet
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x10ec pci_device_id ubit32 0x8168
+
+module udi_rtl8168
+region 0
+
+source_files rtl8168.c rtl8168_hw.h

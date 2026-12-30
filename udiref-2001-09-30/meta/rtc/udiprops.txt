@@ -1,0 +1,40 @@
+#
+# File: meta/rtc/udiprops.txt
+#
+# Static properties for the Real-Time Clock Metalanguage (udi_x_rtc),
+# a project extension to UDI 1.01 (see udi_x_rtc.h, DRIVER_SPLIT.md).
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+
+properties_version 0x101
+
+message 1 UDI-X
+message 2 DRIVER_SPLIT.md
+message 3 Real-Time Clock Metalanguage
+message 4 Clock
+
+supplier	1
+contact		2
+name		3
+category	4
+
+requires udi		0x101
+requires udi_mei	0x101
+shortname	udi_x_rtc
+
+release 2 0.91
+
+module udi_x_rtc
+provides udi_x_rtc	0x091
+
+symbols udi_x_rtc_bind_req
+symbols udi_x_rtc_bind_ack
+symbols udi_x_rtc_unbind_req
+symbols udi_x_rtc_unbind_ack
+symbols udi_x_rtc_time_req
+symbols udi_x_rtc_time_ack
+symbols udi_x_rtc_event_ind
+symbols udi_x_rtc_event_res
+
+source_files udi_x_rtc.c udi_x_rtc.h

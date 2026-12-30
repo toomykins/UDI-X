@@ -1,0 +1,47 @@
+#
+# File: meta/wlan/udiprops.txt
+#
+# Static properties for the Wireless LAN Device Metalanguage
+# (udi_x_wlan), a project extension to UDI 1.01 (see udi_x_wlan.h,
+# WLAN_DESIGN.md, DRIVER_SPLIT.md).
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+
+properties_version 0x101
+
+message 1 UDI-X
+message 2 WLAN_DESIGN.md
+message 3 Wireless LAN Device Metalanguage
+message 4 Network
+
+supplier	1
+contact		2
+name		3
+category	4
+
+requires udi		0x101
+requires udi_mei	0x101
+shortname	udi_x_wlan
+
+release 2 0.91
+
+module udi_x_wlan
+provides udi_x_wlan	0x091
+
+symbols udi_x_wlan_bind_req
+symbols udi_x_wlan_bind_ack
+symbols udi_x_wlan_unbind_req
+symbols udi_x_wlan_unbind_ack
+symbols udi_x_wlan_ctrl_req
+symbols udi_x_wlan_ctrl_ack
+symbols udi_x_wlan_tx_req
+symbols udi_x_wlan_tx_ack
+symbols udi_x_wlan_rx_ind
+symbols udi_x_wlan_rx_res
+symbols udi_x_wlan_event_ind
+symbols udi_x_wlan_event_res
+symbols udi_x_wlan_fw_req
+symbols udi_x_wlan_fw_ack
+
+source_files udi_x_wlan.c udi_x_wlan.h

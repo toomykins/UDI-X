@@ -1,0 +1,44 @@
+#
+# File: meta/serial/udiprops.txt
+#
+# Static properties for the Serial Line Metalanguage (udi_x_serial),
+# a project extension to UDI 1.01 (see udi_x_serial.h, DRIVER_SPLIT.md).
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+
+properties_version 0x101
+
+message 1 UDI-X
+message 2 DRIVER_SPLIT.md
+message 3 Serial Line Metalanguage
+message 4 Serial
+
+supplier	1
+contact		2
+name		3
+category	4
+
+requires udi		0x101
+requires udi_mei	0x101
+shortname	udi_x_serial
+
+release 2 0.91
+
+module udi_x_serial
+provides udi_x_serial	0x091
+
+symbols udi_x_serial_bind_req
+symbols udi_x_serial_bind_ack
+symbols udi_x_serial_unbind_req
+symbols udi_x_serial_unbind_ack
+symbols udi_x_serial_ctrl_req
+symbols udi_x_serial_ctrl_ack
+symbols udi_x_serial_tx_req
+symbols udi_x_serial_tx_ack
+symbols udi_x_serial_rx_ind
+symbols udi_x_serial_rx_res
+symbols udi_x_serial_info_req
+symbols udi_x_serial_info_ack
+
+source_files udi_x_serial.c udi_x_serial.h

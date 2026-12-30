@@ -1,0 +1,23 @@
+#
+# host/minikernel/mapper/scsi.txt -- minikernel SCSI disk mapper (udi_scsi PD
+# for direct-access devices; block API in smap_disk.h).  Read-only
+# unless built with -DSCSIMAP_WRITABLE (QEMU scratch images only).
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 SCSI Disk Mapper (minikernel)
+release 3 0.1
+supplier 1
+contact 2
+name 3
+shortname scsimap
+requires udi 0x101
+requires udi_scsi 0x101
+module scsimap_mk
+source_files scsimap_mk.c ../../../udiref-2001-09-30/mapper/common/disk/smap_disk.h
+region 0
+parent_bind_ops 1 0 1 1	# SCSI meta, primary region, ops 1, bind CB 1
+meta 1 udi_scsi
+message 101 SCSI direct-access device
+device 101 1 scsi_dev_type ubit32 0

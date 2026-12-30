@@ -1,0 +1,35 @@
+#
+# drivers/udi_gma950/udiprops.txt -- Intel GMA 950 display (945GSE IGD,
+# the EeePC 901): a udi_bridge child and a udi_x_display provider.
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 Intel GMA 950 display (945G/GM/GSE)
+supplier 1
+contact 2
+name 3
+shortname gma950
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_display 0x091
+
+meta 1 udi_bridge
+meta 2 udi_x_display
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_display provider: one child
+
+message 101 Intel 945GM/GMS/GSE Express integrated graphics (GMA 950)
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x27ae
+
+module udi_gma950
+region 0
+
+source_files gma950.c gma950_hw.h

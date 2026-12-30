@@ -1,0 +1,41 @@
+# drivers/udi_ohci: UDI driver for OpenHCI 1.0a USB 1.1 host controllers,
+# on PCI (class 0c/03/10) or on the platform bus (device tree
+# generic-ohci, allwinner,sun8i-h3-ohci; meta/platform/udi_x_platform.h,
+# 0.9 draft: register set 0 = reg[0], interrupt 0 = interrupts[0]).
+# Provider of the udi_usbhc metalanguage; the USB bus driver (udi_usbd)
+# binds to it as its child.  See ohci.c and PROVENANCE.md.
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 OpenHCI USB host controller driver
+supplier 1
+contact 2
+name 3
+shortname udi_ohci
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_usbhc 0x091
+
+meta 1 udi_bridge
+meta 2 udi_usbhc
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_usbhc provider (udi_usbd binds here)
+
+message 101 OpenHCI USB host controller (PCI class 0c/03/10)
+message 102 OpenHCI USB host controller (device tree generic-ohci)
+message 103 Allwinner H3 OHCI (device tree allwinner,sun8i-h3-ohci)
+device 101 1 bus_type string pci pci_base_class ubit32 0x0c pci_sub_class ubit32 0x03 pci_prog_if ubit32 0x10
+device 102 1 bus_type string platform compatible string generic-ohci
+device 103 1 bus_type string platform compatible string allwinner,sun8i-h3-ohci
+
+module udi_ohci
+region 0
+
+source_files ohci.c ohci_hw.h

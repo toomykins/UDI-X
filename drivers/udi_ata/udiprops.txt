@@ -1,0 +1,46 @@
+#
+# drivers/udi_ata/udiprops.txt -- PCI IDE (ATA/ATAPI) host adapter, a
+# udi_scsi HD driver: SCSI commands are translated to ATA (SAT style) for
+# disks and passed through PACKET for ATAPI devices.  Legacy (0x1F0/0x170,
+# IRQ 14/15) and native-PCI modes, bus-master IDE DMA.  READ-ONLY unless
+# built with -DATA_ALLOW_WRITES (scratch images only).
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 PCI IDE ATA/ATAPI host adapter
+supplier 1
+contact 2
+name 3
+shortname udi_ata
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_scsi 0x101
+
+meta 1 udi_bridge
+meta 2 udi_scsi
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_scsi HD: one child per ATA/ATAPI device
+
+message 101 Intel ICH7-M SATA controller, IDE mode
+message 102 Intel 82371SB PIIX3 IDE
+message 103 Intel 82371AB/EB/MB PIIX4 IDE
+message 104 Intel ICH7 SATA controller, IDE mode
+message 105 Intel ICH7 PATA IDE controller
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x27c4
+device 102 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x7010
+device 103 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x7111
+device 104 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x27c0
+device 105 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x27df
+
+module udi_ata
+region 0
+
+source_files ata.c ../common/sat/sat.c

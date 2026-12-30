@@ -1,0 +1,15 @@
+#!/bin/sh
+# SPDX-License-Identifier: BSD-2-Clause
+# Exercise the self-contained AC100 components without a target OS.
+set -eu
+cd "$(dirname "$0")/.."
+mkdir -p build/components
+for cc in gcc clang; do
+    "$cc" -std=c90 -pedantic -Wall -Wextra -Werror -no-pie \
+        -fsanitize=address,undefined drivers/udi_rt3070usb/test.c \
+        -o "build/components/rtframe-$cc"
+    "build/components/rtframe-$cc"
+    for driver in tegra_dc tegra_gpio nvec; do
+        CC="$cc" sh "drivers/udi_$driver/test.sh"
+    done
+done

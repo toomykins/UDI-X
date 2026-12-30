@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# EHCI_TEGRA20 build only
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 Tegra20 EHCI USB 2.0 host controller driver
+supplier 1
+contact 2
+name 3
+shortname udi_ehci
+release 4 0.2
+message 4 0.2
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_usbhc 0x091
+
+meta 1 udi_bridge
+meta 2 udi_usbhc
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_usbhc provider (udi_usbd binds here)
+
+message 101 Tegra20 USB2 or USB3 host
+device 101 1 bus_type string platform compatible string nvidia,tegra20-ehci
+module udi_ehci
+region 0
+compile_options -DEHCI_TEGRA20
+source_files ehci.c

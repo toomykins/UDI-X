@@ -1,0 +1,35 @@
+#
+# drivers/udi_i8042/udiprops.txt -- PC keyboard controller (8042) with a
+# PS/2 keyboard and a PS/2 mouse: a udi_bridge child (register set
+# UDI_PCI_BAR_0 = ports 0x60..0x64, interrupt 0 = IRQ 1, interrupt 1 =
+# IRQ 12) and a udi_x_input provider (child 0 keyboard, child 1 mouse).
+#
+# The controller has no PCI function: the OS presents it with this fake
+# identity ("PC" 0x5043, 0x0303 after the PnP id PNP0303), as the
+# reference bridges do for the PC CMOS.
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 PC keyboard controller with PS/2 keyboard and mouse
+supplier 1
+contact 2
+name 3
+shortname i8042
+release 4 0.1
+message 4 0.1
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_input 0x091
+meta 1 udi_bridge
+meta 2 udi_x_input
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_input provider: keyboard and mouse
+message 101 PC keyboard controller (8042)
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x5043 pci_device_id ubit32 0x0303
+module udi_i8042
+region 0
+source_files i8042.c

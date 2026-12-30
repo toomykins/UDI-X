@@ -1,0 +1,29 @@
+#
+# drivers/udi_ramdisk/udiprops.txt -- RAM disk: a udi_x_blk provider with
+# no hardware, for tests.  It binds to a PCI identity no real device has
+# (4b58:0b10). The host must supply this synthetic identity.
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 RAM disk (udi_x_blk test provider)
+supplier 1
+contact 2
+name 3
+shortname ramdisk
+release 1 0.9
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_blk 0x091
+meta 1 udi_x_blk
+meta 2 udi_bridge
+child_bind_ops 1 0 1		# udi_x_blk provider: one child per unit
+parent_bind_ops 2 0 2 1		# bridge: region 0, ops 2, bind cb 1
+message 101 RAM disk (test identity)
+device 101 2 bus_type string pci pci_vendor_id ubit32 0x4b58 pci_device_id ubit32 0x0b10
+module udi_ramdisk
+region 0
+source_files ramdisk.c

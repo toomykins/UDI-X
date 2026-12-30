@@ -1,0 +1,53 @@
+# drivers/udi_uhci: UDI driver for Intel UHCI USB 1.1 host controllers
+# (PIIX3, ICH7, ICH9).  Provider of the udi_usbhc metalanguage; the USB
+# bus driver (udi_usbd) binds to it as its child.  Ported from OpenBSD
+# uhci(4); see PROVENANCE.md.
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 Intel UHCI USB host controller driver
+supplier 1
+contact 2
+name 3
+shortname udi_uhci
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_usbhc 0x091
+
+meta 1 udi_bridge
+meta 2 udi_usbhc
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_usbhc provider (udi_usbd binds here)
+
+message 101 Intel 82371SB PIIX3 USB UHCI
+message 102 Intel ICH9 USB UHCI #1
+message 103 Intel ICH9 USB UHCI #2
+message 104 Intel ICH9 USB UHCI #3
+message 105 Intel ICH9 USB UHCI #4
+message 106 Intel ICH9 USB UHCI #5
+message 107 Intel ICH9 USB UHCI #6
+message 108 Intel ICH7 USB UHCI #1
+message 109 Intel ICH7 USB UHCI #2
+message 110 Intel ICH7 USB UHCI #3
+message 111 Intel ICH7 USB UHCI #4
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x7020
+device 102 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x2934
+device 103 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x2935
+device 104 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x2936
+device 105 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x2937
+device 106 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x2938
+device 107 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x2939
+device 108 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x27c8
+device 109 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x27c9
+device 110 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x27ca
+device 111 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x27cb
+
+module udi_uhci
+region 0
+
+source_files uhci.c uhci_hw.h

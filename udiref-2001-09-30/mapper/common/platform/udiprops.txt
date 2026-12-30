@@ -1,0 +1,38 @@
+#
+# mapper/common/platform/udiprops.txt -- the platform bus mapper: the
+# common bus bridge mapper (mapper/common/bridge/udi_bridge.c) built with
+# -DBRIDGE_MAPPER_PLATFORM=1.  It is the udi_bridge parent of drivers
+# for devices a device tree or ACPI describes (bus_type "platform",
+# meta/platform/udi_x_platform.h, version 0.9 DRAFT).
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+properties_version 0x101
+
+message 1 UDI-X
+message 2 PLATFORM_DESIGN.md
+message 3 Platform Bus Mapper (device tree / ACPI), 0.9 draft
+
+supplier	1
+contact		2
+name		3
+shortname	plat_map
+
+requires udi	0x101
+requires udi_physio	0x101
+requires udi_bridge	0x101
+
+module platmap
+compile_options -DBRIDGE_MAPPER_BRIDGE_META=1 -DBRIDGE_MAPPER_PLATFORM=1
+source_files udi_bridge.c
+region 0
+
+child_bind_ops 1 0 1
+meta 1 udi_bridge
+
+message 4 0.9
+release 4 0.9
+
+message 100 Maximum interrupt attachment count exceeded.
+message 101 Duplicate registrations of non-preprocessed handler for same index forbidden.
+message 102 OS attachment of interrupt handler failed.  Status = 0x%x.

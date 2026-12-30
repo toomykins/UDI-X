@@ -1,0 +1,42 @@
+#
+# drivers/udi_cdce/udiprops.txt -- USB CDC Ethernet (ECM, NCM, RNDIS):
+# a udi_usbdi client (parent udi_usbd) and a udi_nic network device
+# (child: the NSR).  Binds to the communications interface and claims
+# the data interface (udi_usbdi INTFC_CLAIM, draft 0.9).
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 USB CDC Ethernet (ECM, NCM, RNDIS)
+supplier 1
+contact 2
+name 3
+shortname udi_cdce
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_usbdi 0x091
+requires udi_nic 0x101
+
+meta 1 udi_usbdi
+meta 2 udi_nic
+
+parent_bind_ops 1 0 1 1	# udi_usbdi client: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# NIC control (Tx and Rx are spawned from it)
+
+message 101 USB CDC-ECM Ethernet
+message 102 USB CDC-NCM Ethernet
+message 103 USB RNDIS Ethernet
+message 104 USB RNDIS Ethernet (CDC ACM vendor protocol)
+device 101 1 usb_intfc_class ubit32 2 usb_intfc_subclass ubit32 6
+device 102 1 usb_intfc_class ubit32 2 usb_intfc_subclass ubit32 13
+device 103 1 usb_intfc_class ubit32 224 usb_intfc_subclass ubit32 1 usb_intfc_protocol ubit32 3
+device 104 1 usb_intfc_class ubit32 2 usb_intfc_subclass ubit32 2 usb_intfc_protocol ubit32 255
+
+module udi_cdce
+region 0
+
+source_files cdce.c ../usbnet/usbnet_core.h ../usbnet/usbnet.h

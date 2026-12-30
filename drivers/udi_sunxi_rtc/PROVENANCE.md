@@ -1,0 +1,14 @@
+# drivers/udi_sunxi_rtc: provenance
+
+`sxirtc.c` is new code (BSD 2-clause, the UDI-X port authors), written
+for UDI from the register descriptions of the Allwinner A31 and H3 user
+manuals (RTC chapter: LOSC_CTRL, RTC_YY_MM_DD, RTC_HH_MM_SS and the
+*_ACC busy bits).  These were read to confirm the register facts and the
+base-year conventions; **no code was copied** from any of them:
+
+| Source | Licence | Used for |
+|---|---|---|
+| OpenBSD `sys/dev/fdt/sxirtc.c` v1.9 (github.com/openbsd/src master) | ISC | field layout, leap bit 22, year mask 0x3f; OpenBSD's base year 2010 and its rule "year == base year means not set" |
+| NetBSD `sys/arch/arm/sunxi/sunxi_rtc.c` (trunk) | BSD 2-clause | LOSC_CTRL bit names; NetBSD's base year 2000 for sun6i |
+| Linux `drivers/rtc/rtc-sun6i.c` (master) | GPL-2.0 | facts only: base year 1970 (range 1970..2033, "to match Allwinner's driver"), the busy-bit protocol (wait for ACC clear before writing, after HMS, after YMD; 50 ms) and the double read |
+| QEMU v8.2.2 `hw/rtc/allwinner-rtc.c` | GPL-2.0+ | the oracle's behaviour: sun6i base-year 1970, ACC bits set on write and cleared by the next LOSC_CTRL read, weekday (wday + 6) % 7 (0 = Monday), registers loaded from the host clock at machine reset and **not counting** afterwards |

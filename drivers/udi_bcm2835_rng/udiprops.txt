@@ -1,0 +1,40 @@
+# drivers/udi_bcm2835_rng: UDI driver for the BCM2835 (Raspberry Pi 1)
+# hardware random number generator on the platform bus (device tree
+# "brcm,bcm2835-rng"), a udi_gio provider: a GIO READ returns random
+# bytes; unsized; WRITE refused.  See PROVENANCE.md.
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 BCM2835 hardware random number generator driver
+supplier 1
+contact 2
+name 3
+shortname bcmrng
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_gio 0x101
+
+meta 1 udi_bridge
+meta 2 udi_gio
+
+parent_bind_ops 1 0 1 1	# platform bus (udi_bridge): region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_gio provider: one child (the random source)
+
+message 101 BCM2835 hardware random number generator
+device 101 1 bus_type string platform compatible string brcm,bcm2835-rng
+
+# log messages (udi_log_write)
+message 201 The random number generator does not respond (its status register reads all ones).
+message 202 The random number generator repeats the same 32-bit word: stuck, request failed.
+message 203 The random number generator gave no data for 5 seconds: request failed.
+
+module bcmrng
+region 0
+
+source_files bcm2835_rng.c

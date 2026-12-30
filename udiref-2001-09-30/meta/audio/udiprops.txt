@@ -1,0 +1,48 @@
+#
+# File: meta/audio/udiprops.txt
+#
+# Static properties for the Audio Metalanguage (udi_x_audio), a project
+# extension to UDI 1.01 (see udi_x_audio.h, UDI_X_AUDIO.md, HDA_DESIGN.md).
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+
+properties_version 0x101
+
+message 1 UDI-X
+message 2 HDA_DESIGN.md
+message 3 Audio Metalanguage
+message 4 Audio
+
+supplier	1
+contact		2
+name		3
+category	4
+
+requires udi		0x101
+requires udi_mei	0x101
+shortname	udi_x_audio
+
+release 2 0.91
+
+module udi_x_audio
+provides udi_x_audio	0x091
+
+symbols udi_x_audio_bind_req
+symbols udi_x_audio_bind_ack
+symbols udi_x_audio_unbind_req
+symbols udi_x_audio_unbind_ack
+symbols udi_x_audio_endpoint_req
+symbols udi_x_audio_endpoint_ack
+symbols udi_x_audio_terminal_req
+symbols udi_x_audio_terminal_ack
+symbols udi_x_audio_control_req
+symbols udi_x_audio_control_ack
+symbols udi_x_audio_stream_req
+symbols udi_x_audio_stream_ack
+symbols udi_x_audio_data_req
+symbols udi_x_audio_data_ack
+symbols udi_x_audio_event_ind
+symbols udi_x_audio_event_res
+
+source_files udi_x_audio.c udi_x_audio.h

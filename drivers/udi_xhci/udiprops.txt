@@ -1,0 +1,39 @@
+# drivers/udi_xhci/udiprops.txt -- static properties of udi_xhci, the
+# xHCI (USB 3.x) host controller driver: provider of udi_usbhc (with its
+# xHCI extension, draft 0.9; udi_usbd binds as its child).
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 xHCI USB 3 host controller driver
+supplier 1
+contact 2
+name 3
+shortname udi_xhci
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_usbhc 0x091
+
+meta 1 udi_bridge
+meta 2 udi_usbhc
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_usbhc provider (udi_usbd binds here)
+
+# any xHCI: PCI class 0c/03/30
+message 101 USB xHCI host controller
+device 101 1 bus_type string pci pci_base_class ubit32 0x0c pci_sub_class ubit32 0x03 pci_prog_if ubit32 0x30
+message 102 QEMU qemu-xhci
+device 102 1 bus_type string pci pci_vendor_id ubit32 0x1b36 pci_device_id ubit32 0x000d
+message 103 NEC uPD720200 (QEMU nec-usb-xhci)
+device 103 1 bus_type string pci pci_vendor_id ubit32 0x1033 pci_device_id ubit32 0x0194
+
+module udi_xhci
+region 0
+
+source_files xhci.c

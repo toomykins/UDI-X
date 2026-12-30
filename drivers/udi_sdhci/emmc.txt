@@ -1,0 +1,27 @@
+# SDMMC4 slot only. The driver validates the resource tuple before mapping.
+# Do not install this profile beside the removable Tegra20 binding.
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 SD Host Controller (SDHCI)
+supplier 1
+contact 2
+name 3
+shortname sdhci
+release 1 0.9
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_mmc 0x091
+meta 1 udi_bridge
+meta 2 udi_x_mmc
+parent_bind_ops 1 0 1 1		# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2		# udi_x_mmc host: one child per slot
+message 104 NVIDIA Tegra20 SDMMC4 (read-only eMMC)
+device 104 1 bus_type string platform compatible string nvidia,tegra20-sdhci
+module sdhci
+region 0
+compile_options -DTEGRA_EMMC_RO
+source_files sdhci.c sdhci_reg.h

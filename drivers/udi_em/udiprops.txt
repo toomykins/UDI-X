@@ -1,0 +1,148 @@
+# drivers/udi_em: UDI network driver for the Intel PRO/1000 family
+# (8254x, 8257x, ICH8-10, PCH).  Tested on QEMU's e1000, e1000-82545em,
+# e1000-82544gc and e1000e only; see EM_STATUS.md.
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 Intel PRO/1000 Ethernet driver
+supplier 1
+contact 2
+name 3
+shortname udi_em
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_nic 0x101
+
+meta 1 udi_bridge
+meta 2 udi_nic
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# NIC control (Tx and Rx are spawned from it)
+
+message 110 Intel 82544 Gigabit Ethernet
+message 111 Intel 82540/82545/82546 Gigabit Ethernet
+message 112 Intel 82541/82547 Gigabit Ethernet
+message 113 Intel 82571/82572/82573/82574/82583 Gigabit Ethernet
+message 114 Intel ICH8/ICH9/ICH10 LAN (82566/82567)
+message 115 Intel 82577/82578 (PCH)
+message 116 Intel 82579 (PCH2)
+message 117 Intel I217/I218 (PCH LPT)
+message 118 Intel I219 (PCH SPT and later)
+
+device 110 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x1008	# 82544EI copper
+device 110 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x100C	# 82544GC copper (QEMU)
+device 110 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x100D	# 82544GC LOM
+device 111 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x100E	# 82540EM (QEMU e1000)
+device 111 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x1015	# 82540EM LOM
+device 111 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x1016	# 82540EP LOM
+device 111 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x1017	# 82540EP
+device 111 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x101E	# 82540EP LP
+device 111 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x100F	# 82545EM copper (QEMU)
+device 111 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x1026	# 82545GM copper
+device 111 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x1010	# 82546EB copper
+device 111 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x101D	# 82546EB quad copper
+device 111 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x1079	# 82546GB copper
+device 111 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x108A	# 82546GB PCIe
+device 111 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x1099	# 82546GB quad copper
+device 111 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x10B5	# 82546GB quad copper KSP3
+device 112 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x1013	# 82541EI
+device 112 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x1018	# 82541EI mobile
+device 112 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x1014	# 82541ER LOM
+device 112 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x1078	# 82541ER
+device 112 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x1076	# 82541GI
+device 112 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x107C	# 82541GI LF
+device 112 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x1077	# 82541GI mobile
+device 112 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x1019	# 82547EI
+device 112 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x101A	# 82547EI mobile
+device 112 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x1075	# 82547GI
+device 113 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x105E	# 82571EB copper
+device 113 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x10A4	# 82571EB quad copper
+device 113 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x10BC	# 82571EB quad copper LP
+device 113 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x10D5	# 82571PT quad copper
+device 113 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x107D	# 82572EI copper
+device 113 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x10B9	# 82572EI
+device 113 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x108B	# 82573E
+device 113 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x108C	# 82573E IAMT
+device 113 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x109A	# 82573L
+device 113 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x10D3	# 82574L (QEMU e1000e)
+device 113 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x10F6	# 82574LA
+device 113 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x150C	# 82583V
+device 114 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x1049	# ICH8 IGP M AMT
+device 114 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x104A	# ICH8 IGP AMT
+device 114 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x104B	# ICH8 IGP C
+device 114 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x104C	# ICH8 IFE
+device 114 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x10C4	# ICH8 IFE GT
+device 114 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x10C5	# ICH8 IFE G
+device 114 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x104D	# ICH8 IGP M
+device 114 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x1501	# ICH8 82567V-3
+device 114 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x10BF	# ICH9 IGP M
+device 114 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x10F5	# ICH9 IGP M AMT
+device 114 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x10CB	# ICH9 IGP M V
+device 114 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x10BD	# ICH9 IGP AMT
+device 114 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x10E5	# ICH9 BM
+device 114 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x294C	# ICH9 IGP C
+device 114 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x10C0	# ICH9 IFE
+device 114 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x10C3	# ICH9 IFE GT
+device 114 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x10C2	# ICH9 IFE G
+device 114 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x10CC	# ICH10 R BM LM
+device 114 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x10CD	# ICH10 R BM LF
+device 114 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x10CE	# ICH10 R BM V
+device 114 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x10DE	# ICH10 D BM LM
+device 114 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x10DF	# ICH10 D BM LF
+device 114 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x1525	# ICH10 D BM V
+device 115 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x10EA	# 82577LM
+device 115 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x10EB	# 82577LC
+device 115 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x10EF	# 82578DM
+device 115 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x10F0	# 82578DC
+device 116 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x1502	# 82579LM
+device 116 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x1503	# 82579V
+device 117 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x153A	# I217-LM
+device 117 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x153B	# I217-V
+device 117 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x155A	# I218-LM (LPT-LP)
+device 117 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x1559	# I218-V (LPT-LP)
+device 117 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x15A0	# I218-LM2
+device 117 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x15A1	# I218-V2
+device 117 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x15A2	# I218-LM3
+device 117 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x15A3	# I218-V3
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x156F	# I219-LM
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x1570	# I219-V
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x15B7	# I219-LM2
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x15B8	# I219-V2
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x15B9	# I219-LM3
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x15D7	# I219-LM4
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x15D8	# I219-V4
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x15E3	# I219-LM5
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x15D6	# I219-V5
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x15BD	# I219-LM6 (CNP)
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x15BE	# I219-V6
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x15BB	# I219-LM7
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x15BC	# I219-V7
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x15DF	# I219-LM8 (ICP)
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x15E0	# I219-V8
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x15E1	# I219-LM9
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x15E2	# I219-V9
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x0D4E	# I219-LM10 (CMP)
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x0D4F	# I219-V10
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x0D4C	# I219-LM11
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x0D4D	# I219-V11
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x0D53	# I219-LM12
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x0D55	# I219-V12
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x15FB	# I219-LM13 (TGP)
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x15FC	# I219-V13
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x15F9	# I219-LM14
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x15FA	# I219-V14
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x15F4	# I219-LM15
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x15F5	# I219-V15
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x1A1E	# I219-LM16 (ADP)
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x1A1F	# I219-V16
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x1A1C	# I219-LM17
+device 118 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x1A1D	# I219-V17
+
+module udi_em
+region 0
+
+source_files em.c em_hw.h

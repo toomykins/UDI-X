@@ -1,0 +1,56 @@
+#
+# drivers/udi_bcm2835_fb/udiprops.txt -- Raspberry Pi 1 (BCM2835)
+# VideoCore framebuffer through the mailbox property interface: a
+# udi_bridge child of the platform bus (meta/platform/udi_x_platform.h,
+# 0.9 draft; device-tree node brcm,bcm2835-mbox, register set 0 = the
+# mailbox registers, register set 1 = the VideoCore memory window,
+# interrupt 0 = the mailbox interrupt) and a udi_x_display provider (one
+# child: the display).
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 Raspberry Pi VideoCore framebuffer (BCM2835 mailbox)
+supplier 1
+contact 2
+name 3
+shortname bcmfb
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_display 0x091
+
+meta 1 udi_bridge
+meta 2 udi_x_display
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_display provider: one child
+
+message 101 BCM2835 VideoCore mailbox (device tree brcm,bcm2835-mbox)
+device 101 1 bus_type string platform compatible string brcm,bcm2835-mbox
+
+# log messages (udi_log_write; arguments are 32-bit)
+message 200 VideoCore firmware revision %u (0x%08X), board model 0x%X, board revision 0x%X
+message 201 board MAC address %02X:%02X:%02X:%02X:%02X:%02X, serial number %08X%08X
+message 202 ARM memory 0x%08X size 0x%X, VideoCore memory 0x%08X size 0x%X
+message 203 display %ux%u, %u modes; framebuffer ready
+message 204 framebuffer pool at bus address 0x%08X size 0x%X (offset 0x%X in the VideoCore window), pitch %u
+message 205 framebuffer refused: bus address 0x%08X size 0x%X is not inside the VideoCore window 0x%08X size 0x%X
+message 206 framebuffer refused: the firmware did not allocate one (status %u)
+message 207 framebuffer refused: no VideoCore memory window (register set 1) for bus address 0x%08X size 0x%X
+message 208 the firmware moved the framebuffer from 0x%08X to 0x%08X: modeset refused
+message 209 the firmware refused a property request
+message 210 the VideoCore firmware does not answer on the mailbox (status %u)
+message 211 no mailbox interrupt (status %u): polling
+message 212 display EDID: manufacturer 0x%04X, product 0x%04X
+message 213 the firmware reported no display size: assuming %ux%u
+
+module udi_bcmfb
+region 0
+
+source_files bcmfb.c bcm_mbox.h

@@ -1,0 +1,267 @@
+/*
+ * host/minikernel/kernel/console.c -- COM1 console, printf, panic, exit,
+ * and the few C library functions the kernel and GCC need.
+ *
+ * Copyright (c) 2026 the UDI-X port authors.
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+#include <stdarg.h>
+#include "mk.h"
+
+#ifdef __riscv
+void mk_console_init(void) { REG8(VIRT_UART + 1) = 0; }
+
+static void
+putc_raw(char c)
+{
+	while (!(REG8(VIRT_UART + 5) & 0x20))
+		;
+	REG8(VIRT_UART) = c;
+}
+#else
+#define COM1	0x3F8
+
+void
+mk_console_init(void)
+{
+	mk_outb(COM1 + 1, 0x00);	/* no interrupts: polled output */
+	mk_outb(COM1 + 3, 0x80);	/* DLAB */
+	mk_outb(COM1 + 0, 0x01);	/* 115200 */
+	mk_outb(COM1 + 1, 0x00);
+	mk_outb(COM1 + 3, 0x03);	/* 8N1 */
+	mk_outb(COM1 + 2, 0xC7);	/* FIFO */
+	mk_outb(COM1 + 4, 0x03);
+}
+
+static void
+putc_raw(char c)
+{
+	while (!(mk_inb(COM1 + 5) & 0x20))
+		;
+	mk_outb(COM1, (mk_u8)c);
+}
+
+#endif
+
+void
+mk_write(const char *s, unsigned long len)
+{
+	unsigned long i;
+
+	for (i = 0; i < len; i++) {
+		if (s[i] == '\n')
+			putc_raw('\r');
+		putc_raw(s[i]);
+	}
+}
+
+/* ------------------------------------------------------------ printf */
+
+struct out { char *b; unsigned long n, len; };
+
+static void
+emit(struct out *o, char c)
+{
+	if (o->len + 1 < o->n)
+		o->b[o->len] = c;
+	o->len++;
+}
+
+int
+mk_vsnprintf(char *buf, unsigned long n, const char *fmt, va_list ap)
+{
+	struct out o;
+	const char *p;
+
+	o.b = buf; o.n = n; o.len = 0;
+	for (p = fmt; *p; p++) {
+		char tmp[24], pad = ' ';
+		int width = 0, lng = 0, base = 10, neg = 0, i = 0, left = 0;
+		unsigned long v;
+		const char *s;
+
+		if (*p != '%') {
+			emit(&o, *p);
+			continue;
+		}
+		p++;
+		if (*p == '-') { left = 1; p++; }
+		if (*p == '0') { pad = '0'; p++; }
+		while (*p >= '0' && *p <= '9')
+			width = width * 10 + (*p++ - '0');
+		while (*p == 'l' || *p == 'z') { lng = 1; p++; }
+		switch (*p) {
+		case 's':
+			s = va_arg(ap, const char *);
+			if (s == 0)
+				s = "(null)";
+			for (i = 0; s[i]; i++)
+				;
+			if (!left)
+				for (; width > i; width--)
+					emit(&o, ' ');
+			while (*s)
+				emit(&o, *s++);
+			for (; width > i; width--)
+				emit(&o, ' ');
+			continue;
+		case 'c':
+			emit(&o, (char)va_arg(ap, int));
+			continue;
+		case 'p':
+			v = (unsigned long)va_arg(ap, void *);
+			base = 16;
+			emit(&o, '0'); emit(&o, 'x');
+			goto number;
+		case 'x': case 'X':
+			base = 16;
+			/* FALLTHROUGH */
+		case 'u':
+			v = lng ? va_arg(ap, unsigned long) : va_arg(ap, unsigned int);
+			goto number;
+		case 'd': case 'i': {
+			long sv = lng ? va_arg(ap, long) : va_arg(ap, int);
+
+			if (sv < 0) { neg = 1; v = (unsigned long)-sv; }
+			else v = (unsigned long)sv;
+			goto number;
+		}
+		case '%':
+			emit(&o, '%');
+			continue;
+		default:
+			emit(&o, '%');
+			emit(&o, *p);
+			continue;
+		}
+number:
+		do {
+			int d = (int)(v % (unsigned)base);
+
+			tmp[i++] = (char)(d < 10 ? '0' + d : 'a' + d - 10);
+			v /= (unsigned)base;
+		} while (v);
+		if (neg)
+			tmp[i++] = '-';
+		if (!left)
+			for (; width > i; width--)
+				emit(&o, pad);
+		while (i)
+			emit(&o, tmp[--i]);
+		for (; width > 0 && left; width--)
+			emit(&o, ' ');
+	}
+	if (n)
+		buf[o.len < n ? o.len : n - 1] = 0;
+	return (int)o.len;
+}
+
+int
+mk_printf(const char *fmt, ...)
+{
+	char buf[512];
+	va_list ap;
+	int n;
+
+	va_start(ap, fmt);
+	n = mk_vsnprintf(buf, sizeof buf, fmt, ap);
+	va_end(ap);
+	mk_write(buf, n < (int)sizeof buf ? (unsigned long)n : sizeof buf - 1);
+	return n;
+}
+
+void
+mk_exit(int code)
+{
+#ifdef __riscv
+	mk_io_fence();
+	REG32(VIRT_TEST) = code ? ((mk_u32)code << 16) | 0x3333U : 0x5555U;
+	for (;;)
+		mk_idle();
+#else
+	/* QEMU -device isa-debug-exit,iobase=0xf4: exits with 2*code+1 */
+	mk_outb(0xF4, (mk_u8)code);
+	for (;;)
+		__asm__ __volatile__("cli; hlt");
+#endif
+}
+
+void
+mk_panic(const char *fmt, ...)
+{
+	char buf[512];
+	va_list ap;
+	int n;
+
+#ifdef __riscv
+	__asm__ __volatile__("csrci mstatus, 8" ::: "memory");
+#else
+	__asm__ __volatile__("cli");
+#endif
+	va_start(ap, fmt);
+	n = mk_vsnprintf(buf, sizeof buf, fmt, ap);
+	va_end(ap);
+	mk_write("\nPANIC: ", 8);
+	mk_write(buf, n < (int)sizeof buf ? (unsigned long)n : sizeof buf - 1);
+	mk_write("\n", 1);
+	mk_exit(0x7F);
+}
+
+/* ------------------------------------------------------------ libc */
+
+void *
+memset(void *d, int c, unsigned long n)
+{
+	unsigned char *p = d;
+
+	while (n--)
+		*p++ = (unsigned char)c;
+	return d;
+}
+
+void *
+memcpy(void *d, const void *s, unsigned long n)
+{
+	unsigned char *dp = d;
+	const unsigned char *sp = s;
+
+	while (n--)
+		*dp++ = *sp++;
+	return d;
+}
+
+void *
+memmove(void *d, const void *s, unsigned long n)
+{
+	unsigned char *dp = d;
+	const unsigned char *sp = s;
+
+	if (dp < sp)
+		while (n--)
+			*dp++ = *sp++;
+	else
+		while (n--)
+			dp[n] = sp[n];
+	return d;
+}
+
+int
+memcmp(const void *a, const void *b, unsigned long n)
+{
+	const unsigned char *x = a, *y = b;
+
+	for (; n; n--, x++, y++)
+		if (*x != *y)
+			return *x - *y;
+	return 0;
+}
+
+unsigned long
+strlen(const char *s)
+{
+	unsigned long n = 0;
+
+	while (s[n])
+		n++;
+	return n;
+}

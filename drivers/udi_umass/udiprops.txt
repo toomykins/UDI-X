@@ -1,0 +1,29 @@
+#
+# drivers/udi_umass/udiprops.txt -- USB mass storage (Bulk-Only), a
+# udi_scsi host-adapter driver.  READ-ONLY unless built with
+# -DUMASS_ALLOW_WRITES (QEMU scratch images only).  See USB_DESIGN.md.
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 USB mass storage (Bulk-Only Transport)
+supplier 1
+contact 2
+name 3
+shortname umass
+release 4 0.1
+message 4 0.1
+requires udi 0x101
+requires udi_usbdi 0x091
+requires udi_scsi 0x101
+meta 1 udi_usbdi
+meta 2 udi_scsi
+parent_bind_ops 1 0 1 1	# udi_usbdi client: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_scsi HD: one child per LUN
+message 101 USB mass storage, SCSI transparent, Bulk-Only
+device 101 1 usb_intfc_class ubit32 8 usb_intfc_subclass ubit32 6 usb_intfc_protocol ubit32 0x50
+module udi_umass
+region 0
+source_files umass.c

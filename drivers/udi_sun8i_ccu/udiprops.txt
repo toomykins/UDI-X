@@ -1,0 +1,36 @@
+#
+# drivers/udi_sun8i_ccu/udiprops.txt -- Allwinner H3 (sun8i) clock
+# control unit: a platform-bus child (register set 0 = the CCU's 1 KiB
+# window) and the provider of udi_x_clk and udi_x_reset (0.9 drafts,
+# CLK_RESET_DESIGN.md) to its consumers, one "client slot" child per
+# consumer channel (H3_NSLOT of each).
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+# The clock/reset tables (h3ccu_tables.h) are ported from NetBSD
+# (BSD 2-clause, see PROVENANCE.md).
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 Allwinner H3 clock control unit (clocks and resets)
+supplier 1
+contact 2
+name 3
+shortname h3ccu
+release 1 0.1
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_clk 0x091
+requires udi_x_reset 0x091
+meta 1 udi_bridge
+meta 2 udi_x_clk
+meta 3 udi_x_reset
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_clk provider: one channel per clock slot
+child_bind_ops 3 0 3	# udi_x_reset provider: one channel per reset slot
+message 101 Allwinner H3 CCU (allwinner,sun8i-h3-ccu)
+device 101 1 bus_type string platform compatible string allwinner,sun8i-h3-ccu
+module h3ccu
+region 0
+source_files h3ccu.c h3ccu_tables.h

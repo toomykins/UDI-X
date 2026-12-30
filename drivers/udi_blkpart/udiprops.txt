@@ -1,0 +1,27 @@
+#
+# drivers/udi_blkpart/udiprops.txt -- partition component: a udi_x_blk
+# client of one disk, and a udi_x_blk provider of the whole disk plus
+# one child per MBR (primary + logical) or GPT partition.  BLK_DESIGN.md
+# D11; written from the UEFI 2.x GPT chapter and the MBR/EBR layout.
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 Partition component (MBR, GPT)
+supplier 1
+contact 2
+name 3
+shortname blkpart
+release 1 0.9
+requires udi 0x101
+requires udi_x_blk 0x091
+meta 1 udi_x_blk
+parent_bind_ops 1 0 1 1		# client of the disk: region 0, ops 1, bind cb 1
+child_bind_ops 1 0 2		# provider of whole + partitions: ops 2
+message 101 block device (disk)
+device 101 1 blk_kind string disk
+module udi_blkpart
+region 0
+source_files blkpart.c

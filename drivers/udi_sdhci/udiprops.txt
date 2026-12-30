@@ -1,0 +1,46 @@
+#
+# drivers/udi_sdhci/udiprops.txt -- SD Host Controller (SDHCI 3.00): a
+# udi_bridge child (register set 0 = slot 0's 256-byte register file,
+# interrupt 0) and a udi_x_mmc host (0.9 draft): one child per slot
+# (mmc_kind "slot").
+#
+# PCI: QEMU's sdhci-pci (1b36:0007; the original PCI matcher knows only
+# vendor/device ids) and, for environments that match on the class
+# attributes the bridge builds (pci_base_class / pci_sub_class), any SD
+# host controller (class 08, subclass 05).
+# Platform bus (meta/platform/udi_x_platform.h): the Raspberry Pi 1 /
+# Zero Arasan SDHCI ("emmc"); the driver applies its BCM2835 quirks when
+# `compatible' (or `compatible1') is brcm,bcm2835-sdhci.
+# Tegra20 uses the same compatible for SD and eMMC. Bind checks the
+# SDMMC1 resource tuple before mapping the removable slot.
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 SD Host Controller (SDHCI)
+supplier 1
+contact 2
+name 3
+shortname sdhci
+release 1 0.9
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_mmc 0x091
+meta 1 udi_bridge
+meta 2 udi_x_mmc
+parent_bind_ops 1 0 1 1		# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2		# udi_x_mmc host: one child per slot
+message 101 QEMU SD host controller (sdhci-pci)
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x1b36 pci_device_id ubit32 0x0007
+message 102 SD host controller (PCI class 08:05)
+device 102 1 bus_type string pci pci_base_class ubit32 0x08 pci_sub_class ubit32 0x05
+message 103 Broadcom BCM2835 SDHCI (Raspberry Pi 1 / Zero)
+device 103 1 bus_type string platform compatible string brcm,bcm2835-sdhci
+message 104 NVIDIA Tegra20 SDMMC1 (removable SD)
+device 104 1 bus_type string platform compatible string nvidia,tegra20-sdhci
+module sdhci
+region 0
+source_files sdhci.c sdhci_reg.h

@@ -1,0 +1,36 @@
+#
+# drivers/udi_bochs_display/udiprops.txt -- Bochs DISPI display (QEMU
+# bochs-display and std VGA, PCI 1234:1111): a udi_bridge child and a
+# udi_x_display provider (one child: the display).
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 Bochs DISPI display (QEMU bochs-display, std VGA)
+supplier 1
+contact 2
+name 3
+shortname bochsfb
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_display 0x091
+
+meta 1 udi_bridge
+meta 2 udi_x_display
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_display provider: one child
+
+message 101 QEMU bochs-display / standard VGA (DISPI)
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x1234 pci_device_id ubit32 0x1111
+
+module udi_bochs_display
+region 0
+
+source_files bochs.c

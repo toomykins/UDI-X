@@ -1,0 +1,41 @@
+# drivers/udi_dwc2: UDI driver for the Synopsys DesignWare Hi-Speed USB
+# 2.0 OTG controller (DWC2) in host mode, on the platform (device-tree)
+# bus: the Raspberry Pi 1's only USB ("brcm,bcm2835-usb"), and the generic
+# "snps,dwc2".  Provider of the udi_usbhc metalanguage; udi_usbd binds to
+# it as its child.  Register definitions and channel logic from OpenBSD's
+# dwc2 (Synopsys, dual BSD/GPL, used under BSD terms); see PROVENANCE.md.
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 Synopsys DWC2 USB host controller driver
+supplier 1
+contact 2
+name 3
+shortname udi_dwc2
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_usbhc 0x091
+
+meta 1 udi_bridge
+meta 2 udi_usbhc
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_usbhc provider (udi_usbd binds here)
+
+message 101 Broadcom BCM2835 USB (Synopsys DWC2)
+message 102 Synopsys DWC2 USB OTG controller (host mode)
+message 103 Rockchip RK3328 USB OTG (Synopsys DWC2)
+device 101 1 bus_type string platform compatible string brcm,bcm2835-usb
+device 102 1 bus_type string platform compatible string snps,dwc2
+device 103 1 bus_type string platform compatible string rockchip,rk3328-usb
+
+module udi_dwc2
+region 0
+
+source_files dwc2.c dwc2_hw.h

@@ -1,0 +1,44 @@
+#
+# File: meta/usbhc/udiprops.txt
+#
+# Static properties for the USB Host Controller Metalanguage (udi_usbhc),
+# a project extension to UDI 1.01 (see USB_DESIGN.md).
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+
+properties_version 0x101
+
+message 1 UDI-X
+message 2 USB_DESIGN.md
+message 3 USB Host Controller Metalanguage
+message 4 USB
+
+supplier	1
+contact		2
+name		3
+category	4
+
+requires udi		0x101
+requires udi_mei	0x101
+shortname	udi_usbhc
+
+release 2 0.91
+
+module udi_usbhc
+provides udi_usbhc	0x091
+
+symbols udi_usbhc_bind_req
+symbols udi_usbhc_bind_ack
+symbols udi_usbhc_unbind_req
+symbols udi_usbhc_unbind_ack
+symbols udi_usbhc_port_req
+symbols udi_usbhc_port_ack
+symbols udi_usbhc_ep_req
+symbols udi_usbhc_ep_ack
+symbols udi_usbhc_xfer_req
+symbols udi_usbhc_xfer_ack
+symbols udi_usbhc_event_ind
+symbols udi_usbhc_event_res
+
+source_files udi_usbhc.c udi_usbhc.h

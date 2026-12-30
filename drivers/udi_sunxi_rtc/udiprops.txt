@@ -1,0 +1,39 @@
+#
+# drivers/udi_sunxi_rtc/udiprops.txt -- Allwinner A31 / H3 real-time
+# clock: a platform bus child (udi_bridge metalanguage; register set 0 =
+# the node's reg[0], 32-bit MMIO; no interrupt used) and a udi_x_rtc
+# provider (one child).
+#
+# Device-tree nodes come through the platform bus
+# (meta/platform/udi_x_platform.h, 0.9 draft): bus_type "platform" and
+# a `compatible' string.  H5 (sun50i-h5-rtc) has the same layout but
+# is not listed until someone tests it.  The A10/A20 (sun4i/sun7i) RTC
+# has a different register map and is not supported.
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 Allwinner A31/H3 real-time clock
+supplier 1
+contact 2
+name 3
+shortname sxirtc
+release 4 0.1
+message 4 0.1
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_rtc 0x091
+meta 1 udi_bridge
+meta 2 udi_x_rtc
+parent_bind_ops 1 0 1 1	# platform bus: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_rtc provider: one child
+message 101 Allwinner H3 RTC (allwinner,sun8i-h3-rtc)
+device 101 1 bus_type string platform compatible string allwinner,sun8i-h3-rtc
+message 102 Allwinner A31 RTC (allwinner,sun6i-a31-rtc)
+device 102 1 bus_type string platform compatible string allwinner,sun6i-a31-rtc
+module sxirtc
+region 0
+source_files sxirtc.c

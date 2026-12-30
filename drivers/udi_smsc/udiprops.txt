@@ -1,0 +1,69 @@
+#
+# drivers/udi_smsc/udiprops.txt -- SMSC/Microchip LAN95xx USB 2.0 10/100
+# Ethernet (smsc95xx), ported from OpenBSD if_smsc: a udi_usbdi client
+# (parent udi_usbd) and a udi_nic network device (child: the NSR).
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 SMSC LAN95xx USB Ethernet
+supplier 1
+contact 2
+name 3
+shortname udi_smsc
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_usbdi 0x091
+requires udi_nic 0x101
+
+meta 1 udi_usbdi
+meta 2 udi_nic
+
+parent_bind_ops 1 0 1 1	# udi_usbdi client: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# NIC control (Tx and Rx are spawned from it)
+
+message 101 SMSC LAN89530 USB Ethernet (0x9e08)
+device 101 1 usb_vendor_id ubit32 0x0424 usb_product_id ubit32 0x9e08
+message 102 SMSC LAN9530 USB Ethernet (0x9530)
+device 102 1 usb_vendor_id ubit32 0x0424 usb_product_id ubit32 0x9530
+message 103 SMSC LAN9730 USB Ethernet (0x9730)
+device 103 1 usb_vendor_id ubit32 0x0424 usb_product_id ubit32 0x9730
+message 104 SMSC LAN9500 USB Ethernet (0x9500)
+device 104 1 usb_vendor_id ubit32 0x0424 usb_product_id ubit32 0x9500
+message 105 SMSC LAN9500A USB Ethernet (0x9e00)
+device 105 1 usb_vendor_id ubit32 0x0424 usb_product_id ubit32 0x9e00
+message 106 SMSC LAN9500A USB Ethernet (0x9908)
+device 106 1 usb_vendor_id ubit32 0x0424 usb_product_id ubit32 0x9908
+message 107 SMSC LAN9500A USB Ethernet (0x9905)
+device 107 1 usb_vendor_id ubit32 0x0424 usb_product_id ubit32 0x9905
+message 108 SMSC LAN9500A USB Ethernet (0x9902)
+device 108 1 usb_vendor_id ubit32 0x0424 usb_product_id ubit32 0x9902
+message 109 SMSC LAN9500 USB Ethernet (0x9907)
+device 109 1 usb_vendor_id ubit32 0x0424 usb_product_id ubit32 0x9907
+message 110 SMSC LAN9500 USB Ethernet (0x9900)
+device 110 1 usb_vendor_id ubit32 0x0424 usb_product_id ubit32 0x9900
+message 111 SMSC LAN9505 USB Ethernet (0x9505)
+device 111 1 usb_vendor_id ubit32 0x0424 usb_product_id ubit32 0x9505
+message 112 SMSC LAN9505A USB Ethernet (0x9e01)
+device 112 1 usb_vendor_id ubit32 0x0424 usb_product_id ubit32 0x9e01
+message 113 SMSC LAN9505A USB Ethernet (0x9906)
+device 113 1 usb_vendor_id ubit32 0x0424 usb_product_id ubit32 0x9906
+message 114 SMSC LAN9505A USB Ethernet (0x9903)
+device 114 1 usb_vendor_id ubit32 0x0424 usb_product_id ubit32 0x9903
+message 115 SMSC LAN9505 USB Ethernet (0x9901)
+device 115 1 usb_vendor_id ubit32 0x0424 usb_product_id ubit32 0x9901
+message 116 SMSC LAN9512/9514 USB Ethernet (0xec00)
+device 116 1 usb_vendor_id ubit32 0x0424 usb_product_id ubit32 0xec00
+message 117 SMSC LAN9512 USB Ethernet (0x9909)
+device 117 1 usb_vendor_id ubit32 0x0424 usb_product_id ubit32 0x9909
+message 118 SMSC LAN9512/9514 USB Ethernet (0x9904)
+device 118 1 usb_vendor_id ubit32 0x0424 usb_product_id ubit32 0x9904
+
+module udi_smsc
+region 0
+
+source_files smsc.c ../usbnet/usbnet_core.h ../usbnet/usbnet.h

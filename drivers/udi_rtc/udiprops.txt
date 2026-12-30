@@ -1,0 +1,34 @@
+#
+# drivers/udi_rtc/udiprops.txt -- PC real-time clock (MC146818A and
+# chipset compatibles): a udi_bridge child (PIO only, ports 0x70/0x71 as
+# register set UDI_PCI_BAR_1) and a udi_x_rtc provider (one child).
+#
+# The device has no PCI function: it binds by the fake identity the
+# reference bridges give the PC CMOS (the same as driver/udi_cmos), so an
+# OS links one of the two.
+#
+# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 (local)
+message 3 PC real-time clock (MC146818A)
+supplier 1
+contact 2
+name 3
+shortname udi_rtc
+release 4 0.1
+message 4 0.1
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_rtc 0x091
+meta 1 udi_bridge
+meta 2 udi_x_rtc
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_rtc provider: one child
+message 101 Motherboard real-time clock
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x434d pci_device_id ubit32 0x4f44
+module udi_rtc
+region 0
+source_files rtc.c
