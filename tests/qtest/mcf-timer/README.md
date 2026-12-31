@@ -13,7 +13,7 @@ registers.
 * Periods of 100 us, 1 ms and 7.654321 ms have the right prescaler and reference, are
   reported as the hardware rounds them, and give the right number of events in time.
 * Read every 37 to 86 us, number times period plus time never goes back and keeps up
-  with the virtual clock.
+  with the virtual clock. A counter value that cannot be is not taken for a time.
 * An expiry whose interrupt is held up is counted by READ, and only once.
   READ also gets the time right if the timer expires meanwhile.
 * A timer that runs once gives one event and is off. START drops an old expiry.

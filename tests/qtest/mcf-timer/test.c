@@ -185,6 +185,9 @@ static void clocks(int unit)
 		worst = off > worst ? off : worst;
 		qt_run(37 + i % 50);
 	}
+	qt_inject(qt_case->devices[unit]->name, 0, pit() ? PCNTR : TCN, 0xffff, 1);
+	s = look(unit);
+	qt_check(!qt_injections_left() && !s.elapsed, "a counter beyond its end is not a time");
 	qt_check(!back && s.count > 50, "the time never went back in %u periods", s.count);
 	qt_check(worst < 60000, "and was at most %llu ns off", (unsigned long long)worst);
 
