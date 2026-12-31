@@ -31,18 +31,19 @@ Register set 0 is the window of 16 bytes, interrupt 0 the interrupt. The driver 
 model leaves out. The machines are `versatilepb`, `versatileab`, `integratorcp`,
 `mainstone`, `realview-eb`, `realview-eb-mpcore` and `verdex`.
 
-The model has no PHY. The management interface was tried once by hand,
-with a small PHY written for that in the test host: the driver found the
-internal PHY and an external one at address 5, set them up, and followed the link
-and the duplex mode. This is not in the tree.
+The model has no PHY. In two of the cases the test adds one of its own, which
+answers the management frames as the internal PHY or as an external one at
+address 5. So identification, negotiation, link and duplex mode are tested against our
+reading of the data sheet and not against QEMU or a real PHY.
 
 ## Limits
 
 * No real hardware has run this driver.
-* Untested, as the model lacks it: all that concerns a PHY (but see above), full
-  duplex, the address filter and the multicast table, real collisions and
-  other errors, changes of the link and a chip without an address (the test only
-  reports these in register reads), 8-bit and 32-bit buses.
+* Untested, as the model lacks it: a real PHY, the effect of full duplex, of the
+  address filter and of the multicast table (the test checks what the driver
+  writes for these), and real collisions and other errors, changes of the
+  nLNK pin and a chip without an address (the test only reports these in
+  register reads). 8-bit and 32-bit buses are not supported.
 * No change of the station address, power management, early receive or EEPROM
   access. The LEDs stay as firmware set them.
 * A chip without a PHY that answers reports neither speed nor duplex mode, and

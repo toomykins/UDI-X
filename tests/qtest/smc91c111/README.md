@@ -37,6 +37,14 @@ All boards, and `integratorcp` also with `qemu-system-aarch64`:
 * An interrupt that is not the driver's is not claimed.
 * No bind to another chip or to nothing, then a new bind.
 
+`phy`, `external-phy`: the same chip with a PHY that this test adds, [`phy.h`](phy.h). It
+is not QEMU's. It decodes the management frames bit by bit, and none
+may break the rules. The driver finds the internal PHY, or one at address 5 if
+the chip is set to an external one, connects it and offers all modes. The
+link goes down and comes back with five sets of abilities of the partner. Speed
+and duplex mode follow, and frames pass each time. The multicast table is that of the
+data sheet's four examples. A reset, which the PHY gets too, restores all this.
+
 `firmware`: the receiver and all interrupts are on before the bind, and
 later the chip has no address. `bytes-only`, `spread-out`, `big-endian`: no bind if the
 registers cannot be used.
@@ -44,12 +52,13 @@ registers cannot be used.
 `make check-qtest-faults GROUP=smc91c111` changes a bit on the wire in each direction,
 withholds the interrupts, sends legal frames where long ones are expected,
 reports success where an error is expected, does not fill the chip's
-memory, and expects another address. Each run must fail.
+memory, expects another address, and gives the PHY's partner other abilities. Each
+run must fail.
 
 What the model of QEMU 8.2.2 leaves out or does differently:
 
 * It has no address filter, no multicast table, no PHY, no collisions and no overrun, and
-  its link is always up.
+  its link is always up. The full-duplex bit has no effect.
 * It stores received frames below 64 bytes as 64. The test allows that.
 * When a packet becomes free, QEMU offers all frames that wait, and the model refuses
   those that do not fit. So the flood loses most frames.

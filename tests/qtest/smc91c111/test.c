@@ -7,6 +7,7 @@
 #include "smc91x_hw.h"
 #include "checks/nic.h"
 #include "qt_nic.h"
+#include "phy.h"
 
 /* ---- the boards ----------------------------------------------------------- */
 
@@ -449,6 +450,104 @@ static void run_firmware(void)
 	nic_unbind("udi_smc91x", "wire", own);
 }
 
+/* The same chip with the PHY of phy.h. */
+static const struct qt_device smc_with_phy = {
+	.name = "ethernet", .compatible = { "smsc,lan91c111" },
+	.regs = { { .base = 0x10010000, .size = 16, .widths = 2, .extra = phy_extra } },
+	.irqs = { QT_LINE(0) },
+};
+
+static void internal_phy(void)
+{
+	phy_reset();
+	phy.address = 0;
+	phy.partner = 0x41e1;			/* everything */
+}
+
+/* Firmware or an EEPROM has selected the external one. */
+static void external_phy(void)
+{
+	internal_phy();
+	phy.address = 5;
+	base = smc_with_phy.regs[0].base;
+	set_reg(R_CONFIG, reg(R_CONFIG) | CONFIG_EXT_PHY);
+}
+
+static const struct qt_board versatileab_phy = {
+	.name = "versatileab", .qemu = "arm", .machine = "versatileab", .args = QT_LIST("-audio", "none"),
+	.intercept = { .path = "/machine/unattached/device[8]", .output = "sysbus-irq" }, .setup = internal_phy,
+};
+static const struct qt_board versatileab_external_phy = {
+	.name = "versatileab", .qemu = "arm", .machine = "versatileab", .args = QT_LIST("-audio", "none"),
+	.intercept = { .path = "/machine/unattached/device[8]", .output = "sysbus-irq" }, .setup = external_phy,
+};
+
+/* What the driver has made of the partner's abilities. */
+static bool mode_is(unsigned mbps, bool full)
+{
+	udi_nic_info_cb_t info;
+
+	return QT_WAIT(reg(R_TCR) == (TCR_TXENA | (full ? TCR_SWFDUP : 0)), 100) &&
+	       qt_nic_info(0, &info, false) == UDI_OK && info.link_is_active && info.link_mbps == mbps &&
+	       !info.is_full_duplex == !full;
+}
+
+static bool phy_is_set_up(void)
+{
+	return phy.advertised == 0x01e1 && phy.control & PHY_NEGOTIATES && !(phy.control & PHY_ISOLATED);
+}
+
+static void run_phy(void)
+{
+	static const struct {
+		uint16_t partner;
+		unsigned mbps;
+		bool full;
+	} modes[] = {				/* the best that both have */
+		{ 0x0021, 10, false }, { 0x0061, 10, true }, { 0x00e1, 100, false }, { 0x0101, 100, true },
+		{ 0x0081, 100, false },
+	};
+	/* The examples of the data sheet, chapter 8.2. */
+	static uint8_t groups[24] = { 0xed, 0, 0, 0, 0, 0, 0x0d, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0x2f, 0, 0, 0, 0, 0 };
+	static const uint16_t table[4] = { 0x0001, 0x0001, 0x0080, 0x8000 }, none[4];
+	uint8_t f[NIC_MAX], got[2048];
+	unsigned i, resets;
+
+	base = smc_with_phy.regs[0].base;
+	if (qt_fault("other-partner"))
+		phy.partner = 0x00a1;
+	if (!qt_check(qt_bound("udi_smc91x") == 1, "the driver is bound") || !nic_ready(mac))
+		return;
+	qt_check(phy_is_set_up(), "the PHY at address %u offers all modes", phy.address);
+	qt_check(mode_is(100, true), "100 Mbit/s, full duplex");
+	if (!traffic())
+		return;
+	for (i = 0; i < sizeof modes / sizeof *modes; i++) {
+		phy_cable(0);
+		qt_check(QT_WAIT(mk_nic_link(0) == 0, 1000), "the link goes down");
+		nic_frame(f, nic_peer, mac, 200, 20 + i);
+		qt_check(!mk_nic_tx(0, f, 200) && !qt_receive_frame("wire", got, sizeof got, 1000), "a frame waits");
+		phy_cable(modes[i].partner);
+		qt_check(QT_WAIT(mk_nic_link(0) == 1, 3000) && mode_is(modes[i].mbps, modes[i].full),
+			 "and up with %u Mbit/s, %s duplex", modes[i].mbps, modes[i].full ? "full" : "half");
+		qt_check(qt_receive_frame("wire", got, sizeof got, 1000) == 200 && !memcmp(f, got, 200) &&
+			 passes(30 + 2 * i), "it is sent now, and frames pass");
+	}
+
+	qt_check(qt_nic_ctrl(0, UDI_NIC_ADD_MULTI, groups, 24, 0) == UDI_OK &&
+		 QT_WAIT(!memcmp(phy.multicast, table, 8), 100), "the multicast table is that of the data sheet");
+	phy_cable(0x41e1);
+	resets = phy.resets;
+	qt_check(qt_nic_ctrl(0, UDI_NIC_HW_RESET, NULL, 0, 0) == UDI_OK && QT_WAIT(phy.resets > resets, 100) &&
+		 QT_WAIT(mk_nic_link(0) == 0, 1000) && QT_WAIT(mk_nic_link(0) == 1, 5000) && phy_is_set_up() &&
+		 mode_is(100, true) && !memcmp(phy.multicast, table, 8), "a reset sets everything up again");
+	qt_check(qt_nic_ctrl(0, UDI_NIC_DEL_MULTI, groups, 24, 4) == UDI_OK &&
+		 QT_WAIT(!memcmp(phy.multicast, none, 8), 100), "the multicast table is empty again");
+	qt_check(passes(50), "frames pass");
+	nic_unbind("udi_smc91x", "wire", mac);
+	qt_check(phy.frames && !phy.errors, "%u management frames, %u errors in them", phy.frames, phy.errors);
+}
+
 /* Registers that this driver cannot reach on such a bus. */
 static void run_refused(void)
 {
@@ -473,6 +572,9 @@ const struct qt_case qt_cases[] = {
 	  .run = run_board, WIRE },
 	{ .name = "verdex", .board = &verdex, .devices = QT_DEVICES(&verdex_smc), .run = run_board, WIRE },
 	{ .name = "firmware", .board = &versatileab_used, .devices = QT_DEVICES(&versatile_smc), .run = run_firmware, WIRE },
+	{ .name = "phy", .board = &versatileab_phy, .devices = QT_DEVICES(&smc_with_phy), .run = run_phy, WIRE },
+	{ .name = "external-phy", .board = &versatileab_external_phy, .devices = QT_DEVICES(&smc_with_phy),
+	  .run = run_phy, WIRE },
 	{ .name = "bytes-only", .board = &versatilepb, .devices = QT_DEVICES(&bytes_only), .run = run_refused, WIRE },
 	{ .name = "spread-out", .board = &versatilepb, .devices = QT_DEVICES(&spread_out), .run = run_refused, WIRE },
 	{ .name = "big-endian", .board = &versatilepb, .devices = QT_DEVICES(&big_endian), .run = run_refused, WIRE },
