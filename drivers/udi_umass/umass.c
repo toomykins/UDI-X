@@ -45,7 +45,7 @@
 #define UMASS_CB_DI_XFER	3
 #define UMASS_CB_DI_PIPE	4
 
-#define UMASS_MAX_LUN		8
+#define UMASS_MAX_LUN		16	/* bCBWLUN has four bits */
 #define UMASS_QLEN		32
 #define UMASS_N_ATTR		10
 #define UMASS_SENSE_LEN		18
@@ -95,7 +95,7 @@ typedef struct {
 /* engine stages */
 enum {
 	S_IDLE, S_CBW_BUF, S_CBW, S_DATA, S_DATA_CLEAR, S_CSW, S_CSW_CLEAR,
-	S_RESET, S_RESET_IN, S_RESET_OUT
+	S_RESET_ABORT, S_RESET, S_RESET_IN, S_RESET_OUT
 };
 
 /* attach steps */
@@ -155,6 +155,7 @@ typedef struct umass_rdata {
 	unsigned	n_refused;
 	udi_ubit32_t	vidpid;		/* idVendor << 16 | idProduct */
 	udi_boolean_t	writable;	/* on the write allowlist */
+	udi_boolean_t	bad_residue;	/* dCSWDataResidue is nonsense */
 	unsigned	n_resets;
 
 	/* enumeration */
@@ -178,7 +179,7 @@ static void teardown_step(umass_rdata_t *rd);
  */
 static int
 cdb_allowed(const udi_ubit8_t *cdb, udi_ubit8_t len, udi_ubit16_t flags,
-	    udi_boolean_t writable)
+	    udi_ubit8_t dev_type, udi_boolean_t writable)
 {
 	if (writable)
 		return len > 0;
@@ -203,6 +204,15 @@ cdb_allowed(const udi_ubit8_t *cdb, udi_ubit8_t len, udi_ubit16_t flags,
 		return 1;
 	case 0x9E:	/* SERVICE ACTION IN(16): READ CAPACITY(16) only */
 		return len >= 2 && (cdb[1] & 0x1F) == 0x10;
+	case 0x43:	/* READ TOC/PMA/ATIP */
+	case 0x46:	/* GET CONFIGURATION */
+	case 0x4A:	/* GET EVENT STATUS NOTIFICATION */
+	case 0x51:	/* READ DISC INFORMATION */
+	case 0x52:	/* READ TRACK INFORMATION */
+	case 0xAD:	/* READ DISC STRUCTURE */
+	case 0xBE:	/* READ CD */
+		/* CD and DVD drives only: 0x51 is XPWRITE for a disk */
+		return dev_type == 0x05;
 	default:
 		return 0;
 	}
@@ -320,6 +330,13 @@ pipe_op(umass_rdata_t *rd, udi_ubit8_t op, udi_ubit8_t ep)
 	udi_usbdi_pipe_req(rd->pipe_cb);
 }
 
+static void
+bot_reset(umass_rdata_t *rd)
+{
+	rd->stage = S_RESET;
+	xfer_ctl(rd, 0x21, 0xFF, 0, 0);	/* Bulk-Only Mass Storage Reset */
+}
+
 /* BOT 5.3.4: reset recovery, then finish with `r` */
 static void
 reset_recovery(umass_rdata_t *rd, int r)
@@ -332,9 +349,16 @@ reset_recovery(umass_rdata_t *rd, int r)
 				 (int)rd->c_cdb[0]);
 	rd->n_resets++;
 	rd->result = r;
-	rd->stage = S_RESET;
 	take_buf_free(rd);
-	xfer_ctl(rd, 0x21, 0xFF, 0, 0);	/* Bulk-Only Mass Storage Reset */
+	if (rd->stage != S_IDLE && rd->xfer_cb->result == UDI_USB_TIMEOUT) {
+		/* The controller may still send tokens for the transfer that
+		 * timed out.  They must not reach the device after its reset:
+		 * the answer to this request says that they are over. */
+		rd->stage = S_RESET_ABORT;
+		pipe_op(rd, UDI_USBDI_PIPE_ABORT, rd->xfer_cb->ep_addr);
+		return;
+	}
+	bot_reset(rd);
 }
 
 static void
@@ -503,6 +527,9 @@ engine_pipe_ack(umass_rdata_t *rd)
 		}
 		csw_start(rd);
 		return;
+	case S_RESET_ABORT:
+		bot_reset(rd);
+		return;
 	case S_RESET_IN:
 		rd->stage = S_RESET_OUT;
 		pipe_op(rd, UDI_USBDI_PIPE_CLEAR_HALT, rd->ep_out);
@@ -631,6 +658,12 @@ io_done(umass_rdata_t *rd, int r)
 	}
 	switch (r) {
 	case R_OK:
+		/* 6.7.2: the device may pad short data.  The residue tells;
+		 * one that claims there was none at all is not believed. */
+		if (rd->c_in && !rd->bad_residue &&
+		    rd->c_residue < rd->c_len &&
+		    rd->c_actual > rd->c_len - rd->c_residue)
+			rd->c_actual = rd->c_len - rd->c_residue;
 		if (rd->c_in && io->data_buf != NULL &&
 		    rd->c_actual < io->data_buf->buf_size) {
 			/* underrun: the buffer says how much came */
@@ -796,7 +829,7 @@ umass_scsi_io_req(udi_scsi_io_cb_t *cb)
 	}
 	/* the gate: before queueing, so nothing refused is ever sent */
 	if (!cdb_allowed(cb->cdb_ptr, cb->cdb_len, cb->flags,
-			 rd->writable)) {
+			 rd->luns[ch->child_ID].inq[0] & 0x1F, rd->writable)) {
 		refuse(rd, cb, (udi_ubit8_t)ch->child_ID);
 		return;
 	}
@@ -859,6 +892,13 @@ inq_done(umass_rdata_t *rd, int r)
 		}
 		udi_buf_free(rd->c_buf);
 		rd->c_buf = NULL;
+	}
+	/* Some devices leave rubbish in the residue.  This one says that it
+	 * has all 36 bytes, so there is nothing left over. */
+	if (r == R_OK && n == UMASS_INQ_LEN && rd->c_residue != 0 &&
+	    l->inq[4] >= UMASS_INQ_LEN - 5 && !rd->bad_residue) {
+		rd->bad_residue = TRUE;
+		udi_debug_printf("umass: data residue ignored\n");
 	}
 	/* peripheral qualifier 0 (or 1: may be connected later) */
 	if (r == R_OK && n >= 5 && (l->inq[0] >> 5) <= 1 &&
@@ -1309,9 +1349,9 @@ lun_attrs(umass_rdata_t *rd, int lun, udi_enumerate_cb_t *cb)
 	attr_inq(a++, "scsi_product_id", l->inq + 16, 16);
 	attr_inq(a++, "scsi_product_rev", l->inq + 32, 4);
 	attr_inq(a++, "identifier", l->inq + 16, 16);
-	loc[0] = (char)('0' + lun);
-	loc[1] = 0;
-	set_attr(a++, "address_locator", UDI_ATTR_STRING, loc, 2);
+	udi_snprintf(loc, sizeof loc, "%d", lun);
+	set_attr(a++, "address_locator", UDI_ATTR_STRING, loc,
+		 (udi_ubit8_t)(udi_strlen(loc) + 1));
 	cb->attr_valid_length = (udi_ubit8_t)(a - cb->attr_list);
 	cb->child_ID = (udi_ubit32_t)lun;
 }
