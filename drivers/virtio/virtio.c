@@ -1638,6 +1638,7 @@ vio_intr_attach_ack(udi_intr_attach_cb_t *cb, udi_status_t st)
 		return;
 	}
 	v->intr_attached = TRUE;
+	v->isr = UDI_NULL_PIO_HANDLE;	/* the bridge has it now */
 	v->n_ev = 0;
 	udi_cb_alloc(b_event_cb, v->bind_gcb, v->drv->cb_intr_event,
 		     v->intr_channel);
@@ -1746,7 +1747,12 @@ td_step(vio_dev_t *v)
 			v->vq[i].cookie = NULL;
 			v->vq[i].size = 0;
 		}
-		/* (the ISR handle went to the bridge with the attach) */
+		/* both are null unless the bind failed on the way */
+		if (v->intr_channel != UDI_NULL_CHANNEL)
+			udi_channel_close(v->intr_channel);
+		v->intr_channel = UDI_NULL_CHANNEL;
+		if (v->isr != UDI_NULL_PIO_HANDLE)
+			udi_pio_unmap(v->isr);
 		if (v->cfg != UDI_NULL_PIO_HANDLE)
 			udi_pio_unmap(v->cfg);
 		if (v->common != UDI_NULL_PIO_HANDLE)
@@ -1755,7 +1761,7 @@ td_step(vio_dev_t *v)
 			udi_pio_unmap(v->notify);
 		if (v->devcfg != UDI_NULL_PIO_HANDLE)
 			udi_pio_unmap(v->devcfg);
-		v->cfg = v->common = v->notify = v->devcfg =
+		v->cfg = v->common = v->notify = v->isr = v->devcfg =
 			UDI_NULL_PIO_HANDLE;
 		if (v->have_constraints)
 			udi_dma_constraints_free(v->constraints);
