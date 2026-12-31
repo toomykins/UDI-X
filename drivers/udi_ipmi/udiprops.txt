@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 the UDI-X port authors.
 #
-# The IPMI system interfaces that QEMU offers on PCI: pci-ipmi-kcs (prog-if 1)
-# and pci-ipmi-bt (prog-if 2). A udi_gio provider with one custom operation
+# The IPMI system interfaces that QEMU offers on PCI, pci-ipmi-kcs (prog-if 1)
+# and pci-ipmi-bt (prog-if 2), and at fixed ports of a PC. UDI 1.01 has no
+# binding for ISA. The host presents such a device (ACPI IPI0001) with the
+# attributes of a PCI function: vendor 5043h, the number 0001h, and the class
+# that PCI has for IPMI. A udi_gio provider with one custom operation
 # (ipmi_gio.h).
 properties_version 0x101
 message 1 UDI-X
@@ -30,6 +33,11 @@ message 101 QEMU PCI IPMI interface, KCS
 message 102 QEMU PCI IPMI interface, BT
 device 101 1 bus_type string pci pci_vendor_id ubit32 0x1234 pci_device_id ubit32 0x1112 pci_prog_if ubit32 0x01
 device 102 1 bus_type string pci pci_vendor_id ubit32 0x1234 pci_device_id ubit32 0x1112 pci_prog_if ubit32 0x02
+
+message 103 IPMI interface at fixed ports, KCS
+message 104 IPMI interface at fixed ports, BT
+device 103 1 bus_type string pci pci_vendor_id ubit32 0x5043 pci_device_id ubit32 0x0001 pci_base_class ubit32 0x0C pci_sub_class ubit32 0x07 pci_prog_if ubit32 0x01
+device 104 1 bus_type string pci pci_vendor_id ubit32 0x5043 pci_device_id ubit32 0x0001 pci_base_class ubit32 0x0C pci_sub_class ubit32 0x07 pci_prog_if ubit32 0x02
 
 module udi_ipmi
 region 0
