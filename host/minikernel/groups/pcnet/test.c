@@ -42,6 +42,18 @@ use(int n)
 	return (nic >= 0 && dev) || mk_fail("nic%d is not there", n);
 }
 
+/* Let UDI do what is due. On a loaded host the time can pass while the guest
+ * does not run at all, so also count passes. */
+static void
+settle(unsigned long ms)
+{
+	int i;
+
+	mk_udi_run(ms);
+	for (i = 0; i < 50; i++)
+		mk_udi_poll();
+}
+
 static int link_is_up(void) { return mk_nic_link(nic) == 1; }
 static int link_is_down(void) { return mk_nic_link(nic) == 0; }
 
@@ -164,7 +176,7 @@ ctrl(unsigned command, void *data, unsigned len, unsigned indicator, unsigned wa
 {
 	unsigned st = nsr_ctrl(nic, command, data, len, indicator);
 
-	mk_udi_run(20);			/* the chip restarts after the answer */
+	settle(20);			/* the chip restarts after the answer */
 	return st == want || mk_fail("nic%d: control %u: status %x, not %x", no, command, st, want);
 }
 
@@ -252,7 +264,7 @@ gateway(void)
 static mk_u64
 interrupts(void)
 {
-	mk_udi_run(20);
+	settle(20);
 	return mk_irq_count(dev->irq);
 }
 
@@ -463,11 +475,11 @@ restarted(void)
 	if (!after_tick() || !counters(&c, 1) || !ask("many", mac, seed, "80"))
 		return 0;
 	seed += 80;
-	mk_udi_run(300);
+	settle(300);
 	for (i = 1; i < 3; i++) {
 		if (!ctrl(UDI_NIC_HW_RESET, 0, 0, 0, UDI_OK))
 			return 0;
-		mk_udi_run(1200);
+		settle(1200);
 		if (!counters(&c, 0))
 			return 0;
 		if (c.rx_packets + c.rx_discards + c.rx_overrun != 80 ||
@@ -491,7 +503,7 @@ overrun(void)
 
 	if (!counters(&c, 1) || !ask("many", mac, seed, "80"))
 		return 0;
-	mk_udi_run(1500);			/* for a look at the counter */
+	settle(1500);			/* for a look at the counter */
 	for (i = 0; (n = receive(200)) != 0; i++, kept++) {
 		while (i < 80 && !is_seed(seed + (mk_u32)i))
 			i++;
@@ -523,7 +535,7 @@ link(void)
 	for (i = 0; i < 20; i++)
 		if (!send(seed, 100))
 			return 0;
-	mk_udi_run(100);
+	settle(100);
 	if (!counters(&c, 0) || c.tx_errors != 20 || c.tx_packets || c.tx_discards)
 		return mk_fail("nic%d: no link: %u sent, %u errors, %u discarded", no,
 			       c.tx_packets, c.tx_errors, c.tx_discards);
@@ -546,7 +558,7 @@ stopped(void)
 	for (i = 0; i < 20; i++)
 		if (!send(seed + (mk_u32)i, 100))
 			return 0;
-	mk_udi_run(20);
+	settle(20);
 	if ((*csr0() & 0x34) != 4)
 		return mk_fail("nic%d: the chip did not stop", no);
 	if (!ask("copies", all, seed, "20") || !counters(&c, 0))
@@ -598,10 +610,10 @@ disabled(void)
 	for (i = 0; i < 3; i++)
 		if (!send(seed, 100))
 			return 0;
-	mk_udi_run(5);
+	settle(5);
 	if ((st = nsr_disable(nic)) != UDI_OK)
 		return mk_fail("nic%d: disable status %x", no, st);
-	mk_udi_run(20);
+	settle(20);
 	/* QEMU shows the transmitter as on in a stopped chip. */
 	if ((*csr0() & 0x64) != 4 || !counters(&c, 0) || c.interface_is_active ||
 	    c.tx_packets != 0 || c.tx_discards != 3)
@@ -612,14 +624,14 @@ disabled(void)
 		return mk_fail("nic%d: enable status %x", no, st);
 	if (!mk_wait(link_is_up, 3000) || !alive())
 		return mk_fail("nic%d: no traffic after disable and enable", no);
-	mk_udi_run(20);
+	settle(20);
 	heap = mk_udi_heap_used();
 	for (i = 0; i < 10; i++)
 		if (nsr_disable(nic) != UDI_OK || nsr_enable(nic) != UDI_OK)
 			return mk_fail("nic%d: disable and enable %d", no, i);
 	if (!mk_wait(link_is_up, 3000) || !alive())
 		return mk_fail("nic%d: no traffic after ten times", no);
-	mk_udi_run(20);
+	settle(20);
 	if (mk_udi_heap_used() > heap)
 		return mk_fail("nic%d: heap %lu -> %lu", no, heap, mk_udi_heap_used());
 	return mk_pass("nic%d: disabled and enabled, waiting frames discarded", no);
@@ -637,7 +649,7 @@ leave_frames(void)
 	for (i = 0; i < 20; i++)
 		if (!send(seed, 100))
 			return 0;
-	mk_udi_run(5);
+	settle(5);
 	return 1;
 }
 
@@ -671,9 +683,9 @@ unload(void)
 		if (busy && !leave_frames())
 			return 0;
 		if (!busy)
-			mk_udi_run(20);		/* the client returns its last buffer */
+			settle(20);		/* the client returns its last buffer */
 		nsr_unload("udi_pcnet16");
-		mk_udi_run(20);
+		settle(20);
 		if (mk_bound("udi_pcnet16") || (*csr0() & 0xFFFF) != 4 ||
 		    mk_udi_heap_used() != unloaded)
 			return mk_fail("nic2: unload %d: %d bound, CSR0 %x, heap %lu instead of %lu",
@@ -701,7 +713,7 @@ refused(const char *what, unsigned want)
 	for (i = 0; i < 3; i++) {
 		heap = mk_udi_heap_used();
 		st = nsr_load("udi_pcnet16");
-		mk_udi_run(20);
+		settle(20);
 		if (st != want || mk_bound("udi_pcnet16") || mk_udi_heap_used() > heap + REGION)
 			return mk_fail("nic2 with %s: status %x, %d bound, heap %lu -> %lu",
 				       what, st, mk_bound("udi_pcnet16"), heap,
@@ -732,7 +744,7 @@ refusals(void)
 	mk_u32 address = regs()[0], bar = mk_pci_read(dev->bdf, 0x14, 4);
 
 	nsr_unload("udi_pcnet16");
-	mk_udi_run(20);
+	settle(20);
 	if (!set_address(address | 1) ||
 	    !refused("a multicast address", UDI_STAT_HW_PROBLEM) || !set_address(address))
 		return 0;
