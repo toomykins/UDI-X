@@ -3,9 +3,10 @@
 
 /*
  * Boards with an STM32: Netduino Plus 2 (STM32F405), Netduino 2 (STM32F205) and
- * STM32VLDISCOVERY (STM32F100). Addresses and interrupts are those of the
- * reference manuals RM0090, RM0033 and RM0041. The clocks are the highest that
- * each allows for the bus of the device. Line N of the intercepted device is
+ * STM32VLDISCOVERY (STM32F100). Addresses and interrupts are those of QEMU's
+ * hw/arm/stm32f*_soc.c, and for the F405 also of the reference manual RM0090. The
+ * clocks are plausible ones for the bus of the device, which QEMU ignores and the
+ * driver only computes with. Line N of the intercepted device is
  * position N of the vector table. It is the container that QEMU puts around the
  * NVIC: the NVIC has handed its inputs to that, and qtest finds none on itself.
  */
