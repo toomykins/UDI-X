@@ -65,4 +65,6 @@ of them, so two clients cannot share a device without a multiplexer.
   and the event timer.
 * The driver must not bind to a timer that the operating system uses as its own.
 * Not tested: a client that keeps an event, a second client, which is refused, and a
-  platform bus that refuses the bind or an interrupt.
+  platform bus that refuses the bind or an interrupt. Nor is a client that unbinds while the
+  driver stays. In the test both go, and either of them stops the timers. The requests that
+  wait then are all ended before they reach the registers.

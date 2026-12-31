@@ -64,5 +64,7 @@ Open question: the draft has no names for channels, so a client has to know this
 * The limits are the converter's alarm thresholds. Its alarms are not used, as the draft has no
   events for them. Nor is the shutdown at too high a temperature changed.
 * Not offered: the external inputs, the lowest and highest values since reset, and calibration.
+* Not tested: a second client, which is refused, and a platform bus that refuses the bind or the
+  interrupt.
 * The same converter behind a bus of the programmable logic (`xlnx,axi-xadc-1.00.a`) is another
   device.

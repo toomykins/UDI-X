@@ -68,5 +68,7 @@ drivers told. The drafts have no such notice.
 * Never run on hardware.
 * In QEMU only the clocks of the two UARTs and the reset of the chip have an effect. All
   others were compared with the registers and with rates worked out by hand.
+* Not tested: more requests of one consumer than the four it may have at once, a platform bus that
+  refuses the bind, and failed allocations.
 * Pin multiplexing, the boot mode, the OCM mapping and the level shifters are not offered.
 * The source of a clock cannot be chosen, and PLLs are not programmed.

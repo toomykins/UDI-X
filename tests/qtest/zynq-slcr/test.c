@@ -331,6 +331,9 @@ static void uarts(void)
 		 clk(0, UDI_X_CLK_OP_ROUND_RATE, 0, 25000000).rate == io / 40, "the rate stays while somebody else has the other UART");
 	clk(1, UDI_X_CLK_OP_DISABLE, 1, 0);
 	qt_check(clk(0, UDI_X_CLK_OP_SET_RATE, 0, 25000000).rate == io / 40, "and can change when it is released");
+	clk(0, UDI_X_CLK_OP_ENABLE, 1, 0);
+	qt_check(clk(0, UDI_X_CLK_OP_SET_RATE, 0, 50000000).rate == io / 20, "a consumer that has both itself can change it");
+	clk(0, UDI_X_CLK_OP_DISABLE, 1, 0);
 
 	/* Two consumers of one clock */
 	clk(1, UDI_X_CLK_OP_ENABLE, 0, 0);
