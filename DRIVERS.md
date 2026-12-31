@@ -1,13 +1,13 @@
 # UDI-X driver coverage
 
-This tree has **131 driver packages** and 13 additional property files.
-The public suite runs code from **121 packages**. The scope ranges from
+This tree has **132 driver packages** and 13 additional property files.
+The public suite runs code from **122 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
 | Public suite | Packages |
 |---|---:|
-| QEMU on three architectures | 55 |
+| QEMU on three architectures | 56 |
 | QEMU on x86-64 only | 11 |
 | QEMU on other architectures | 5 |
 | QEMU device model without a guest CPU (qtest) | 40 |
@@ -33,7 +33,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  102 packages. QEMU means an emulated device. Model means a synthetic
+  103 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -207,6 +207,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_imx_spi`](drivers/udi_imx_spi/udiprops.txt) · [notes](drivers/udi_imx_spi/PROVENANCE.md)<br>Freescale/NXP i.MX ECSPI controller driver | **QEMU qtest** | — | — | — |
 | [`udi_imx_uart`](drivers/udi_imx_uart/udiprops.txt) · [notes](drivers/udi_imx_uart/PROVENANCE.md)<br>Freescale/NXP i.MX UART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_ipmi`](drivers/udi_ipmi/udiprops.txt) · [notes](drivers/udi_ipmi/PROVENANCE.md)<br>IPMI system interface driver | **QEMU x86-64** | — | — | — |
+| [`udi_ipoctal`](drivers/udi_ipoctal/udiprops.txt) · [notes](drivers/udi_ipoctal/PROVENANCE.md)<br>IP-Octal 232 serial ports on a TPCI200 carrier | **QEMU × 3** | QEMU TPCI200 with four modules | — | `udi_x_serial` |
 | [`udi_itco`](drivers/udi_itco/udiprops.txt) · [notes](drivers/udi_itco/PROVENANCE.md)<br>Intel ICH9 TCO watchdog | **QEMU x86-64** | QEMU q35 watchdog expiry and reset | — | `udi_x_wdt` |
 | [`udi_ivshmem`](drivers/udi_ivshmem/udiprops.txt) · [notes](drivers/udi_ivshmem/PROVENANCE.md)<br>Inter-VM shared memory driver | **QEMU × 3** | Shared memory and doorbells between QEMU and a host peer | — | — |
 | [`udi_mv64xxx_i2c`](drivers/udi_mv64xxx_i2c/udiprops.txt) · [notes](drivers/udi_mv64xxx_i2c/PROVENANCE.md)<br>Allwinner I2C controller driver | **QEMU qtest** | — | — | — |
@@ -278,6 +279,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`ich9-tco`](host/minikernel/groups/ich9-tco/README.md) | x86-64 | `udi_itco` |
 | [`igb`](host/minikernel/groups/igb/README.md) | x86-64, RV64, AArch64 | `udi_igb` |
 | [`ipmi-pci`](host/minikernel/groups/ipmi-pci/README.md) | x86-64 | `udi_ipmi` |
+| [`ipoctal`](host/minikernel/groups/ipoctal/README.md) | x86-64, RV64, AArch64 | `udi_ipoctal` |
 | [`isa-dma`](host/minikernel/groups/isa-dma/README.md) | x86-64 | None |
 | [`isa-uart`](host/minikernel/groups/isa-uart/README.md) | x86-64 | `udi_uart16550` |
 | [`ivshmem`](host/minikernel/groups/ivshmem/README.md) | x86-64, RV64, AArch64 | `udi_ivshmem` |
