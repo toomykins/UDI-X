@@ -884,7 +884,9 @@ tray_done(rdata_t *rd, udi_boolean_t ok)
 		else if (st & UDI_STAT_META_SPECIFIC)	/* of udi_x_blk */
 			st = UDI_STAT_HW_PROBLEM;
 	} else if (cb->op == SR_OP_LOCK || cb->op == SR_OP_UNLOCK) {
-		rd->locked = rd->want_lock = cb->op == SR_OP_LOCK;
+		rd->locked = cb->op == SR_OP_LOCK;
+		/* An unbind that waits for this answer waits for the unlock too. */
+		rd->want_lock = rd->locked && rd->tray_unbind == NULL;
 	} else if (cb->op == SR_OP_EJECT || cb->op == SR_OP_LOAD) {
 		rd->want_poll = TRUE;		/* before the next request */
 	} else if (rd->io->data_buf == NULL || rd->io->data_buf->buf_size < 4) {

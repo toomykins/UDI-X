@@ -44,7 +44,7 @@ verify() {
       result 1
       want "^FAIL: sr CD 1: wrong contents at block 613\$" "report of the corrupt block" ;;
     empty)
-      result 5
+      result 6
       bindings vioscsi 1
       want "^udi_sr: QEMU QEMU CD-ROM 2\.5\+: no disc, gen 1\$" "empty drive in the log" ;;
     usb)

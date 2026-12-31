@@ -474,6 +474,9 @@ virtio(int irq)
 static void
 empty(void)
 {
+	unsigned r = MK_GIO_TIMEOUT;
+	int k;
+
 	if (!cd.bound || mk_gio_units() != 1 ||
 	    cd.flags != (DRIVE_FLAGS | UDI_X_BLK_F_NO_MEDIUM) || cd.blocks != 0 ||
 	    cd.media_gen != 1) {
@@ -511,10 +514,34 @@ empty(void)
 		return;
 	}
 	mk_pass("sr lock renewed for the next disc");
-	if (!mk_unbind("udi_sr", MS) || mk_bound("udi_sr"))
+
+	/* The tray's client leaves alone while the drive executes its LOCK. A
+	 * fast host may have answered by the time the request is sent. */
+	for (k = 0; k < 100; k++) {
+		if (tray(SR_OP_UNLOCK) != UDI_OK ||
+		    mk_gio_start(0, 0, SR_OP_LOCK, 0, 0, 0) != 0) {
+			mk_fail("sr: lock not sent");
+			return;
+		}
+		(void)mk_udi_poll();
+		if (!mk_gio_done(0, 0, &r, 0))
+			break;
+	}
+	if (k == 100) {
+		mk_fail("sr: never saw a lock in progress");
+		return;
+	}
+	if (!mk_unbind("giomap", MS) || !mk_gio_done(0, 0, &r, 0) || r != UDI_OK) {
+		mk_fail("sr tray unbind during a lock: %d bound, status %x", mk_bound("giomap"), r);
+		return;
+	}
+	if (!mk_host("unlocked", 0, 0) || !read_ok(&dvd, 200, 4))
+		return;
+	mk_pass("sr tray client unbound during its lock, tray released, disc still read");
+	if (!mk_unbind("udi_sr", MS) || mk_bound("udi_sr") || mk_bound("cdblk"))
 		mk_fail("sr idle unbind");
-	else if (mk_host("unlocked", 0, 0))
-		mk_pass("sr idle drive unbound, tray released");
+	else
+		mk_pass("sr idle drive unbound");
 }
 
 static int
