@@ -319,11 +319,10 @@ unbind(void)
 		return mk_fail("es1370 unbind: %u buffers, %u terminated, control %x -> %x, "
 			       "heap %lu -> %lu", i, n, running, reg(CONTROL), heap,
 			       mk_udi_heap_used());
-	/* The idle card frees no more, unless the busy one leaked. The last card
-	 * to go takes 64 bytes of the environment's with it, even if both idled. */
+	/* The idle card frees no more, unless the busy one leaked. */
 	used = mk_udi_heap_used();
 	if (left && (!mk_unbind("udi_es1370", TIMEOUT) || mk_bound("udi_es1370") ||
-		     used - mk_udi_heap_used() > heap - used + 64))
+		     used - mk_udi_heap_used() > heap - used))
 		return mk_fail("es1370: the second card did not unbind, or the first one leaked: "
 			       "heap %lu, %lu, %lu", heap, used, mk_udi_heap_used());
 	return mk_pass("es1370 unbound with 3 engines running, %u buffers terminated", n);

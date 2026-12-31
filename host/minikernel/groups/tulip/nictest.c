@@ -10,10 +10,6 @@
 
 #define FROM_US	0x8000U
 #define FAILED_BIND	5000UL	/* see README.md */
-/* The heap counts whole blocks, with an end that is too small to be split off, so
- * the same allocations can differ by some 32 bytes. What leaks costs at least 64
- * bytes each time, and the tests that allow this much repeat four times. */
-#define HEAP_SLACK	128UL
 #define DUPLEX	608U		/* a multiple of every nic_batch */
 
 int user = -1, wire = -1;
@@ -427,7 +423,7 @@ down_and_up(void)
 		if (k == 1)
 			heap = mk_udi_heap_used();
 	}
-	if (mk_udi_heap_used() > heap + HEAP_SLACK)
+	if (mk_udi_heap_used() > heap)
 		return mk_fail("down and up: heap %lu -> %lu", heap, mk_udi_heap_used());
 	return mk_pass("wire: interface down and up six times, nothing leaked");
 }
@@ -453,7 +449,7 @@ reload(void)
 			return 0;
 		if (k == 1)
 			heap = mk_udi_heap_used();
-		else if (k == 5 && mk_udi_heap_used() > heap + HEAP_SLACK)
+		else if (k == 5 && mk_udi_heap_used() > heap)
 			return mk_fail("reload: heap %lu -> %lu", heap, mk_udi_heap_used());
 		if ((st = net_load(nic_driver)) != UDI_OK)
 			return mk_fail("reload: status %x", st);
@@ -504,7 +500,7 @@ absent_card(void)
 			return mk_fail("absent card: status %x after %lu ms", st, took);
 		if (!one_card(st) || !unloaded())
 			return 0;
-		if (mk_udi_heap_used() > heap + (st == UDI_OK ? HEAP_SLACK : FAILED_BIND))
+		if (mk_udi_heap_used() > heap + (st == UDI_OK ? 0 : FAILED_BIND))
 			return mk_fail("absent card: heap %lu -> %lu", heap,
 				       mk_udi_heap_used());
 	}

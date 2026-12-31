@@ -339,8 +339,7 @@ modes(struct nic *n)
 }
 
 static unsigned long heap_before;
-/* It moves by 32 bytes and back. A lost control block is larger. */
-static int heap_is_back(void) { return mk_udi_heap_used() <= heap_before + 64; }
+static int heap_is_back(void) { return mk_udi_heap_used() <= heap_before; }
 
 /* Off and on again, each time with a full ring that does not move. The driver
  * has to give all control blocks back. */

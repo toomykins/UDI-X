@@ -30,12 +30,15 @@
  */
 #define HEAP_PAGES	8192			/* 32 MiB */
 #define UNIT		32UL
-typedef struct blk { udi_size_t size; struct blk *next; udi_size_t magic, pad; } blk_t;
+typedef struct blk { udi_size_t size; struct blk *next; udi_size_t magic, need; } blk_t;
 #define MAGIC_USED	0x55444955UL
 #define MAGIC_FREE	0x46524545UL
 
 static blk_t *free_list;
-static udi_size_t heap_used, heap_base;
+/* What was asked for. A block can be one UNIT larger if the rest was too small to
+ * split off. That depends on what was freed before, so it would look like a leak. */
+static udi_size_t heap_used;
+static udi_size_t heap_base;
 static blk_t *heap_main;	/* the first block that anything may have */
 #ifndef MK_VIRT
 static udi_ubit8_t low_mem[4UL << 20]
@@ -119,7 +122,8 @@ mk_heap_alloc_below(udi_size_t size, udi_size_t align, udi_size_t limit)
 			*pp = b->next;
 		}
 		b->magic = MAGIC_USED;
-		heap_used += b->size;
+		b->need = need;
+		heap_used += need;
 		return (void *)((udi_size_t)b + UNIT);
 	}
 	return NULL;
@@ -134,7 +138,7 @@ mk_heap_free(void *p)
 		return;
 	_OSDEP_ASSERT(b->magic == MAGIC_USED);
 	b->magic = MAGIC_FREE;
-	heap_used -= b->size;
+	heap_used -= b->need;
 	for (pp = &free_list; *pp != NULL && *pp < b; pp = &(*pp)->next)
 		prev = *pp;
 	b->next = *pp;

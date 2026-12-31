@@ -682,14 +682,6 @@ outside(int u)
 
 /* ---- a controller without a BMC ---------------------------------------------------------- */
 
-/* A block that a load has not freed costs 64 bytes or more each time. Blocks that
- * are 32 bytes larger than needed, as the heap leaves no smaller rest, are none. */
-static int
-leaked(unsigned long before, unsigned long after, unsigned loads)
-{
-	return after >= before + 64UL * loads;
-}
-
 /* Load the driver again and offer it the devices. The agent has unloaded it if
  * it refused the last one of them. */
 static unsigned
@@ -726,7 +718,7 @@ refused(void)
 		}
 		heap[k] = mk_udi_heap_used();
 	}
-	if (leaked(heap[1], heap[2], 1))
+	if (heap[2] > heap[1])
 		mk_fail("ipmi bound again: heap %lu -> %lu", heap[1], heap[2]);
 	else
 		mk_pass("bt refused without a BMC, kcs bound again, heap %lu -> %lu",
@@ -750,7 +742,7 @@ ipmi_absent_test(const char *name)
 		if (k == 1)
 			before = mk_udi_heap_used();
 	}
-	if (leaked(before, mk_udi_heap_used(), ABSENT_LOADS - 2))
+	if (mk_udi_heap_used() > before)
 		mk_fail("%s refused %d times: heap %lu -> %lu", driver, ABSENT_LOADS, before,
 			mk_udi_heap_used());
 	else

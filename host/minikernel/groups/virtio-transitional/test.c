@@ -45,17 +45,8 @@ static const struct {
 static const mk_pci_dev_t *pci[DEVICES];
 static int transitional, legacy_only, corrupt, faults;
 
-/* The heap in use differs a little between equal states, because a block may
- * keep a tail that is too small to split off: by some 50 bytes after refusals
- * and 650 after reloads. A leak shows because it happens in every round. */
 #define REFUSALS	10
 #define RELOADS		6
-
-static int
-grown(unsigned long heap, unsigned long slack)
-{
-	return mk_udi_heap_used() > heap + slack;
-}
 
 static int
 is(const char *a, const char *b)
@@ -766,7 +757,7 @@ refused(void)
 		}
 		mk_udi_run(100);
 	}
-	if (grown(heap, 256))
+	if (mk_udi_heap_used() > heap)
 		return mk_fail("refusals leak: heap %lu -> %lu", heap, mk_udi_heap_used());
 	if (smap_units() || mk_nic_count() || mk_rng_ready() || mk_serial_ready())
 		return mk_fail("a client is bound to a legacy-only device");
@@ -1089,7 +1080,7 @@ broken_devices(void)
 		if (n == 0)
 			heap = mk_udi_heap_used();
 	}
-	if (grown(heap, 2048)) {
+	if (mk_udi_heap_used() > heap) {
 		mk_fail("reloads leak: heap %lu -> %lu", heap, mk_udi_heap_used());
 		return;
 	}
@@ -1104,7 +1095,7 @@ broken_devices(void)
 		if (!reload(k))
 			return;
 	mk_udi_run(100);
-	if (grown(heap, 2048))
+	if (mk_udi_heap_used() > heap)
 		mk_fail("faults leak: heap %lu -> %lu", heap, mk_udi_heap_used());
 	else
 		mk_pass("no memory lost");
