@@ -28,7 +28,7 @@ of it, so any lost, repeated or altered frame shows.
 
 ## Checks
 
-Three boots have ten checks in the guest:
+Three boots have eleven checks in the guest:
 
 * The function has a playback and a capture endpoint for stereo S16 at 44.1
   and 48 kHz, with the expected controls.
@@ -42,7 +42,9 @@ Three boots have ten checks in the guest:
 * Without buffers, capture drops whole periods, counts them, posts an event
   and marks the gap.
 * 40 periods play while capture runs, without a gap in either.
-* Playback stops in mid-period and goes on with the next period.
+* Playback stops in mid-period and goes on with the next period. After a stop
+  behind the last buffer, the end of the stream is not an underrun.
+* The streams give back all their memory.
 * Unbind with both streams running returns every buffer, and interrupts stop.
 
 `drive.py` also checks the played frames, the sample formats and the gains

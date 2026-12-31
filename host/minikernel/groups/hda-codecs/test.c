@@ -457,6 +457,7 @@ overrun(void)
 static struct playback {
 	struct mk_audio_stream st;
 	unsigned sent, done, periods, frames;
+	unsigned unplayed;		/* frames cut off by earlier stops */
 	unsigned depth, first;		/* uses pcm[first] and the next depth - 1 */
 } play;
 
@@ -477,7 +478,7 @@ static int
 play_start(unsigned periods, unsigned frames, unsigned depth, unsigned first)
 {
 	play.st = format(MK_AUDIO_PLAYBACK, 48000, RING);
-	play.sent = play.done = 0;
+	play.sent = play.done = play.unplayed = 0;
 	play.periods = periods;
 	play.frames = frames;
 	play.depth = depth;
@@ -540,42 +541,72 @@ duplex(void)
 	return mk_pass("hda duplex: %u periods played, %u recorded", play.done, cap.done);
 }
 
-/* Stop playback in the middle of a period. That buffer comes back with the
- * number of frames played. The others wait for the next start. */
+/* Stop playback in the middle of a period, wait, and go on. The interrupted
+ * buffer comes back with the number of frames played, and the others wait for
+ * the next start. The number of the period, or -1. */
 static int
-playback_pause(void)
+pause_once(void)
 {
-	unsigned periods = 32, paused;
 	unsigned long at;
+	unsigned paused;
 
-	if (!play_start(periods, (periods - TAIL) * PERIOD, DEPTH, 0) || !play_run(7))
-		return 0;
 	mk_udi_run(9);
 	if (!stream_op(MK_AUDIO_STOP, &play.st))
-		return 0;
+		return -1;
 	at = play.st.position;
 	while (next_buffer("playback pause") && ack.frames == PERIOD)
 		if (!play_check(PERIOD))
-			return 0;
+			return -1;
 	paused = play.done;
-	if (ack.frames < 100 || !play_check(ack.frames))
-		return mk_fail("hda: playback paused after %u frames", ack.frames);
-	if (at != (mk_u64)paused * PERIOD + ack.frames)
-		return mk_fail("hda: playback paused in period %u at %lu, %u frames in", paused,
-			       at, ack.frames);
+	if (ack.frames < 100 || !play_check(ack.frames)) {
+		mk_fail("hda: playback paused after %u frames", ack.frames);
+		return -1;
+	}
+	if (at != (mk_u64)paused * PERIOD - play.unplayed + ack.frames) {
+		mk_fail("hda: playback paused in period %u at %lu, %u frames in", paused, at,
+			ack.frames);
+		return -1;
+	}
+	play.unplayed += PERIOD - ack.frames;
 	mk_udi_run(100);
-	if (mk_audio_returned(&ack))
-		return mk_fail("hda: paused playback returned a buffer");
-	mk_printf("hda: playback paused in period %u\n", paused);
-	while (play.sent - play.done < play.depth)
+	if (mk_audio_returned(&ack)) {
+		mk_fail("hda: paused playback returned a buffer");
+		return -1;
+	}
+	while (play.sent < play.periods && play.sent - play.done < play.depth)
 		if (!play_send())
-			return 0;
+			return -1;
 	if (!stream_op(MK_AUDIO_START, &play.st) || !stream_op(MK_AUDIO_POSITION, &play.st))
+		return -1;
+	if (play.st.position < at || play.st.position >= at + PERIOD) {
+		mk_fail("hda: playback goes on at %lu, paused at %lu", play.st.position, at);
+		return -1;
+	}
+	return (int)paused;
+}
+
+static int
+playback_pause(void)
+{
+	unsigned periods = 32, faults = mk_audio_faults();
+	int paused;
+
+	if (!play_start(periods, (periods - TAIL) * PERIOD, DEPTH, 0) || !play_run(7) ||
+	    (paused = pause_once()) < 0)
 		return 0;
-	if (play.st.position < at || play.st.position >= at + PERIOD)
-		return mk_fail("hda: playback goes on at %lu, paused at %lu", play.st.position, at);
-	return play_run(periods) && stream_op(MK_AUDIO_DRAIN, &play.st) &&
-	    stream_op(MK_AUDIO_CLOSE, &play.st) && mk_pass("hda playback pauses and goes on");
+	mk_printf("hda: playback paused in period %d\n", paused);
+	/* Once more with the last buffer already in the ring. The silence behind
+	 * the end of the stream must still not count as an underrun. */
+	if (!play_run(periods - 4) || pause_once() < 0 || !play_run(periods))
+		return 0;
+	mk_udi_run(100);
+	if (!stream_op(MK_AUDIO_POSITION, &play.st))
+		return 0;
+	if (play.st.xruns || mk_audio_faults() != faults)
+		return mk_fail("hda: %u underruns, %u events after the end of the playback",
+			       play.st.xruns, mk_audio_faults() - faults);
+	return stream_op(MK_AUDIO_DRAIN, &play.st) && stream_op(MK_AUDIO_CLOSE, &play.st) &&
+	    mk_pass("hda playback pauses twice and goes on");
 }
 
 /* Unbind the driver under two running streams with every buffer queued. */
@@ -623,18 +654,31 @@ host_listens(void)
 	return mk_fail("hda: the host is not listening");
 }
 
+/* The streams so far have given back all their memory. */
+static int
+no_leak(unsigned long heap)
+{
+	return mk_udi_heap_used() == heap ? mk_pass("hda streams leave no memory behind") :
+	    mk_fail("hda: heap %lu before the streams, %lu after", heap, mk_udi_heap_used());
+}
+
 static void
 test(void)
 {
+	unsigned long heap;
+
 	mixer = mk_variant()[0] != 'n';		/* nomixer */
 	hda = mk_pci_by_id(0x8086, mixer ? 0x293E : 0x2668, 0);
 	if (hda == 0 || hda->irq >= 16) {
 		mk_fail("hda: no controller, or no interrupt line");
 		return;
 	}
-	(void)(host_listens() && function() && controls() && refusals() &&
-	       record("capture 48000 Hz", 48000, 43) && record("capture 44100 Hz", 44100, 40) &&
-	       capture_pause() && overrun() && duplex() && playback_pause() && unbind());
+	if (!host_listens() || !function() || !controls() || !refusals())
+		return;
+	heap = mk_udi_heap_used();
+	(void)(record("capture 48000 Hz", 48000, 43) && record("capture 44100 Hz", 44100, 40) &&
+	       capture_pause() && overrun() && duplex() && playback_pause() &&
+	       no_leak(heap) && unbind());
 }
 
 MK_GROUP = { .name = "hda-codecs", .test = test, .setup = mk_idle_poll };

@@ -43,6 +43,6 @@ verify() {
       "report of the corrupted frame"
     return
   fi
-  result 10
+  result 11
   want "^hda: unbound " "driver unbind"
 }

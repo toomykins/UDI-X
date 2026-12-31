@@ -3675,6 +3675,18 @@ play_fill(hda_stream_t *st, int from)
 	}
 }
 
+/* does the ring still hold client data? */
+static int
+ring_data(hda_stream_t *st)
+{
+	int i;
+
+	for (i = 0; i < st->periods; i++)
+		if (st->slot_state[i] == SL_DATA)
+			return 1;
+	return 0;
+}
+
 static void cap_kick(hda_rdata_t *rd, hda_stream_t *st);
 static void fclose_go(hda_rdata_t *rd, udi_status_t status);
 static void stream_job_go(hda_rdata_t *rd, udi_status_t st);
@@ -3758,7 +3770,7 @@ stream_halt(hda_rdata_t *rd, hda_stream_t *st)
 {
 	udi_x_audio_data_cb_t *cb;
 	udi_ubit32_t in;
-	int i, s, data = 0;
+	int i, s;
 
 	stream_advance(rd, st);
 	in = (hw_pos(rd, st) % st->period_bytes) / st->frame_bytes;
@@ -3782,10 +3794,9 @@ stream_halt(hda_rdata_t *rd, hda_stream_t *st)
 				 cb->frames);
 	}
 	/* committed silence can take data again, unless data follows it */
+	if (ring_data(st))
+		return;
 	for (i = 0; i < st->periods; i++)
-		if (st->slot_state[i] == SL_DATA)
-			data = 1;
-	for (i = 0; i < st->periods && !data; i++)
 		st->slot_state[i] = SL_SPARE;
 }
 
@@ -3925,13 +3936,8 @@ drain_cancel(hda_rdata_t *rd, hda_stream_t *st, udi_status_t result)
 static void
 drain_check(hda_rdata_t *rd, hda_stream_t *st)
 {
-	int i;
-
-	if (!st->draining || st->drain_ready || st->q_n > 0)
+	if (!st->draining || st->drain_ready || st->q_n > 0 || ring_data(st))
 		return;
-	for (i = 0; i < st->periods; i++)
-		if (st->slot_state[i] == SL_DATA)
-			return;
 	/* everything was played: the DRAIN's stop runs as a job */
 	st->drain_ready = TRUE;
 	if (!job_push(rd, J_STREAM, 1, st->wait_cb))
@@ -4203,7 +4209,8 @@ stream_job_go(hda_rdata_t *rd, udi_status_t status)
 				return;
 			}
 			if (st->dir == UDI_X_AUDIO_DIR_PLAYBACK) {
-				if (st->q_n == 0)
+				/* the last buffer may wait in the ring */
+				if (st->q_n == 0 && !ring_data(st))
 					st->last_seen = FALSE;
 				/* the first two slots are committed now */
 				for (i = 0; i < 2; i++) {
