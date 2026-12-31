@@ -320,6 +320,7 @@ struct rdata {
 	udi_nic_tx_cb_t	*rec_head, *rec_tail;	/* sent, to be returned */
 	udi_index_t	tx_prod, tx_own, tx_cons;
 	udi_boolean_t	tx_busy, tx_poll, rec_busy, rec_again;
+	udi_boolean_t	rec_missed;	/* rec_run() came while tx_busy */
 	udi_ubit8_t	stuck;
 	udi_index_t	stuck_at;
 
@@ -629,7 +630,7 @@ rings_reset(rdata_t *rd)
 		d[RD_STATUS] = le32(rd, RD_OWN);
 	}
 	rd->tx_prod = rd->tx_own = rd->tx_cons = 0;
-	rd->tx_poll = FALSE;
+	rd->tx_poll = rd->rec_missed = FALSE;
 	rd->stuck = 0;
 	rd->rx_next = 0;
 	rd->rx_poll = rd->rx_halted = FALSE;
@@ -946,6 +947,7 @@ tx_give(rdata_t *rd, udi_nic_tx_cb_t *first, udi_nic_tx_cb_t *last)
 }
 
 static void tx_next(udi_cb_t *gcb);
+static void rec_run(rdata_t *rd);
 
 static void
 tx_polled(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
@@ -953,6 +955,18 @@ tx_polled(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 	(void)buf;
 	(void)st;
 	(void)result;
+	tx_next(gcb);
+}
+
+/* The descriptor has reached the memory. Only now rec_look() may read it back:
+ * earlier, that could undo what is still on the way. */
+static void
+tx_given(udi_cb_t *gcb)
+{
+	rdata_t *rd = gcb->context;
+
+	rd->tx_own = (udi_index_t)((rd->tx_own + 1) % NTX);
+	rd->tx_poll = TRUE;
 	tx_next(gcb);
 }
 
@@ -970,9 +984,7 @@ tx_frame_synced(udi_cb_t *gcb)
 	}
 	udi_dma_mem_barrier(rd->page[0].dmah);
 	d[TD_FLAGS] |= le32(rd, TD_OWN);
-	rd->tx_own = (udi_index_t)((i + 1) % NTX);
-	rd->tx_poll = TRUE;
-	udi_dma_sync(tx_next, gcb, rd->page[0].dmah, (udi_size_t)i * DESC_SIZE,
+	udi_dma_sync(tx_given, gcb, rd->page[0].dmah, (udi_size_t)i * DESC_SIZE,
 		     DESC_SIZE, UDI_DMA_OUT);
 }
 
@@ -995,6 +1007,10 @@ tx_next(udi_cb_t *gcb)
 	}
 	rd->tx_busy = FALSE;
 	flow_ended(rd);
+	if (rd->rec_missed) {
+		rd->rec_missed = FALSE;
+		rec_run(rd);
+	}
 }
 
 /* Put a frame on the ring. */
@@ -1041,7 +1057,6 @@ tx_run(rdata_t *rd)
 }
 
 static void rec_look(udi_cb_t *gcb);
-static void rec_run(rdata_t *rd);
 
 static void
 rec_sync(rdata_t *rd)
@@ -1068,6 +1083,8 @@ rec_look(udi_cb_t *gcb)
 		else
 			rd->rec_tail->chain = cb;
 		rd->rec_tail = cb;
+		/* The status is valid once the EMC has given up the flags. */
+		udi_dma_mem_barrier(rd->page[0].dmah);
 		if (le32(rd, tx_desc(rd, i)[TD_STATUS]) & TD_DONE)
 			rd->tx_packets++;
 		else
@@ -1092,6 +1109,9 @@ rec_look(udi_cb_t *gcb)
 static void
 rec_run(rdata_t *rd)
 {
+	/* A frame can be sent before tx_given() has counted its descriptor. */
+	if (rd->tx_busy)
+		rd->rec_missed = TRUE;
 	rd->rec_again = rd->rec_busy;
 	if (rd->rec_busy || !rd->up || rd->tx_cons == rd->tx_own)
 		return;
