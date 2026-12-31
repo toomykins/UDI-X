@@ -1044,7 +1044,8 @@ cf_got(vio_dev_t *v, udi_status_t st)
 				 (int)rd->abs_max[AX_MT],
 				 (int)rd->abs_min[AX_MT + 1],
 				 (int)rd->abs_max[AX_MT + 1]);
-	for (s = 0; s < VI_NEV_BUF; s++)
+	/* (the device may have a smaller queue than we asked for) */
+	for (s = 0; s < VI_NEV_BUF && s < v->vq[VI_Q_EVENT].size; s++)
 		ev_post(rd, s);
 	vio_start_done(v, UDI_OK);
 }
