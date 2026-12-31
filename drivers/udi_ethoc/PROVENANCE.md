@@ -46,7 +46,8 @@ names for a station address and a PHY yet.
   are lost.
 * Bit 11 of MODER, a reset in some versions, is not used. The specification has it as
   reserved.
-* Unbind switches the MAC off and gives it back the address that it had at the bind.
+* Unbind switches the MAC off and leaves it with the address that the bind chose, not one
+  that the client set later.
 
 ## Tests
 
@@ -61,5 +62,7 @@ and `kc705-nommu` with a big-endian one, and on `or1k-sim`. See the
 * The model has no collisions, checksum errors or speeds. The driver's handling of
   them is tested with changed descriptors and PHY registers.
 * No flow control, no VLAN or checksum support beyond passing tagged frames on.
-* Not tested: failed register accesses, an environment without memory, and frames
-  that arrive while the driver stops the MAC, for which it waits 2 ms.
+* No test covers failed register accesses, an environment without memory, and frames
+  that arrive while the driver stops the MAC, for which it waits 2 ms. A build in which
+  each ninth copy from or to the packet memory failed was run once by hand. It lost
+  those frames only.

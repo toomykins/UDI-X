@@ -290,6 +290,8 @@ static bool ctrl(unsigned command, void *data, unsigned size, unsigned indicator
 	return status == expected;
 }
 
+static void start_unbind(void) { qt_unbind_start("udi_ethoc"); }
+
 static void filter(void)
 {
 	uint8_t a[6] = { 0x01, 0x00, 0x5e, 0x00, 0x00, 0x01 }, b[6] = { 0x33, 0x33, 0x00, 0x00, 0x00, 0xfb };
@@ -371,6 +373,24 @@ static void filter(void)
 	qt_check(QT_WAIT(mk_nic_link(0) == 1, 2000) && frames_pass(mac), "frames pass");
 	qt_check(ctrl(UDI_NIC_SET_CURR_MAC, new, 6, 0, UDI_OK) && passes(new, new), "the other address again");
 	nic_unbind("udi_ethoc", "wire", other);
+	check_stopped(mac);
+
+	/* The client leaves during an enable, which waits 2 ms before it starts
+	 * the MAC, and then during a reset. */
+	qt_rescan();
+	if (!nic_ready(mac))
+		return;
+	qt_check(qt_nic_disable(0) == UDI_OK, "bound again and disabled");
+	qt_run(10000);
+	qt_after(1000, start_unbind);
+	(void)qt_nic_enable(0);
+	qt_check(QT_WAIT(qt_unbound(), 1000), "unbound during an enable");
+	check_stopped(mac);
+	qt_rescan();
+	if (!nic_ready(mac))
+		return;
+	qt_check(qt_nic_ctrl(0, UDI_NIC_HW_RESET, NULL, 0, 0) == UDI_OK, "bound again, and a reset");
+	qt_unbind("udi_ethoc");
 	check_stopped(mac);
 }
 

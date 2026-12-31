@@ -18,7 +18,8 @@ is at the other end of the wire.
 * `kc705-nommu`, `kc705-nommu-be`, `lx60`, `lx60-nommu`, `lx200`, `lx200-nommu`, `ml605`:
   frames in both directions and unbind.
 * `filter`, `filter-ram`: groups, all groups, promiscuous mode, another station
-  address, requests that make no sense, reset, disable and enable.
+  address, requests that make no sense, reset, disable and enable, also while a reset
+  runs. Unbind during an enable and during a reset.
 * `link`: QEMU takes the link down and up while a frame waits. The PHY is then set to
   the other speeds and duplex modes.
 * `damage`, `damage-dma`: descriptors with wrong lengths and each error.
