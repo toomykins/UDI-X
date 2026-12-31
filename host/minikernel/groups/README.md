@@ -208,6 +208,7 @@ devices, and an entry with vendor 0 ends it:
 | `.reg[]` | Up to six ranges: base, size, and 1 for memory or 0 for I/O ports. Range `n` is register set `n` in `udi_pio_map` |
 | `.irq[]` | Up to four lines, edge-triggered. `interrupt_idx` selects one |
 | `.dma` | A bit for each 8237 channel, such as `1 << 2` for the floppy |
+| `.regcall` | 1: the port of `.reg[0]` takes arguments in the CPU's registers, see below |
 
 UDI 1.01 has no binding for ISA. The bus bridge therefore presents these
 devices with the attributes of a PCI function, as it always did for the
@@ -240,6 +241,17 @@ constraints and the lists that program, stop and read a channel. Add
 `-I$D/common/isadma` to its flags, and see `probe.c` in
 [`isa-dma`](isa-dma/README.md), which moves data both ways. The register set
 and the attributes are a convention of this host, not of UDI.
+
+### Ports that use the CPU's registers
+
+VMware's backdoor at port 0x5658, which QEMU's `vmport` copies, takes its
+command in ECX and returns values in all the general registers. A UDI trans
+list cannot express that: it knows only the port and the datum. For a device
+with `.regcall` the host offers the registers EAX to EDI as one more register
+set, `REGCALL_REGSET`, whose last register executes `in eax, dx` on the port
+of `.reg[0]`. [`regcall.h`](../../../drivers/common/regcall/regcall.h) is the
+contract and [`vmmouse`](vmmouse/README.md) an example. Like
+`ISADMA_REGSET` this is a convention of this host, not of UDI.
 
 ## Devices in the device tree
 

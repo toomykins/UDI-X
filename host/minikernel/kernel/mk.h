@@ -76,6 +76,9 @@ typedef struct {
  * a PCI function with these IDs and without a configuration space: reg[n] is
  * register set n, irq[n] interrupt n. A driver that uses ISA DMA gets the
  * 8237 registers as set MK_ISA_DMA_REGS (drivers/common/isadma/isadma.h).
+ * If the port reg[0] takes its arguments in the CPU's registers, as VMware's
+ * backdoor does, regcall gives the driver those registers as set
+ * MK_ISA_CALL_REGS (drivers/common/regcall/regcall.h).
  */
 #define MK_ISA_IRQS	4
 typedef struct mk_isa_dev {
@@ -87,9 +90,11 @@ typedef struct mk_isa_dev {
 	} reg[6];
 	mk_u8	irq[MK_ISA_IRQS];	/* edge triggered lines, 0: none */
 	mk_u8	dma;			/* a bit for each 8237 channel */
+	mk_u8	regcall;		/* 1: there is a set MK_ISA_CALL_REGS */
 } mk_isa_dev_t;
 #define MK_ISA_VENDOR	0x5043		/* "PC", with a PnP number as device */
 #define MK_ISA_DMA_REGS	6
+#define MK_ISA_CALL_REGS 7
 /* These are bridge children too, with bdf MK_ISA_BASE and up. */
 #define MK_ISA_BASE 0x10000U
 #ifdef __x86_64__

@@ -279,10 +279,42 @@ isadma_raw(_udi_pio_handle_t *pio, udi_ubit32_t off, udi_ubit8_t *b,
 	port_raw(pio, base + off, b, size, wr);
 }
 
+/* The register set MK_ISA_CALL_REGS: EAX, EBX, ECX, EDX, ESI and EDI for one
+ * IN instruction on the device's port, which a write to offset 0x18 executes.
+ * The driver has no say in the port. Trans lists never interrupt each other,
+ * so one copy of the registers is enough. */
+#define CALL_LENGTH	0x1C
+
+static void
+regcall_raw(_udi_pio_handle_t *pio, udi_ubit32_t off, udi_ubit8_t *b,
+	    udi_size_t size, int wr)
+{
+	static mk_u32 r[CALL_LENGTH / 4 - 1];
+
+	_OSDEP_ASSERT(size == 4 && off % 4 == 0 && "these are 32-bit registers");
+	off = (off + (udi_ubit32_t)pio->offset) / 4;
+	if (off < sizeof r / sizeof r[0]) {
+		if (wr)
+			r[off] = get32(b, 4);
+		else
+			put32(b, 4, r[off]);
+		return;
+	}
+	_OSDEP_ASSERT(wr && "the call register is write-only");
+#ifdef __x86_64__
+	r[3] = (r[3] & 0xFFFF0000U) | (mk_u16)pio->pio_osinfo.addr;
+	__asm__ __volatile__("inl %%dx, %%eax"
+			     : "+a"(r[0]), "+b"(r[1]), "+c"(r[2]),
+			       "+d"(r[3]), "+S"(r[4]), "+D"(r[5])
+			     : : "memory", "cc");
+#endif
+}
+
 POPS(mmio)
 POPS(port)
 POPS(cfg)
 POPS(isadma)
+POPS(regcall)
 
 /*
  * An IDE channel in compatibility mode has no BARs of its own: it decodes
@@ -340,6 +372,15 @@ osdep_get_pio_mapping(void *handle, struct _udi_dev_node *node)
 		pio->pio_osinfo.addr = 0;
 		pio->address_type = _UDI_PIO_IO_SPACE;
 		pio->pio_ops = &isadma_pops;
+		return;
+	}
+	if (r == MK_ISA_CALL_REGS) {
+		_OSDEP_ASSERT(d->isa != NULL && d->isa->regcall && d->bar[0].io);
+		_OSDEP_ASSERT(pio->length <= CALL_LENGTH &&
+			      pio->offset <= CALL_LENGTH - pio->length);
+		pio->pio_osinfo.addr = (unsigned long)d->bar[0].base;
+		pio->address_type = _UDI_PIO_IO_SPACE;
+		pio->pio_ops = &regcall_pops;
 		return;
 	}
 	if (r == UDI_PCI_CONFIG_SPACE) {
