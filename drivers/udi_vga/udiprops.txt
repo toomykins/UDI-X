@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# drivers/udi_vga/udiprops.txt -- a plain VGA whose registers and memory
+# window are both memory-mapped (QEMU vga-mmio, on the Acer PICA-61): a
+# udi_bridge child of the platform bus and a udi_x_display provider.
+#
+# Register set 0 is the VGA's I/O space: port N is at N << plat_reg_shift.
+# Register set 1 is the window that a PC has at 0xA0000, 64 KiB or more.
+# "vga-mmio" is a name of this project: no device tree binding describes it.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Memory-mapped VGA without extensions (320x200, 256 colours)
+supplier 1
+contact 2
+name 3
+shortname udi_vga
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_display 0x091
+
+meta 1 udi_bridge
+meta 2 udi_x_display
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_display provider: one child
+
+message 101 Memory-mapped VGA
+device 101 1 bus_type string platform compatible string vga-mmio
+
+module udi_vga
+region 0
+
+source_files vga.c
