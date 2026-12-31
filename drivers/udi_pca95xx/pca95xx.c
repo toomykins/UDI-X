@@ -7,8 +7,9 @@
  *
  * A request is one or more register writes, which are planned first and then
  * sent one after the other. What the driver knows of the registers changes
- * when all of them have succeeded. Each write replaces a whole register, so
- * the next request also repairs what a failed one has left.
+ * when all of them have succeeded. Each write replaces a whole register, and
+ * after a failure the next request writes all of them, which repairs what
+ * the failed one has left.
  */
 
 #define UDI_VERSION		0x101
@@ -58,6 +59,7 @@ typedef struct {
 	udi_boolean_t	enumerated;
 	int		state;
 	pins_t		now, new;
+	udi_boolean_t	unsure;		/* a write failed: the pins may not be as in now */
 
 	struct {
 		udi_ubit8_t	n;
@@ -201,13 +203,27 @@ plan_selectors(rdata_t *rd, const pins_t *p)
 	}
 }
 
+/* Levels and directions of a MAX7310. The level is there before the pin
+ * becomes an output. QEMU's model only stores levels of outputs, so it needs
+ * them afterwards. For the chip that is no change. */
+static void
+plan_all(rdata_t *rd)
+{
+	*plan(rd, MAX_OUTPUT, 1) = (udi_ubit8_t)rd->new.level;
+	*plan(rd, MAX_CONFIG, 1) = (udi_ubit8_t)~rd->new.output;
+	*plan(rd, MAX_OUTPUT, 1) = (udi_ubit8_t)rd->new.level;
+}
+
 static void
 plan_levels(rdata_t *rd)
 {
 	pins_t low = rd->new;
 
 	if (!rd->is_pca) {
-		*plan(rd, MAX_OUTPUT, 1) = (udi_ubit8_t)rd->new.level;
+		if (rd->unsure)
+			plan_all(rd);
+		else
+			*plan(rd, MAX_OUTPUT, 1) = (udi_ubit8_t)rd->new.level;
 		return;
 	}
 	/* The four registers take effect one after the other. */
@@ -250,14 +266,10 @@ plan_function(rdata_t *rd, udi_ubit32_t pin, udi_ubit32_t function)
 		plan_selectors(rd, p);
 		return UDI_OK;
 	}
-	/* The level is there before the pin becomes an output. QEMU's model
-	 * only stores levels of outputs, so it needs it afterwards. For the
-	 * chip that is no change. */
-	if (p->output & bit)
-		*plan(rd, MAX_OUTPUT, 1) = (udi_ubit8_t)p->level;
-	*plan(rd, MAX_CONFIG, 1) = (udi_ubit8_t)~p->output;
-	if (p->output & bit)
-		*plan(rd, MAX_OUTPUT, 1) = (udi_ubit8_t)p->level;
+	if ((p->output & bit) || rd->unsure)
+		plan_all(rd);
+	else
+		*plan(rd, MAX_CONFIG, 1) = (udi_ubit8_t)~p->output;
 	return UDI_OK;
 }
 
@@ -284,6 +296,7 @@ next_write(rdata_t *rd)
 {
 	if (rd->at == rd->n_plan) {
 		rd->now = rd->new;
+		rd->unsure = FALSE;
 		gio_children_done(&rd->g, UDI_OK);
 		return;
 	}
@@ -377,6 +390,8 @@ i2c_client_done(i2c_client_t *c, udi_status_t st)
 		return;
 	}
 	if (st != UDI_OK) {
+		if (rd->state == WRITING)
+			rd->unsure = TRUE;
 		gio_children_done(&rd->g, st == UDI_STAT_TERMINATED ?
 				  st : UDI_STAT_HW_PROBLEM);
 		return;

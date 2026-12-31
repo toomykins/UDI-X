@@ -31,7 +31,7 @@ LED driver as GPIO lets the client know that low means lit.
   PCA9552 is an input and a high output at once, and is taken for an input.
 * The bind clears the polarity register of a MAX7310, so that a level is a level.
 * A register is written as a whole, from what the driver knows. A request that failed leaves
-  that as it was, so that the next one puts all pins right.
+  that as it was. The next request that changes a pin puts all others right too.
 * Neither chip has pull resistors to switch. The timeout register of the MAX7310 is left
   alone.
 
