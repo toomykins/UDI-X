@@ -1722,6 +1722,10 @@ nic_bind_req(udi_nic_bind_cb_t *cb, udi_index_t tx_index, udi_index_t rx_index)
 		return;
 	}
 	rd->nsr_bound = TRUE;
+	/* What the last client has set is not for this one. */
+	rd->promisc = rd->allmulti = FALSE;
+	rd->hash[0] = rd->hash[1] = 0;
+	udi_memcpy(rd->mac, rd->factory_mac, 6);
 	rd->ctrl_channel = UDI_GCB(cb)->channel;
 	rd->rx_index = rx_index;
 	udi_channel_spawn(got_tx_channel, UDI_GCB(cb), rd->ctrl_channel, tx_index,
@@ -1746,6 +1750,11 @@ nic_unbind_req(udi_nic_cb_t *cb)
 {
 	rdata_t *rd = UDI_GCB(cb)->context;
 
+	if (!rd->nsr_bound) {
+		/* A client whose bind was refused may send this too. */
+		udi_nsr_unbind_ack(cb, UDI_OK);
+		return;
+	}
 	rd->nsr_unbind = cb;
 	nic_off(rd);
 }
