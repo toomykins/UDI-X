@@ -1,13 +1,13 @@
 # UDI-X driver coverage
 
-This tree has **141 driver packages** and 13 additional property files.
-The public suite runs code from **132 packages**. The scope ranges from
+This tree has **144 driver packages** and 13 additional property files.
+The public suite runs code from **135 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
 | Public suite | Packages |
 |---|---:|
-| QEMU on three architectures | 56 |
+| QEMU on three architectures | 59 |
 | QEMU on x86-64 only | 11 |
 | QEMU on other architectures | 7 |
 | QEMU device model without a guest CPU (qtest) | 48 |
@@ -33,7 +33,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  105 packages. QEMU means an emulated device. Model means a synthetic
+  108 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -109,6 +109,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_spinor`](drivers/udi_spinor/udiprops.txt) · [notes](drivers/udi_spinor/PROVENANCE.md)<br>SPI NOR flash (udi_x_blk provider) | **QEMU qtest** | QEMU reads, writes and erases on 134 chips | — | `udi_x_blk` |
 | [`udi_sr`](drivers/udi_sr/udiprops.txt) · [notes](drivers/udi_sr/PROVENANCE.md)<br>SCSI CD/DVD drive (udi_x_blk provider) | **QEMU × 3** | QEMU discs, tray and medium changes | — | `udi_x_blk` |
 | [`udi_sunxi_mmc`](drivers/udi_sunxi_mmc/udiprops.txt) · [notes](drivers/udi_sunxi_mmc/PROVENANCE.md)<br>Allwinner SD/MMC host controller | **QEMU qtest** | QEMU Orange Pi SDHC | — | `udi_x_mmc` |
+| [`udi_uas`](drivers/udi_uas/udiprops.txt) · [notes](drivers/udi_uas/PROVENANCE.md)<br>USB Attached SCSI host adapter driver | **QEMU × 3** | QEMU disks and a CD on xHCI and EHCI | — | `udi_usbdi` |
 | [`udi_ufs`](drivers/udi_ufs/udiprops.txt) · [notes](drivers/udi_ufs/PROVENANCE.md)<br>UFS host controller driver | **QEMU × 3** | QEMU logical units, aborts and resets | — | — |
 | [`udi_vio9p`](drivers/udi_vio9p/udiprops.txt) · [notes](drivers/udi_vio9p/PROVENANCE.md)<br>virtio 9P transport driver | **QEMU × 3** | 9P file sharing with QEMU | — | — |
 | [`udi_vioblk`](drivers/udi_vioblk/udiprops.txt)<br>virtio block device driver | **QEMU × 3** | QEMU disk I/O and flushes | — | — |
@@ -153,6 +154,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_ehci`](drivers/udi_ehci/udiprops.txt) · [notes](drivers/udi_ehci/PROVENANCE.md)<br>Intel EHCI USB 2.0 host controller driver | **QEMU × 3** | QEMU Orange Pi disk and keyboard | 901 BIOS handoff and AC100 hub, camera and mouse transfers | `udi_usbhc` |
 | [`udi_mxs_usbphy`](drivers/udi_mxs_usbphy/udiprops.txt) · [notes](drivers/udi_mxs_usbphy/PROVENANCE.md)<br>i.MX6 USB PHY driver | **QEMU qtest** | — | — | — |
 | [`udi_ohci`](drivers/udi_ohci/udiprops.txt) · [notes](drivers/udi_ohci/PROVENANCE.md)<br>OpenHCI USB host controller driver | **QEMU × 3** | QEMU Orange Pi interrupts and polling | — | `udi_usbhc` |
+| [`udi_uftdi`](drivers/udi_uftdi/udiprops.txt) · [notes](drivers/udi_uftdi/PROVENANCE.md)<br>FTDI FT232BM USB serial driver | **QEMU × 3** | QEMU serial data, line control and unplug | — | `udi_usbdi`, `udi_x_serial` |
 | [`udi_uhci`](drivers/udi_uhci/udiprops.txt) · [notes](drivers/udi_uhci/PROVENANCE.md)<br>UHCI USB host controller driver | **QEMU × 3** | Model hub and replug | 901 USB storage path | `udi_usbhc` |
 | [`udi_uhid`](drivers/udi_uhid/udiprops.txt) · [notes](drivers/udi_uhid/PROVENANCE.md)<br>USB HID keyboard, mouse and tablet | **QEMU × 3** | Model keyboard and mouse | AC100 mouse wheel in both directions | `udi_usbdi`, `udi_x_input` |
 | [`udi_umass`](drivers/udi_umass/udiprops.txt) · [notes](drivers/udi_umass/PROVENANCE.md)<br>USB mass storage (Bulk-Only Transport) | **QEMU × 3** | QEMU USB disk I/O | 901 USB stick and card reader reads | `udi_usbdi` |
@@ -177,6 +179,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_pl11x`](drivers/udi_pl11x/udiprops.txt) · [notes](drivers/udi_pl11x/PROVENANCE.md)<br>Arm PrimeCell colour LCD controller (PL110, PL111) | **QEMU qtest** | — | — | `udi_x_display` |
 | [`udi_qxl`](drivers/udi_qxl/udiprops.txt) · [notes](drivers/udi_qxl/PROVENANCE.md)<br>QXL paravirtual display driver | **QEMU x86-64** | QEMU display modes | — | `udi_x_display` |
 | [`udi_sb16`](drivers/udi_sb16/udiprops.txt) · [notes](drivers/udi_sb16/PROVENANCE.md)<br>Sound Blaster 16 audio driver | **QEMU x86-64** | QEMU playback | — | `udi_x_audio` |
+| [`udi_uaudio`](drivers/udi_uaudio/udiprops.txt) · [notes](drivers/udi_uaudio/PROVENANCE.md)<br>USB Audio Class 1.0 playback driver | **QEMU × 3** | QEMU playback on xHCI and UHCI | — | `udi_usbdi`, `udi_x_audio` |
 | [`udi_viogpu`](drivers/udi_viogpu/udiprops.txt) · [notes](drivers/udi_viogpu/PROVENANCE.md)<br>virtio GPU 2D display driver | **QEMU × 3** | — | — | `udi_x_display` |
 | [`udi_vioinput`](drivers/udi_vioinput/udiprops.txt) · [notes](drivers/udi_vioinput/PROVENANCE.md)<br>virtio input device driver | **QEMU × 3** | QEMU keyboard, mouse and tablet | — | `udi_x_input` |
 | [`udi_viosnd`](drivers/udi_viosnd/udiprops.txt) · [notes](drivers/udi_viosnd/PROVENANCE.md)<br>virtio sound driver | **QEMU × 3** | QEMU playback, capture and faults | — | `udi_x_audio` |
@@ -318,8 +321,14 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`tulip`](host/minikernel/groups/tulip/README.md) | x86-64, RV64, AArch64 | [`shrkudi`](udiref-2001-09-30/driver/shrkudi/udiprops.txt) |
 | [`uart16550-multi`](host/minikernel/groups/uart16550-multi/README.md) | x86-64, RV64, AArch64 | `udi_uart16550` |
 | [`ufs`](host/minikernel/groups/ufs/README.md) | x86-64, RV64, AArch64 | `udi_ufs` |
+| [`uftdi`](host/minikernel/groups/uftdi/README.md) | x86-64, RV64, AArch64 | `udi_uftdi` |
 | [`uhci`](host/minikernel/groups/uhci/README.md) | x86-64, RV64, AArch64 | `udi_uhci` |
+| [`usb-audio`](host/minikernel/groups/usb-audio/README.md) | x86-64, RV64, AArch64 | `udi_uaudio` |
+| [`usb-bot`](host/minikernel/groups/usb-bot/README.md) | x86-64, RV64, AArch64 | `udi_umass` |
+| [`usb-bot-ro`](host/minikernel/groups/usb-bot-ro/README.md) | x86-64, RV64, AArch64 | `udi_umass` |
 | [`usb-hid`](host/minikernel/groups/usb-hid/README.md) | x86-64, RV64, AArch64 | `udi_uhid` |
+| [`usb-uas`](host/minikernel/groups/usb-uas/README.md) | x86-64, RV64, AArch64 | `udi_uas` |
+| [`usb-uas-faults`](host/minikernel/groups/usb-uas-faults/README.md) | x86-64, RV64, AArch64 | `udi_uas` |
 | [`vio9p`](host/minikernel/groups/vio9p/README.md) | x86-64, RV64, AArch64 | `udi_vio9p` |
 | [`viogpu-vga`](host/minikernel/groups/viogpu-vga/README.md) | x86-64, RV64 | `udi_viogpu` |
 | [`vioiommu`](host/minikernel/groups/vioiommu/README.md) | x86-64, AArch64 | `udi_vioiommu` |
