@@ -87,6 +87,13 @@
 #define IMX_CLOCK_HZ	66500000UL
 #define MPC_CLOCK_HZ	333333333UL
 
+/*
+ * The controller answers as a slave when it is not the master, and would then
+ * hold the clock for ever. It must not call its own address either. 0, the
+ * value after a reset, is the general call. This one is reserved.
+ */
+#define OWN_ADDR	0x7F
+
 #define XFER_MAX	1024
 #define EVENT_CBS	2
 
@@ -163,7 +170,7 @@ static udi_pio_trans_t reg_list[] = {
 	SET(R_I2CR, CR_IEN), CLEAR_FLAGS,
 	SET(R_I2CR, 0),
 	PUT(R_IFDR, M_DIV),
-	SET(R_IADR, 0),
+	SET(R_IADR, OWN_ADDR << 1),
 	SET(R_I2CR, CR_IEN),
 	DELAY(50),
 	ENDI(0),
@@ -1146,6 +1153,8 @@ gio_xfer_req(udi_gio_xfer_cb_t *cb)
 		 ((params->offset_lo & I2C_GIO_COUNTED) &&
 		  len - params->offset_hi != 1 + I2C_GIO_BLOCK_MAX))
 		st = UDI_STAT_NOT_UNDERSTOOD;
+	else if ((params->offset_lo & I2C_GIO_ADDR) == OWN_ADDR)
+		st = UDI_STAT_NOT_SUPPORTED;
 	else if (!rd->child_bound)
 		st = UDI_STAT_TERMINATED;
 	else if (rd->q_n == I2C_GIO_QUEUE)

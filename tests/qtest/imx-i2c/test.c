@@ -14,6 +14,7 @@
 #include "qtest.h"
 #include "mk_gio.h"
 
+#define IADR	0x00
 #define IFDR	0x04
 #define I2CR	0x08
 #define I2SR	0x0c
@@ -300,6 +301,7 @@ static void requests(int unit, const struct qt_device *device)
 		 transfer(unit, ROM | I2C_GIO_COUNTED, "a", 1, 32)->status == UDI_STAT_NOT_UNDERSTOOD,
 		 "so are three wrong sizes");
 	qt_check(mk_gio(unit, UDI_GIO_OP_READ, ROM, x[0].data, 4, 1000) == UDI_STAT_NOT_SUPPORTED, "and another operation");
+	qt_check(reg(device, IADR) == 0xfe && quick(unit, 0x7f) == UDI_STAT_NOT_SUPPORTED, "and the controller's own address");
 	qt_check(qt_interrupts(device->name) == before, "without anything on the bus");
 }
 
