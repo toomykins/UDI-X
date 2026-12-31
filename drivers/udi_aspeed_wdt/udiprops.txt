@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# The watchdog timers of the ASPEED AST2400, AST2500 and AST2600 baseboard
+# management controllers. Each timer is a node of its own. A udi_x_wdt
+# provider.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 ASPEED watchdog timer driver
+supplier 1
+contact 2
+name 3
+shortname udi_aspeed_wdt
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_wdt 0x091
+
+meta 1 udi_bridge
+meta 2 udi_x_wdt
+
+parent_bind_ops 1 0 1 1	# platform bus: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_wdt provider: one child
+
+message 101 ASPEED AST2400 watchdog timer
+message 102 ASPEED AST2500 watchdog timer
+message 103 ASPEED AST2600 watchdog timer
+device 101 1 bus_type string platform compatible string aspeed,ast2400-wdt
+device 102 1 bus_type string platform compatible string aspeed,ast2500-wdt
+device 103 1 bus_type string platform compatible string aspeed,ast2600-wdt
+
+module udi_aspeed_wdt
+region 0
+
+source_files aspeed_wdt.c
