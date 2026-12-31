@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **80 driver packages** and 11 additional property files.
-The public suite runs code from **70 packages**. The scope ranges from
+This tree has **81 driver packages** and 11 additional property files.
+The public suite runs code from **71 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 33 |
 | QEMU on x86-64 only | 5 |
 | QEMU on other architectures | 1 |
-| QEMU device model without a guest CPU (qtest) | 21 |
+| QEMU device model without a guest CPU (qtest) | 22 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -97,6 +97,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_esp`](drivers/udi_esp/udiprops.txt) · [notes](drivers/udi_esp/PROVENANCE.md)<br>AMD Am53C974 SCSI host adapter driver | **QEMU × 3** | QEMU SCSI disks and CD | — | — |
 | [`udi_megasas`](drivers/udi_megasas/udiprops.txt) · [notes](drivers/udi_megasas/PROVENANCE.md)<br>LSI MegaRAID SAS (MFI) host adapter driver | **QEMU × 3** | QEMU reads, writes, aborts and firmware resets | — | — |
 | [`udi_nvme`](drivers/udi_nvme/udiprops.txt) · [notes](drivers/udi_nvme/PROVENANCE.md)<br>NVM Express controller (PCIe) | **QEMU × 3** | QEMU two namespaces and read-only I/O | — | — |
+| [`udi_pl181`](drivers/udi_pl181/udiprops.txt) · [notes](drivers/udi_pl181/PROVENANCE.md)<br>ARM PrimeCell SD/MMC host controller (PL180, PL181) | **QEMU qtest** | — | — | `udi_x_mmc` |
 | [`udi_ramdisk`](drivers/udi_ramdisk/udiprops.txt)<br>RAM disk (udi_x_blk test provider) | **Guest fixture** | Model block I/O round trips | — | `udi_x_blk` |
 | [`udi_sd`](drivers/udi_sd/udiprops.txt)<br>SCSI disk (udi_x_blk provider) | **QEMU × 3** | QEMU USB disk reads and flushes | — | `udi_x_blk` |
 | [`udi_sdhci`](drivers/udi_sdhci/udiprops.txt) · [notes](drivers/udi_sdhci/PROVENANCE.md)<br>SD Host Controller (SDHCI) | **QEMU × 3** | QEMU PCI SDSC and SDHC | AC100 1-bit and 8-bit eMMC reads | `udi_x_mmc` |
@@ -249,6 +250,8 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`pl011`](tests/qtest/pl011/README.md) | virt, raspi0 | `udi_pl011` |
 | [`pl022`](tests/qtest/pl022/README.md) | lm3s6965evb, highbank | `udi_pl022` |
 | [`pl050`](tests/qtest/pl050/README.md) | versatilepb, vexpress-a9 | `udi_pl050` |
+| [`pl181`](tests/qtest/pl181/README.md) | versatilepb, vexpress-a9 | `udi_pl181` |
+| [`pl181-slot`](tests/qtest/pl181-slot/README.md) | versatilepb | `udi_pl181` |
 | [`sdhci-platform`](tests/qtest/sdhci-platform/README.md) | raspi2b, sabrelite, mcimx6ul-evk, mcimx7d-sabre, smdkc210, npcm750-evb, palmetto-bmc, ast2500-evb, ast2600-evb, microchip-icicle-kit | `udi_sdhci` |
 | [`sun8i-emac`](tests/qtest/sun8i-emac/README.md) | orangepi-pc, bpim2u | `udi_sun8i_emac` |
 | [`sunxi-ccu`](tests/qtest/sunxi-ccu/README.md) | orangepi-pc, bpim2u, cubieboard | `udi_sun8i_ccu` |
