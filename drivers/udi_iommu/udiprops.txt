@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# The IOMMUs of PCs, a child of the platform bus (meta/platform/udi_x_platform.h):
+# register set 0 is a remapping unit that the ACPI table DMAR or IVRS
+# describes, interrupt 0 its interrupt. A udi_gio provider with the operations of
+# ../udi_vioiommu/viommu_gio.h. See PROVENANCE.md, also for the two names below,
+# which are drafts, and for msi_address and msi_data.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Intel VT-d and AMD-Vi IOMMU driver
+supplier 1
+contact 2
+name 3
+shortname iommu
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_gio 0x101
+
+meta 1 udi_bridge
+meta 2 udi_gio
+
+parent_bind_ops 1 0 1 1	# platform bus: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 3	# udi_gio provider: one child
+
+message 101 Intel VT-d remapping unit
+device 101 1 bus_type string platform compatible string intel,vt-d
+message 102 AMD-Vi remapping unit
+device 102 1 bus_type string platform compatible string amd,iommu
+
+module udi_iommu
+region 0
+
+source_files iommu.c tables.c vtd.c amdvi.c iommu.h ../udi_vioiommu/viommu_gio.h ../common/platform/plat_dev.c ../common/gio/gio_children.c ../common/gio/gio_events.c ../common/platform/plat_dev.h ../common/gio/gio_children.h ../common/gio/gio_events.h
