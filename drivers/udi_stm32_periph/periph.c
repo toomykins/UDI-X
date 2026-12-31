@@ -253,7 +253,8 @@ gio_unbind_req(udi_gio_bind_cb_t *cb)
 		close_client(p);
 		return;
 	}
-	if (p->kind->release != NULL && p->g.req == NULL) {
+	/* While another child is being released, this one holds nothing. */
+	if (p->kind->release != NULL && p->g.req == NULL && p->closing == NULL) {
 		p->closing = cb;
 		if (p->kind->release(p, chan->child_ID))
 			return;

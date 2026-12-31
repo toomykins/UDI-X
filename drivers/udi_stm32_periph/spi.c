@@ -85,11 +85,12 @@ static udi_pio_trans_t spi_regs[] = {
 	OUTI(R_CR1, 0), OUTI(R_CR2, 0), FLUSH,
 	ENDI(PIO_OK),
 
-	/* The settings may only change while the controller is off. */
+	/* The settings may only change while the controller is off. CR2 comes
+	 * first: a master whose NSS is an input that is low has a mode fault. */
 	LABEL(L_SETUP),
 	IN(R0, R_SR), CHECK_SR,
-	LOAD(R1, M_CR1), OUT(R1, R_CR1), FLUSH,
 	LOAD(R2, M_CR2), OUT(R2, R_CR2),
+	LOAD(R1, M_CR1), OUT(R1, R_CR1), FLUSH,
 	ORI(R1, CR1_SPE), OUT(R1, R_CR1),
 	ENDI(PIO_OK),
 
