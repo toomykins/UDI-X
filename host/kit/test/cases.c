@@ -272,6 +272,15 @@ kernel_main(void)
 #ifdef CASE_dma_null
 	kit_dma_memory(NULL, 0, 4096);
 #endif
+#ifdef CASE_ecam
+	kit_pci_ecam(0xB0000000, 256);		/* where the firmware of QEMU's q35 puts it */
+#endif
+#ifdef CASE_ecam_empty
+	kit_pci_ecam(0xC0000000, 1);		/* nothing is there */
+#endif
+#ifdef CASE_ecam_unaligned
+	kit_pci_ecam(0xB0001000, 256);
+#endif
 #ifdef CASE_dma_unaligned
 	kit_dma_memory(spare + 16, (uintptr_t)spare + 4096, 65536);
 #endif

@@ -48,11 +48,12 @@ class Case:
     """One kernel: what it is built with, and what it must print."""
 
     def __init__(self, name, *texts, use=None, define=(), drivers=(), qemu=(), status=BAD, hangs=False,
-                 never=(), look=None):
+                 never=(), look=None, bits=(64, 32)):
         self.name, self.texts = name, texts
         self.use = [name] if use is None else use
         self.define, self.drivers, self.qemu = list(define), tuple(drivers), list(qemu)
         self.status, self.hangs, self.never, self.look = status, hangs, never, look
+        self.bits = bits
 
 
 def checked(stage):
@@ -79,6 +80,8 @@ MISTAKES = [
     Case("clock_ns", "KIT 2 FAIL: host_time_us() counted", "Its unit is wrong", define=checked(2)),
     Case("clock_32_bits", "STOP: host_time_us() went back from", "use uint64_t", define=checked(2)),
     Case("clock_goes_back", "host_time_us() went back a little", "KIT 2 PASS", define=checked(2), status=GOOD),
+    Case("no_counter", "STOP: kit_cpu_clock_us() does not work here", use=[], define=checked(2),
+         qemu=["-cpu", "qemu64,-tsc"], bits=(32,)),	# every x86-64 has one
     # memory for the start
     Case("memory_null", "STOP: kit_start() got no memory (NULL)"),
     Case("memory_small", "STOP: kit_start() got only 4096 bytes"),
@@ -112,12 +115,12 @@ MISTAKES = [
          define=checked(3)),
     Case("no_device", "udi_uart: no device for it was found", "KIT 3 FAIL: no driver found a serial port", use=[],
          define=checked(3), drivers=[PORT]),
-    Case("device_empty", "STOP: kit_add_device(), device 5043:501:", drivers=[PORT]),
+    Case("device_empty", "STOP: kit_add_device(), device 5043:501: it has no registers", drivers=[PORT]),
     Case("device_short", "STOP: the driver of the added device 5043:0501", "which has only 4", "kit_add_device()",
          drivers=[PORT]),
-    Case("device_twice", "STOP: kit_add_device(), device 5043:501:", drivers=[PORT]),
+    Case("device_twice", "STOP: kit_add_device(), device 5043:501: another device has the same", drivers=[PORT]),
     Case("device_wrong", "KIT 3 FAIL: no driver found a serial port", define=checked(3), drivers=[PORT]),
-    Case("device_high", "STOP: kit_add_device(), device 5043:501:", drivers=[PORT]),
+    Case("device_high", "STOP: kit_add_device(), device 5043:501: I/O ports go up to 0xffff", drivers=[PORT]),
     # PCI and registers
     Case("no_map", "STOP: host_map() is missing. PCI 00:05.0 (8086:100e) has 131072 bytes of registers at",
          drivers=["udi_em"], qemu=["-device", "e1000,addr=5"]),
@@ -131,6 +134,8 @@ MISTAKES = [
     Case("pci_width", "STOP: host_pci_read() does not fit together", "must return only those"),
     Case("pci_address", "STOP: host_pci_read() returns the same device, 0x12378086"),
     Case("pci_half", "STOP: host_pci_read() and host_pci_write() belong together"),
+    Case("ecam_unaligned", "STOP: kit_pci_ecam(0xb0001000, 256): the address must be"),
+    Case("ecam_empty", "STOP: PCI configuration space is not at 0xc0000000, the address that kit_pci_ecam() got"),
     # DMA
     Case("no_dma", "STOP: udi_em needs memory for DMA, and the kit has none", "kit_dma_memory()", use=[],
          drivers=["udi_em"], qemu=["-device", "e1000,addr=5"]),
@@ -221,6 +226,8 @@ REPLACED = [
     Case("ticks", "KIT 2 PASS: the clock moves in steps of 10000 us", define=checked(2), status=GOOD),
     Case("idle", "KIT 2 PASS", define=checked(2), status=GOOD, look=look_at_idle),
     Case("pci_own", "KIT 4 PASS", define=checked(4), status=GOOD, look=look_at_calls),
+    Case("ecam", "PCI 00:00.0 (8086:29c0)", "PCI 00:1f.2 (8086:2922)", "KIT 4 PASS", define=checked(4), status=GOOD,
+         qemu=["-M", "q35"]),
     Case("interrupts", "KIT 3 PASS", define=["CHECK=3", "WITH_PORT"], drivers=[PORT], status=GOOD,
          look=look_at_interrupts),
     Case("stack", "KIT 4 PASS", define=["CHECK=4", "WITH_PORT"], drivers=[PORT, "udi_em"], use=["stack", "dma"],
@@ -604,7 +611,7 @@ def main():
         test_build(builder, tell)
     with concurrent.futures.ThreadPoolExecutor(options.j) as pool:
         jobs = [(f"{c.name}, {bits} bits", pool.submit(one, builder, bits, c, stage, options.show))
-                for bits in all_bits for c, stage in todo]
+                for bits in all_bits for c, stage in todo if bits in c.bits]
         for what, job in jobs:
             error, note, text = job.result()
             tell(what, error, note, text)

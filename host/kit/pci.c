@@ -123,12 +123,22 @@ kit_pci_set(const struct kit_known *d, unsigned bits, unsigned clear)
 		host_pci_write(d->place, 4, 2, new);
 }
 
+static void
+wrong_ecam(uint32_t id)
+{
+	kit_stop("PCI configuration space is not at %s, the address that kit_pci_ecam() got:\n"
+		 "  a device there has the number %s.", kit_address(kit_pci_ecam_in_use()),
+		 kit_address(id));
+}
+
 /* A function of the kernel can be wrong in a way that makes every device look odd. */
 static void
 check_reads(unsigned address, uint32_t id)
 {
 	unsigned i;
 
+	if ((id & 0xFFFF) == 0 && kit_pci_ecam_in_use() != 0)
+		wrong_ecam(id);
 	if ((id & 0xFFFF) == 0)
 		kit_stop("host_pci_read(%s, 0, 4) returned %s. If no device is there, it must return\n"
 			 "  0xffffffff, and no device has the vendor 0.", kit_address(address),
@@ -197,6 +207,8 @@ scan(void)
 
 	for (slot = 1; slot < 32 && host_pci_read(slot << 3, 0, 4) == first; slot++)
 		;
+	if (slot == 32 && first != 0xFFFFFFFFU && kit_pci_ecam_in_use() != 0)
+		wrong_ecam(first);
 	if (slot == 32 && first != 0xFFFFFFFFU)
 		kit_stop("host_pci_read() returns the same device, %s, for each of the first 32 places.\n"
 			 "  Does it use `address'? It is bus << 8 | device << 3 | function.",

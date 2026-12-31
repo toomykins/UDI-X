@@ -34,6 +34,7 @@ void kit_no_irq_off(unsigned irq);
 #define kit_has_time()	(host_time_us != kit_no_time)
 void kit_print_defaults(void);
 int kit_pci_reachable(void);		/* there is some way to configuration space */
+uint64_t kit_pci_ecam_in_use(void);	/* its address, or 0 */
 unsigned kit_pci_buses(void);
 
 /* clock.c */
