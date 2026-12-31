@@ -30,8 +30,11 @@ Up to 286 s at 60 MHz they are exact to 4 clocks.
 - The number of expiries counts interrupts. If one is held up for longer than a
   period, an expiry is lost.
 - The driver relies on the environment to deliver an interrupt before the
-  completion of a register access that came after it, as udi_mcf_timer does and
-  explains.
+  completion of a register access that came after it. One that comes after the access
+  may arrive before the completion too, so START has two accesses and READ is repeated
+  if an interrupt crosses it, up to three times. In QEMU's qtest an access completes at
+  once, so no test has an interrupt between the two.
+- Newer chips have timer units under the same `compatible` name. None was tried.
 - A client that keeps the event for long gets one for each timer that has expired
   meanwhile, in turns.
 - Input capture, the external clocks, the clock of the real-time clock and the

@@ -528,6 +528,11 @@ static void gone(void)
 	qt_check(request(TIMER_GIO_OP_READ, 1, 0, w, 24) == UDI_STAT_HW_PROBLEM &&
 		 start(1, TIMER_GIO_ONCE, MS) == UDI_STAT_HW_PROBLEM && stop(1) == UDI_STAT_HW_PROBLEM &&
 		 !qt_injections_left(), "requests fail when nothing answers");
+	/* START stops the timer in one access and lets it go in another. */
+	inject(1, TCR, 0, 1);
+	qt_inject_also(qt_case->devices[unit]->name, 0, 8 + 12 + TCR, 0xffff, 1);
+	qt_check(start(1, TIMER_GIO_ONCE, MS) == UDI_STAT_HW_PROBLEM && !qt_injections_left() && !counting(1) &&
+		 look(1).mode == TIMER_GIO_STOPPED, "a START that fails half way leaves the timer off");
 	qt_check(start(1, TIMER_GIO_ONCE, MS) == UDI_OK && QT_WAIT(events() == 1, 10), "and work again");
 	inject(0, TCR, 0xffff, ~0u);
 	qt_check(absent(), "not bound: nothing on the bus");

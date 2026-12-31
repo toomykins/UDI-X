@@ -13,9 +13,11 @@
  *
  * The interrupt handler clears the flag, and the region counts. The environment
  * hands an interrupt to the region before the completion of a register access
- * that came after it. The count relies on that order in two places: an
- * interrupt that arrives during a START belongs to the run before it, and at
- * the end of a READ only what the hardware still flags is not counted yet.
+ * that came after it, but one that came after the access can be earlier too.
+ * So START has two steps. The first stops the timer, and an interrupt during it
+ * belongs to the run before. The second lets it go, and an interrupt during it
+ * belongs to the new one. What READ finds flagged is not counted yet, unless an
+ * interrupt arrives during the READ, which is then repeated.
  *
  * TSTR has a bit for each timer. Only the region changes it, with one request
  * at a time. The handler writes nothing but its timer's own TCR.
@@ -79,7 +81,7 @@
 /* ---- PIO ------------------------------------------------------------------- */
 
 /* Words of the scratch space */
-#define S_CONTROL	0	/* L_START: TPSC, */
+#define S_CONTROL	0	/* L_START and L_GO: TPSC, */
 #define S_MODULUS	1	/* and TCOR */
 #define S_FLAG		0	/* L_READ: not 0 if an expiry was not counted, */
 #define S_COUNT		1	/* and the counter */
@@ -113,6 +115,9 @@
 #define L_STOP		2
 #define L_READ		3
 #define L_PROBE		4
+#define L_GO		5
+
+#define READ_TRIES	4
 
 /* The lists end with 1 if reserved bits are set, as where nothing answers and the
  * bus reads all ones. */
@@ -127,7 +132,11 @@
 	CHECK(base), STOP(base, bit),						\
 	LOAD(R1, S_CONTROL), OUT(R1, B2, (base) + TCR),				\
 	LOAD(R2, S_MODULUS), OUT(R2, B4, (base) + TCOR), OUT(R2, B4, (base) + TCNT), \
-	ORI(R1, TCR_UNIE), OUT(R1, B2, (base) + TCR),				\
+	ENDI(0),								\
+										\
+	LABEL(L_GO),								\
+	CHECK(base),								\
+	LOAD(R1, S_CONTROL), ORI(R1, TCR_UNIE), OUT(R1, B2, (base) + TCR),	\
 	IN(R1, B1, TSTR), ANDI(R1, 7), ORI(R1, bit), OUT(R1, B1, TSTR),		\
 	ENDI(0),								\
 										\
@@ -200,6 +209,8 @@ typedef struct {
 typedef struct {
 	udi_ubit32_t	word[S_WORDS];		/* first: the lists use them */
 	udi_gio_xfer_cb_t *next;		/* in the queue */
+	udi_ubit32_t	seen;			/* expiries when READ began */
+	udi_ubit32_t	tries;			/* of READ, left */
 	udi_ubit8_t	bytes[TIMER_GIO_READ_SIZE];
 } request_t;
 
@@ -211,7 +222,7 @@ typedef struct {
 	udi_ubit32_t	expired;
 	udi_ubit32_t	last;			/* ticks in a period, less one */
 	udi_ubit8_t	shift;			/* a tick is 2^shift clocks */
-	udi_boolean_t	starting;		/* the request that runs does it */
+	udi_boolean_t	starting;		/* its last run is being stopped */
 	udi_boolean_t	stop_due;		/* it has run once */
 	udi_boolean_t	event_due;
 } timer_t;
@@ -467,8 +478,26 @@ reply(udi_gio_xfer_cb_t *cb, udi_size_t size)
 		      UDI_NULL_BUF_PATH);
 }
 
+/* It counts. Its first expiry may have been seen already. */
 static void
 started(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
+{
+	udi_gio_xfer_cb_t *cb = UDI_MCB(gcb, udi_gio_xfer_cb_t);
+	const udi_gio_rw_params_t *params = cb->tr_params;
+	rdata_t *rd = ((chan_t *)gcb->context)->rdata;
+
+	(void)buf;
+	if (st != UDI_OK || result != 0) {
+		rd->timer[params->offset_lo].mode = TIMER_GIO_STOPPED;
+		answer(cb, UDI_STAT_HW_PROBLEM);
+		return;
+	}
+	answer(cb, UDI_OK);
+}
+
+/* The timer is set and does not count yet. */
+static void
+prepared(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 {
 	udi_gio_xfer_cb_t *cb = UDI_MCB(gcb, udi_gio_xfer_cb_t);
 	const udi_gio_rw_params_t *params = cb->tr_params;
@@ -487,7 +516,7 @@ started(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 	t->mode = params->offset_hi;
 	t->last = r->word[S_MODULUS];
 	t->shift = (udi_ubit8_t)SHIFT(r->word[S_CONTROL]);
-	answer(cb, UDI_OK);
+	udi_pio_trans(started, gcb, rd->regs[params->offset_lo], L_GO, NULL, NULL);
 }
 
 static void
@@ -496,6 +525,21 @@ stopped(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 	(void)buf;
 	answer(UDI_MCB(gcb, udi_gio_xfer_cb_t),
 	       st != UDI_OK || result != 0 ? UDI_STAT_HW_PROBLEM : UDI_OK);
+}
+
+static void have_read(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st,
+		      udi_ubit16_t result);
+
+static void
+read_timer(rdata_t *rd, udi_gio_xfer_cb_t *cb)
+{
+	const udi_gio_rw_params_t *params = cb->tr_params;
+	request_t *r = UDI_GCB(cb)->scratch;
+
+	r->seen = rd->timer[params->offset_lo].expired;
+	r->tries--;
+	udi_pio_trans(have_read, UDI_GCB(cb), rd->regs[params->offset_lo], L_READ,
+		      NULL, NULL);
 }
 
 static void
@@ -512,6 +556,10 @@ have_read(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 	(void)buf;
 	if (st != UDI_OK || result != 0) {
 		answer(cb, UDI_STAT_HW_PROBLEM);
+		return;
+	}
+	if (expired != r->seen && r->tries != 0) {
+		read_timer(rd, cb);
 		return;
 	}
 	if (mode != TIMER_GIO_STOPPED && r->word[S_FLAG] != 0) {
@@ -585,14 +633,15 @@ run(rdata_t *rd, udi_gio_xfer_cb_t *cb)
 			return;
 		}
 		rd->timer[at].starting = TRUE;
-		udi_pio_trans(started, UDI_GCB(cb), rd->regs[at], L_START, NULL, NULL);
+		udi_pio_trans(prepared, UDI_GCB(cb), rd->regs[at], L_START, NULL, NULL);
 		return;
 	case TIMER_GIO_OP_STOP:
 		rd->timer[at].mode = TIMER_GIO_STOPPED;
 		udi_pio_trans(stopped, UDI_GCB(cb), rd->regs[at], L_STOP, NULL, NULL);
 		return;
 	default:
-		udi_pio_trans(have_read, UDI_GCB(cb), rd->regs[at], L_READ, NULL, NULL);
+		r->tries = READ_TRIES;
+		read_timer(rd, cb);
 		return;
 	}
 }

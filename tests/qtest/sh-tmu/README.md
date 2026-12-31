@@ -22,8 +22,9 @@ On one timer of each unit, as the code is the same:
   READ also gets the time right if the timer expires meanwhile.
 * START begins from zero, STOP stops, and 17 bad requests change nothing.
 
-An interrupt of another device on the line is not claimed. Then all five run together and expire as often as they should, one stops without
-disturbing the others, and unbind answers six requests and leaves all of them off.
+An interrupt of another device on the line is not claimed. Then all five run together and
+expire as often as they should, one stops without disturbing the others, and unbind
+answers six requests and leaves all of them off.
 
 `long` has periods of 200 ms and 4 s. `lines` finds in the trace of QEMU's interrupt
 controller that each timer raises its own interrupt there and no other. `gone` loses
