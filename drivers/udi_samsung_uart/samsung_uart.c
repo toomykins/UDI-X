@@ -476,6 +476,8 @@ typedef struct su_rdata {
 	unsigned	r_head, r_len;
 	udi_boolean_t	pend_oe, pend_sw, pend_modem, pend_gone, pend_lost;
 	udi_boolean_t	throttled;	/* reading stopped / XOFF sent */
+	udi_boolean_t	drop_rx;	/* flushed: not what the service under
+					   way reads */
 	udi_x_serial_data_cb_t *rx_free[SU_N_RX];
 	int		n_rx, n_rx_free;
 
@@ -596,8 +598,9 @@ plog(su_rdata_t *rd, udi_ubit8_t sev, udi_ubit16_t msg, udi_ubit32_t a0,
 /* ---- baud ------------------------------------------------------------ */
 
 /*
- * The rate is clk / d with d = 16 x (BRDIV + 1) + FRACVAL. FRACVAL has no effect while BRDIV is 0. Returns
- * the rate of the nearest d, or 0 if that is more than 3 % off.
+ * The rate is clk / d with d = 16 x (BRDIV + 1) + FRACVAL. FRACVAL has no
+ * effect while BRDIV is 0. Returns the rate of the nearest d, or 0 if that is
+ * more than 3 % off.
  */
 static udi_ubit32_t
 line_div(udi_ubit32_t clk, udi_ubit32_t baud, udi_ubit32_t *div)
@@ -726,6 +729,7 @@ build_batch(su_rdata_t *rd)
 	}
 	mset(rd, M_TXN, n);
 	mset(rd, M_GONE, 0);
+	rd->drop_rx = FALSE;
 	q = n > 0 || (rd->child == C_BOUND && rd->tx_len > 0 &&
 		      tx_allowed(rd));
 	rd->ier = want_ier(rd, (udi_boolean_t)q);
@@ -1002,6 +1006,8 @@ service_done(su_rdata_t *rd)
 			rd->peer_xoff = c == rd->xoff_c;
 			continue;
 		}
+		if (rd->drop_rx)
+			continue;
 		if (rd->pend_oe) {
 			f |= UDI_X_SERIAL_RX_OVERRUN;
 			rd->pend_oe = FALSE;
@@ -1266,6 +1272,7 @@ do_flush(su_rdata_t *rd, udi_ubit32_t arg)
 	if (arg & UDI_X_SERIAL_FLUSH_RX) {
 		rd->r_head = rd->r_len = 0;
 		rd->pend_oe = rd->pend_sw = FALSE;
+		rd->drop_rx = TRUE;
 		rd->rst |= FCON_RXRES;
 		rd->pending |= W_CR;
 		throttle_check(rd);
@@ -1355,8 +1362,9 @@ ctrl_next(su_rdata_t *rd)
 			break;
 		case K_LINE_DRAIN:
 			/* no divisor or format change while a character is
-			 * going out; the FIFO empties first */
-			if ((rd->b_q > 0 || !rd->tx_idle) &&
+			 * going out; the FIFO empties first.  A service
+			 * under way may be filling it. */
+			if ((rd->eng != E_IDLE || !rd->tx_idle) &&
 			    rd->ticks - rd->line_t0 < SU_LINE_WAIT)
 				return;
 			rd->k = K_WRITE;
@@ -2105,8 +2113,7 @@ bind_attr_got(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t len)
 	if (rd->io_width > 1 || rd->big_endian ||
 	    (rd->reg_size != 0 && rd->reg_size < REGS_LEN)) {
 		plog(rd, UDI_LOG_ERROR, 202, rd->reg_size, rd->io_width,
-		     rd->big_endian, 0,
-		     0, 0);
+		     rd->big_endian, 0, 0, 0);
 		bind_fail(rd, UDI_STAT_CANNOT_BIND);
 		return;
 	}
@@ -2194,6 +2201,7 @@ bind_probe_done(su_rdata_t *rd)
 	}
 	plog(rd, UDI_LOG_INFORMATION, 200, rd->clk, 0, 0, 0, 0, 0);
 	rd->con = CON_SETUP;
+	rd->div = 16;		/* for a RESUME before there is a client */
 	rd->mcon = rd->ier = 0;
 	rd->fstat = rd->mstat = 0;
 	rd->tx_idle = TRUE;
