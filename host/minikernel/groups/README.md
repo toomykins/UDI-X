@@ -184,7 +184,6 @@ services, `osdep/mk_udi.h` those of the UDI host.
 | `mk_pci_read`, `mk_pci_write` | Configuration space, for instance to switch off INTx (bit 10 of the command register) as a fault |
 | `mk_plat_by_compatible(string, n)` | The nth device from the device tree: `name`, `reg[]`, `irq[]` |
 | `mk_plat_fb(fb, tree)`, `mk_boot_fb()` | A framebuffer as a device, and the one that the boot loader has described, see below |
-| `mk_pages_reserve(pa, len)` | Keeps RAM out of the allocator that somebody else uses. 0 if a part is in use |
 | `mk_irq_count(line)` | Interrupts taken on `irq` |
 | `mk_mmio_map(pa, len)` | Device memory, for a check behind the driver's back |
 | `mk_pattern(seed, i)` | Byte `i` of a test stream. The host can make the same one |

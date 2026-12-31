@@ -110,18 +110,28 @@ mk_pages_free(void *p, unsigned long n)
 	}
 }
 
+#ifdef MK_VIRT
+#define KERNEL_FROM	(VIRT_RAM / MK_PAGE)
+#else
+#define KERNEL_FROM	0
+#endif
+
 int
 mk_pages_reserve(mk_u64 pa, mk_u64 len)
 {
-	mk_u64 i, first = pa / MK_PAGE, end = (pa + len + MK_PAGE - 1) / MK_PAGE;
+	/* The numbers may come from firmware: the sum must not wrap. */
+	mk_u64 last = len - 1 > ~pa ? ~(mk_u64)0 : pa + len - 1;
+	mk_u64 i, first = pa / MK_PAGE, end = last / MK_PAGE + 1;
 
+	if (first < ((mk_uptr)_kernel_end + MK_PAGE - 1) / MK_PAGE && end > KERNEL_FROM)
+		return 0;
+	/* What is in use here is no free RAM in the memory map, where firmware has
+	 * its pictures as a rule. */
 	for (i = first; i < end && i < npages; i++)
-		if (USED(i))
-			return 0;
-	for (i = first; i < end && i < npages; i++) {
-		SET(i);
-		nfree--;
-	}
+		if (!USED(i)) {
+			SET(i);
+			nfree--;
+		}
 	return 1;
 }
 

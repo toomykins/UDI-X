@@ -44,7 +44,8 @@ int	mk_boot_word(const char *name, char *buf, unsigned long size);
 void	*mk_pages_alloc(unsigned long npages);	/* contiguous, zeroed, or 0 */
 void	mk_pages_free(void *p, unsigned long npages);
 unsigned long mk_pages_free_count(void);
-/* Keep a range out of the allocator for good. 0 if something has a page of it. */
+/* Keep a range (len > 0) out of the allocator for good. Only before the first
+ * allocation. 0 if the kernel itself is there. */
 int	mk_pages_reserve(mk_u64 pa, mk_u64 len);
 /* Make [pa, pa+len) reachable, uncached; returns its VA (== pa). */
 void	*mk_mmio_map(mk_u64 pa, mk_u64 len);

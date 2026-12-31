@@ -47,7 +47,9 @@ struct mb_info {
 #define MB_FRAMEBUFFER	(1U << 12)
 #define MB_FB_RGB	1
 
-static const char *cmdline = "";
+/* A copy: the boot loader's may lie in memory that the kernel allocates later. The
+ * image's path in front can be long. */
+static char cmdline[4096 + 256];
 
 /* The QEMU multiboot loader prepends the image name to -append. */
 static const char *
@@ -151,6 +153,7 @@ kmain(mk_uptr boot_info)		/* multiboot information or device tree */
 #ifdef __x86_64__
 	const struct mb_info *mbi = (const struct mb_info *)boot_info;
 	const char *option;
+	unsigned long i;
 	int pc;
 #elif defined(__aarch64__)
 	int i;
@@ -160,7 +163,9 @@ kmain(mk_uptr boot_info)		/* multiboot information or device tree */
 
 #ifdef __x86_64__
 	if (mbi->flags & MB_CMDLINE)
-		cmdline = (const char *)(mk_uptr)mbi->cmdline;
+		for (i = 0; i < sizeof cmdline - 1 &&
+			    ((const char *)(mk_uptr)mbi->cmdline)[i]; i++)
+			cmdline[i] = ((const char *)(mk_uptr)mbi->cmdline)[i];
 	option = boot_option();
 	pc = strlen(option) == 5 && !memcmp(option, "mk=pc", 5);
 	mk_standalone = mk_boot_word("group", 0, 0) >= 0;
@@ -185,7 +190,7 @@ kmain(mk_uptr boot_info)		/* multiboot information or device tree */
 			  boot_fb.base, boot_fb.width, boot_fb.height, boot_fb.bpp,
 			  boot_fb.stride, boot_fb.red, boot_fb.green, boot_fb.blue);
 		if (!mk_pages_reserve(boot_fb.base, boot_fb.size))
-			mk_panic("the framebuffer is in memory that the kernel uses");
+			mk_panic("the framebuffer is where the kernel is");
 	}
 	if (mk_standalone) {
 		/* Somebody's PC. The group comes first, to have a screen for what
