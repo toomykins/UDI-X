@@ -41,7 +41,7 @@ this project's `drivers/udi_sifive_pwm`.
 ## Public test
 
 `make check-qtest GROUP=sifive` runs this driver on QEMU's `sifive_e`. See its
-[README](../../tests/qtest/sifive/README.md). Suspend and resume are not tested. The model
-has no `pmucause`, so the test supplies its values.
+[README](../../tests/qtest/sifive/README.md). The model has no `pmucause`,
+so the test supplies its values.
 
 The driver has not run on real hardware.

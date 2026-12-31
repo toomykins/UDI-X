@@ -113,6 +113,8 @@ when the model's watchdog expires.
 * It does not expire while it is pinged or after STOP. It goes on without a driver, and
   the next one finds it running.
 * RESET_NOW resets the machine after 9.8 ms.
+* Suspend stops it, holds requests, and resume starts it with the full time, also if the
+  registers were lost. Unbind while suspended answers all requests.
 * Registers that do not keep a value or are gone, a watchdog that is used as a timer, too
   few registers and an impossible clock.
 
@@ -142,6 +144,7 @@ driver, works out the rates by hand and sees the driver's writes in QEMU's trace
   hold them. Other bits of the registers stay.
 * Rates of the Ethernet PLL: the setting from the manual, and 12 rates against a search
   through all settings. The clock is off while the PLL locks.
+* A clock whose PLL failed comes back with the next rate that works, or with ENABLE.
 * A PLL and an oscillator that are slow or never ready, and a register that does not
   change.
 * What the CPU and the memory need cannot be switched. Wrong grants and requests are

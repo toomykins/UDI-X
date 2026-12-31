@@ -43,6 +43,6 @@ void prci_u(void), prci_e(void), prci_choice(void);
 extern const struct qt_device prci_cut, prci_slow;
 
 /* wdt.c */
-void wdt_run(void), wdt_reset(void), wdt_errors(void), wdt_choice(void);
+void wdt_run(void), wdt_reset(void), wdt_errors(void), wdt_suspend(void), wdt_choice(void);
 extern const struct qt_device aon_fast, aon_cut, aon_slow;
 #endif

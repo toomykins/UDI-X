@@ -57,6 +57,8 @@ const struct qt_case qt_cases[] = {
 	{ .name = "e-aon", .board = &sifive_e, .devices = QT_DEVICES(&fe310_aon), .run = wdt_run, .max_step_us = 10000 },
 	{ .name = "aon-reset", .board = &sifive_e, .devices = QT_DEVICES(&aon_fast), .run = wdt_reset },
 	{ .name = "aon-errors", .board = &sifive_e, .devices = QT_DEVICES(&fe310_aon), .run = wdt_errors },
+	{ .name = "aon-suspend", .board = &sifive_e, .devices = QT_DEVICES(&fe310_aon), .run = wdt_suspend,
+	  .max_step_us = 10000 },
 	{ .name = "aon-choice", .board = &sifive_e, .run = wdt_choice, .devices = QT_DEVICES(&aon_cut, &aon_slow, &fe310_aon) },
 	{ .name = "u-otp", .board = &sifive_u, .devices = QT_DEVICES(&fu540_otp), .prepare = otp_prepare, .run = otp_run,
 	  .args = QT_LIST("-machine", "serial=3736126625", "-drive", "if=pflash,format=raw,file={dir}/otp.img") },
