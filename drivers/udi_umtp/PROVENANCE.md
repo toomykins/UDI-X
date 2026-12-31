@@ -83,7 +83,8 @@ driver makes these checks on every device.
 ## Tests
 
 `make check-umtp`, `make check-umtp-rv64` and `make check-umtp-arm64` with
-QEMU 8.2.2, behind xHCI, EHCI, UHCI and OHCI. See the
+QEMU 8.2.2, behind xHCI, EHCI, UHCI and OHCI. Timeouts are tested with a
+UHCI controller that QEMU slows down. See the
 [test](../../host/minikernel/groups/umtp/README.md).
 
 ## Limits
@@ -94,7 +95,7 @@ QEMU 8.2.2, behind xHCI, EHCI, UHCI and OHCI. See the
   does not ask for the device status after a cancel or a stall, as the class
   definition wants, because QEMU does not have that request. It does not know
   SendObjectPropList, which some devices need instead of SendObjectInfo.
-* Not tested, because QEMU's device never does it: timeouts, malformed containers, a
+* Not tested, because QEMU's device never does it: malformed containers, a
   refused cancel request or one without an answer, a session that is already
   open, errors on the interrupt endpoint, empty packets at the end of data in
   either direction, and SuperSpeed.

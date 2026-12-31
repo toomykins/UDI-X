@@ -46,6 +46,7 @@ static mk_u8 buf[UMTP_HEADER + ROOM];
 static unsigned long got;		/* bytes in the last answer */
 static unsigned param[5];		/* its response parameters */
 static unsigned cancels = 2;		/* cancel requests so far, two at bind */
+static unsigned timeout;		/* in ms, for transact(). 0: the driver's */
 #define data	(buf + UMTP_HEADER)
 
 /* ---- helpers ------------------------------------------------------------- */
@@ -119,7 +120,8 @@ transact(unsigned op, unsigned code, unsigned p1, unsigned p2, unsigned p3, unsi
 	unsigned st, i;
 
 	header(buf, code, p1, p2, p3);
-	if (mk_gio_start(0, 0, op, 0, buf, UMTP_HEADER + size) != 0)
+	/* timeout_ms is where the shared client puts the low half of an offset */
+	if (mk_gio_start(0, 0, op, timeout, buf, UMTP_HEADER + size) != 0)
 		return MK_GIO_FAILED;
 	st = finish(0);
 	if (st != UDI_OK)
@@ -408,6 +410,40 @@ store(unsigned seed, unsigned size)
 	for (i = 0; i < size; i++)
 		data[i] = mk_pattern(seed, i);
 	return transact(UMTP_OP_SEND, SEND_OBJECT, 0, 0, 0, size);
+}
+
+/*
+ * In the slow boot 4 KiB take 64 ms and a packet takes 1 ms. The controller's
+ * driver makes 30 to 40 ms of a timeout of 30 ms. So a command gets through and
+ * 4 KiB of data do not, in either direction. If the host is so busy that some
+ * do, more follow.
+ */
+static int
+late(void)
+{
+	unsigned out, in;
+
+	if (!expect("ObjectInfo", announce(0, "late.bin", UNDEFINED, 60000), OK))
+		return 0;
+	timeout = 30;
+	out = store(1, 60000);
+	timeout = 300;
+	if (!expect("SendObject in 30 ms", out, UDI_STAT_TIMEOUT) ||
+	    !expect("reading after it", command(GET_OBJECT, NESTED->handle, 0, 0), OK) ||
+	    !content("nested.bin", NESTED->seed, 0, NESTED->size))
+		return 0;
+	timeout = 30;
+	in = command(GET_OBJECT, LARGE->handle, 0, 0);
+	timeout = 0;
+	return expect("GetObject in 30 ms", in, UDI_STAT_TIMEOUT) &&
+	       expect("reading after it", command(GET_OBJECT, NESTED->handle, 0, 0), OK) &&
+	       content("nested.bin", NESTED->seed, 0, NESTED->size) &&
+	       expect("the object again", store(1, 60000), UDI_STAT_INVALID_STATE) &&
+	       host("missing late.bin") &&
+	       expect("ObjectInfo", announce(0, "late.bin", UNDEFINED, 5000), OK) &&
+	       expect("SendObject", store(1, 5000), OK) && host("written late.bin 1 5000") &&
+	       host("cancelled %u", cancels += 2) &&
+	       mk_pass("umtp: two transactions timed out, the next ones are fine");
 }
 
 /*
@@ -742,7 +778,14 @@ test(void)
 		return;
 	}
 	mk_udi_report();
-	if (!describe() || !listing() || !reading())
+	if (!describe() || !listing())
+		return;
+	if (same(mk_variant(), "slow")) {
+		if (late())
+			(void)host("bye");
+		return;
+	}
+	if (!reading())
 		return;
 	if (same(mk_variant(), "readonly")) {
 		if (refusals())

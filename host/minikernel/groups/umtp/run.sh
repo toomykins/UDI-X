@@ -9,6 +9,7 @@ case $VARIANT in
   ehci) HC=ich9-usb-ehci1 BOUND=udi_ehci ;;
   uhci) HC=piix3-usb-uhci BOUND=udi_uhci ;;
   ohci) HC=pci-ohci BOUND=udi_ohci ;;
+  slow) HC=piix3-usb-uhci,bandwidth=64 BOUND=udi_uhci ;;	# one packet per ms
   *) HC=qemu-xhci BOUND=udi_xhci ;;
 esac
 case $VARIANT in readonly) RO=on ;; *) RO=off ;; esac
@@ -56,6 +57,10 @@ verify() {
     badfile)
       result 2
       want "^FAIL: umtp: large.bin: byte 299999 is ff, not " "report of the wrong byte" ;;
+    slow)
+      result 3
+      count "^umtp: bulk out failed \(usb result 2\)\$" 1 "timeouts of data for the device"
+      count "^umtp: bulk in failed \(usb result 2\)\$" 1 "timeouts of data from it" ;;
     readonly)
       result 4
       diff -r "$RUN/before" "$RUN/files" || fail "the guest changed a file" ;;

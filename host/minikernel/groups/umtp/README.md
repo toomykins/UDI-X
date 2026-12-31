@@ -7,7 +7,7 @@ The device exports a directory that `run.sh` makes in the run's own directory,
 with six files and a folder. `drive.py` looks at the directory while the guest
 works, and at the USB packets that QEMU records.
 
-`make check-umtp` boots six times. The plain boot uses xHCI and has 16 checks:
+`make check-umtp` boots seven times. The plain boot uses xHCI and has 16 checks:
 
 * DeviceInfo and StorageInfo name QEMU and the directory.
 * The listing has the right names, sizes and dates. A hidden file is missing.
@@ -36,6 +36,9 @@ works, and at the USB packets that QEMU records.
 The `ehci`, `uhci` and `ohci` boots do the same with those controllers. At full
 speed, eight of the 27 sizes are refused. `run.sh` checks that the driver
 replaces waiting interrupt transfers behind xHCI and nowhere else.
+
+In the `slow` boot a UHCI controller moves one packet per millisecond. Data in
+each direction runs into a short timeout, and the next transactions work.
 
 In the `readonly` boot QEMU refuses to write, and the host checks that the
 directory is unchanged.
