@@ -126,6 +126,7 @@ static struct {
 	unsigned wr[2][16];			/* the last value of each register */
 	int speed[2], bits[2], stop[2];
 	char parity[2];
+	unsigned masked;			/* writes of 0 to WR1 */
 	unsigned commands, command[256];	/* bytes for the keyboard */
 } seen;
 
@@ -144,9 +145,10 @@ static void look(void)
 	fseek(f, seen.at, SEEK_SET);
 	while (fgets(line, sizeof line, f)) {
 		if ((p = strstr(line, "Write channel ")) &&
-		    sscanf(p, "Write channel %c, reg[%u] = %x", &channel, &n, &value) == 3 && n < 16)
+		    sscanf(p, "Write channel %c, reg[%u] = %x", &channel, &n, &value) == 3 && n < 16) {
 			seen.wr[channel == 'b'][n] = value;
-		else if ((p = strstr(line, "channel ")) &&
+			seen.masked += n == 1 && !value;
+		} else if ((p = strstr(line, "channel ")) &&
 			 sscanf(p, "channel %c: speed=%d parity=%c data=%d stop=%d", &channel, &speed, &parity, &bits,
 				&stop) == 5) {
 			n = channel == 'b';
@@ -332,6 +334,8 @@ static void data(void)
 	unsigned long interrupts = qt_interrupts(device());
 	int ch;
 
+	look();
+	seen.masked = 0;
 	for (i = 0; i < sizeof sizes / sizeof *sizes; i++) {
 		size_t size = sizes[i];
 
@@ -384,7 +388,9 @@ static void data(void)
 	/* The driver also polls every 20 ms. Neither direction may rely on that,
 	 * which would take a second. Each access to the chip takes 2 us. */
 	interrupts = qt_interrupts(device()) - interrupts;
-	qt_check(interrupts >= total / 16, "%lu interrupts", interrupts);
+	look();
+	qt_check(interrupts >= total / 16 && seen.masked == 2 * interrupts,
+		 "%lu interrupts, and each masks both channels until it is served", interrupts);
 	qt_check(spent_in < 40000000 && spent_out < 40000000, "input took %u us and output %u us",
 		 (unsigned)(spent_in / 1000), (unsigned)(spent_out / 1000));
 }
@@ -583,6 +589,22 @@ static void flow(void)
 	qt_serial_ctrl(port[1], 1, UDI_X_SERIAL_CTRL_FLUSH, UDI_X_SERIAL_FLUSH_TX);
 	qt_check(answer(1, 1, 1000)->status == UDI_OK && answer(1, 0, 1000)->status == UDI_STAT_ABORTED && !tx->waiting &&
 		 tx->aborted > aborted, "FLUSH returns the output and ends DRAIN");
+
+	/* The driver acts on an abort after 1 ms. By then the request is back and
+	 * in use again, which the abort was not for. */
+	put(1, want, 300);
+	qt_serial_ctrl(port[1], 0, UDI_X_SERIAL_CTRL_DRAIN, 0);
+	qt_run(5000);
+	qt_check(!qt_serial_reply(port[1], 0) && !qt_serial_abort(port[1], 0), "DRAIN is aborted");
+	qt_serial_ctrl(port[1], 1, UDI_X_SERIAL_CTRL_FLUSH, UDI_X_SERIAL_FLUSH_TX);
+	qt_run(100);
+	qt_check(qt_serial_reply(port[1], 0) && qt_serial_write(port[1], want, 300) == 300 &&
+		 !qt_serial_ctrl(port[1], 0, UDI_X_SERIAL_CTRL_DRAIN, 0), "but FLUSH ends it first, and a new one begins");
+	qt_run(50000);
+	qt_check(!qt_serial_reply(port[1], 0), "which goes on");
+	qt_check(!qt_serial_abort(port[1], 0) && answer(1, 0, 10)->status == UDI_STAT_ABORTED && tx->waiting,
+		 "until it is aborted itself");
+	control(1, UDI_X_SERIAL_CTRL_FLUSH, UDI_X_SERIAL_FLUSH_TX);
 	qt_check(set_line(1, &plain) == UDI_OK && control(1, UDI_X_SERIAL_CTRL_DRAIN, 1000) == UDI_OK && line_works(1),
 		 "without flow control DRAIN ends");
 }
