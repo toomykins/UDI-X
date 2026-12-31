@@ -13,6 +13,7 @@ them come from other drivers:
 * `if_emac.c` and `if_emacreg.h` in FreeBSD (BSD licence);
 * `sun4i-emac.c`, `sun4i-emac.h` and `mdio-sun4i.c` in Linux, the binding
   `allwinner,sun4i-a10-emac`, and the device tree of the A10 for the interrupt;
+* `sunxi_emac.c` in U-Boot;
 * `hw/net/allwinner_emac.c` in QEMU, read to learn where the model differs.
 
 No code of these was copied. The state machine, the client side and the management
@@ -55,6 +56,8 @@ as every NIC driver here has its own.
   its FIFO (`allwinner,sram` in the device tree) are left to firmware.
 * Linux describes the management port as a device of its own, `sun4i-a10-mdio`. This
   driver uses it directly, so nothing else may.
+* To write a PHY register, the other drivers also give the read command, before or
+  after it. This one does not, and has only been tried on QEMU.
 * It is not known whether an aborted frame also reports its end. The driver
   handles both, the second only after three seconds.
 * Lost frames and collisions are not counted, as no register for them is known.
