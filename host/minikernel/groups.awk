@@ -5,6 +5,8 @@
 # rules, one word each, with ~ for a blank (the Makefile turns them back):
 #   .PHONY:~check-edu-rv64
 #   check-edu-rv64:~boot-rv64-edu~boot-rv64-edu.narrow
+#   drop_boots_rv64+=~boot-rv64-edu~boot-rv64-edu.narrow
+# The Makefile makes check, check-rv64 and check-arm64 from drop_boots_ARCH.
 # variants-ARCH names variants for one architecture alone.
 # A mistake that would drop a test stops make.
 
@@ -32,7 +34,7 @@ function flush(    a, t, i, arch, suffix, boots, names) {
 		t = split(variants " " own[arch[a]], names, " ")
 		for (i = 1; i <= t; i++)
 			boots = boots "~boot-" arch[a] "-" group "." names[i]
-		t = split("check check-" group " " targets, names, " ")
+		t = split("check-" group " " targets, names, " ")
 		for (i = 1; i <= t; i++) {
 			print ".PHONY:~" names[i] suffix
 			print names[i] suffix ":~" boots

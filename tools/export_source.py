@@ -51,7 +51,7 @@ def selection(full):
     """Select source directories explicitly. Leave all downstream trees out."""
     files = {
         "LICENSE", "THIRD_PARTY.md",
-        "Makefile", "tools/gen_sprops.py", f"{REF}/tools/copyrights/msgs/udi_reference",
+        "Makefile", "tests/short.mk", "tools/gen_sprops.py", f"{REF}/tools/copyrights/msgs/udi_reference",
         "host/minikernel/build.sh", "host/minikernel/run-qemu.sh",
         "host/minikernel/disk_image.py", "host/minikernel/hda_wave.py",
         "host/minikernel/partition_image.py", "host/minikernel/run_display.py",

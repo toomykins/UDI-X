@@ -3,8 +3,8 @@
 A directory here is one test boot, or a few variants of it. It names the
 driver, the QEMU devices and the checks. The build, the launcher, the
 Makefile, the driver list and the source archives all find it by itself. A
-new driver with its test is therefore only new files. There are 110 groups: 98
-run on x86-64, 65 on RV64 and 72 on AArch64.
+new driver with its test is therefore only new files. There are 111 groups: 99
+run on x86-64, 66 on RV64 and 73 on AArch64.
 
 A pass shows that a driver works with QEMU's model of the device, in this
 kernel. It says nothing about real hardware. If a driver has run on a board, its

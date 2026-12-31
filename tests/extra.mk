@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 the UDI-X port authors.
 
-# host/qtest/README.md. GROUP=NAME selects one of tests/qtest/.
+# host/qtest/README.md. GROUP=NAME selects one of tests/qtest/, PART=K/N every Nth.
 .PHONY: check-qtest check-qtest-faults
 check-qtest:
-	python3 -B host/qtest/run.py $(GROUP)
+	python3 -B host/qtest/run.py $(if $(PART),$(call part_of,$(or $(GROUP),$(qtest_tests))),$(GROUP))
 
 check-qtest-faults:
 	python3 -B host/qtest/run.py --faults $(GROUP)

@@ -41,6 +41,11 @@ same suffix to any focused check except `check-pc` and `check-ata`, for
 example `make check-display-arm64`. Each architecture has a separate build
 directory so the checks can run together.
 
+`make check-short` runs the general boots and about one drop-in group for each
+class of device. `tests/short.mk` lists them. `make check PART=1/4` takes every
+fourth boot from the first on, so that four machines can share the whole check.
+Both work with `-rv64` and `-arm64` too.
+
 The general boots, as names for `run-qemu.sh`:
 
 | Group | Guest checks | What runs |

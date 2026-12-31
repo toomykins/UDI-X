@@ -11,6 +11,8 @@ MIPS, HP PA, SH-4 and Xtensa.
 
     make check-qtest                    all tests
     make check-qtest GROUP=pl011        one
+    make check-qtest PART=1/4           every fourth, from the first on
+    make check-short-qtest              those that tests/short.mk names
     make check-qtest-faults             show that they can fail, also with GROUP=
     python3 -B host/qtest/run.py pl011 --case virt --keep
                                         one run with its output and files
