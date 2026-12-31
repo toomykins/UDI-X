@@ -16,6 +16,7 @@ compares every pixel with a screendump. The plain boot checks:
   16x12000), an odd size (641x479) and 1920x1080.
 * Bad modes, formats, pitches, offsets, rectangles, buffers, connectors and
   control requests get the right status. The picture stays.
+* A new mode is black before anything is drawn.
 * Two pictures with padded lines, one at the start and one at the very end of
   the memory. Flips show one or the other. Flips out of bounds are refused.
 * DPMS off is black, and on shows the picture with what was drawn meanwhile.

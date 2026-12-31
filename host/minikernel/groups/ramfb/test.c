@@ -140,8 +140,9 @@ buffers(void)
 	static const unsigned long bad[] = { 2, 0xFFFFFFFCUL };
 	unsigned i, st;
 
-	if (!mode(&s, 640, 480, XRGB, 0, pitch) || !paint(&s, 0, 0, 640, 480, 20) ||
-	    !screen_is(&s, "shows"))
+	/* black first, not what the last picture left there */
+	if (!mode(&s, 640, 480, XRGB, 0, pitch) || !screen_is(&s, "shows") ||
+	    !paint(&s, 0, 0, 640, 480, 20) || !screen_is(&s, "shows"))
 		return 0;
 	st = flip(&s, back);
 	if (st != UDI_OK)
