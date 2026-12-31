@@ -760,7 +760,7 @@ _udi_execute_translist(_udi_pio_register_t *registers,
 				scratch[1] = translist->operand;
 				scratch_long = scratch[1] << 16 | scratch[0];
 
-				if ((tran_size > sizeof (scratch_long))
+				if (tran_size > 4
 				    && sizeof (scratch_long) > 4) {
 
 					scanned_trans =
