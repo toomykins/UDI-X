@@ -60,6 +60,7 @@
 #define VIRTIO_BALLOON_F_DEFLATE_ON_OOM	2
 #define VB_CFG_NUM_PAGES		0	/* le32 */
 #define VB_CFG_ACTUAL			4	/* le32 */
+#define VB_CFG_SIZE			8	/* what every device has */
 #define VB_PFN_SHIFT			12
 
 #define VQ_INFLATE	0
@@ -703,6 +704,12 @@ got_own_pages(vio_dev_t *v, udi_status_t st)
 static void
 vb_start(vio_dev_t *v)
 {
+	if (v->devcfg == UDI_NULL_PIO_HANDLE ||
+	    v->cap[VIRTIO_PCI_CAP_DEVICE_CFG].len < VB_CFG_SIZE) {
+		udi_debug_printf("vioballoon: no device configuration\n");
+		vio_start_done(v, UDI_STAT_NOT_UNDERSTOOD);
+		return;
+	}
 	RD(v)->told = VB_UNKNOWN;	/* perhaps an earlier driver's */
 	vio_pages_alloc(v, RD(v)->pg, 2, got_own_pages);
 }
