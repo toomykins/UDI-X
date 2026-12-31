@@ -46,7 +46,8 @@
 #define ERST_OP_INFO	((UDI_GIO_OP_CUSTOM + 0) | UDI_GIO_DIR_READ)
 /*
  * data_buf, a multiple of 8 bytes, becomes the IDs of the records in the
- * store, from its start. It gets shorter if there are fewer, down to 0.
+ * store, from its start. It gets shorter if there are fewer, down to 0. With
+ * more than 65535 records in the store it fails with UDI_STAT_HW_PROBLEM.
  */
 #define ERST_OP_LIST	((UDI_GIO_OP_CUSTOM + 1) | UDI_GIO_DIR_READ)
 /*
