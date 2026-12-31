@@ -263,8 +263,9 @@ static udi_pio_trans_t config_list[] = {
 
 /*
  * Interrupt preprocessing on ICH9: reset the bits that raise INTx and pass
- * them on. While INTREN is clear the driver is polling and the bits are its
- * own, but SMBALERT# interrupts all the same.
+ * them on. While INTREN is clear the controller raises nothing and the bits
+ * belong to the polling driver. BYTE_DONE should mean nothing with the block
+ * buffer, but the 6300ESB datasheet also says that it is set and interrupts.
  */
 static udi_pio_trans_t intr_list[] = {
 	IMM(R0, UDI_INTR_NO_EVENT), IMM(R1, 0),		/* 0: arming */
@@ -274,12 +275,17 @@ static udi_pio_trans_t intr_list[] = {
 	IN(R0, R_STS),
 	IMM(R1, STS_GONE), { UDI_PIO_XOR + R1, B4, R0 },
 	SKIPNZ(R1), BR(9),
-	ANDI(R0, STS_ALERT | STS_ERRORS | STS_DONE),
+	/* On a shared line this runs while others own the controller, or
+	 * nobody. If INUSE was clear, this read has set it: give it back. */
+	IMM(R1, STS_INUSE), { UDI_PIO_AND + R1, B4, R0 },
+	SKIPZ(R1), BR(8),
+	IMM(R1, STS_INUSE), OUT(R1, R_STS),
+	LABEL(8),
+	ANDI(R0, STS_ALERT | STS_ERRORS | STS_DONE | STS_BYTE_DONE),
 	SKIPNZ(R0), BR(9),
 	/* only now, as it rewinds the block buffer */
 	IN(R1, R_CNT), ANDI(R1, CNT_INTREN),
-	SKIPNZ(R1), ANDI(R0, STS_ALERT),
-	SKIPNZ(R0), BR(9),
+	SKIPNZ(R1), BR(9),
 	OUT(R0, R_STS),
 	{ UDI_PIO_END, B2, R0 },
 	LABEL(9),
@@ -770,7 +776,7 @@ intr_event_ind(udi_intr_event_cb_t *cb, udi_ubit8_t flags)
 
 	(void)flags;
 	udi_intr_event_rdy(cb);
-	if (sts == 0 || rd->hw != HW_RUN)	/* SMBALERT#, or too late */
+	if (sts == 0 || rd->hw != HW_RUN)	/* only SMBALERT#, or too late */
 		return;
 	rd->n_intr++;
 	rd->flags |= sts;

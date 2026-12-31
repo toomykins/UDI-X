@@ -12,6 +12,8 @@ The code is original. The register descriptions come from
 * the Intel ICH7 family datasheet, sections 5.21 and 14.2. The ICH9 datasheet
   was not at hand. That ICH9 has the same registers was checked against Linux
   6.17's `i2c-i801.c` and QEMU,
+* the Intel 6300ESB datasheet, order number 300641-004, chapter 12, for the
+  interrupt enables, the INUSE_STS semaphore and BYTE_DONE,
 * Linux 6.17's `i2c-i801.c` and `i2c-piix4.c`, for hardware facts only,
 * QEMU 9.2's `hw/i2c/pm_smbus.c`, `smbus_ich9.c` and `hw/acpi/piix4.c`, for
   what the model does.
@@ -61,7 +63,8 @@ Open questions:
   firmware.
 * If the controller is busy with somebody else's transfer the request gets
   `UDI_STAT_BUSY`. The ICH9 semaphore (INUSE_STS) is released after use but
-  not respected, as firmware may leave it taken.
+  not respected, as firmware may leave it taken. The interrupt handler gives
+  it back too when its read of the status has taken it.
 * Unbind returns all requests with `UDI_STAT_TERMINATED` and lets the running
   transfer finish.
 

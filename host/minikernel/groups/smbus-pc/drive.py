@@ -85,6 +85,11 @@ def drive(guest):
     want = {"02": 10, "04": 102} if guest.variant == "q35" else {}
     guest.require({bit: acks.count(bit) for bit in acks} == want,
                   f"interrupts acknowledged: {len(acks)}")
+    # ICH9's semaphore reads as free in QEMU. The driver has to give it back
+    # each time: once at bind and in each interrupt.
+    freed = len(re.findall(r"smbus_ioport_writeb \[0x0000\] <- val=0x40\b", trace.read_text()))
+    want = {"q35": 1 + 112, "smi": 1}.get(guest.variant, 0)
+    guest.require(freed == want, f"semaphore released {freed} times, not {want}")
     guest.answer()
 
     slave, seed = (int(n) for n in guest.request(r"fill (\d+) (\d+)").groups())
