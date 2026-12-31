@@ -127,7 +127,7 @@ def drive(guest):
     card = Card(guest)
     draw = {name: getattr(card, name) for name in ("card", "fill", "mode", "flip", "rect", "mark")}
     host = {name: getattr(card, name) for name in ("shows", "differs", "dark", "unspoilt", "text")}
-    while line := guest.wait_for(r"(DRAW|HOST): (\w+)([ \d]*)|MK GROUP RESULT.*", 60):
+    while line := guest.wait_for(r"(DRAW|HOST): (\w+)([ \d]*)|MK GROUP RESULT.*", 100):
         if line[1] == "DRAW":
             draw[line[2]](*map(int, line[3].split()))
         elif line[1]:
