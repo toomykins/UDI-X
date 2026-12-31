@@ -38,7 +38,11 @@
 #define CB_INTR_EVENT	5
 #define CB_INTR_DETACH	6
 
-#define INTR_CBS	2
+/* The bridge may have to drop an expiry if the region holds all of them but one,
+ * and a dropped one can leave a timer that runs once running for ever. It hands
+ * out events again when it has INTR_PEND. */
+#define INTR_CBS	(4 * TIMER_CORE_MAX)
+#define INTR_PEND	2
 
 /* A shorter period would leave no time for anything but its interrupts. */
 #define SHORTEST_PER_S	100000UL	/* 10 us */
@@ -703,7 +707,7 @@ got_attach_cb(udi_cb_t *gcb, udi_cb_t *new_cb)
 
 	new_cb->context = rd;
 	a->interrupt_idx = 0;
-	a->min_event_pend = INTR_CBS;
+	a->min_event_pend = INTR_PEND;
 	a->preprocessing_handle = rd->intr_regs;
 	rd->intr_regs = UDI_NULL_PIO_HANDLE;
 	udi_intr_attach_req(a);
