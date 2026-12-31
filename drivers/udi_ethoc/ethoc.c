@@ -307,7 +307,6 @@ typedef struct rdata {
 	udi_ubit16_t	rx_len;
 	udi_ubit8_t	n_rx;
 	udi_ubit8_t	rx_next;		/* descriptor to look at */
-	udi_ubit8_t	rx_seen;		/* in this pass */
 	udi_boolean_t	rx_busy, rx_again;
 
 	udi_ubit32_t	tx_packets, rx_packets, tx_errors, rx_errors;
@@ -1223,7 +1222,6 @@ rx_next(rdata_t *rd)
 	rd->rx_bd->give_at = R_BD(RX_SLOT(rd, rd->rx_next));
 	rd->rx_bd->give = rx_flags(rd, rd->rx_next);
 	rd->rx_next = (udi_ubit8_t)((rd->rx_next + 1) % rd->n_rx);
-	rd->rx_seen++;
 	rx_look(rd);
 }
 
@@ -1304,11 +1302,6 @@ rx_looked(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 		rx_ended(rd);
 		return;
 	}
-	if (rd->rx_seen >= rd->n_rx) {		/* let others run */
-		rd->rx_again = TRUE;
-		rx_ended(rd);
-		return;
-	}
 	if ((flags & BD_RX_ERRORS) || len < MIN_FRAME + FCS || len > MAX_RX) {
 		rd->rx_errors++;
 		rx_next(rd);
@@ -1348,7 +1341,6 @@ rx_start(rdata_t *rd)
 	if (!rd->up)
 		return;
 	rd->rx_busy = TRUE;
-	rd->rx_seen = 0;
 	rd->rx_bd->give_at = 0;
 	rx_look(rd);
 }
