@@ -304,8 +304,9 @@ static void
 first_faults(rdata_t *rd, job_t *j)
 {
 	rd->fault_left = 1;
-	rd->fault_step = step_read(j, R_EVENT_TAIL);
-	(void)step_read(j, R_STATUS);
+	/* In this order: once the log has stopped, the tail is final. */
+	rd->fault_step = step_read(j, R_STATUS);
+	(void)step_read(j, R_EVENT_TAIL);
 }
 
 static void
@@ -344,8 +345,8 @@ next_faults(rdata_t *rd, job_t *j)
 	if (rd->fault_left == 0)
 		return;
 	rd->fault_left = 0;
-	tail = j->step[rd->fault_step].value / 16;
-	status = j->step[rd->fault_step + 1].value;
+	status = j->step[rd->fault_step].value;
+	tail = j->step[rd->fault_step + 1].value / 16;
 	if (tail >= RING_SLOTS) {	/* it is gone, or not sane */
 		broken(rd, "AMD-Vi event log tail", tail * 16);
 		return;
