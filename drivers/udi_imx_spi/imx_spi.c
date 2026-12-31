@@ -182,16 +182,13 @@ static udi_pio_trans_t reg_list[] = {
 	SKIPNZ(R1), BR(23),
 	LOAD(R0, M_SETUP), ORI(R0, CON_XCH), OUT(R0, R_CONREG),
 	LABEL(23),
-	LOAD(R7, M_RXN), { UDI_PIO_XOR + R7, B4, R3 },
-	{ UDI_PIO_OR + R7, B4, R1 },
 	STORE(M_RXP, R2), STORE(M_RXN, R3), STORE(M_TXP, R4), STORE(M_TXN, R5),
 	IN(R0, R_CONREG), STORE(M_CON, R0),
 	IN(R0, R_STATREG), STORE(M_STAT, R0),	/* last: are they all real? */
-	/* Only if something has moved: an interrupt without data must not
-	 * come again and again. The timer gets over it. */
-	SKIPNZ(R7), ENDI(0),
 	SKIPNZ(R3), ENDI(0),
-	/* With the FIFO empty at most one word is left on the wire. */
+	/* With the FIFO empty at most one word is left on the wire. Neither
+	 * interrupt can come again and again for nothing: TE is enabled only if
+	 * it was just 0, and the next look removes what caused RR. */
 	ANDI(R0, ST_TE),
 	IMM(R1, ST_RR | ST_RO),
 	SKIPNZ(R0), IMM(R1, ST_TE | ST_RO),

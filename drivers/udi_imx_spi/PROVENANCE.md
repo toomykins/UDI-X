@@ -63,7 +63,8 @@ Open questions:
 * At most 64 words are under way, so the receive FIFO cannot overflow. The driver
   sleeps until the transmit FIFO is empty, or for the last word until it has
   arrived. A timer covers missing interrupts and the end of the last clock.
-* An interrupt that comes without data stays masked until the timer has looked.
+* An interrupt that comes before the data, as with a single word that has just left
+  the FIFO, brings another one with the data. It cannot repeat for nothing.
 * A transfer that makes no progress in six looks of the timer ends with
   `UDI_STAT_TIMEOUT`, after about 7 ms at fast clocks.
 * The controller is switched off after each transfer, except during a hold. This

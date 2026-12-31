@@ -468,6 +468,34 @@ static void registers(void)
 	}
 	qt_check(start > 17000 && start < 30000, "at 114 Hz it waited two clocks, %u us", (unsigned)start);
 
+	/* In hardware a word takes its time. It is still in the FIFO after the
+	 * start, and the first interrupt says that it has left, not that an
+	 * answer has come. That has to bring a second one, not wait for the
+	 * driver's timer. Under a hold no other read of the status comes first. */
+	for (i = 1; i <= 2; i++) {
+		unsigned long interrupts;
+		uint32_t first;
+
+		if (xfer(0, HOLD, 0, NULL, 0) != UDI_OK)
+			qt_fatal("no hold");
+		qt_hold_interrupts(true);
+		inject(STATREG, 0, 1);
+		if (mk_gio_start(0, 0, SPI_GIO_OP_XFER, settings(0, 0), data, 4 * i) || !QT_WAIT(reg(INTREG), 100))
+			qt_fatal("the transfer does not start");
+		first = reg(INTREG);
+		if (qt_injections_left())
+			qt_fatal("the status was not read");
+		/* the interrupt handler, "has anything come?" and the end of that look */
+		inject(STATREG, TE, 3);
+		interrupts = qt_interrupts(NULL);
+		start = qt_now();
+		st = end_held(0);
+		start = (qt_now() - start) / 1000;
+		interrupts = qt_interrupts(NULL) - interrupts;
+		qt_check(st == UDI_OK && first == (TE | RO) && !qt_injections_left() && interrupts == 2 && start < 500,
+			 "%u slow word(s): INTREG %02x, %lu interrupts, %u us", i, first, interrupts, (unsigned)start);
+	}
+
 	start = qt_now();
 	for (i = 0, st = 0; i < 20; i++)
 		st += xfer(1, 0, 60 * MHZ, data, MAX) == UDI_OK;
