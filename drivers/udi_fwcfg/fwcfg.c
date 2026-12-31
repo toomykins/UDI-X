@@ -960,12 +960,23 @@ b_signature(rdata_t *rd)
 				     NELEM(attrs), 0);
 }
 
+static udi_boolean_t
+mapped(rdata_t *rd, udi_pio_handle_t h)
+{
+	if (!UDI_HANDLE_IS_NULL(h, udi_pio_handle_t))
+		return TRUE;
+	bind_done(rd, "no register mapping", UDI_STAT_RESOURCE_UNAVAIL);
+	return FALSE;
+}
+
 static void
 dma_mapped(udi_cb_t *gcb, udi_pio_handle_t h)
 {
 	rdata_t *rd = gcb->context;
 
 	rd->dma_regs = h;
+	if (!mapped(rd, h))
+		return;
 	rd->next = b_signature;
 	udi_pio_trans(pio_done, gcb, h, L_SIGNATURE, NULL, rd->mem);
 }
@@ -998,6 +1009,8 @@ regs_mapped(udi_cb_t *gcb, udi_pio_handle_t h)
 	rdata_t *rd = gcb->context;
 
 	rd->regs = h;
+	if (!mapped(rd, h))
+		return;
 	rd->next = b_probed;
 	udi_pio_trans(pio_done, gcb, h, L_PROBE, NULL, rd->mem);
 }
@@ -1049,6 +1062,7 @@ bus_bind_ack(udi_bus_bind_cb_t *cb, udi_dma_constraints_t constraints,
 
 	(void)endianness;			/* the device's is known */
 	if (st != UDI_OK) {
+		udi_cb_free(UDI_GCB(cb));	/* an unbind will not see it */
 		bind_done(rd, "no bus", st);
 		return;
 	}
