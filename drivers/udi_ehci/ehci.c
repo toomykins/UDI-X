@@ -27,7 +27,9 @@
  * "allwinner,sun8i-h3-ehci") steps 1 and 3 do not exist: there is no
  * configuration space; register set 0 is the node's reg[0] (mapped as
  * far as it reaches, at most 1 KiB), interrupt 0 its first interrupt.
- * See bind_attr_got for the H3's clocks, resets and PHY.
+ * See bind_attr_got for the H3's clocks, resets and PHY.  ChipIdea
+ * dual-role cores in host mode are platform nodes too, with registers
+ * and rules of their own: see "ChipIdea cores" below.
  * With -DEHCI_HANDOFF_ONLY it stops after step 4 instead (the first
  * slice): every port stays with the companions, the controller halted,
  * no udi_usbhc child, and a 250 ms port watch gives back ports that
@@ -116,18 +118,41 @@
 
 /* ---- registers (EHCI 1.0) ---------------------------------------------- */
 
-/* The Tegra build has separate properties and cannot bind PCI or USB1.
- * Its register grant is the whole ChipIdea block. BAR-relative accesses
- * start at the capability window after the fixed 256-byte prefix. */
+/*
+ * ChipIdea cores (i.MX, Zynq, Tegra20): one port, no companion and no
+ * CONFIGFLAG or CTRLDSSEGMENT.  The block starts with 256 bytes of its
+ * own, the EHCI capability registers follow, and all accesses here are
+ * relative to these.  A reset leaves the controller neither host nor
+ * device: USBMODE chooses.  The transaction translator in the root port
+ * for full- and low-speed devices is not used: such a device needs a
+ * high-speed hub.
+ *
+ * The Tegra build has separate properties and cannot bind PCI or USB1.
+ * It checks its register grant, the whole block.
+ */
+#define CI_CAP_OFFSET		0x100
+#define CI_MIN_LEN		0xAC	/* from there, with USBMODE */
+#define CI_ID			0x000	/* of the block */
+#define CI_ID_MASK		0x00003F3FUL	/* number, its complement */
+#define CI_ID_VALUE		0x00003A05UL
+#define CI_TXFILLTUNING		0x24	/* from the operational registers */
+#define CI_USBMODE		0x68
+#define CI_USBMODE_CM		0x00000003	/* 0 idle, 2 device, 3 host */
+#define CI_USBMODE_HOST		0x00000003
+#define CI_PS_PHY		0xF2000000UL	/* PTS, STS, PTW, PTS2 */
+#define CI_PS_SPEED(x)		(((x) >> 26) & 3)	/* PSPD */
+#define CI_PSPD_HIGH		2
 #ifdef EHCI_TEGRA20
 #ifdef EHCI_HANDOFF_ONLY
 #error "Tegra host has no PCI companion handoff"
 #endif
-#define CAP_OFFSET 0x100
 #define TEGRA_HOST 1
+#define CHIPIDEA(rd) 1
+#define CI_KNOWN(rd) 1
 #else
-#define CAP_OFFSET 0
 #define TEGRA_HOST 0
+#define CHIPIDEA(rd) ((rd)->chipidea)
+#define CI_KNOWN(rd) ((rd)->ci_known)
 #endif
 #define EHCI_MAP_LEN		0x400	/* ICH: 1 KiB memory BAR */
 
@@ -137,6 +162,7 @@
 #define EHCI_HCCPARAMS		0x08
 #define EHCI_HCS_N_PORTS(x)	((x) & 0x0F)
 #define EHCI_HCS_PPC		0x00000010
+#define EHCI_HCS_N_PCC(x)	(((x) >> 8) & 0x0F)
 #define EHCI_HCS_N_CC(x)	(((x) >> 12) & 0x0F)
 #define EHCI_HCC_PFLF		0x00000002	/* programmable list size */
 #define EHCI_HCC_EECP(x)	(((x) >> 8) & 0xFF)
@@ -663,7 +689,8 @@ typedef struct ehci_rdata {
 	udi_init_context_t init_context;
 	udi_cb_t	*active_cb;	/* parent channel event (bind) */
 	udi_pio_handle_t mmio;		/* BAR0 */
-	udi_pio_handle_t cfg;		/* PCI configuration space */
+	udi_pio_handle_t cfg;		/* PCI configuration space, or the
+					   first bytes of a ChipIdea block */
 	udi_index_t	init_i;
 #ifndef EHCI_HANDOFF_ONLY
 	ehci_walk_t	w_eng;		/* bring-up: schedule out (eng.gcb) */
@@ -674,6 +701,10 @@ typedef struct ehci_rdata {
 	ehci_lq_t	lq[EHCI_LQ];	/* links not yet published */
 #endif
 	udi_boolean_t	platform;	/* platform node: no config space */
+	udi_boolean_t	chipidea;	/* a ChipIdea core's node */
+	udi_boolean_t	ci_known;	/* its ID register is there */
+	udi_ubit32_t	ci_phy;		/* CI_PS_PHY as the platform set it */
+	udi_ubit32_t	cap_off;	/* of the capability registers */
 	udi_ubit32_t	map_len;	/* register set 0 bytes mapped */
 	udi_ubit8_t	attr[40];	/* an enumeration attribute read */
 	ehci_eng_t	eng;
@@ -682,6 +713,7 @@ typedef struct ehci_rdata {
 	udi_ubit8_t	step;
 	udi_ubit8_t	walk;		/* capabilities followed */
 	udi_ubit8_t	caplen, nports, ncc;
+	udi_ubit8_t	ncomp;		/* ports that have a companion */
 	udi_boolean_t	ppc;
 	udi_ubit8_t	eecp;		/* chain cursor */
 	udi_ubit8_t	legsup;		/* USB legacy support cap, 0 none */
@@ -702,6 +734,7 @@ typedef struct ehci_rdata {
 	udi_channel_t	intr_channel;
 	udi_index_t	n_intr_event_cb;
 	udi_boolean_t	intr_on;	/* interrupt attached */
+	udi_boolean_t	have_path;	/* buf_path allocated */
 	udi_mgmt_cb_t	*detach_mgmt;	/* UNBIND, acked when all is freed */
 	udi_cb_t	*tick_gcb;
 	ehci_page_t	pg[EHCI_NPAGE];
@@ -879,6 +912,7 @@ eng_run(ehci_eng_t *e, udi_pio_handle_t pio, udi_ubit32_t poll_ms,
 #define S_WATCH		9	/* port watch: every PORTSC read */
 #define S_WATCH_FIX	10	/* ports given back to the companions */
 #define S_DONE		11	/* hand-off over */
+#define S_CI_ID		12	/* ChipIdea: ID register read */
 
 static void step(ehci_rdata_t *rd, udi_status_t st);
 static void bind_fail(ehci_rdata_t *rd, udi_status_t st);
@@ -958,6 +992,29 @@ watch_step(ehci_rdata_t *rd, udi_status_t st)
 }
 #endif
 
+/*
+ * After a reset of a ChipIdea core: host mode, and the PHY interface that
+ * the platform had chosen.  The mode bits must stick, except in QEMU's
+ * usb-chipidea, which has neither them nor an ID register and is always
+ * a host.  Tegra20: TXFILLTUNING threshold 10 and no scheduler overhead,
+ * written whole as Linux does.
+ */
+static void
+ci_after_reset(ehci_rdata_t *rd)
+{
+	ehci_eng_t *e = &rd->eng;
+	udi_ubit32_t op = rd->caplen;
+
+	RMW(e, op + CI_USBMODE, ~(udi_ubit32_t)CI_USBMODE_CM, CI_USBMODE_HOST);
+	if (CI_KNOWN(rd))
+		POLL(e, op + CI_USBMODE, CI_USBMODE_CM, CI_USBMODE_HOST);
+	if (TEGRA_HOST)
+		W32(e, op + CI_TXFILLTUNING, 10UL << 16);
+	else if (CI_KNOWN(rd))
+		RMW(e, op + EHCI_PORTSC(0), ~(udi_ubit32_t)(EHCI_PS_W1C |
+		    CI_PS_PHY), rd->ci_phy);
+}
+
 static void
 read_state(ehci_rdata_t *rd)
 {
@@ -969,7 +1026,7 @@ read_state(ehci_rdata_t *rd)
 	s_begin(e);
 	rd->e_tmp[0] = (udi_ubit16_t)R32(e, op + EHCI_USBCMD);
 	rd->e_tmp[1] = (udi_ubit16_t)R32(e, op + EHCI_USBSTS);
-	if (!TEGRA_HOST)
+	if (!CHIPIDEA(rd))
 		rd->e_tmp[2] = (udi_ubit16_t)R32(e, op + EHCI_CONFIGFLAG);
 	for (i = 0; i < rd->nports; i++)
 		rd->e_tmp[3 + i] = (udi_ubit16_t)R32(e, op + EHCI_PORTSC(i));
@@ -997,6 +1054,15 @@ step(ehci_rdata_t *rd, udi_status_t st)
 		return;
 	}
 	switch (rd->step) {
+	case S_CI_ID:
+		v = s_val(e, rd->e_tmp[0]);
+		rd->ci_known = (v & CI_ID_MASK) == CI_ID_VALUE;
+		udi_debug_printf("ehci: ChipIdea core, ID 0x%08x%s\n",
+				 (udi_ubit32_t)v,
+				 rd->ci_known ? "" : " (not implemented)");
+		rd->step = S_MEM;
+		step(rd, UDI_OK);
+		return;
 	case S_CMD:
 		rd->step = S_MEM;
 		v = s_val(e, rd->e_tmp[0]) & 0xFFFF;
@@ -1025,6 +1091,8 @@ step(ehci_rdata_t *rd, udi_status_t st)
 		rd->caplen = (udi_ubit8_t)(v & 0xFF);
 		rd->nports = (udi_ubit8_t)EHCI_HCS_N_PORTS(w);
 		rd->ncc = (udi_ubit8_t)EHCI_HCS_N_CC(w);
+		i = (udi_ubit8_t)(rd->ncc * EHCI_HCS_N_PCC(w));
+		rd->ncomp = i < rd->nports ? i : rd->nports;
 		rd->ppc = (w & EHCI_HCS_PPC) != 0;
 		rd->eecp = (udi_ubit8_t)EHCI_HCC_EECP(s_val(e, rd->e_tmp[2]));
 		udi_debug_printf("ehci: EHCI %x.%02x, %d ports, %d companion "
@@ -1033,7 +1101,8 @@ step(ehci_rdata_t *rd, udi_status_t st)
 				 0xFF), (int)rd->nports, (int)rd->ncc,
 				 rd->ppc ? "switched" : "fixed",
 				 (unsigned)rd->eecp);
-		if (TEGRA_HOST && (rd->caplen != 0x40 || rd->nports != 1 || rd->ncc)) {
+		if (CHIPIDEA(rd) && (rd->caplen != 0x40 || rd->nports != 1 ||
+		    rd->ncc)) {
 			bind_fail(rd, UDI_STAT_HW_PROBLEM);
 			return;
 		}
@@ -1052,8 +1121,8 @@ step(ehci_rdata_t *rd, udi_status_t st)
 			udi_debug_printf("ehci: programmable frame list: "
 					 "using 1024 entries\n");
 #endif
-		if (TEGRA_HOST)
-			udi_debug_printf("ehci: Tegra root requires high speed, use a hub for FS/LS\n");
+		if (CHIPIDEA(rd))
+			udi_debug_printf("ehci: the root port requires high speed, use a hub for FS/LS\n");
 		else if (rd->ncc == 0)
 			udi_debug_printf("ehci: no companion controllers: "
 					 "full- and low-speed devices will "
@@ -1152,10 +1221,12 @@ step(ehci_rdata_t *rd, udi_status_t st)
 	case S_STATE:
 		rd->before_cmd = s_val(e, rd->e_tmp[0]);
 		rd->before_sts = s_val(e, rd->e_tmp[1]);
-		rd->before_cf = TEGRA_HOST ? 0 : s_val(e, rd->e_tmp[2]);
-		if (TEGRA_HOST)
-			udi_debug_printf("ehci: Tegra USBCMD 0x%08x USBSTS 0x%08x\n",
+		rd->before_cf = CHIPIDEA(rd) ? 0 : s_val(e, rd->e_tmp[2]);
+		if (CHIPIDEA(rd)) {
+			rd->ci_phy = s_val(e, rd->e_tmp[3]) & CI_PS_PHY;
+			udi_debug_printf("ehci: found USBCMD 0x%08x USBSTS 0x%08x\n",
 				(udi_ubit32_t)rd->before_cmd, (udi_ubit32_t)rd->before_sts);
+		}
 		else
 			udi_debug_printf("ehci: found USBCMD 0x%08x USBSTS 0x%08x "
 				 "CONFIGFLAG %d\n",
@@ -1187,25 +1258,20 @@ step(ehci_rdata_t *rd, udi_status_t st)
 		s_begin(e);
 		W32(e, op + EHCI_USBCMD, EHCI_CMD_HCRESET);
 		POLL(e, op + EHCI_USBCMD, EHCI_CMD_HCRESET, 0);
-		if (TEGRA_HOST) {
-			/* USBMODE host. TXFILLTUNING threshold 10 and no
-			   scheduler overhead, written whole as Linux does. */
-			RMW(e, op + 0x68, 0xfffffffcUL, 3);
-			POLL(e, op + 0x68, 3, 3);
-			W32(e, op + 0x24, 10UL << 16);
-		}
+		if (CHIPIDEA(rd))
+			ci_after_reset(rd);
 		W32(e, op + EHCI_USBINTR, 0);
 		W32(e, op + EHCI_USBSTS, EHCI_STS_W1C);
-		if (!TEGRA_HOST)
+		if (!CHIPIDEA(rd))
 			W32(e, op + EHCI_CONFIGFLAG, 0);
-		if (rd->ppc && !TEGRA_HOST)
+		if (rd->ppc && !CHIPIDEA(rd))
 			for (i = 0; i < rd->nports; i++)
 				W32(e, op + EHCI_PORTSC(i),
 				    EHCI_PS_PP | EHCI_PS_PO);
 		rd->e_tmp[0] = (udi_ubit16_t)R32(e, op + EHCI_USBSTS);
-		if (!TEGRA_HOST)
+		if (!CHIPIDEA(rd))
 			rd->e_tmp[1] = (udi_ubit16_t)R32(e, op + EHCI_CONFIGFLAG);
-		else {
+		else if (TEGRA_HOST) {
 			rd->e_tmp[1] = (udi_ubit16_t)R32(e, op + 0x24);
 			rd->e_tmp[3] = (udi_ubit16_t)R32(e, op + 0x20);
 		}
@@ -1216,7 +1282,7 @@ step(ehci_rdata_t *rd, udi_status_t st)
 		return;
 	case S_RESET:
 		v = s_val(e, rd->e_tmp[0]);
-		w = TEGRA_HOST ? 0 : s_val(e, rd->e_tmp[1]);
+		w = CHIPIDEA(rd) ? 0 : s_val(e, rd->e_tmp[1]);
 		if (TEGRA_HOST)
 			udi_debug_printf("ehci: Tegra TXFILLTUNING 0x%08x "
 					 "BURSTSIZE 0x%08x\n",
@@ -1226,10 +1292,10 @@ step(ehci_rdata_t *rd, udi_status_t st)
 		for (i = 0; i < rd->nports; i++)
 			if (s_val(e, rd->e_tmp[2 + i]) & EHCI_PS_PO)
 				n++;
-		/* with no companion (N_CC 0: QEMU's aw-h3-ehci) Port Owner
-		   does not stick: nothing to check there */
-		if (!(v & EHCI_STS_HCH) || (w & 1) ||
-		    (n != rd->nports && rd->ncc > 0)) {
+		/* Port Owner sticks only where there is a companion: none
+		   in QEMU's aw-h3-ehci (N_CC 0), three for the six ports
+		   of its cubieboard (N_CC * N_PCC) */
+		if (!(v & EHCI_STS_HCH) || (w & 1) || n < rd->ncomp) {
 			udi_debug_printf("ehci: release failed: USBSTS "
 					 "0x%08x, CONFIGFLAG %d, %d of %d "
 					 "ports with the companions\n",
@@ -1448,6 +1514,7 @@ static void kick_all(ehci_rdata_t *rd);
 static void chunk_after(ehci_rdata_t *rd, ehci_xfer_t *x);
 static void unbind_continue(ehci_rdata_t *rd);
 static void unbind_finish(ehci_rdata_t *rd);
+static void free_all(ehci_rdata_t *rd);
 static void attach_continue(ehci_rdata_t *rd, udi_status_t st);
 static void bind_finish(ehci_rdata_t *rd, udi_status_t st);
 static void ul_finish(ehci_rdata_t *rd, udi_ubit8_t ei);
@@ -3638,15 +3705,10 @@ init_step(ehci_rdata_t *rd, udi_status_t st)
 		POLL(e, op + EHCI_USBSTS, EHCI_STS_HCH, EHCI_STS_HCH);
 		W32(e, op + EHCI_USBCMD, EHCI_CMD_HCRESET);
 		POLL(e, op + EHCI_USBCMD, EHCI_CMD_HCRESET, 0);
-		if (TEGRA_HOST) {
-			/* USBMODE host. TXFILLTUNING threshold 10 and no
-			   scheduler overhead, written whole as Linux does. */
-			RMW(e, op + 0x68, 0xfffffffcUL, 3);
-			POLL(e, op + 0x68, 3, 3);
-			W32(e, op + 0x24, 10UL << 16);
-		}
+		if (CHIPIDEA(rd))
+			ci_after_reset(rd);
 		W32(e, op + EHCI_USBSTS, EHCI_STS_W1C);
-		if (!TEGRA_HOST)
+		if (!CHIPIDEA(rd))
 			W32(e, op + EHCI_CTRLDSSEGMENT, 0);
 		W32(e, op + EHCI_PERIODICLISTBASE, rd->pg[EHCI_PG_FL].bus);
 		W32(e, op + EHCI_ASYNCLISTADDR, slot_bus(rd, SK_ASYNC));
@@ -3656,9 +3718,9 @@ init_step(ehci_rdata_t *rd, udi_status_t st)
 		POLL(e, op + EHCI_USBSTS, EHCI_STS_HCH, 0);
 		W32(e, op + EHCI_USBINTR, EHCI_STS_INTRS);
 		/* §4.2: route every port to the EHCI, then power them */
-		if (!TEGRA_HOST)
+		if (!CHIPIDEA(rd))
 			W32(e, op + EHCI_CONFIGFLAG, 1);
-		if (rd->ppc && TEGRA_HOST)
+		if (rd->ppc && CHIPIDEA(rd))
 			RMW(e, op + EHCI_PORTSC(0), ~(udi_ubit32_t)EHCI_PS_W1C, EHCI_PS_PP);
 		else if (rd->ppc)
 			for (i = 0; i < rd->nports; i++)
@@ -3682,8 +3744,8 @@ init_step(ehci_rdata_t *rd, udi_status_t st)
 	}
 	rd->hc_running = TRUE;
 	rd->dead = FALSE;
-	if (TEGRA_HOST)
-		udi_debug_printf("ehci: Tegra host running\n");
+	if (CHIPIDEA(rd))
+		udi_debug_printf("ehci: ChipIdea host running\n");
 	else
 		udi_debug_printf("ehci: running, CONFIGFLAG 1: %d ports on the EHCI "
 			 "for high speed\n", (int)rd->nports);
@@ -3705,15 +3767,15 @@ stop_step(ehci_rdata_t *rd, udi_status_t st)
 		W32(e, op + EHCI_USBINTR, 0);
 		W32(e, op + EHCI_USBCMD, 0);
 		POLL(e, op + EHCI_USBSTS, EHCI_STS_HCH, EHCI_STS_HCH);
-		if (!TEGRA_HOST)
+		if (!CHIPIDEA(rd))
 			W32(e, op + EHCI_CONFIGFLAG, 0);
 		eng_run(e, rd->mmio, EHCI_HALT_MS, ctrl_step);
 		return;
 	}
 	if (st != UDI_OK)
 		udi_debug_printf("ehci: cannot stop the controller\n");
-	else if (TEGRA_HOST)
-		udi_debug_printf("ehci: Tegra host halted\n");
+	else if (CHIPIDEA(rd))
+		udi_debug_printf("ehci: ChipIdea host halted\n");
 	else
 		udi_debug_printf("ehci: halted, CONFIGFLAG 0: ports to the "
 				 "companions\n");
@@ -3781,9 +3843,11 @@ ps_map(ehci_rdata_t *rd, udi_ubit32_t x, udi_usbhc_port_cb_t *cb)
 			s |= UDI_USBHC_PS_CONNECT;
 		if (x & EHCI_PS_CSC)
 			c |= UDI_USBHC_PS_CONNECT;
-		/* Paz00 root wiring is to high-speed hubs. Never describe
-		 * a direct full/low-speed function as high speed. */
-		if ((x & EHCI_PS_PE) && (!TEGRA_HOST || ((x >> 26) & 3) == 2))
+		/* A ChipIdea port is enabled at any speed. Never describe
+		 * a direct full/low-speed function as high speed.  (QEMU's
+		 * model has no PSPD and enables high speed only.) */
+		if ((x & EHCI_PS_PE) && (!CHIPIDEA(rd) || !CI_KNOWN(rd) ||
+		    CI_PS_SPEED(x) == CI_PSPD_HIGH))
 			s |= UDI_USBHC_PS_ENABLE | UDI_USBHC_PS_HIGH_SPEED;
 		if (x & EHCI_PS_PEC)
 			c |= UDI_USBHC_PS_ENABLE;
@@ -3858,7 +3922,7 @@ port_step(ehci_rdata_t *rd, udi_status_t st)
 		case UDI_USBHC_PORT_RESET:
 			if (x & EHCI_PS_PO)
 				break;		/* a companion's: nothing */
-			if (!TEGRA_HOST && ps_low_speed(x)) {
+			if (!CHIPIDEA(rd) && ps_low_speed(x)) {
 				port_release_log(rd, cb->port, "low-speed");
 				W32(e, reg, ps_keep(x) | EHCI_PS_PO);
 				break;
@@ -3903,7 +3967,7 @@ port_step(ehci_rdata_t *rd, udi_status_t st)
 				W32(e, reg, ps_keep(x) | c);
 			break;
 		case UDI_USBHC_PORT_RELEASE:
-			if (TEGRA_HOST)
+			if (CHIPIDEA(rd))
 				break;
 			if (!(x & EHCI_PS_PO) && (x & EHCI_PS_CCS))
 				port_release_log(rd, cb->port, "released");
@@ -3918,7 +3982,7 @@ port_step(ehci_rdata_t *rd, udi_status_t st)
 		return;
 	}
 	x = st == UDI_OK ? s_val(e, rd->e_tmp[0]) : 0;
-	if (!TEGRA_HOST && st == UDI_OK && rd->cstep == P_RESET && !(x & EHCI_PS_PE) &&
+	if (!CHIPIDEA(rd) && st == UDI_OK && rd->cstep == P_RESET && !(x & EHCI_PS_PE) &&
 	    (x & EHCI_PS_CCS) && !(x & EHCI_PS_PO)) {
 		/* §4.2.2: still disabled after the reset: full speed */
 		port_release_log(rd, cb->port, "full-speed");
@@ -4001,7 +4065,7 @@ poll_step(ehci_rdata_t *rd, udi_status_t st)
 		s_begin(e);
 		for (i = 0; i < rd->nports; i++) {
 			x = rd->portsc[i];
-			if (!TEGRA_HOST && ps_low_speed(x)) {
+			if (!CHIPIDEA(rd) && ps_low_speed(x)) {
 				port_release_log(rd, i + 1, "low-speed");
 				W32(e, op + EHCI_PORTSC(i),
 				    ps_keep(x) | EHCI_PS_PO);
@@ -4792,7 +4856,12 @@ ehci_devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t mgmt_op,
 
 	(void)parent_id;
 	if (mgmt_op == UDI_DMGMT_UNBIND) {
-		if (rd->bind_gcb == NULL || rd->dmgmt_cb != NULL) {
+		if (rd->dmgmt_cb != NULL || rd->detach_mgmt != NULL) {
+			udi_devmgmt_ack(cb, 0, UDI_OK);
+			return;
+		}
+		if (rd->bind_gcb == NULL) {	/* the bridge refused us */
+			free_all(rd);
 			udi_devmgmt_ack(cb, 0, UDI_OK);
 			return;
 		}
@@ -4805,7 +4874,8 @@ ehci_devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t mgmt_op,
 		   once the engine and the syncs are idle. */
 		rd->dmgmt_cb = cb;
 		rd->want_init = FALSE;
-		rd->want_stop = rd->hc_running;
+		if (rd->hc_running)
+			rd->want_stop = TRUE;
 		ctrl_sched(rd);
 		return;
 	}
@@ -4833,9 +4903,14 @@ static void bind_intr_channel(udi_cb_t *gcb, udi_channel_t ch);
 static void bind_intr_attach(udi_cb_t *gcb, udi_cb_t *new_cb);
 static void bind_event_cb(udi_cb_t *gcb, udi_cb_t *new_cb);
 
+/* The MA answers with UDI_DMGMT_UNBIND, which frees what there is.  Past the
+ * hand-off the controller may run by half: stop it first. */
 static void
 bind_fail(ehci_rdata_t *rd, udi_status_t st)
 {
+	rd->want_init = FALSE;
+	rd->want_stop = rd->step == S_DONE;
+	rd->step = S_DONE;		/* for ctrl_sched */
 	udi_channel_event_complete(UDI_MCB(rd->active_cb,
 				   udi_channel_event_cb_t), st);
 }
@@ -4898,6 +4973,7 @@ ehci_bus_bind_ack(udi_bus_bind_cb_t *cb, udi_dma_constraints_t constraints,
 
 	(void)endianness;
 	if (st != UDI_OK) {
+		udi_cb_free(UDI_GCB(cb));
 		bind_fail(rd, st);
 		return;
 	}
@@ -4948,6 +5024,7 @@ bind_path_got(udi_cb_t *gcb, udi_buf_path_t path)
 	ehci_rdata_t *rd = gcb->context;
 
 	rd->buf_path = path;
+	rd->have_path = TRUE;
 	udi_mem_alloc(bind_mem_got, gcb, VM_MEMSIZE, UDI_MEM_MOVABLE);
 }
 
@@ -4961,7 +5038,8 @@ bind_mem_got(udi_cb_t *gcb, void *mem)
 
 	rd->eng.mem = mem;
 	rd->init_i = 0;
-	rd->platform = FALSE;
+	rd->platform = rd->chipidea = rd->ci_known = FALSE;
+	rd->cap_off = 0;
 	rd->map_len = EHCI_MAP_LEN;
 	udi_instance_attr_get(bind_attr_got, gcb, "bus_type", 0, rd->attr,
 			      sizeof (rd->attr));
@@ -4986,12 +5064,30 @@ bind_mem_got(udi_cb_t *gcb, void *mem)
  * released (Port Owner) and served there; where the port owner bit
  * does not stick (QEMU's aw-h3-ehci: companion-enable=false) such a
  * device stays connected but disabled and udi_usbd gives up on it.
+ *
+ * The other SoCs' nodes ask the same of the platform: clocks, resets, PHY
+ * and port power are on.  For i.MX6 the PHY is a node with a driver of its
+ * own, drivers/udi_mxs_usbphy, and must be up first: it clocks this core.
  */
 static void
 bind_attr_got(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t len)
 {
 	ehci_rdata_t *rd = gcb->context;
 	udi_ubit32_t v;
+#ifndef EHCI_TEGRA20
+	static const char *const names[] = {
+		"plat_reg0_size", "compatible", "compatible1", "compatible2",
+		"compatible3", "compatible4", "compatible5", "compatible6",
+		"compatible7"
+	};
+	/* the ChipIdea nodes of udiprops.txt */
+	static const char *const ci_names[] = {
+		"fsl,imx25-usb", "fsl,imx6q-usb", "fsl,imx6ul-usb",
+		"fsl,imx7d-usb", "xlnx,zynq-usb-2.20a"
+	};
+	udi_boolean_t more;
+	unsigned i;
+#endif
 
 #ifdef EHCI_TEGRA20
 	{
@@ -5029,26 +5125,51 @@ bind_attr_got(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t len)
 			return;
 		}
 		rd->platform = TRUE;
+		rd->cap_off = CI_CAP_OFFSET;
 		rd->map_len = 0x100;
 	}
 #else
-	if (rd->init_i++ == 0) {
+	switch (rd->init_i) {
+	case 0:
 		rd->platform = type == UDI_ATTR_STRING &&
 			udi_strcmp((char *)rd->attr, "platform") == 0;
-		if (rd->platform) {
-			udi_instance_attr_get(bind_attr_got, gcb,
-					      "plat_reg0_size", 0, rd->attr,
-					      sizeof (rd->attr));
+		more = rd->platform;
+		break;
+	case 1:
+		if (type == UDI_ATTR_UBIT32 && len == 4) {
+			v = UDI_ATTR32_GET(rd->attr);
+			if (v < rd->map_len)
+				rd->map_len = v & ~(udi_ubit32_t)3;
+		}
+		more = TRUE;
+		break;
+	default:
+		more = type == UDI_ATTR_STRING;
+		for (i = 0; more && i < NELEM(ci_names); i++)
+			if (udi_strcmp((char *)rd->attr, ci_names[i]) == 0) {
+				rd->chipidea = TRUE;
+				more = FALSE;
+			}
+		break;
+	}
+	if (more && rd->init_i < NELEM(names)) {
+		udi_instance_attr_get(bind_attr_got, gcb, names[rd->init_i++],
+				      0, rd->attr, sizeof (rd->attr));
+		return;
+	}
+	if (rd->chipidea) {
+		if (rd->map_len < CI_CAP_OFFSET + CI_MIN_LEN) {
+			udi_debug_printf("ehci: %d bytes of ChipIdea registers "
+					 "are too few\n", (int)rd->map_len);
+			bind_fail(rd, UDI_STAT_CANNOT_BIND);
 			return;
 		}
-	} else if (type == UDI_ATTR_UBIT32 && len == 4) {
-		v = UDI_ATTR32_GET(rd->attr);
-		if (v < rd->map_len)
-			rd->map_len = v & ~(udi_ubit32_t)3;
+		rd->cap_off = CI_CAP_OFFSET;
+		rd->map_len -= CI_CAP_OFFSET;
 	}
 #endif
 	rd->init_i = 0;
-	udi_pio_map(bind_pio_got, gcb, UDI_PCI_BAR_0, CAP_OFFSET, rd->map_len,
+	udi_pio_map(bind_pio_got, gcb, UDI_PCI_BAR_0, rd->cap_off, rd->map_len,
 		    vm_list, NELEM(vm_list), UDI_PIO_LITTLE_ENDIAN, 0, 0);
 }
 
@@ -5067,12 +5188,18 @@ bind_pio_got(udi_cb_t *gcb, udi_pio_handle_t h)
 	switch (rd->init_i++) {
 	case 0:
 		rd->mmio = h;
-		udi_pio_map(bind_pio_got, gcb, UDI_PCI_BAR_0, CAP_OFFSET, rd->map_len,
+		udi_pio_map(bind_pio_got, gcb, UDI_PCI_BAR_0, rd->cap_off, rd->map_len,
 			    isr_list, NELEM(isr_list), UDI_PIO_LITTLE_ENDIAN,
 			    0, 0);
 		return;
 	case 1:
 		rd->isr = h;
+		if (rd->chipidea) {
+			udi_pio_map(bind_pio_got, gcb, UDI_PCI_BAR_0, CI_ID, 4,
+				    vm_list, NELEM(vm_list),
+				    UDI_PIO_LITTLE_ENDIAN, 0, 0);
+			return;
+		}
 		if (rd->platform) {
 			/* no configuration space on a platform node */
 			rd->init_i++;
@@ -5136,6 +5263,13 @@ bind_dma_got(udi_cb_t *gcb, udi_dma_handle_t h, void *mem, udi_size_t gap,
 		return;
 	}
 	/* the hand-off; then C_INIT, then attach_continue */
+	if (rd->chipidea) {
+		rd->step = S_CI_ID;
+		s_begin(e);
+		rd->e_tmp[0] = (udi_ubit16_t)R32(e, 0);
+		eng_run(e, rd->cfg, 0, step);
+		return;
+	}
 	if (rd->platform) {
 		rd->step = S_MEM;	/* no PCI command register */
 		step(rd, UDI_OK);
@@ -5193,6 +5327,7 @@ ehci_intr_attach_ack(udi_intr_attach_cb_t *cb, udi_status_t st)
 		return;
 	}
 	rd->intr_on = TRUE;
+	rd->isr = UDI_NULL_PIO_HANDLE;	/* the bridge's now */
 	rd->n_intr_event_cb = 0;
 	udi_cb_alloc(bind_event_cb, rd->bind_gcb, EHCI_CB_INTR_EVENT,
 		     rd->intr_channel);
@@ -5259,37 +5394,66 @@ ehci_intr_detach_ack(udi_intr_detach_cb_t *cb)
 	udi_bus_unbind_req(UDI_MCB(rd->bind_gcb, udi_bus_bind_cb_t));
 }
 
+/* What the bind got as far as allocating. */
+static void
+free_all(ehci_rdata_t *rd)
+{
+	udi_cb_t **gcb[4];
+	unsigned i;
+
+	if (!UDI_HANDLE_IS_NULL(rd->intr_channel, udi_channel_t))
+		udi_channel_close(rd->intr_channel);
+	rd->intr_channel = UDI_NULL_CHANNEL;
+	for (i = 0; i < EHCI_NPAGE; i++)
+		if (rd->pg[i].va != NULL) {
+			udi_dma_free(rd->pg[i].dmah);
+			rd->pg[i].va = NULL;
+		}
+	if (!UDI_HANDLE_IS_NULL(rd->constraints, udi_dma_constraints_t))
+		udi_dma_constraints_free(rd->constraints);
+	rd->constraints = UDI_NULL_DMA_CONSTRAINTS;
+	if (rd->have_path)
+		udi_buf_path_free(rd->buf_path);
+	rd->have_path = FALSE;
+	/* (isr is null once the bridge has it) */
+	if (!UDI_HANDLE_IS_NULL(rd->mmio, udi_pio_handle_t))
+		udi_pio_unmap(rd->mmio);
+	if (!UDI_HANDLE_IS_NULL(rd->isr, udi_pio_handle_t))
+		udi_pio_unmap(rd->isr);
+	if (!UDI_HANDLE_IS_NULL(rd->cfg, udi_pio_handle_t))
+		udi_pio_unmap(rd->cfg);
+	rd->mmio = rd->isr = rd->cfg = UDI_NULL_PIO_HANDLE;
+	if (rd->eng.mem != NULL)
+		udi_mem_free(rd->eng.mem);
+	rd->eng.mem = NULL;
+	gcb[0] = &rd->eng.gcb;
+	gcb[1] = &rd->tick_gcb;
+	gcb[2] = &rd->w_sweep.gcb;
+	gcb[3] = &rd->w_flush.gcb;
+	for (i = 0; i < 4; i++) {
+		if (*gcb[i] != NULL)
+			udi_cb_free(*gcb[i]);
+		*gcb[i] = NULL;
+	}
+	rd->step = S_CMD;		/* ctrl_sched: nothing runs now */
+	if (rd->ep != NULL)
+		udi_mem_free(rd->ep);
+	if (rd->xf != NULL)
+		udi_mem_free(rd->xf);
+	rd->ep = NULL;
+	rd->xf = NULL;
+}
+
 static void
 ehci_bus_unbind_ack(udi_bus_bind_cb_t *cb)
 {
 	ehci_rdata_t *rd = UDI_GCB(cb)->context;
 	udi_mgmt_cb_t *m = rd->detach_mgmt;
-	unsigned i;
 
 	rd->detach_mgmt = NULL;
 	rd->bind_gcb = NULL;
 	udi_cb_free(UDI_GCB(cb));
-	udi_channel_close(rd->intr_channel);
-	rd->intr_channel = UDI_NULL_CHANNEL;
-	for (i = 0; i < EHCI_NPAGE; i++)
-		udi_dma_free(rd->pg[i].dmah);
-	udi_dma_constraints_free(rd->constraints);
-	udi_buf_path_free(rd->buf_path);
-	/* (rd->isr went to the bridge with udi_intr_attach_req) */
-	udi_pio_unmap(rd->mmio);
-	if (!rd->platform)
-		udi_pio_unmap(rd->cfg);
-	udi_mem_free(rd->eng.mem);
-	udi_cb_free(rd->eng.gcb);
-	udi_cb_free(rd->tick_gcb);
-	udi_cb_free(rd->w_sweep.gcb);
-	udi_cb_free(rd->w_flush.gcb);
-	rd->step = S_CMD;		/* ctrl_sched: nothing runs now */
-	rd->w_sweep.gcb = rd->w_flush.gcb = NULL;
-	udi_mem_free(rd->ep);
-	udi_mem_free(rd->xf);
-	rd->ep = NULL;
-	rd->xf = NULL;
+	free_all(rd);
 	udi_devmgmt_ack(m, 0, UDI_OK);
 }
 

@@ -42,8 +42,30 @@ device 106 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit3
 # full driver binds these (an -DEHCI_HANDOFF_ONLY build is PCI-only).
 message 104 Generic EHCI (device tree generic-ehci)
 message 105 Allwinner H3 EHCI (device tree allwinner,sun8i-h3-ehci)
+message 107 Allwinner A10 EHCI (device tree allwinner,sun4i-a10-ehci)
+message 108 Samsung Exynos4210 EHCI (device tree samsung,exynos4210-ehci)
+message 109 Nuvoton NPCM750 EHCI (device tree nuvoton,npcm750-ehci)
+message 110 AMCC PowerPC 460EX EHCI (device tree ibm,usb-ehci-460ex)
 device 104 1 bus_type string platform compatible string generic-ehci
 device 105 1 bus_type string platform compatible string allwinner,sun8i-h3-ehci
+device 107 1 bus_type string platform compatible string allwinner,sun4i-a10-ehci
+device 108 1 bus_type string platform compatible string samsung,exynos4210-ehci
+device 109 1 bus_type string platform compatible string nuvoton,npcm750-ehci
+device 110 1 bus_type string platform compatible string ibm,usb-ehci-460ex
+
+# ChipIdea dual-role cores.  The platform offers a node here only if it is
+# to be a host (dr_mode) and its PHY and port power are on.  ehci.c has the
+# same names.
+message 111 i.MX25 USB host (ChipIdea)
+message 112 i.MX6 Quad and Dual USB host (ChipIdea)
+message 113 i.MX6 UltraLite USB host (ChipIdea)
+message 114 i.MX7 Dual USB host (ChipIdea)
+message 115 Zynq-7000 USB host (ChipIdea)
+device 111 1 bus_type string platform compatible string fsl,imx25-usb
+device 112 1 bus_type string platform compatible string fsl,imx6q-usb
+device 113 1 bus_type string platform compatible string fsl,imx6ul-usb
+device 114 1 bus_type string platform compatible string fsl,imx7d-usb
+device 115 1 bus_type string platform compatible string xlnx,zynq-usb-2.20a
 
 module udi_ehci
 region 0
