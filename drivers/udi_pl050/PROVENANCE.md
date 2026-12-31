@@ -41,9 +41,7 @@ engine, set-up, interrupt handling and unbind are new.
 
 `make check-qtest GROUP=pl050`, QEMU 8.2.2, on `versatilepb` and `vexpress-a9`. The
 [README](../../tests/qtest/pl050/README.md) lists the checks and what the model
-leaves out. SUSPEND and RESUME, and running out of interrupt event control blocks,
-were tried by hand with a changed driver: the state came back, and no byte was
-lost. No real board has run this driver.
+leaves out. No real board has run this driver.
 
 ## Limits
 

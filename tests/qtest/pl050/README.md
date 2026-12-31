@@ -10,6 +10,8 @@ the mouse, the test compares what the input client receives.
   The clock divisor and the interrupt enables are right.
 * 122 keys report the usage that the HID tables give their name, down and up.
   Pause, ten keys at once, repeats and a burst of five keys are checked too.
+* Six keys go down before the driver runs. With its last event control block it
+  switches the interrupt off, and all six arrive in order later.
 * Motion in all directions arrives unchanged, also when it needs several packets.
   So do three buttons and the wheel, with one interrupt per byte.
 * A client that keeps the events gets no more than there are control blocks.
@@ -22,17 +24,20 @@ the mouse, the test compares what the input client receives.
 * A keyboard and a mouse that restart are set up again, with their LEDs and wheel.
 * Unbinding returns the requests and events under way and turns the ports off.
   Bound again, both work.
+* SUSPEND switches the ports off and holds LED requests, also when a command is
+  under way or event control blocks are short. RESUME releases all keys and
+  brings LEDs and wheel back. Unbinding while suspended returns the requests.
 * The driver refuses a port without a device, with one that fails its
   self-test, with a transmitter that is stuck, and another PrimeCell. The other
   port is not affected.
 
 `make check-qtest-faults GROUP=pl050` presses another key, moves the mouse one step
-more, sets another LED, lets a missing keyboard answer and withholds the
-interrupts. Each run must fail.
+more, sets another LED, lets a missing keyboard answer, does not suspend a port
+and withholds the interrupts. Each run must fail.
 
 The case `aarch64` is `versatilepb` in `qemu-system-aarch64`.
 
 The model has no serial line, so there is no parity or framing error, no busy
 state and no clock. The transmit interrupt, which the driver does not use, is
-not modelled either. The test client replaces the usual `input` client, as it
-also sets LEDs. SUSPEND and RESUME are not tested, because the host cannot send them.
+not modelled either. No interrupt is shared. The test client replaces the usual
+`input` client, as it also sets LEDs and suspends the driver.

@@ -9,7 +9,7 @@
 #define UDI_X_INPUT_VERSION 0x091
 #include <udi.h>
 #include <udi_x_input.h>
-#include "qtest.h"
+#include "osdep/host.h"
 #include "qt_input.h"
 
 /* ---- boards ---------------------------------------------------------------- */
@@ -240,6 +240,38 @@ static void keyboard(void)
 		 "no key is stuck");
 }
 
+#define PRESS(k) "{\"type\": \"key\", \"data\": {\"down\": true, \"key\": {\"type\": \"qcode\", \"data\": \"" k "\"}}}"
+
+/* Six keys go down, and the interrupts of their bytes run before the driver
+ * does. It has four event control blocks. */
+static void overrun(void)
+{
+	unsigned i;
+
+	send(PRESS("1") ", " PRESS("2") ", " PRESS("3") ", " PRESS("4") ", " PRESS("5") ", " PRESS("6"));
+	qt_qemu_finish();
+	for (i = 0; i < 4; i++)
+		qt_run_isrs();
+}
+
+static void shortage(void)
+{
+	unsigned long interrupts = qt_interrupts("kmi0");
+	unsigned i, good = 0;
+
+	overrun();
+	qt_check(qt_interrupts("kmi0") - interrupts == 4 && reg(0, KMICR) == 0x04 && reg(0, KMISTAT) & 0x10 &&
+		 !qt_run_isrs(), "with the last event control block the interrupt goes off, and the byte stays");
+	for (i = 0; i < 6; i++)
+		good += next_is(QT_KEYBOARD, 7, 0x1e + i, 1);
+	qt_check(good == 6 && reg(0, KMICR) == ENABLED, "then it is on again, and %u of 6 keys arrive in order", good);
+	for (i = good = 0; i < 6; i++) {
+		key((const char[]){ (char)('1' + i), 0 }, false);
+		good += next_is(QT_KEYBOARD, 7, 0x1e + i, 0);
+	}
+	qt_check(good == 6 && nothing_more(QT_KEYBOARD, 20) && !qt_input_flags(QT_KEYBOARD), "nothing is lost");
+}
+
 /* ---- mouse ----------------------------------------------------------------------------- */
 
 struct motion { int x, y, wheel; unsigned packets; bool ok; };
@@ -402,6 +434,7 @@ static void run(void)
 	qt_check(reg(0, KMICLKDIV) == 2 && reg(1, KMICLKDIV) == 2, "24 MHz are divided to 8 MHz");
 	qt_check(reg(0, KMICR) == ENABLED && reg(1, KMICR) == ENABLED, "both receive interrupts are on");
 	keyboard();
+	shortage();
 	mouse();
 	unbind();
 }
@@ -554,6 +587,97 @@ static void leds(void)
 	qt_check(!trace.complaints, "the model has no complaint");
 }
 
+/* ---- SUSPEND and RESUME --------------------------------------------------------------------------- */
+
+static void set_led(unsigned value)
+{
+	if (qt_input_control(QT_KEYBOARD, UDI_X_INPUT_CTRL_SET_LEDS, value))
+		qt_fatal("a request is not sent");
+}
+
+static void suspend(void)
+{
+	unsigned i, ended, terminated;
+	unsigned long status, interrupts;
+	int got = -1;
+	bool ok;
+
+	if (!ready())
+		return;
+	control(QT_KEYBOARD, UDI_X_INPUT_CTRL_SET_LEDS, 5);
+	key("shift", true);
+	button("right", true);
+	qt_check(next_is(QT_KEYBOARD, 7, 0xe1, 1) && next_is(QT_MOUSE, 9, 2, 1), "a key and a button are down");
+	led_changes(&got);
+
+	ok = qt_fault("no-suspend") || qt_input_power(QT_KEYBOARD, 0) == UDI_OK;
+	qt_check(ok && qt_input_power(QT_MOUSE, 0) == UDI_OK && !reg(0, KMICR) && !reg(1, KMICR),
+		 "SUSPEND switches the ports off");
+	interrupts = qt_interrupts(NULL);
+	set_led(2);
+	key("shift", false);
+	key("a", true);
+	button("right", false);
+	move(5, 5);
+	ok = nothing_more(QT_KEYBOARD, 500) && nothing_more(QT_MOUSE, 20);
+	qt_check(ok && qt_interrupts(NULL) == interrupts && !qt_input_controlled(QT_KEYBOARD, &status) && !led_changes(&got),
+		 "nothing is reported, and a request for the LEDs waits");
+	key("a", false);
+
+	qt_input_flags(QT_KEYBOARD);
+	qt_input_flags(QT_MOUSE);
+	qt_check(qt_input_power(QT_KEYBOARD, 1) == UDI_OK && qt_input_power(QT_MOUSE, 1) == UDI_OK &&
+		 reg(0, KMICR) == ENABLED && reg(1, KMICR) == ENABLED, "RESUME switches them on");
+	qt_check(next_is(QT_KEYBOARD, 7, 0xe1, 0) && qt_input_flags(QT_KEYBOARD) == UDI_X_INPUT_STATE_LOST &&
+		 next_is(QT_MOUSE, 9, 2, 0) && qt_input_flags(QT_MOUSE) == UDI_X_INPUT_STATE_LOST,
+		 "all is released, and the client is told");
+	ok = QT_WAIT(qt_input_controlled(QT_KEYBOARD, &status), 2000) && status == UDI_OK;
+	/* The first command of the set-up turns them off. */
+	i = led_changes(&got);
+	qt_check(ok && i == 3 && got == ps2_leds(2), "the keyboard gets its LEDs back, and then those of the request");
+	qt_run(20000);
+	button("wheel-up", true);
+	button("wheel-up", false);
+	i = (unsigned)motion().wheel;
+	qt_check(press("t", 7, 0x17) && nothing_more(QT_KEYBOARD, 20) && i == 1, "both work, also the wheel");
+
+	/* The event control blocks come back while the driver suspends. */
+	overrun();
+	qt_input_power(QT_KEYBOARD, 0);
+	interrupts = qt_interrupts(NULL);
+	while (qt_input_read(QT_KEYBOARD, &(struct qt_input){ 0 }))
+		;
+	ok = nothing_more(QT_KEYBOARD, 50);
+	qt_check(ok && !reg(0, KMICR) && qt_interrupts(NULL) == interrupts,
+		 "SUSPEND during a shortage of event control blocks: control 0x%x, %lu interrupts, %s", reg(0, KMICR),
+		 qt_interrupts(NULL) - interrupts, ok ? "no key" : "a key");
+	for (i = 1; i <= 6; i++)
+		key((const char[]){ (char)('0' + i), 0 }, false);
+	qt_input_power(QT_KEYBOARD, 1);
+	qt_run(50000);
+	while (qt_input_read(QT_KEYBOARD, &(struct qt_input){ 0 }))
+		;
+	qt_check(reg(0, KMICR) == ENABLED && press("u", 7, 0x18) && nothing_more(QT_KEYBOARD, 20), "after RESUME it works");
+
+	/* A command that is not answered, and another behind it. */
+	qt_inject("kmi0", 0, KMIDATA, 0, ~0u);
+	set_led(1);
+	set_led(4);
+	qt_run(5000);
+	ok = qt_input_power(QT_KEYBOARD, 0) == UDI_OK && !reg(0, KMICR);
+	qt_inject("kmi0", 0, KMIDATA, 0, 0);
+	ok &= qt_input_controlled(QT_KEYBOARD, &status) && status == UDI_STAT_TIMEOUT;
+	qt_check(ok && !qt_input_controlled(QT_KEYBOARD, &status), "SUSPEND lets the command under way end and keeps the next");
+	set_led(3);
+	qt_run(5000);
+	qt_unbind("pl050");
+	for (ended = terminated = 0; qt_input_controlled(QT_KEYBOARD, &status); ended++)
+		terminated += status == UDI_STAT_TERMINATED;
+	qt_check(ended == 2 && terminated == 2 && !reg(0, KMICR), "unbinding while suspended returns both requests as terminated");
+	qt_rescan();
+	qt_check(QT_WAIT(qt_bound("pl050") == 2, 3000) && press("y", 7, 0x1c), "bound again, it works");
+}
+
 /* ---- hardware that is not there --------------------------------------------------------------------- */
 
 static void refuse(unsigned offset, uint32_t value, const char *what)
@@ -588,6 +712,8 @@ const struct qt_case qt_cases[] = {
 	{ .name = "aarch64", .board = &versatilepb_64, .devices = QT_DEVICES(&versatile_kmi0, &versatile_kmi1), .run = run },
 	{ .name = "vexpress-a9", .board = &vexpress_a9, .devices = QT_DEVICES(&vexpress_kmi0, &vexpress_kmi1), .run = run },
 	{ .name = "leds", .board = &versatilepb, .devices = QT_DEVICES(&versatile_kmi0, &versatile_kmi1), .run = leds,
+	  .args = QT_LIST("-trace", "ps2_set_ledstate"), .guest_errors = "the trace of the LEDs, which the test reads" },
+	{ .name = "suspend", .board = &versatilepb, .devices = QT_DEVICES(&versatile_kmi0, &versatile_kmi1), .run = suspend,
 	  .args = QT_LIST("-trace", "ps2_set_ledstate"), .guest_errors = "the trace of the LEDs, which the test reads" },
 	{ .name = "absent", .board = &versatilepb, .devices = QT_DEVICES(&versatile_kmi0, &versatile_kmi1), .run = absent,
 	  .max_step_us = 10000 },
