@@ -80,6 +80,10 @@ each AArch64 board also with `-global arm-smmuv3.stage=2`.
   with the caches. So the order of memory writes and an SMMU that does not
   snoop are untested, except that the driver binds and works when the register
   says so.
+* The model does not cache page tables, only what they lead to. So nothing shows
+  that the driver flushes them before it frees them.
+* Memory that runs out was tried by hand only, at each page of a bind and at the
+  first ones of `ATTACH` and `MAP`: refused, nothing leaked, the next try worked.
 * Untested: physical SMMUs, invalid events and events other than translation,
   permission and stream table faults, big-endian CPUs. When an endpoint
   changes the driver sends `CMD_CFGI_STE` twice, once the entry is invalid and

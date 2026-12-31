@@ -24,7 +24,8 @@ compares the guest's memory.
 `errors`: a lost interrupt, ten requests at once, a command damaged in memory, a
 queue out of reach, a command without an answer, unbind with three requests
 outstanding, service failure mode, registers of all ones, an SMMU that is already
-on, ten unsuitable devices, and acknowledgements that come late or never.
+on, a fault before there is a client, ten unsuitable devices, and
+acknowledgements that come late or never.
 
 `small`, `short-addresses`: registers that announce a linear stream table, short
 queues, no snooping, and addresses of 40, 36 and 32 bits.
