@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **211 driver packages** and 17 additional property files.
-The public suite runs code from **202 packages**. The scope ranges from
+This tree has **212 driver packages** and 17 additional property files.
+The public suite runs code from **203 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 62 |
 | QEMU on x86-64 only | 22 |
 | QEMU on other architectures | 11 |
-| QEMU device model without a guest CPU (qtest) | 97 |
+| QEMU device model without a guest CPU (qtest) | 98 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -199,6 +199,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_ramfb`](drivers/udi_ramfb/udiprops.txt) · [notes](drivers/udi_ramfb/PROVENANCE.md)<br>QEMU ramfb display driver | **QEMU × 3** | QEMU ramfb pictures through fw_cfg | — | `udi_x_display` |
 | [`udi_sb16`](drivers/udi_sb16/udiprops.txt) · [notes](drivers/udi_sb16/PROVENANCE.md)<br>Sound Blaster 16 audio driver | **QEMU x86-64** | QEMU playback | — | `udi_x_audio` |
 | [`udi_sii9022`](drivers/udi_sii9022/udiprops.txt) · [notes](drivers/udi_sii9022/PROVENANCE.md)<br>SiI9022 HDMI transmitter driver | **QEMU qtest** | — | — | — |
+| [`udi_sm501`](drivers/udi_sm501/udiprops.txt) · [notes](drivers/udi_sm501/PROVENANCE.md)<br>Silicon Motion SM501 display | **QEMU qtest** | — | — | `udi_x_display` |
 | [`udi_uaudio`](drivers/udi_uaudio/udiprops.txt) · [notes](drivers/udi_uaudio/PROVENANCE.md)<br>USB Audio Class 1.0 playback driver | **QEMU × 3** | QEMU playback on xHCI and UHCI | — | `udi_usbdi`, `udi_x_audio` |
 | [`udi_vga`](drivers/udi_vga/udiprops.txt) · [notes](drivers/udi_vga/PROVENANCE.md)<br>Memory-mapped VGA without extensions (320x200, 256 colours) | **QEMU qtest** | QEMU mode 13h | — | `udi_x_display` |
 | [`udi_via82xx`](drivers/udi_via82xx/udiprops.txt) · [notes](drivers/udi_via82xx/PROVENANCE.md)<br>VIA VT82C686 AC'97 audio driver | **QEMU qtest** | — | — | `udi_x_audio` |
@@ -521,6 +522,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`sh-tmu`](tests/qtest/sh-tmu/README.md) | r2d | `udi_sh_tmu` |
 | [`sifive`](tests/qtest/sifive/README.md) | sifive_u, sifive_e, microchip-icicle-kit | `udi_sifive_gpio`, `udi_sifive_otp`, `udi_sifive_pdma`, `udi_sifive_prci`, `udi_sifive_pwm`, `udi_sifive_spi`, `udi_sifive_uart`, `udi_sifive_wdt` |
 | [`sii9022`](tests/qtest/sii9022/README.md) | vexpress-a9, versatilepb | `udi_sii9022` |
+| [`sm501`](tests/qtest/sm501/README.md) | r2d, sam460ex, g3beige | `udi_sm501`, `udi_uart16550` |
 | [`smc91c111`](tests/qtest/smc91c111/README.md) | versatilepb, versatileab, integratorcp, mainstone, realview-eb, realview-eb-mpcore, verdex | `udi_smc91x` |
 | [`sp804`](tests/qtest/sp804/README.md) | versatilepb, vexpress-a9, highbank | `udi_sp804` |
 | [`spi-nor`](tests/qtest/spi-nor/README.md) | ast2600-evb, sabrelite | `udi_spinor` |
