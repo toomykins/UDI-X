@@ -424,14 +424,30 @@ static void medium_out(void)
 		 sense);
 }
 
+/* FLUSH CACHE commands that QEMU's drives have completed. */
+static unsigned flushes(void)
+{
+	static const char key[] = "\"flush_operations\": ";
+	const char *p = qt_qmp("{'execute': 'query-blockstats'}");
+	unsigned n, sum = 0;
+
+	while ((p = strstr(p, key)) != NULL) {
+		p += strlen(key);
+		if (sscanf(p, "%u", &n) == 1)
+			sum += n;
+	}
+	return sum;
+}
+
 /* A write that nothing flushed, then a read that the drive takes its time for
  * and one that waits behind it, whose client is the first to go. */
 static void unbind(const char *device)
 {
-	unsigned sense = 0;
+	unsigned sense = 0, before;
 	int a, b;
 
-	qt_check(writes(CARD, 500, 9, 300, &sense) == 9, "a write that is not flushed");
+	before = flushes();
+	qt_check(writes(CARD, 500, 9, 300, &sense) == 9 && flushes() == before, "a write that is not flushed");
 	qt_hold_interrupts(true);
 	qt_check(!start(CARD, 450, 64) && !start(DISK, 450, 64), "two reads begin");
 	hold(device);
@@ -444,6 +460,9 @@ static void unbind(const char *device)
 	a = finish(CARD, &sense);
 	qt_check(a == 64 && right(CARD, 450, 64), "that one has its data (%d)", a);
 	qt_check(QT_WAIT(qt_unbound(), 5000) && !qt_bound("macio_ide"), "unbound");
+	/* bad_blocks() has left a write on the disk, too. */
+	before = flushes() - before;
+	qt_check(before == 2, "the caches of disk and card were written back (%u)", before);
 	qt_check(on_medium(CARD, "card.img") && on_medium(DISK, "disk.img") && on_medium(CD, "cd.iso"),
 		 "all writes and nothing else are in the images");
 	/* The drive's interrupt is off: IDENTIFY raises none. */
@@ -493,16 +512,22 @@ static void run_mac99(void) { board("ata-3@20000", "ata-3@21000"); }
 /* A cell without its DBDMA channel. */
 static void pio(void)
 {
+	unsigned long before;
 	uint64_t since;
 
 	if (!qt_check(qt_bound("macio_ide") == 1, "bound") || !wait_ready(DISK) || !wait_ready(CD))
 		return;
-	/* Every word is a message to QEMU, so not all of it. A list looks for the
-	 * next sector itself and takes most interrupts away. */
+	/* Every word is a message to QEMU, so not all of it. For a disk, a list
+	 * looks for the next sector itself and takes most interrupts away. The CD
+	 * has one for each block of data, at most 3584 bytes. */
+	qt_check(read_some(DISK, 700), "700 sectors are right");
+	before = qt_interrupts(NULL);
 	since = qt_now();
-	qt_check(read_some(DISK, 700) && read_some(CD, 100), "700 sectors and 100 blocks of the CD are right");
-	qt_check(qt_now() - since < 20000000 && qt_interrupts(NULL) > 10, "in %u us, with %lu interrupts",
-		 (unsigned)((qt_now() - since) / 1000), qt_interrupts(NULL));
+	qt_check(read_some(CD, 100), "100 blocks of the CD are right");
+	since = (qt_now() - since) / 1000;
+	before = qt_interrupts(NULL) - before;
+	qt_check(before >= 100 * 2048 / 3584 && since < before * 2000, "in %u us, with %lu interrupts", (unsigned)since,
+		 before);
 	bounds(DISK);
 	bounds(CD);
 	writing(DISK, "disk.img", 300);
@@ -594,6 +619,31 @@ static void trouble(void)
 		 sense);
 	qt_check(reads(DISK, 3, 5), "the next read works");
 
+	/* The channel says that it moved less than the command asked for, or it
+	 * has not written the command back at all. */
+	for (i = 0; i < 2; i++) {
+		uint8_t *c;
+
+		qt_hold_interrupts(true);
+		r = start(DISK, 3, 5);
+		while (qt_poll())
+			;
+		qt_qemu_finish();
+		c = qt_ram(dbdma(0x0c) - 16, 16);
+		good = c[0] == 0 && c[1] == 5 * SECTOR >> 8 && !c[12] && !c[13] && c[15] == 0x84;
+		if (i)
+			c[14] = c[15] = 0;
+		else
+			c[13] = 2;
+		qt_hold_interrupts(false);
+		if (!r)
+			r = finish(DISK, &sense);
+		qt_check(good && r == -4 && sense == 0x0b4700, "%s: %d, sense %06x",
+			 i ? "a DBDMA command without a status" : "512 bytes that did not arrive", r, sense);
+		qt_check(reads(DISK, 3, 5), "the next read works");
+	}
+	good = 0;
+
 	qt_inject("ide@20000", 0, 0x70, 0xff, 2000000);
 	qt_after(12000000, release);
 	r = start(DISK, 3, 5);
@@ -612,6 +662,48 @@ static void trouble(void)
 		good += reads(DISK, 10 * i, 9) && reads(CD, i, 9);
 	qt_check(good == 5, "%u of 5 reads without it", good);
 	release();
+	qt_unbind("macio_ide");
+}
+
+/* A drive that answers too early or wrongly, without DMA and seen on the tick
+ * only. Status and the task file are read once in each look at the drive. */
+static void strange(void)
+{
+	const char *device = "ide@20000";
+	unsigned sense = 0;
+	int r;
+
+	if (!qt_check(qt_bound("macio_ide") == 1, "bound") || !wait_ready(DISK) || !wait_ready(CD))
+		return;
+	qt_hold_interrupts(true);
+	/* For 400 ns after a command, Status still has its old value: "ready". The
+	 * driver spends that time with Alternate Status and ignores the value. */
+	qt_inject(device, 0, 0x160, 0x50, 2);
+	qt_check(reads(DISK, 9, 1) && !qt_injections_left(), "the old Status after a command is ignored");
+	/* once for the drive, the command, the packet and the data */
+	qt_inject(device, 0, 0x160, 0x50, 4);
+	qt_check(reads(CD, 9, 1) && !qt_injections_left(), "also after a packet and a block of data");
+
+	/* The packet has gone. Then the drive announces 65280 bytes, not 2048. */
+	r = start(CD, 20, 1);
+	while (qt_poll())
+		;
+	qt_inject(device, 0, 0x50, 0xff, 1);
+	if (!r)
+		r = finish(CD, &sense);
+	qt_check(r == 1 && right(CD, 20, 1) && !qt_injections_left(), "more bytes than the client has room for: %d", r);
+
+	/* It asks for data although the command reads. */
+	r = start(CD, 30, 1);
+	while (qt_poll())
+		;
+	qt_inject(device, 0, 0x20, 0, 1);
+	if (!r)
+		r = finish(CD, &sense);
+	qt_check(r == -4 && sense == 0x0b0000 && right(CD, 0, 0) && !qt_injections_left(),
+		 "data in the wrong direction: %d, sense %06x", r, sense);
+	qt_check(reads(CD, 30, 3) && reads(DISK, 30, 3), "both drives work after the reset");
+	qt_hold_interrupts(false);
 	qt_unbind("macio_ide");
 }
 
@@ -681,6 +773,7 @@ const struct qt_case qt_cases[] = {
 	ONE("ultra", mac99, ultra_cell, ultra),
 	ONE("unknown", mac99, unknown_cell, unknown),
 	ONE("trouble", g3beige, heathrow0, trouble),
+	ONE("strange", g3beige, no_dbdma, strange),
 	ONE("shared", mac99, shared_line, shared),
 	ONE("again", mac99, keylargo0, again),
 	ONE("ppc64", mac99_u3, keylargo0, again),

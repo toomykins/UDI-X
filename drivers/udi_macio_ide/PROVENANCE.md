@@ -44,5 +44,6 @@ and ATA is `drivers/common/sat`. No Linux or QEMU code was copied.
   one. A command that hangs ends with its timeout and a reset of both drives.
 * On Heathrow nothing tells whether the drive raised the interrupt. The driver
   claims it whenever the drive is not busy. The line is not shared there.
+* Packet commands that send data to the drive are not tested, as QEMU's has none.
 * If the DBDMA channel is still active at unbind, its memory is never freed.
   This is not tested.
