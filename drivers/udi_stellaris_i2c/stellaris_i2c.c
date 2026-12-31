@@ -31,7 +31,8 @@
 #define R_MCS		0x04
 #define  MCS_BUSY	0x01	/* read. The other bits mean nothing with it */
 #define  MCS_ERROR	0x02
-#define  MCS_ARBLST	0x10
+#define  MCS_ARBLST	0x10	/* the data sheet does not say that ERROR comes with it */
+#define  MCS_FAILED	(MCS_ERROR | MCS_ARBLST)
 #define  MCS_BUSBSY	0x40	/* between START and STOP, of anybody */
 #define  MCS_BITS	7
 #define  MCS_RUN	0x01	/* write */
@@ -126,7 +127,7 @@ static udi_pio_trans_t reg_list[] = {
 	LABEL(L_LOOK),
 	IN(R0, R_MCS), STORE(M_STATUS, R0),
 	MOV(R1, R0), SHR(R1, MCS_BITS), SKIPZ(R1), ENDI(ABSENT),
-	ANDI(R0, MCS_BUSY | MCS_ERROR), SKIPZ(R0), ENDI(0),
+	ANDI(R0, MCS_BUSY | MCS_FAILED), SKIPZ(R0), ENDI(0),
 	LOAD(R1, M_RECEIVE), SKIPNZ(R1), ENDI(0),
 	IN(R0, R_MDR), STORE(M_MDR, R0),
 	ENDI(0),
@@ -325,7 +326,7 @@ looked(rdata_t *rd, udi_boolean_t good)
 		io(rd, RESET, L_SETUP);
 		return;
 	}
-	if (status & MCS_ERROR) {
+	if (status & MCS_FAILED) {
 		/* Without a slave QEMU calls the arbitration lost, but nobody
 		 * else has the bus then. */
 		rd->result = (status & MCS_ARBLST) && (status & MCS_BUSBSY) ?

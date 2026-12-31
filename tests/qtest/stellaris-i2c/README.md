@@ -11,7 +11,7 @@ controller's registers itself to see that STOP was sent.
     and an interrupt for each byte,
   * counted reads of 5 and 32 bytes, and wrong counts,
   * an absent slave and wrong requests,
-  * a refused address, a refused byte, another master, a busy controller, for a while and
+  * a refused address, a refused byte, another master (with and without the error bit), a busy controller, for a while and
     for ever, a STOP that does not end, and a status of all ones. These come from false
     values for the driver's reads,
   * transfers without interrupts, when the driver looks each millisecond,

@@ -167,6 +167,8 @@ static void errors(void)
 	qt_check(fails(1, ERROR | ARBLST | BUSBSY, 1) == UDI_STAT_ABORTED, "another master wins the bus");
 	/* The driver leaves the bus to the other one, whom the model lacks. */
 	set(MCS, 4);
+	qt_check(fails(1, ARBLST | BUSBSY, 1) == UDI_STAT_ABORTED, "also if that is not called an error");
+	set(MCS, 4);
 	qt_check(reads(0x100, 20) && idle(), "and later it is free");
 	qt_check(fails(1, 0xffffffff, 1) == UDI_STAT_HW_PROBLEM, "a status of all ones");
 	set(MCS, 4);
