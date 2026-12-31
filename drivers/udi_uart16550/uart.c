@@ -2231,6 +2231,8 @@ u_bus_unbind_ack(udi_bus_bind_cb_t *cb)
 		rd->n_port--;
 		if (rd->port[rd->n_port] != NULL)	/* a failed bind */
 			udi_mem_free(rd->port[rd->n_port]);
+		/* for a late event on the child's channel (port_of) */
+		rd->port[rd->n_port] = NULL;
 	}
 	rd->unbind_mgmt = NULL;
 	if (m != NULL)
