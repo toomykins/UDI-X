@@ -75,7 +75,9 @@ controller with a channel in use.
 `make check-qtest GROUP=pl08x` runs this driver on QEMU's `versatilepb` (PL080), `realview-pb-a8`
 and `mps2-an505` (PL081). See its [README](../../tests/qtest/pl08x/README.md). In the model a
 transfer takes no time and has no bus errors, so the driver's handling of slow, failed and stuck
-transfers was only seen with false register values. The end of an unbind with a channel that never
-stops was not tested, nor was a failed allocation.
+transfers was only seen with false register values. The public test has no unbind with a channel that
+never stops and no failed allocation. Both were tried once, with a changed test and a changed driver:
+the unbind ends after 3 seconds and gives up one page, and a bind that fails at the fourth channel or
+at the interrupt leaves nothing behind.
 
 The driver has not run on real hardware.
