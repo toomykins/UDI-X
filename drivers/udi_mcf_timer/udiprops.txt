@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# Two ColdFire timers, children of the platform bus
+# (meta/platform/udi_x_platform.h: register set 0, interrupt 0 and
+# plat_clock_frequency, see PROVENANCE.md). A udi_gio provider with the
+# operations in ../common/timer/timer_gio.h. The compatible names are ours, as no
+# device tree describes these devices.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 ColdFire timer driver
+supplier 1
+contact 2
+name 3
+shortname mcftimer
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_gio 0x101
+
+meta 1 udi_bridge
+meta 2 udi_gio
+
+parent_bind_ops 1 0 1 1	# platform bus: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_gio provider: one child
+
+message 101 ColdFire programmable interrupt timer (PIT)
+device 101 1 bus_type string platform compatible string fsl,mcf5208-pit
+message 102 ColdFire general-purpose timer of the MCF5206
+device 102 1 bus_type string platform compatible string fsl,mcf5206-timer
+
+module udi_mcf_timer
+region 0
+
+source_files mcf_timer.c ../common/timer/timer_gio.h

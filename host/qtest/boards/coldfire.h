@@ -37,4 +37,22 @@ static const struct qt_device mcf5206_uart[] = {
 	MCF_UART("uart1", 0x10000140, MCF5206_CLOCK),
 	MCF_UART("uart2", 0x10000180, MCF5206_CLOCK),
 };
+
+/* The timers are not qdev devices, so there is no output to intercept. The host
+ * polls the pending bits of the interrupt controller. */
+#define MCF5208_PIT(NAME, BASE, BIT) {					\
+	.name = (NAME), .compatible = { "fsl,mcf5208-pit" },		\
+	.regs = { { .base = (BASE), .size = 0x4000, .widths = 2 } },	\
+	.irqs = { { .kind = QT_IRQ_REGISTER, .reg = 0xfc048004,		\
+		    .mask = 1u << (BIT), .order = QT_BIG } },		\
+	.attrs = { QT_U32("plat_clock_frequency", MCF5208_CLOCK) },	\
+}
+/* The 5206's pending register has 16 bits, and QEMU takes no wider access. */
+#define MCF5206_TIMER(NAME, BASE, ASSERTED) {				\
+	.name = (NAME), .compatible = { "fsl,mcf5206-timer" },		\
+	.regs = { { .base = (BASE), .size = 0x20, .widths = 3 } },	\
+	.irqs = { QT_ASSERTED(ASSERTED) },				\
+	.attrs = { QT_U32("plat_clock_frequency", MCF5206_CLOCK) },	\
+}
+#define MCF5206_PENDING(BIT)	(qt_read(0x1000003a, 2, QT_BIG) >> (BIT) & 1)
 #endif
