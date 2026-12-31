@@ -63,8 +63,16 @@ random text for it. Apple's real key is not in this tree and must not be added.
   wrong value for a fan can damage a machine.
 * QEMU's model has only the read command and six keys. The key with an index and
   the information about a key were tested only as commands that the SMC refuses.
-* The model answers at once. The wait for a slow SMC was tested only with a
-  command that never ends, not with one that is late.
+* The model answers at once. For a slow SMC the test makes it busy behind the
+  driver's back, for good or for 200 ms before the value. An SMC that is slow
+  between two bytes of a value was not tested.
+* Two steps follow what Linux says about real SMCs and make no difference to the
+  model: the second look for the busy flag before an argument, and the wait before
+  the look for a byte left over.
+* Linux drops bytes that follow a value. Here they are `UDI_STAT_DATA_OVERRUN`,
+  also for the revision at bind.
+* Linux tries for five seconds to set up an SMC that is not ready. This driver
+  tries once.
 * Untested: a controller that takes no input, more than 256 extra bytes, a failing
   register access, and errors other than an unknown command and a missing key.
 * An SMC that is not at I/O ports is not supported.

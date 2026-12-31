@@ -76,7 +76,7 @@
 #define L_COMMAND	2	/* write the byte in mem when input is open */
 #define L_ARGUMENT	3	/* the same for the data port and a busy SMC */
 #define L_DATA		4	/* fetch a byte */
-#define L_MORE		5	/* the same, but hardly wait */
+#define L_MORE		5	/* fetch one that should not be there */
 
 /* The result: a status, or a byte with this bit once the step is done. */
 #define DONE		0x100
@@ -133,17 +133,26 @@ static udi_pio_trans_t reg_list[] = {
 	WAIT_FOR(10, 11, ST_CLOSED, 0),
 	SEND(R_COMMAND),
 
+	/* A real SMC needs a second look for the busy flag once input is open,
+	 * even if the first one showed both. R0 counts the looks of both waits. */
 	LABEL(L_ARGUMENT),
 	LOAD(R0, SPINS),
-	WAIT_FOR(12, 13, ST_CLOSED | ST_BUSY, ST_BUSY),
+	WAIT_FOR(12, 13, ST_CLOSED, 0),
+	WAIT_FOR(16, 17, ST_CLOSED | ST_BUSY, ST_BUSY),
 	SEND(R_DATA),
 
+	/* The status may still be that of the last byte, so wait before the look.
+	 * A byte left over counts even if the SMC is no longer busy. */
 	LABEL(L_MORE),
-	LOAD(R0, 2),
-	BRANCH(14),
+	LOAD(R0, 1),
+	{ UDI_PIO_DELAY, 0, SPIN_US },
+	WAIT_FOR(18, 19, ST_READY, ST_READY),
+	BRANCH(20),
+
 	LABEL(L_DATA),
 	LOAD(R0, SPINS),
 	WAIT_FOR(14, 15, ST_READY | ST_BUSY, ST_READY | ST_BUSY),
+	LABEL(20),
 	IN(R1, R_DATA),
 	{ UDI_PIO_OR_IMM + R1, B2, DONE },
 	RETURN(R1)
