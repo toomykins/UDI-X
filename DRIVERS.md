@@ -1,13 +1,13 @@
 # UDI-X driver coverage
 
-This tree has **130 driver packages** and 13 additional property files.
-The public suite runs code from **120 packages**. The scope ranges from
+This tree has **131 driver packages** and 13 additional property files.
+The public suite runs code from **121 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
 | Public suite | Packages |
 |---|---:|
-| QEMU on three architectures | 54 |
+| QEMU on three architectures | 55 |
 | QEMU on x86-64 only | 11 |
 | QEMU on other architectures | 5 |
 | QEMU device model without a guest CPU (qtest) | 40 |
@@ -33,7 +33,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  101 packages. QEMU means an emulated device. Model means a synthetic
+  102 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -132,6 +132,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_igb`](drivers/udi_igb/udiprops.txt) · [notes](drivers/udi_igb/PROVENANCE.md)<br>Intel 82576 Gigabit Ethernet driver | **QEMU × 3** | QEMU frame exchange, filters and hang recovery | — | — |
 | [`udi_lan9118`](drivers/udi_lan9118/udiprops.txt) · [notes](drivers/udi_lan9118/PROVENANCE.md)<br>SMSC LAN9118 Ethernet driver | **QEMU qtest** | — | — | — |
 | [`udi_pcnet`](drivers/udi_pcnet/udiprops.txt) · [notes](drivers/udi_pcnet/PROVENANCE.md)<br>AMD PCnet-PCI Ethernet driver | **QEMU × 3** | QEMU raw frames both ways, filters, overrun, restarts | — | — |
+| [`udi_rocker`](drivers/udi_rocker/udiprops.txt) · [notes](drivers/udi_rocker/PROVENANCE.md)<br>Rocker switch driver | **QEMU × 3** | QEMU frames on several ports, filters, link, resets | — | — |
 | [`udi_rt2800`](drivers/udi_rt2800/udiprops.txt) · [notes](drivers/udi_rt2800/PROVENANCE.md)<br>Ralink RT2860 family wireless LAN driver | **Compile only** | Model TX/RX without radio | — | `udi_x_wlan` |
 | [`udi_rtl8139`](drivers/udi_rtl8139/udiprops.txt) · [notes](drivers/udi_rtl8139/PROVENANCE.md)<br>RealTek RTL8139 Fast Ethernet driver | **QEMU × 3** | QEMU ARP, ICMP and ring wrap | — | — |
 | [`udi_rtl8168`](drivers/udi_rtl8168/udiprops.txt) · [notes](drivers/udi_rtl8168/PROVENANCE.md)<br>Realtek RTL8168 Ethernet driver | **Linux mock** | Model frames and interrupts | RTL8168H MAC loopback | — |
@@ -152,7 +153,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_mxs_usbphy`](drivers/udi_mxs_usbphy/udiprops.txt) · [notes](drivers/udi_mxs_usbphy/PROVENANCE.md)<br>i.MX6 USB PHY driver | **QEMU qtest** | — | — | — |
 | [`udi_ohci`](drivers/udi_ohci/udiprops.txt) · [notes](drivers/udi_ohci/PROVENANCE.md)<br>OpenHCI USB host controller driver | **QEMU × 3** | QEMU Orange Pi interrupts and polling | — | `udi_usbhc` |
 | [`udi_uhci`](drivers/udi_uhci/udiprops.txt) · [notes](drivers/udi_uhci/PROVENANCE.md)<br>UHCI USB host controller driver | **QEMU × 3** | Model hub and replug | 901 USB storage path | `udi_usbhc` |
-| [`udi_uhid`](drivers/udi_uhid/udiprops.txt) · [notes](drivers/udi_uhid/PROVENANCE.md)<br>USB HID boot keyboard and mouse | **QEMU × 3** | Model keyboard and mouse | AC100 mouse wheel in both directions | `udi_usbdi`, `udi_x_input` |
+| [`udi_uhid`](drivers/udi_uhid/udiprops.txt) · [notes](drivers/udi_uhid/PROVENANCE.md)<br>USB HID keyboard, mouse and tablet | **QEMU × 3** | Model keyboard and mouse | AC100 mouse wheel in both directions | `udi_usbdi`, `udi_x_input` |
 | [`udi_umass`](drivers/udi_umass/udiprops.txt) · [notes](drivers/udi_umass/PROVENANCE.md)<br>USB mass storage (Bulk-Only Transport) | **QEMU × 3** | QEMU USB disk I/O | 901 USB stick and card reader reads | `udi_usbdi` |
 | [`udi_usbd`](drivers/udi_usbd/udiprops.txt) · [notes](drivers/udi_usbd/PROVENANCE.md)<br>USB bus driver | **QEMU × 3** | Model hub enumeration and detach | 901 USB storage and AC100 hub and device enumeration | `udi_usbhc`, `udi_usbdi` |
 | [`udi_uvc`](drivers/udi_uvc/udiprops.txt) · [notes](drivers/udi_uvc/PROVENANCE.md)<br>USB Video Class camera | **Compile only** | Model YUYV, MJPG and unplug | AC100 [Tegra profile](drivers/udi_uvc/tegra.txt), seven modes listed and 160×120 capture | `udi_usbdi`, `udi_x_video` |
@@ -283,6 +284,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`lsi53c8xx`](host/minikernel/groups/lsi53c8xx/README.md) | x86-64, RV64, AArch64 | `udi_lsi53c8xx` |
 | [`megasas`](host/minikernel/groups/megasas/README.md) | x86-64, RV64, AArch64 | `udi_megasas` |
 | [`mptsas`](host/minikernel/groups/mptsas/README.md) | x86-64, RV64, AArch64 | `udi_mptsas` |
+| [`ne2k`](host/minikernel/groups/ne2k/README.md) | x86-64, RV64, AArch64 | [`ne2000`](third_party/acess2/UDI/drivers/net_ne2000/udiprops.txt) |
 | [`parport`](host/minikernel/groups/parport/README.md) | x86-64 | `udi_parport` |
 | [`pc-testdev`](host/minikernel/groups/pc-testdev/README.md) | x86-64 | `udi_qtestdev` |
 | [`pcnet`](host/minikernel/groups/pcnet/README.md) | x86-64, RV64, AArch64 | `udi_pcnet` |
@@ -292,6 +294,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`pvpanic`](host/minikernel/groups/pvpanic/README.md) | x86-64, RV64, AArch64 | `udi_pvpanic` |
 | [`pvscsi`](host/minikernel/groups/pvscsi/README.md) | x86-64, RV64, AArch64 | `udi_pvscsi` |
 | [`qxl`](host/minikernel/groups/qxl/README.md) | x86-64 | `udi_qxl` |
+| [`rocker`](host/minikernel/groups/rocker/README.md) | x86-64, RV64, AArch64 | `udi_rocker` |
 | [`rtl8139`](host/minikernel/groups/rtl8139/README.md) | x86-64, RV64, AArch64 | `udi_rtl8139` |
 | [`sb16`](host/minikernel/groups/sb16/README.md) | x86-64 | `udi_sb16` |
 | [`smbus-pc`](host/minikernel/groups/smbus-pc/README.md) | x86-64 | `udi_i801` |
@@ -299,9 +302,11 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`sr`](host/minikernel/groups/sr/README.md) | x86-64, RV64, AArch64 | `udi_sr`, `udi_vioscsi` |
 | [`syscon-power`](host/minikernel/groups/syscon-power/README.md) | RV64 | `udi_syscon_power` |
 | [`testdevs`](host/minikernel/groups/testdevs/README.md) | x86-64, RV64, AArch64 | `udi_qtestdev` |
+| [`tulip`](host/minikernel/groups/tulip/README.md) | x86-64, RV64, AArch64 | [`shrkudi`](udiref-2001-09-30/driver/shrkudi/udiprops.txt) |
 | [`uart16550-multi`](host/minikernel/groups/uart16550-multi/README.md) | x86-64, RV64, AArch64 | `udi_uart16550` |
 | [`ufs`](host/minikernel/groups/ufs/README.md) | x86-64, RV64, AArch64 | `udi_ufs` |
 | [`uhci`](host/minikernel/groups/uhci/README.md) | x86-64, RV64, AArch64 | `udi_uhci` |
+| [`usb-hid`](host/minikernel/groups/usb-hid/README.md) | x86-64, RV64, AArch64 | `udi_uhid` |
 | [`vio9p`](host/minikernel/groups/vio9p/README.md) | x86-64, RV64, AArch64 | `udi_vio9p` |
 | [`viogpu-vga`](host/minikernel/groups/viogpu-vga/README.md) | x86-64, RV64 | `udi_viogpu` |
 | [`vioiommu`](host/minikernel/groups/vioiommu/README.md) | x86-64, AArch64 | `udi_vioiommu` |
@@ -401,6 +406,6 @@ establish support for the others.
 
 ## Additional NIC drivers
 
-The Linux mock also runs the reference [DEC 21143 driver](udiref-2001-09-30/driver/shrkudi/udiprops.txt) and [Acess2 NE2000](third_party/acess2/UDI/drivers/net_ne2000/udiprops.txt). These live outside `drivers/` and are counted separately.
+The Linux mock and drop-in groups also run the reference [DEC 21143 driver](udiref-2001-09-30/driver/shrkudi/udiprops.txt) and [Acess2 NE2000](third_party/acess2/UDI/drivers/net_ne2000/udiprops.txt). These live outside `drivers/` and are counted separately.
 
 Regenerate this page with `make inventory` after reviewing the test coverage.
