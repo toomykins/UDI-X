@@ -536,14 +536,15 @@ nodes(void)
 
 /* ---- the variant rebind ------------------------------------------------------------------ */
 
-/* Load a driver again, as mk_udi_start() does. The status of the bind. */
+/* Load a driver again, as mk_udi_start() does. The status of the bind. The
+ * image can have a giomap for each group. */
 static unsigned
 load(const char *name)
 {
 	const mk_module_t *m = mk_modules;
 	_OSDEP_DRIVER_T props;
 
-	while (udi_strcmp(m->name, name) != 0)
+	while (udi_strcmp(m->name, name) != 0 || !mk_word_in("viomem", m->groups))
 		m++;
 	props.sprops = udi_std_sprops_parse((char *)m->sprops, (int)m->sprops_len, NULL);
 	return _udi_MA_install_driver(_udi_MA_driver_load(m->name, (udi_init_t *)m->info, props));
