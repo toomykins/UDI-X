@@ -57,5 +57,6 @@ models leave out.
   IEEE 1588. ENET uses only the first of its rings on the i.MX7.
 * Clocks, pins, PHY supply and PHY reset are left to firmware.
 * Untested, as the models lack it or nothing uses it: the multicast hash,
-  promiscuous mode, `UDI_NIC_HW_RESET`, collisions, the cure for lost doorbells.
+  promiscuous mode, `UDI_NIC_HW_RESET`, real collisions (the test only reports
+  them in EIR), the cure for lost doorbells, DMA that is not coherent.
 * i.MX27, i.MX28, Vybrid, i.MX6SX, i.MX8 and MCF5272 are not matched.

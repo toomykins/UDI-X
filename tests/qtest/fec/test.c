@@ -167,7 +167,12 @@ static bool started_again(unsigned ms)
 
 static void errors(void)
 {
+	static const struct { uint32_t event; const char *name; } sending[] = {
+		{ (uint32_t)EV_UN, "an underrun" }, { (uint32_t)EV_LC, "a late collision" },
+		{ (uint32_t)EV_RL, "too many collisions" }
+	};
 	uint8_t f[NIC_MAX];
+	unsigned i;
 
 	set_reg(R_MRBR, OTHER_MRBR);
 	qt_inject("enet", 0, R_EIR, (uint32_t)(EV_RXF | EV_EBERR), 1);
@@ -176,13 +181,13 @@ static void errors(void)
 	nic_take(f, sizeof f, 20);		/* whether this one arrives is open */
 	qt_check(passes(410), "frames pass");
 
-	if (order == QT_BIG) {
+	for (i = 0; order == QT_BIG && i < sizeof sending / sizeof *sending; i++) {
 		set_reg(R_MRBR, OTHER_MRBR);
-		qt_inject("enet", 0, R_EIR, (uint32_t)(EV_RXF | EV_UN), 1);
-		nic_send("wire", mac, 100, 415);
-		qt_check(started_again(1000) && !qt_injections_left(), "started again after an underrun");
+		qt_inject("enet", 0, R_EIR, (uint32_t)EV_RXF | sending[i].event, 1);
+		nic_send("wire", mac, 100, 413 + i);
+		qt_check(started_again(1000) && !qt_injections_left(), "started again after %s", sending[i].name);
 		nic_take(f, sizeof f, 20);
-		qt_check(passes(416), "frames pass");
+		qt_check(passes(416 + 2 * i), "frames pass");
 	}
 
 	/* Something switches the controller off behind the driver's back. */
@@ -271,7 +276,6 @@ static void run_sabrelite(void)
 		return;
 	enet_registers();
 	traffic();
-	nic_flood("wire", mac, QUIRKS);
 	too_long();
 	errors();
 	silent_phy();
@@ -287,7 +291,6 @@ static void run_imx25(void)
 	qt_check(reg(R_ECR) == ECR_ETHEREN && reg(R_MIIGSK_CFGR) == GSK_RMII && reg(R_MIIGSK_ENR) & GSK_READY,
 		 "8-byte descriptors, RMII");
 	traffic();
-	nic_flood("wire", mac, QUIRKS);
 	too_long();
 	errors();
 	silent_phy();
@@ -295,6 +298,18 @@ static void run_imx25(void)
 	leave();
 	bind_again();
 }
+
+/* The floods of the i.MX models have cases of their own, as the model complains
+ * then and must not in the others. */
+static void flood(const struct qt_device *d)
+{
+	if (!begin(d, QT_LITTLE) || !nic_ready(mac))
+		return;
+	nic_flood("wire", mac, QUIRKS);
+	leave();
+}
+static void run_sabrelite_flood(void) { flood(&mx6_enet); }
+static void run_imx25_flood(void) { flood(&mx25_fec); }
 
 /* This model has no way to change the link. */
 static void run_mcf5208(void)
@@ -364,13 +379,17 @@ static void run_no_firmware(void)
 
 /* When descriptors become free, QEMU delivers the frames that wait without
  * asking, until the model refuses one and calls that a guest error. */
-#define FULL	.guest_errors = "\"Unexpected packet\": QEMU offers frames to a full ring during the flood"
+#define FULL	.guest_errors = "\"Unexpected packet\": QEMU offers frames to a full ring"
 
 const struct qt_case qt_cases[] = {
 	{ .name = "sabrelite", .board = &sabrelite, .devices = QT_DEVICES(&mx6_enet), .links = { "wire" },
-	  .args = QT_LIST(WIRE), .run = run_sabrelite, FULL },
+	  .args = QT_LIST(WIRE), .run = run_sabrelite },
+	{ .name = "sabrelite-flood", .board = &sabrelite, .devices = QT_DEVICES(&mx6_enet), .links = { "wire" },
+	  .args = QT_LIST(WIRE), .run = run_sabrelite_flood, FULL },
 	{ .name = "imx25", .board = &imx25_pdk, .devices = QT_DEVICES(&mx25_fec), .links = { "wire" },
-	  .args = QT_LIST(WIRE), .run = run_imx25, FULL },
+	  .args = QT_LIST(WIRE), .run = run_imx25 },
+	{ .name = "imx25-flood", .board = &imx25_pdk, .devices = QT_DEVICES(&mx25_fec), .links = { "wire" },
+	  .args = QT_LIST(WIRE), .run = run_imx25_flood, FULL },
 	{ .name = "mcf5208", .board = &mcf5208evb, .devices = QT_DEVICES(&mcf_fec), .links = { "wire" },
 	  .args = QT_LIST(WIRE), .run = run_mcf5208 },
 	{ .name = "imx6ul-enet1", .board = &mcimx6ul_evk, .devices = QT_DEVICES(&ul_enet1), .links = { "wire", "other" },
