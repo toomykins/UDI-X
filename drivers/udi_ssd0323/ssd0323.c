@@ -30,6 +30,7 @@
 #define HEIGHT		64
 #define MAX_HZ		4000000UL
 #define PART		512		/* bytes of pixels at once */
+#define MIN_TRANSFER	10		/* the commands of the setup */
 
 /* commands */
 #define COLUMNS		0x15	/* then the first and the last, in bytes */
@@ -93,10 +94,11 @@ send(rdata_t *rd, udi_gio_op_t op, udi_ubit32_t flags)
 	UDI_BUF_ALLOC(got_buf, UDI_GCB(rd->xfer), rd->bytes, rd->n, rd->path);
 }
 
+/* What comes after them has to be known before: the bus may answer at once. */
 static void
-send_commands(rdata_t *rd, const udi_ubit8_t *list, udi_ubit32_t n)
+send_commands(rdata_t *rd, int doing, const udi_ubit8_t *list, udi_ubit32_t n)
 {
-	rd->doing = COMMANDS;
+	rd->doing = doing;
 	udi_memcpy(rd->bytes, list, n);
 	rd->n = n;
 	send(rd, SPI_GIO_OP_XFER, 0);
@@ -135,7 +137,7 @@ ended(udi_gio_xfer_cb_t *cb, udi_status_t st)
 	cb->data_buf = NULL;
 	rd->xfer = cb;
 	if (rd->doing == LIMITS && !rd->usable) {
-		udi_debug_printf("udi_ssd0323: no pin for data or command\n");
+		udi_debug_printf("udi_ssd0323: the bus has no pin for data or command, or too short transfers\n");
 		bind_done(rd, UDI_STAT_CANNOT_BIND);
 	} else if (rd->doing == LIMITS)
 		oled_start(&rd->o, UDI_GCB(rd->parent));
@@ -178,7 +180,7 @@ oled_setup(void *rdata)
 		SHOW_MEMORY
 	};
 
-	send_commands(rdata, list, sizeof list);
+	send_commands(rdata, COMMANDS, list, sizeof list);
 }
 
 void
@@ -197,8 +199,7 @@ oled_draw(void *rdata)
 	list[3] = ROWS;
 	list[4] = (udi_ubit8_t)a->y;
 	list[5] = (udi_ubit8_t)(a->y + a->h - 1);
-	send_commands(rd, list, sizeof list);
-	rd->doing = PIXELS;
+	send_commands(rd, PIXELS, list, sizeof list);
 }
 
 void
@@ -206,7 +207,7 @@ oled_switch(void *rdata, udi_boolean_t on)
 {
 	static const udi_ubit8_t list[2] = { OFF, ON };
 
-	send_commands(rdata, &list[on ? 1 : 0], 1);
+	send_commands(rdata, COMMANDS, &list[on ? 1 : 0], 1);
 }
 
 /* ---- bind, in the order of the functions ------------------------------------------------ */
@@ -252,7 +253,7 @@ got_limits(rdata_t *rd, udi_buf_t *buf, udi_status_t st)
 		flags = (udi_ubit32_t)b[3] << 24 | (udi_ubit32_t)b[2] << 16 |
 			(udi_ubit32_t)b[1] << 8 | b[0];
 	}
-	rd->usable = (flags & SPI_GIO_DATA) != 0;
+	rd->usable = (flags & SPI_GIO_DATA) != 0 && rd->max >= MIN_TRANSFER;
 }
 
 static void
