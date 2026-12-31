@@ -1978,6 +1978,14 @@ rx_buf_done(udi_cb_t *gcb, udi_buf_t *new_buf)
 		idle_check(rd);
 		return;
 	}
+	if (!rd->enabled) {
+		/* disabled under the copy: keep the cb for the next enable */
+		cb->chain = rd->rx_head;
+		if (rd->rx_head == NULL)
+			rd->rx_tail = cb;
+		rd->rx_head = cb;
+		return;
+	}
 	rd->rx_packets++;
 	if (rd->rx_cb_gen == rd->rx_gen)
 		rx_recycle(rd);
