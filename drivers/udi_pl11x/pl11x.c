@@ -48,7 +48,7 @@
 #define REGSET_SYS_CLCD	1
 
 #define INTR_CBS	4
-#define EVENT_CBS	2		/* vertical blanks with the client */
+#define EVENT_CBS	2		/* events with the client */
 #define QUEUE		8		/* requests accepted at once */
 #define MODES		3
 
@@ -195,7 +195,7 @@ typedef struct rdata {
 	udi_boolean_t	child_bound;
 	udi_x_display_bind_cb_t *child_unbind;
 
-	/* vertical blank events */
+	/* events */
 	udi_x_display_event_cb_t *event[EVENT_CBS];
 	udi_ubit8_t	n_events;		/* here */
 	udi_ubit8_t	n_event_cbs;		/* in all */
@@ -207,11 +207,13 @@ typedef struct rdata {
 	udi_ubit8_t	pm_op;
 	udi_boolean_t	pm_busy;		/* also while it unbinds */
 	udi_boolean_t	suspended;
+	udi_boolean_t	state_lost;		/* the client does not know yet */
 
 	udi_ubit32_t	n_intr, n_polled;
 } rdata_t;
 
 static void kick(rdata_t *rd);
+static void tell_state_lost(rdata_t *rd);
 
 /* ---- engine ----------------------------------------------------------------------- */
 
@@ -814,6 +816,7 @@ modeset_lit(rdata_t *rd, udi_status_t st)
 
 	if (st == UDI_OK) {
 		rd->lit = TRUE;
+		rd->state_lost = FALSE;
 		cb->pitch = rd->pitch;
 		cb->pipe = 0;
 	}
@@ -828,7 +831,7 @@ modeset_dark(rdata_t *rd, udi_status_t st)
 
 	rd->lit = rd->dpms_off = FALSE;
 	if (cb->flags & UDI_X_DISPLAY_MODESET_OFF) {
-		rd->vblank_on = FALSE;
+		rd->vblank_on = rd->state_lost = FALSE;
 		served(rd, st);
 		return;
 	}
@@ -1062,8 +1065,11 @@ pm_done(rdata_t *rd, udi_status_t st)
 	rd->pm_busy = FALSE;
 	if (rd->pm_op == UDI_DMGMT_RESUME) {
 		rd->suspended = FALSE;
-		if (st != UDI_OK)		/* the client has to set a mode */
+		if (st != UDI_OK) {		/* the client has to set a mode */
 			rd->lit = FALSE;
+			rd->state_lost = TRUE;
+			tell_state_lost(rd);
+		}
 	}
 	udi_devmgmt_ack(cb, 0, st);
 	kick(rd);
@@ -1146,27 +1152,45 @@ kick(rdata_t *rd)
 /* ---- interrupts ---------------------------------------------------------------------------------------------- */
 
 static void
-vblank(rdata_t *rd)
+send_event(rdata_t *rd, udi_ubit8_t kind, udi_ubit8_t status, udi_ubit8_t flags)
 {
-	udi_x_display_event_cb_t *ev;
+	udi_x_display_event_cb_t *ev = rd->event[--rd->n_events];
 
-	if (!rd->vblank_on)
-		return;
-	if (++rd->frame_lo == 0)
-		rd->frame_hi++;
-	if (rd->n_events == 0 || rd->child_unbind != NULL)
-		return;				/* the next one shows the gap */
-	ev = rd->event[--rd->n_events];
-	ev->kind = UDI_X_DISPLAY_EV_VBLANK;
+	ev->kind = kind;
 	ev->connector = 0;
-	ev->status = 0;
-	ev->flags = 0;
+	ev->status = status;
+	ev->flags = flags;
 	ev->frame_lo = rd->frame_lo;
 	ev->frame_hi = rd->frame_hi;
 	ev->time.sec = ev->time.nsec = 0;	/* unknown */
 	ev->time_flags = UDI_X_DISPLAY_TIME_ESTIMATED;
 	ev->stamp = rd->stamp;
 	udi_x_display_event_ind(ev);
+}
+
+/* A resume has failed. If the client has all the events, it hears of it when it
+ * returns one. */
+static void
+tell_state_lost(rdata_t *rd)
+{
+	if (!rd->state_lost || rd->n_event_cbs < EVENT_CBS ||
+	    rd->child_unbind != NULL || rd->n_events == 0)
+		return;
+	rd->state_lost = FALSE;
+	send_event(rd, UDI_X_DISPLAY_EV_HOTPLUG, UDI_X_DISPLAY_STATUS_UNKNOWN,
+		   UDI_X_DISPLAY_EVF_STATE_LOST);
+}
+
+static void
+vblank(rdata_t *rd)
+{
+	if (!rd->vblank_on)
+		return;
+	if (++rd->frame_lo == 0)
+		rd->frame_hi++;
+	if (rd->n_events == 0 || rd->child_unbind != NULL)
+		return;				/* the next one shows the gap */
+	send_event(rd, UDI_X_DISPLAY_EV_VBLANK, 0, 0);
 }
 
 static void
@@ -1213,6 +1237,7 @@ got_event(udi_cb_t *gcb, udi_cb_t *new_cb)
 		udi_cb_alloc(got_event, gcb, CB_DISP_EVENT, gcb->channel);
 		return;
 	}
+	rd->state_lost = FALSE;			/* not this client's */
 	cb->max_req = QUEUE;
 	cb->n_ind = EVENT_CBS;
 	cb->instance_flags = 0;
@@ -1318,6 +1343,8 @@ disp_event_res(udi_x_display_event_cb_t *cb)
 	rd->event[rd->n_events++] = cb;
 	if (rd->child_unbind != NULL)
 		kick(rd);
+	else
+		tell_state_lost(rd);
 }
 
 /* ---- bind ----------------------------------------------------------------------------------------------------------- */

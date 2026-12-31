@@ -20,9 +20,12 @@ It compares the registers with values worked out by hand from the manuals.
 * The order of the power sequence, display off and on, suspend and resume with lost
   registers.
 * Errors: a bus error, a lost interrupt, and a controller without frames in a flip, a modeset and
-  a resume. Each time the driver works again afterwards.
+  a resume. Each time the driver works again afterwards. A client learns that a resume
+  has lost its mode, also one that keeps all events at first.
 * Unbind with a flip under way, three behind it and events with the client. Bind again over
   a picture of the firmware, which stays until the first modeset.
+* A client that leaves with its events on: the picture stays and the interrupts end. One that
+  leaves during a resume.
 * `vexpress-a9` flips on both controllers at once. `polled` has no interrupt. `refused` has
   no clock, a clock that is too slow, too few registers, and a UART.
 

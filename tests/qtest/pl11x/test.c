@@ -593,6 +593,7 @@ static void power(const struct mode *m)
 /* A controller that fails. */
 static void errors(const struct mode *m)
 {
+	const struct qt_display_events *e = qt_display_events(unit);
 	uint32_t page = m->w * m->h * 4;
 	uint64_t start;
 	unsigned st;
@@ -638,9 +639,27 @@ static void errors(const struct mode *m)
 	st = qt_display_power(unit, 1);
 	qt_check(st == UDI_STAT_HW_PROBLEM && !active(), "a resume without a frame fails (0x%x)", st);
 	expect_dark("after the failed resume");
+	qt_check(e->other == 1 && e->other_kind == UDI_X_DISPLAY_EV_HOTPLUG &&
+		 e->other_flags == UDI_X_DISPLAY_EVF_STATE_LOST, "the client hears that its mode is lost");
 	qt_inject(lcd()->name, 0, RIS, 0, 0);
 	qt_hold_interrupts(false);
 	qt_check(modeset(m, XRGB, 0) == UDI_OK, "a modeset helps");
+
+	/* Again, with a client that has all events and hears of it when it returns one. */
+	qt_check(ctrl(UDI_X_DISPLAY_CTRL_VBLANK_ON, 0) == UDI_OK, "events on");
+	qt_display_hold(unit, 1);
+	qt_run(4 * FRAME);
+	qt_check(qt_display_power(unit, 0) == UDI_OK, "suspend");
+	qt_inject(lcd()->name, 0, RIS, 0, ~0u);
+	qt_hold_interrupts(true);
+	st = qt_display_power(unit, 1);
+	qt_check(st == UDI_STAT_HW_PROBLEM && e->other == 1, "a failed resume without an event to tell it");
+	qt_display_hold(unit, 0);
+	qt_check(QT_WAIT(e->other == 2, 10) && e->other_flags == UDI_X_DISPLAY_EVF_STATE_LOST, "it is told later");
+	qt_inject(lcd()->name, 0, RIS, 0, 0);
+	qt_hold_interrupts(false);
+	qt_check(modeset(m, XRGB, 0) == UDI_OK && ctrl(UDI_X_DISPLAY_CTRL_VBLANK_OFF, 0) == UDI_OK && e->other == 2,
+		 "once, and a modeset helps");
 }
 
 /* Unbind with a flip that waits for its frame, more behind it, and events that

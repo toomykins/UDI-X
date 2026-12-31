@@ -35,6 +35,7 @@ struct qt_display_events {
 	unsigned long vblanks;
 	unsigned long gaps;		/* frame numbers that did not follow */
 	unsigned long other;		/* anything but a vertical blank */
+	unsigned other_kind, other_flags;	/* of the last such */
 	unsigned frame, stamp, flags;	/* of the last one */
 };
 

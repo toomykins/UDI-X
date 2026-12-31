@@ -49,7 +49,9 @@ refuses anything but these two parts by Arm.
 - The panel's signals start 20 ms before its power and end 20 ms after it.
 - A client's unbind leaves the picture on. The driver's own unbind switches the controller off
   before it frees the memory, but only if it shows that memory: a picture of the firmware stays.
-- SUSPEND switches the display off and RESUME programs it again. Requests wait in between.
+- SUSPEND switches the display off and RESUME programs it again. Requests wait in between. If
+  the controller does not run again, the resume fails and the client gets an event with
+  `UDI_X_DISPLAY_EVF_STATE_LOST`.
 
 ## Tested
 
@@ -65,6 +67,8 @@ the checks. The driver compiles without warnings for the targets of `tests/frees
   underflow, and has no caches. Bus errors and missing frames were injected.
 - A bus error is noticed during a modeset or flip only. At any other time the picture stops
   until the next one.
+- Red and blue at 32 bits on a real Versatile. The driver sets the PL110's BGR bit, as the manual
+  has it and as QEMU does it. Linux leaves the bit clear there for both orders of the colours.
 - One TFT panel or converter: no passive or dual panels, no palette, no use of the PL111's
   hardware cursor.
 - The connector's type and state are unknown. There is no EDID, although some boards have

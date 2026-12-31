@@ -258,9 +258,11 @@ static void event_ind(udi_x_display_event_cb_t *cb)
 	struct unit *u = ((region_t *)UDI_GCB(cb)->context)->u;
 	struct qt_display_events *e = &u->events;
 
-	if (cb->kind != UDI_X_DISPLAY_EV_VBLANK || cb->connector != 0)
+	if (cb->kind != UDI_X_DISPLAY_EV_VBLANK || cb->connector != 0) {
 		e->other++;
-	else {
+		e->other_kind = cb->kind;
+		e->other_flags = cb->flags;
+	} else {
 		if (e->vblanks++ && cb->frame_lo != e->frame + 1)
 			e->gaps++;
 		e->frame = cb->frame_lo;
