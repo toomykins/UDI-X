@@ -57,6 +57,7 @@ def selection(full):
         "host/minikernel/partition_image.py", "host/minikernel/run_display.py",
         "host/minikernel/run_qmp.py", "host/minikernel/run_serial.py",
         "host/minikernel/sparse_image.py", "host/minikernel/drive_group.py",
+        "host/minikernel/uefi_image.py",
         "host/minikernel/groups.awk", "host/minikernel/rules.awk", "host/minikernel/run-group.sh",
     }
     folders = ["host/minikernel", f"{REF}/pub_include", f"{REF}/env/common",

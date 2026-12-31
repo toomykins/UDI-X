@@ -116,6 +116,27 @@ find_fb(const struct mb_info *mbi)
 	fb->blue = colour(c + 4);
 }
 #else
+#ifdef __aarch64__
+#include "fbinfo.h"
+static void
+find_fb(void)
+{
+	const fbinfo_t *i = (const fbinfo_t *)FBINFO_AT;
+
+	if (i->magic != FBINFO_MAGIC)
+		return;
+	boot_fb.base = i->base;
+	boot_fb.size = i->size;
+	boot_fb.width = i->width;
+	boot_fb.height = i->height;
+	boot_fb.stride = i->stride;
+	boot_fb.bpp = i->bpp;
+	boot_fb.red = i->red;
+	boot_fb.green = i->green;
+	boot_fb.blue = i->blue;
+}
+#endif
+
 int
 mk_boot_word(const char *name, char *buf, unsigned long size)
 {
@@ -144,6 +165,8 @@ kmain(mk_uptr boot_info)		/* multiboot information or device tree */
 	pc = strlen(option) == 5 && !memcmp(option, "mk=pc", 5);
 	mk_standalone = mk_boot_word("group", 0, 0) >= 0;
 	find_fb(mbi);
+#elif defined(__aarch64__)
+	find_fb();
 #endif
 	mk_console_init();
 #ifdef MK_VIRT
