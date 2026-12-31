@@ -82,8 +82,11 @@ static const struct { unsigned short reg; unsigned val; } defaults[] = {
 	{0x1380, 0x2400ca}, {0x1404, 0x13}, {0x1408, 0x13f}, {0x140c, 0x8003},
 	/* one kind of traffic: AIFS 3, windows 15 to 1023 */
 	{0x1300, 0xa4300}, {0x1304, 0xa4300}, {0x1308, 0xa4300}, {0x130c, 0xa4300},
-	{0x214, 0x2273}, {0x218, 0x2344}, {0x21c, 0x34aa},
-	{0x220, 0}, {0x224, 0x300060}
+	/* The same for the scheduler, 4 bits for each queue. Here queue 2, which
+	 * sends, has what if_run.c gives to queue 0, its best effort queue, and
+	 * no TXOP. The others are as there. */
+	{0x214, 0x2373}, {0x218, 0x2444}, {0x21c, 0x3aaa},
+	{0x220, 0}, {0x224, 0x300000}
 };
 
 /* Rates 0 to 4 of the board's calibrated power table go to 1314 on. */

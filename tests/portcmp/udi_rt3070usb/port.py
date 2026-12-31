@@ -202,14 +202,14 @@ INTENDED = [
      "key": "registers", "original": r"-|R REG 170c\.12( fails)?", "ported": r"-|R REG 1718\.4( fails)?"},
     {"name": "number of a sent frame", "rank": 3, "why": "What 1718 names the frame by. The original leaves it 0 and gets no reports.",
      "key": r"frame \d+ number", "original": "no", "ported": "yes"},
-    {"name": "values of the queue", "rank": 4,
-     "why": "TO FIX. Both leave 0214 to 0224 at values where queue 0 is best effort and queue 2 video. The original sends on queue "
-            "0. The port sends on queue 2 and sets only 1308 to best effort, so its frames have the priority of video.",
-     "key": r"REG 130[048c]", "original": "-", "ported": "000a4300"},
-    {"name": "endpoint", "rank": 4,
+    {"name": "queue", "rank": 4,
      "why": "The original sends best effort on the first bulk OUT endpoint, which is queue 0. The port takes the third, as Linux "
-            "does.",
+            "does. It gives queue 2 the values that the original has for queue 0, in 0214 to 0224 and in 1308.",
+     "check": "0438 and the counters of 1700 to 1714: whether frames wait in the chip when the link goes",
      "key": r"frame \d+ endpoint", "original": "1", "ported": "3"},
+    {"name": "values of the queue", "rank": 4, "why": "see above. The original leaves 1300 to 130c alone as long as there is no WMM.",
+     "key": r"REG (130[048c]|021[48c]|0224)", "original": "-|00002273|00002344|000034aa|00300060",
+     "ported": "000a4300|00002373|00002444|00003aaa|00300000"},
     {"name": "antenna", "rank": 5,
      "why": "The original selects the main antenna of a device with one chain, by command 73 and in 0228. The port leaves it as it "
             "is. Not changed without the adapter: it decides what is radiated.",
