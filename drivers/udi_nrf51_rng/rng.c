@@ -87,15 +87,16 @@ static udi_pio_trans_t reg_list[] = {
 #define HAVE_BYTE	0x100
 #define NO_BYTE		0x200
 
-/* The flag goes first: a value that comes after that sets it again. */
+/* The value goes first. If another comes before the flag is cleared, that one is
+ * lost. In the other order it would be delivered twice. */
 static udi_pio_trans_t intr_list[] = {
 	IMM(R0, UDI_INTR_NO_EVENT), IMM(R1, 0),
 	{ UDI_PIO_STORE + UDI_PIO_SCRATCH + R1, UDI_PIO_1BYTE, R0 },
 	ENDI(0),
 	LABEL(1), LABEL(2), LABEL(3),
 	IN(R0, VALRDY), ADDI(R0, 0xFFFF), SKIPZ(R0), BR(9),
-	OUTI(VALRDY, 0),
-	IN(R0, VALUE), MOV(R1, R0), SHR(R1, 8), SKIPZ(R1), ENDI(NO_BYTE),
+	IN(R0, VALUE), OUTI(VALRDY, 0),
+	MOV(R1, R0), SHR(R1, 8), SKIPZ(R1), ENDI(NO_BYTE),
 	ORI(R0, HAVE_BYTE),
 	{ UDI_PIO_END, B2, R0 },
 	LABEL(9),

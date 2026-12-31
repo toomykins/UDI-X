@@ -69,6 +69,26 @@ static uint8_t twister_next(void)
 
 /* ---- the tests ---------------------------------------------------------- */
 
+/* A value may come between any two accesses. If the flag is cleared before VALUE
+ * is read, that value sets it again and is delivered twice. */
+static bool cleared;
+static unsigned late;
+static void watch(uint32_t offset, uint8_t *bytes, unsigned width, bool write)
+{
+	uint32_t v;
+
+	memcpy(&v, bytes, sizeof v);
+	(void)width;
+	if (offset == VALRDY)
+		cleared = write ? !v : cleared && !v;
+	else if (offset == VALUE)
+		late += cleared;
+}
+const struct qt_device rng_watched = {
+	.name = "rng", .compatible = { "nordic,nrf-rng" }, .irqs = NRF51_IRQ(NRF51_RNG),
+	.regs = { { .base = NRF51_RNG, .size = 0x1000, .widths = 4, .extra = watch } },
+};
+
 #define MOST	3000
 static uint8_t sequence[40000];
 static unsigned used;		/* bytes of it that are gone */
@@ -143,6 +163,7 @@ void rng_run(void)
 	}
 	r = get(out, 0, 10);
 	qt_check(r.status == UDI_OK, "a READ of nothing ends at once");
+	qt_check(!late, "%u values were read after their flag was cleared", late);
 	qt_run(25000);
 	qt_check(stopped(), "the generator stops when nobody wants more");
 	r = get(out, 8, 100);
