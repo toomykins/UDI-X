@@ -245,7 +245,7 @@ returns, the guest has 30 seconds to finish.
 
 | | |
 |---|---|
-| `guest.wait_for(regex, timeout=30)` | The next console line that matches completely, as a match object. A `FAIL:` or `PANIC:` line before it raises |
+| `guest.wait_for(regex, timeout=30)` | The next console line that matches completely, as a match object. The time counts from the guest's last output. A `FAIL:` or `PANIC:` line before it raises |
 | `guest.request(regex)` | The same for the text of an `mk_host()` call |
 | `guest.answer(text="")` | Answers it. The guest waits until then |
 | `guest.command(name, **args)` | A QMP command, such as `guest.command("device_add", driver="usb-mouse", id="m")`. Write `_` for `-` in argument names |

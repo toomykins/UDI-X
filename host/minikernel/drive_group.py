@@ -74,9 +74,15 @@ class Guest:
     # ---- the guest's console ----
 
     def wait_for(self, regex, timeout=30):
-        """The match for the next complete console line that matches fully."""
-        end = time.monotonic() + timeout
+        """The match for the next complete console line that matches fully.
+
+        The time counts from the guest's last output. On a busy host, booting
+        alone can take longer. run-group.sh limits the whole run.
+        """
+        size, end = len(self.text), time.monotonic() + timeout
         while True:
+            if len(self.text) != size:
+                size, end = len(self.text), time.monotonic() + timeout
             exited = self.vm.poll() is not None
             if exited:
                 self.reader.join(5)
