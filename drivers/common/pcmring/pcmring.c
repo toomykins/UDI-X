@@ -406,11 +406,15 @@ finish(pcmring_t *r)
 	case PCMRING_STOP:
 		stop_tick(r);
 		r->look = FALSE;
+		if (r->status != UDI_OK)
+			r->at = PCMRING_LOST;		/* it was not read */
 		if (!st->failed)
 			service(r, st);
 		st->running = FALSE;
 		break;
 	case PCMRING_LOOK:
+		if (r->status != UDI_OK)
+			r->at = PCMRING_LOST;
 		service(r, st);
 		if (r->ticked)
 			watch_interrupts(r);
