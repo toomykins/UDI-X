@@ -100,9 +100,9 @@
 #define CAN_T_STATE		0	/* CAN_STATE_* */
 #define CAN_T_RX_ERRORS		4	/* the controller's error counters */
 #define CAN_T_TX_ERRORS		8
-#define CAN_T_RECEIVED		12	/* frames that passed the filter */
+#define CAN_T_RECEIVED		12	/* passed the filter and were kept */
 #define CAN_T_SENT		16
-#define CAN_T_DROPPED		20	/* received, but the driver was full */
+#define CAN_T_DROPPED		20	/* passed it, but the driver was full */
 #define CAN_T_OVERRUNS		24	/* times the controller was full */
 #define CAN_T_TIMEOUTS		28	/* frames given up */
 #define CAN_STATUS_SIZE		32
