@@ -53,6 +53,7 @@ static void
 start(adb_rdata_t *rd)
 {
 	rd->at = 1;
+	rd->sent = FALSE;
 	rd->state = SENDING;
 	adb_wait(rd, T_ANSWER);
 	adb_step(rd, TREQ, ACR_SR_OUT, rd->out[0], TIP, 0, 0);
@@ -172,12 +173,20 @@ received(adb_rdata_t *rd)
 		adb_input(rd, p[2], p + 3, rd->n_in - 3);
 		mine = FALSE;
 	} else {
-		mine = rd->req.op != REQ_NONE && rd->n_in >= 2 &&
+		mine = rd->req.op != REQ_NONE && rd->sent && rd->n_in >= 2 &&
 			(p[0] == P_ERROR || p[0] == rd->out[0]);
 	}
 	if (!mine) {
-		if (rd->req.op != REQ_NONE)
-			start(rd);	/* it came in between */
+		if (rd->req.op == REQ_NONE)
+			return;
+		/* It came in between. Cuda must not get a request twice, as
+		 * the second reply would be taken for that to the next one. */
+		if (rd->sent) {
+			rd->state = WAITING;
+			adb_wait(rd, T_ANSWER);
+		} else {
+			start(rd);
+		}
 		return;
 	}
 	if (p[0] == P_ERROR && rd->req.op != REQ_POLL_ON) {
@@ -258,8 +267,10 @@ event(adb_rdata_t *rd, unsigned b, unsigned sr)
 			end_transfer(rd, WAITING);
 		else if (rd->at < rd->n_out)
 			next_byte(rd, b, rd->out[rd->at++]);
-		else
+		else {
+			rd->sent = TRUE;
 			end_transfer(rd, WAITING);
+		}
 		return;
 	case READING:
 		/* Cuda asked for this transfer just before it began. What the
@@ -269,7 +280,9 @@ event(adb_rdata_t *rd, unsigned b, unsigned sr)
 		if (rd->n_in < N_PACKET)
 			rd->in[rd->n_in] = (udi_ubit8_t)sr;
 		if (++rd->n_in > 255) {
+			/* It never ends. The lines are those of a transfer. */
 			rd->state = IDLE;
+			rd->resync = rd->retry = TRUE;
 			adb_complete(rd, UDI_STAT_HW_PROBLEM);
 		} else if (b & TREQ) {
 			end_transfer(rd, READ_END);	/* it was the last */
@@ -283,7 +296,7 @@ event(adb_rdata_t *rd, unsigned b, unsigned sr)
 		if (rd->n_in > N_PACKET)
 			rd->n_in = N_PACKET;
 		received(rd);
-		if (rd->state == IDLE && !(b & TREQ))
+		if ((rd->state == IDLE || rd->state == WAITING) && !(b & TREQ))
 			start_reading(rd);	/* there is more */
 		return;
 	default:

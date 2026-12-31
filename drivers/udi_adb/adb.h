@@ -294,7 +294,7 @@ struct adb_rdata {
 	int		n_in, want;
 	udi_boolean_t	attention;	/* PMU: it has a message */
 	udi_boolean_t	asked;		/* PMU: also without its interrupt */
-	udi_boolean_t	sent;		/* the ADB command, after older messages */
+	udi_boolean_t	sent;		/* Cuda: the request, PMU: the ADB command */
 	int		looks, messages; /* PMU: how many in a row */
 	udi_boolean_t	no_bus;		/* there is no ADB on this one */
 	udi_boolean_t	timed_out;	/* Quadra: no device answers */
