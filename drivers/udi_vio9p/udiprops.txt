@@ -29,6 +29,9 @@ message 101 virtio 9P transport (transitional)
 message 102 virtio 9P transport
 device 101 1 bus_type string pci pci_vendor_id ubit32 0x1af4 pci_device_id ubit32 0x1009
 device 102 1 bus_type string pci pci_vendor_id ubit32 0x1af4 pci_device_id ubit32 0x1049
+# A virtio-MMIO slot, on a bus that gives its DeviceID as virtio_device_id (DRAFT).
+message 201 virtio 9P transport (virtio-mmio)
+device 201 1 bus_type string platform compatible string virtio,mmio virtio_device_id ubit32 9
 
 module udi_vio9p
 region 0

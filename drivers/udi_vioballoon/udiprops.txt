@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 the UDI-X port authors.
 #
-# The traditional virtio memory balloon over virtio-PCI, a udi_gio provider
-# with three custom operations (balloon_gio.h). It shares drivers/virtio with
-# the other virtio drivers. PROVENANCE.md says why virtio-mmio is not listed.
+# The traditional virtio memory balloon over virtio-PCI or virtio-MMIO, a
+# udi_gio provider with three custom operations (balloon_gio.h). It shares
+# drivers/virtio with the other virtio drivers.
 properties_version 0x101
 message 1 UDI-X
 message 2 https://github.com/toomykins/udi-x
@@ -30,6 +30,9 @@ message 101 virtio memory balloon (transitional)
 message 102 virtio memory balloon
 device 101 1 bus_type string pci pci_vendor_id ubit32 0x1af4 pci_device_id ubit32 0x1002
 device 102 1 bus_type string pci pci_vendor_id ubit32 0x1af4 pci_device_id ubit32 0x1045
+# A virtio-MMIO slot, on a bus that gives its DeviceID as virtio_device_id (DRAFT).
+message 201 virtio memory balloon (virtio-mmio)
+device 201 1 bus_type string platform compatible string virtio,mmio virtio_device_id ubit32 5
 
 module udi_vioballoon
 region 0

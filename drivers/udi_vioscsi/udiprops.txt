@@ -2,8 +2,8 @@
 # Copyright (c) 2026 the UDI-X port authors.
 #
 # drivers/udi_vioscsi: UDI driver for the virtio SCSI host device over
-# virtio-PCI, a udi_scsi host adapter.  Read-only, target 0 LUN 0, one
-# command at a time (see vioscsi.c).  Written from the OASIS VIRTIO 1.2
+# virtio-PCI or virtio-MMIO, a udi_scsi host adapter.  Read-only, target 0
+# LUN 0, one command at a time (see vioscsi.c).  Written from the OASIS VIRTIO 1.2
 # specification; shares drivers/virtio with the other virtio drivers.
 properties_version 0x101
 message 1 UDI-X
@@ -31,6 +31,9 @@ message 101 virtio SCSI host device (transitional)
 message 102 virtio SCSI host device
 device 101 1 bus_type string pci pci_vendor_id ubit32 0x1af4 pci_device_id ubit32 0x1004
 device 102 1 bus_type string pci pci_vendor_id ubit32 0x1af4 pci_device_id ubit32 0x1048
+# A virtio-MMIO slot, on a bus that gives its DeviceID as virtio_device_id (DRAFT).
+message 201 virtio SCSI host device (virtio-mmio)
+device 201 1 bus_type string platform compatible string virtio,mmio virtio_device_id ubit32 8
 
 module udi_vioscsi
 region 0

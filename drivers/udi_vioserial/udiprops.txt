@@ -2,8 +2,8 @@
 # Copyright (c) 2026 the UDI-X port authors.
 #
 # drivers/udi_vioserial: UDI driver for the virtio console device over
-# virtio-PCI, a udi_x_serial provider with a child for each port (8 at
-# most, no line settings).  Written from the OASIS VIRTIO 1.2
+# virtio-PCI or virtio-MMIO, a udi_x_serial provider with a child for each
+# port (8 at most, no line settings).  Written from the OASIS VIRTIO 1.2
 # specification; shares drivers/virtio with the other virtio drivers.
 properties_version 0x101
 message 1 UDI-X
@@ -31,6 +31,9 @@ message 101 virtio console device (transitional)
 message 102 virtio console device
 device 101 1 bus_type string pci pci_vendor_id ubit32 0x1af4 pci_device_id ubit32 0x1003
 device 102 1 bus_type string pci pci_vendor_id ubit32 0x1af4 pci_device_id ubit32 0x1043
+# A virtio-MMIO slot, on a bus that gives its DeviceID as virtio_device_id (DRAFT).
+message 201 virtio console device (virtio-mmio)
+device 201 1 bus_type string platform compatible string virtio,mmio virtio_device_id ubit32 3
 
 module udi_vioserial
 region 0

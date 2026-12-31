@@ -912,14 +912,23 @@ vc_cfg_got(vio_dev_t *v, udi_status_t st)
 	vio_pages_alloc(v, rd->slot[0].pg, VC_NPAGE, vc_pages_got);
 }
 
+/* Bytes of device configuration that are mapped. */
+static udi_ubit32_t
+cfg_size(vio_dev_t *v)
+{
+	if (v->devcfg == UDI_NULL_PIO_HANDLE)
+		return 0;
+	return v->transport == VIO_T_PCI ? v->cap[VIRTIO_PCI_CAP_DEVICE_CFG].len :
+	       v->mmio_size - VIRTIO_MMIO_CONFIG;
+}
+
 static void
 vc_start(vio_dev_t *v)
 {
 	/* The device decides how large the queues and its configuration are. */
 	if (v->vq[VC_VQ_DATA].size < VC_NSLOT * VC_DATA_DESC ||
 	    v->vq[VC_VQ_CTL].size < VC_CTL_DESC ||
-	    v->devcfg == UDI_NULL_PIO_HANDLE ||
-	    v->cap[VIRTIO_PCI_CAP_DEVICE_CFG].len < VC_CFG_SIZE) {
+	    cfg_size(v) < VC_CFG_SIZE) {
 		udi_debug_printf("udi_viocrypto: queues of %u and %u entries, "
 				 "%u bytes of configuration: too small\n",
 				 (unsigned)v->vq[VC_VQ_DATA].size,

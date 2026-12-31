@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 the UDI-X port authors.
 #
-# The virtio crypto device over virtio-PCI, a udi_gio provider with custom
-# operations (viocrypto_gio.h). Shares drivers/virtio.
+# The virtio crypto device over virtio-PCI or virtio-MMIO, a udi_gio provider
+# with custom operations (viocrypto_gio.h). Shares drivers/virtio.
 properties_version 0x101
 message 1 UDI-X
 message 2 https://github.com/toomykins/udi-x
@@ -28,6 +28,9 @@ child_bind_ops 2 0 2	# udi_gio provider: one child
 # No transitional ID: VIRTIO 1.2 defines the type for modern devices only.
 message 101 virtio crypto device
 device 101 1 bus_type string pci pci_vendor_id ubit32 0x1af4 pci_device_id ubit32 0x1054
+# A virtio-MMIO slot, on a bus that gives its DeviceID as virtio_device_id (DRAFT).
+message 201 virtio crypto device (virtio-mmio)
+device 201 1 bus_type string platform compatible string virtio,mmio virtio_device_id ubit32 20
 
 module udi_viocrypto
 region 0

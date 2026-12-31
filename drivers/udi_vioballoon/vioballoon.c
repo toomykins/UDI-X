@@ -701,11 +701,20 @@ got_own_pages(vio_dev_t *v, udi_status_t st)
 	udi_buf_path_alloc(got_path, v->d_gcb);
 }
 
+/* Bytes of device configuration that are mapped. */
+static udi_ubit32_t
+cfg_size(vio_dev_t *v)
+{
+	if (v->devcfg == UDI_NULL_PIO_HANDLE)
+		return 0;
+	return v->transport == VIO_T_PCI ? v->cap[VIRTIO_PCI_CAP_DEVICE_CFG].len :
+	       v->mmio_size - VIRTIO_MMIO_CONFIG;
+}
+
 static void
 vb_start(vio_dev_t *v)
 {
-	if (v->devcfg == UDI_NULL_PIO_HANDLE ||
-	    v->cap[VIRTIO_PCI_CAP_DEVICE_CFG].len < VB_CFG_SIZE) {
+	if (cfg_size(v) < VB_CFG_SIZE) {
 		udi_debug_printf("vioballoon: no device configuration\n");
 		vio_start_done(v, UDI_STAT_NOT_UNDERSTOOD);
 		return;

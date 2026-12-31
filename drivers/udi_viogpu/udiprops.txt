@@ -29,6 +29,9 @@ child_bind_ops 2 0 2	# udi_x_display provider: one child
 # No transitional device: 0x1040 + device type 16.
 message 101 virtio GPU
 device 101 1 bus_type string pci pci_vendor_id ubit32 0x1af4 pci_device_id ubit32 0x1050
+# A virtio-MMIO slot, on a bus that gives its DeviceID as virtio_device_id (DRAFT).
+message 201 virtio GPU (virtio-mmio)
+device 201 1 bus_type string platform compatible string virtio,mmio virtio_device_id ubit32 16
 
 module udi_viogpu
 region 0
