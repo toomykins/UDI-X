@@ -33,19 +33,19 @@ nine checks:
 * The host asks for four blocks while ten are plugged. The guest cannot plug
   more. It unplugs all, and the usable part shrinks.
 * The driver unbinds while the device has one request and two more wait. All
-  three are terminated, no memory of the driver is left, and the two blocks
-  in use are intact.
+  three are terminated, and the two blocks in use are intact. The heap shrinks
+  by at least the size of the driver's DMA pages. Only `rebind` finds any leak.
 
 | Boot | What |
 |---|---|
 | `nodes` | Two devices on two NUMA nodes with `dynamic-memslots=on`. QEMU then has the memory of a device in the address space only while a block of it is plugged, and `drive.py` checks that from outside |
-| `rebind` | The driver is unloaded and loaded twice while four blocks are plugged. They are intact, and the new driver can unplug them |
+| `rebind` | The driver is unloaded and loaded twice while four blocks are plugged, each time with one request in the device and one waiting. The blocks are intact, no memory is lost, and the new driver can unplug them. The client alone is also replaced twice, with requests under way |
 | `odd` | Devices that QEMU does not have. The memory of an `ivshmem-plain` device stands in for the registers, and the test writes the configuration and the answers |
 | `dead` | Bus mastering is switched off, so the device never answers. The driver gives up after 30 seconds, refuses more requests and unbinds. On x86-64 also `unplugged-inaccessible=off` |
 
-The `odd` boot refuses nine impossible configurations. A device with blocks of
-8 GiB then shows the 64-bit arithmetic, impossible answers, an answer after the
-timeout and a broken queue. It has no interrupts.
+The `odd` boot refuses nine impossible configurations without losing memory. A
+device with blocks of 8 GiB then shows the 64-bit arithmetic, impossible
+answers, an answer after the timeout and a broken queue. It has no interrupts.
 
 `odd` and `dead` run in virtual time (`-icount`), so 30 seconds pass quickly.
 `drive.py` has no part in them.

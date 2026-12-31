@@ -185,7 +185,8 @@ def rebind(guest, devices, trace):
     guest.passed("4 blocks are intact without a driver")
     resize(guest, devices, 0, 0)
     guest.request("empty")
-    trace.check(device, [("unplug", 4, 1), ("plug", 0, 1), "unplug all"])
+    trace.check(device, [("unplug", 4, 1), ("plug", 0, 1), ("plug", 10, 1),
+                         ("plug", 12, 1), "unplug all"])
     device.size(0, "empty")
     guest.answer()
 

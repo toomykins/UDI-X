@@ -68,5 +68,4 @@ driver's header.
 * INTx only.
 * At most 65535 blocks in one request, as in the device's own format.
 * Untested: removal of the device, a device that asks for a reset by an
-  interrupt, failed allocations, a new client on a driver that stays bound,
-  and big-endian CPUs.
+  interrupt, failed allocations, and big-endian CPUs.

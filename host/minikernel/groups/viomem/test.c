@@ -37,6 +37,14 @@ typedef struct {
 static state_t now;			/* from state() */
 static mk_u8 *mem;			/* the first device's range */
 
+/* The driver is gone. Has it freed at least its DMA pages, the queue's and
+ * that for requests, on each device? The variant rebind compares exactly. */
+static int
+freed(int units)
+{
+	return mk_udi_heap_used() + (unsigned long)units * 2 * 4096 <= heap_before;
+}
+
 static int
 variant_is(const char *name)
 {
@@ -491,7 +499,7 @@ unbind(void)
 	if (!answers("unbind", 3, want, 0) || !mk_host("unbound", 0, 0) ||
 	    !intact("after unbind", 0, 2))
 		return 0;
-	if (mk_bound(DRIVER) || mk_bound("giomap") || mk_udi_heap_used() > heap_before)
+	if (mk_bound(DRIVER) || mk_bound("giomap") || !freed(1))
 		return mk_fail("memory unbind: %d bound, heap %lu -> %lu", mk_bound(DRIVER),
 			       heap_before, mk_udi_heap_used());
 	return mk_pass("memory unbound during 3 requests, plugged blocks are intact");
@@ -520,7 +528,7 @@ nodes(void)
 		return 0;
 	mk_pass("memory of two devices unplugged");
 	if (!mk_unbind(DRIVER, MS) || mk_bound(DRIVER) != 1 || mk_gio_units() != 1 ||
-	    !mk_unbind(DRIVER, MS) || mk_bound(DRIVER) || mk_udi_heap_used() > heap_before)
+	    !mk_unbind(DRIVER, MS) || mk_bound(DRIVER) || !freed(2))
 		return mk_fail("memory unbind: %d bound, heap %lu -> %lu", mk_bound(DRIVER),
 			       heap_before, mk_udi_heap_used());
 	return mk_pass("memory: both devices unbound");
@@ -528,14 +536,14 @@ nodes(void)
 
 /* ---- the variant rebind ------------------------------------------------------------------ */
 
-/* Load the driver again, as mk_udi_start() does. The status of the bind. */
+/* Load a driver again, as mk_udi_start() does. The status of the bind. */
 static unsigned
-load(void)
+load(const char *name)
 {
 	const mk_module_t *m = mk_modules;
 	_OSDEP_DRIVER_T props;
 
-	while (udi_strcmp(m->name, DRIVER) != 0)
+	while (udi_strcmp(m->name, name) != 0)
 		m++;
 	props.sprops = udi_std_sprops_parse((char *)m->sprops, (int)m->sprops_len, NULL);
 	return _udi_MA_install_driver(_udi_MA_driver_load(m->name, (udi_init_t *)m->info, props));
@@ -543,21 +551,74 @@ load(void)
 
 static int unit_here(void) { return mk_gio_units() == 1; }
 
+/* The client leaves while the device has its request and another one waits. The
+ * driver stays, and the next client must not see the old answer. */
+static int
+new_client(void)
+{
+	static const unsigned want[2] = { UDI_STAT_TERMINATED, UDI_STAT_TERMINATED };
+	static mk_u8 b[2][8];
+	unsigned long heap[2];
+	unsigned k, i;
+
+	for (k = 0; k < 2; k++) {
+		intx(0);
+		for (i = 0; i < 2; i++) {
+			put(b[i], 10 + 2 * k + i, 4);
+			put(b[i] + 4, 1, 4);
+			if (mk_gio_start(0, (int)i, VIOMEM_OP_PLUG, 0, b[i], 8) != 0)
+				return mk_fail("memory: request %u not sent", i);
+		}
+		while (mk_udi_poll())
+			;
+		_udi_MA_destroy_driver_by_name("giomap");
+		if (mk_gio_units() || mk_bound(DRIVER) != 1 || !answers("old client", 2, want, 0))
+			return mk_fail("memory: the client has not left");
+		if (load("giomap") != UDI_OK || !mk_wait(unit_here, MS))
+			return mk_fail("memory: no new client");
+		/* The first request was executed, the second was not. */
+		if (!query(0, 10 + 2 * k, 2, VIOMEM_MIXED) ||
+		    !expect(0, "with a new client", usable_for(8), 5 + k, 8))
+			return 0;
+		intx(1);
+		mk_udi_run(20);			/* the interrupt that was held back */
+		heap[k] = mk_udi_heap_used();
+	}
+	if (heap[0] != heap[1])
+		return mk_fail("memory with new clients: heap %lu -> %lu", heap[0], heap[1]);
+	return mk_pass("memory: a new client replaces one with requests, twice");
+}
+
 /* The device keeps the blocks and their contents. */
 static int
 rebind(void)
 {
+	static const unsigned want[2] = { UDI_STAT_TERMINATED, UDI_STAT_TERMINATED };
+	static mk_u8 b[2][8];
 	unsigned long heap[2];
-	int k;
+	int k, i;
 
 	if (!resize(0, 8) || !plug(4, 4) || !map())
 		return 0;
 	fill(4, 4);
 	for (k = 0; k < 2; k++) {
+		/* One request is in the device and one waits. */
+		intx(0);
+		for (i = 0; i < 2; i++) {
+			put(b[i], 4, 4);
+			put(b[i] + 4, 4, 4);
+			if (mk_gio_start(0, i, VIOMEM_OP_QUERY, 0, b[i], 8) != 0)
+				return mk_fail("memory: query %d not sent", i);
+		}
+		while (mk_udi_poll())
+			;
 		_udi_MA_destroy_driver_by_name(DRIVER);
+		intx(1);
+		if (!answers("unloaded", 2, want, 0))
+			return 0;
 		if (mk_gio_units() || mk_bound(DRIVER) || !mk_host("unloaded", 0, 0))
 			return mk_fail("memory: not unloaded");
-		if (load() != UDI_OK || !mk_wait(unit_here, MS))
+		if (load(DRIVER) != UDI_OK || !mk_wait(unit_here, MS))
 			return mk_fail("memory: not bound again");
 		if (!expect(0, "bound again", usable_for(8), 4, 8) ||
 		    !query(0, 4, 4, VIOMEM_PLUGGED) || !query(0, 0, 4, VIOMEM_UNPLUGGED) ||
@@ -569,7 +630,7 @@ rebind(void)
 		return mk_fail("memory bound again: heap %lu -> %lu", heap[0], heap[1]);
 	mk_pass("memory bound again, twice, with 4 blocks plugged");
 	if (!unplug(4, 1) || !plug(0, 1) || !expect(0, "after a new bind", usable_for(8), 4, 8) ||
-	    !resize(0, 0) || !change(0, VIOMEM_OP_UNPLUG_ALL, 0, 0, UDI_OK) ||
+	    !new_client() || !resize(0, 0) || !change(0, VIOMEM_OP_UNPLUG_ALL, 0, 0, UDI_OK) ||
 	    !expect(0, "given back", 0, 0, 0) || !mk_host("empty", 0, 0))
 		return 0;
 	return mk_pass("memory: a new driver can unplug what the old one left");
@@ -614,7 +675,7 @@ load_fake(void)
 	unsigned st;
 
 	d->bar[4].base = ram->bar[2].base;
-	st = load();
+	st = load(DRIVER);
 	d->bar[4].base = base;
 	mk_udi_run(10);
 	return st;
@@ -635,6 +696,7 @@ impossible(void)
 		{ 2 * M, top, 6 * M, UDI_STAT_CANNOT_BIND },
 		{ 4096, 0, 1UL << 44, UDI_STAT_NOT_SUPPORTED }		/* 2^32 blocks */
 	};
+	unsigned long heap = 0;
 	unsigned k, st;
 
 	for (k = 0; k < sizeof odd / sizeof odd[0]; k++) {
@@ -646,6 +708,11 @@ impossible(void)
 		if ((fake32(20) & 0xFF) != 0)	/* device_status */
 			return mk_fail("memory: odd device %u left in state %x", k,
 				       fake32(20) & 0xFF);
+		if (k == 0)
+			heap = mk_udi_heap_used();
+		else if (mk_udi_heap_used() != heap)
+			return mk_fail("memory: odd device %u: heap %lu -> %lu", k, heap,
+				       mk_udi_heap_used());
 	}
 	return mk_pass("memory: %u impossible devices refused", k);
 }
@@ -793,7 +860,7 @@ dead(void)
 	start = mk_ticks;
 	st = mk_gio(0, UDI_GIO_OP_READ, 0, b[0], 4, MS);
 	if (st != UDI_STAT_HW_PROBLEM || !mk_unbind(DRIVER, MS) || mk_bound(DRIVER) ||
-	    mk_ticks - start > 2000 || mk_udi_heap_used() > heap_before)
+	    mk_ticks - start > 2000 || !freed(1))
 		return mk_fail("memory after the timeout: status %x, %d bound", st,
 			       mk_bound(DRIVER));
 	return mk_pass("memory refuses more requests and unbinds");

@@ -10,7 +10,7 @@ case $VARIANT in
   nodes) SIZE=512M PASSES=4
     # Without a plugged block, the memory is not even in the address space.
     OPTS=block-size=4M,dynamic-memslots=on,node=1 ;;
-  rebind) PASSES=3 ;;
+  rebind) PASSES=4 ;;
   odd) PASSES=5 ;;
   dead) PASSES=3
     OPTS=block-size=1M,requested-size=16M
@@ -61,7 +61,8 @@ verify() {
     # It cannot know about the third block, whose answer it has not seen.
     want "^viomem: released after [0-9]+ requests, 2 blocks stay plugged\$" "plugged blocks at unbind" ;;
   nodes) count "^viomem: released after [0-9]+ requests, 0 blocks stay plugged\$" 2 "empty devices at unbind" ;;
-  rebind) count "^viomem: 4 blocks plugged, 8 requested\$" 2 "plugged blocks found at bind" ;;
+  rebind) count "^viomem: unbind with a request in the device\$" 2 "unbinds during a request"
+    count "^viomem: 4 blocks plugged, 8 requested\$" 2 "plugged blocks found at bind" ;;
   esac
   if [ "$VARIANT" = dead ]; then
     want "^viomem: 0 blocks plugged, 16 requested\$" "size requested before the start"
