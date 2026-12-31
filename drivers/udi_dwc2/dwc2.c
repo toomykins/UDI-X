@@ -1343,9 +1343,13 @@ svc_done(dw_rdata_t *rd, udi_status_t st)
 	udi_ubit32_t hcint[DW_MAXCH], tsiz[DW_MAXCH], got = 0;
 
 	if (st != UDI_OK) {
-		udi_debug_printf("dwc2: service script failed (%d)\n", (int)st);
+		/* the registers cannot be reached: trying again without end
+		 * would not help */
+		udi_debug_printf("dwc2: service script failed (%d); dead\n",
+				 (int)st);
 		rd->job = J_NONE;
-		rd->want_c = TRUE;
+		rd->dead = TRUE;
+		hc_gone(rd);
 		eng_next(rd);
 		return;
 	}
@@ -1434,13 +1438,28 @@ svc_done(dw_rdata_t *rd, udi_status_t st)
 	}
 }
 
-/* the controller is gone: every transfer ends, waiting ABORT/CLOSEs go */
+/* answer the port requests that have not begun */
+static void
+portq_flush(dw_rdata_t *rd, udi_status_t st)
+{
+	while (rd->pq_n > 0) {
+		udi_usbhc_port_cb_t *pcb = rd->portq[rd->pq_head];
+
+		rd->pq_head = (udi_ubit8_t)((rd->pq_head + 1) % DW_NPORTQ);
+		rd->pq_n--;
+		pcb->status = pcb->change = 0;
+		udi_usbhc_port_ack(pcb, st);
+	}
+}
+
+/* the controller is gone: every request ends, waiting ABORT/CLOSEs go */
 static void
 hc_gone(dw_rdata_t *rd)
 {
 	udi_ubit8_t ci, ei;
 
 	rd->deferring = TRUE;
+	portq_flush(rd, UDI_STAT_HW_PROBLEM);
 	for (ci = 0; ci < rd->nch; ci++) {
 		dw_chan_t *c = &rd->ch[ci];
 
@@ -1924,19 +1943,12 @@ dw_hc_unbind_req(udi_usbhc_bind_cb_t *cb)
 
 	rd->bound = FALSE;
 	rd->unbind_cb = cb;
+	portq_flush(rd, UDI_STAT_TERMINATED);	/* before the unbind's ack */
 	for (i = 0; i < DW_NEP; i++)
 		if (rd->ep[i].state != EP_FREE) {
 			rd->ep[i].state = EP_CLOSING;
 			(void)ep_abort_all(rd, i, UDI_USB_ABORTED);
 		}
-	while (rd->pq_n > 0) {
-		udi_usbhc_port_cb_t *pcb = rd->portq[rd->pq_head];
-
-		rd->pq_head = (udi_ubit8_t)((rd->pq_head + 1) % DW_NPORTQ);
-		rd->pq_n--;
-		pcb->status = pcb->change = 0;
-		udi_usbhc_port_ack(pcb, UDI_STAT_TERMINATED);
-	}
 	rd->pchange = 0;
 	unbind_continue(rd);
 }
@@ -2359,14 +2371,7 @@ dw_devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t mgmt_op, udi_ubit8_t parent_id)
 		udi_timer_cancel(rd->tick_gcb);
 	rd->attached = FALSE;
 	rd->dmgmt_cb = cb;
-	while (rd->pq_n > 0) {
-		udi_usbhc_port_cb_t *pcb = rd->portq[rd->pq_head];
-
-		rd->pq_head = (udi_ubit8_t)((rd->pq_head + 1) % DW_NPORTQ);
-		rd->pq_n--;
-		pcb->status = pcb->change = 0;
-		udi_usbhc_port_ack(pcb, UDI_STAT_TERMINATED);
-	}
+	portq_flush(rd, UDI_STAT_TERMINATED);
 	rd->bound = FALSE;
 	rd->td = TD_STOP;
 	if (rd->hc_running) {
