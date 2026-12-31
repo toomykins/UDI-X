@@ -80,9 +80,9 @@ def main(path, fault=None):
         del w.frames[w.pos + 9999]
     w.noise("full volume", 1, 30001)
 
-    # The muted segment has 20001 frames of signal, all of them silent here.
+    # The muted segment, noise and all, is 24 periods of silence here.
     gap = w.silence()
-    if gap < 20001:
+    if gap < 24 * PERIOD:
         die(f"muted: only {gap} silent frames")
     print(f"wave: muted: {gap} silent frames")
     w.noise("attenuated", 3, 20001, scale=(200, 88))

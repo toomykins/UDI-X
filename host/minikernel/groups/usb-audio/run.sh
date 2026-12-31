@@ -4,22 +4,26 @@
 # The sound card plays into a WAV file. No host sound device is opened.
 case $MACHINE in virt*) BUS=pcie.0 ;; *) BUS=pci.0 ;; esac
 WAV=$RUN/usb.wav PACKETS=$RUN/usb.pcap
-HC=qemu-xhci SOUND=
+HC=qemu-xhci SOUND= SECOND=
 case $VARIANT in
 uhci) HC=piix3-usb-uhci ;;
 ohci) HC=pci-ohci ;;
+pair) SECOND="-audiodev none,id=snd2 -device usb-audio,bus=hc.0,audiodev=snd2" ;;
 multi) SOUND=,multi=on,pcap=$PACKETS ;;
 esac
 DEV="-audiodev wav,id=snd,path=$WAV,out.frequency=48000,out.channels=2,out.format=s16"
 DEV="$DEV -device $HC,id=hc,bus=$BUS,addr=5.0"
-if [ "$VARIANT" = unplug ]; then
-  DRIVE=drive.py
-else
+case $VARIANT in unplug|cards) DRIVE=drive.py ;; esac
+if [ -z "$DRIVE" ]; then
   # One clock for guest and sound card, or a pause of the host would leave the
   # sound card without samples.
   OPTIONS="$OPTIONS -icount shift=3,sleep=off"
 fi
-DEV="$DEV -device usb-audio,id=sound,bus=hc.0,audiodev=snd$SOUND"
+if [ "$VARIANT" = cards ]; then
+  DEV="$DEV -chardev socket,id=card,path=card,server=on,wait=off -device usb-redir,bus=hc.0,chardev=card"
+else
+  DEV="$DEV -device usb-audio,id=sound,bus=hc.0,audiodev=snd$SOUND $SECOND"
+fi
 
 prepare() { rm -f "$WAV" "$PACKETS"; }
 
@@ -39,6 +43,20 @@ verify() {
     want "^udi_uaudio: bind failed: no isochronous transfers on this host controller\$" \
       "reason for the refusal"
     result 1
+    return
+  fi
+  if [ "$VARIANT" = cards ]; then
+    want "^udi_uaudio: 1209:0001, 3 formats, up to 8 channels, 2 controls\$" "driver report"
+    want "^udi_uaudio: no volume range\$" "refused volume"
+    want "^udi_uaudio: bind failed: " "broken card that is refused"
+    result 9
+    return
+  fi
+  if [ "$VARIANT" = pair ]; then
+    bindings udi_uaudio 2
+    bindings audiomap 1
+    count "^udi_uaudio: unbound\$" 2 "driver unbinds"
+    result 4
     return
   fi
   bindings udi_uaudio 1

@@ -588,6 +588,239 @@ unplug(void)
 		(void)unbind();
 }
 
+/* Two cards. The client serves one function and refuses the other after the
+ * driver has bound it: that channel closes without an unbind request. */
+static int
+both(void)
+{
+	return mk_bound("udi_uaudio") == 2 && present();
+}
+
+static void
+pair(void)
+{
+	int i;
+
+	if (mk_bound("audiomap") != 1) {
+		mk_fail("usb-audio pair: %d clients", mk_bound("audiomap"));
+		return;
+	}
+	if (!function(2) || !close_check(2))
+		return;
+	for (i = 1; i >= 0; i--)
+		if (!mk_unbind("udi_uaudio", TIMEOUT) || mk_bound("udi_uaudio") != i) {
+			mk_fail("usb-audio pair: %d drivers left", mk_bound("udi_uaudio"));
+			return;
+		} else
+			mk_pass("usb-audio pair: %d cards left", i);
+}
+
+/* ---- cards that QEMU does not have --------------------------------------- */
+
+/* redir_card.py is the sound card behind usb-redir: another path of units, S24,
+ * a choice of rates, and requests that fail. The host checks what arrives. */
+#define S24_3		2		/* UDI_X_AUDIO_FMT_S24_3 */
+#define NOISE		11000U		/* frames of signal in a stream */
+#define BROKEN		40		/* cards with damaged descriptors */
+
+/* mk_host() with a formatted request. */
+static int __attribute__((format(printf, 1, 2)))
+host(const char *fmt, ...)
+{
+	char text[48];
+	__builtin_va_list ap;
+
+	__builtin_va_start(ap, fmt);
+	mk_vsnprintf(text, sizeof text, fmt, ap);
+	__builtin_va_end(ap);
+	return mk_host(text, 0, 0);
+}
+
+static int
+pull(void)
+{
+	return mk_host("unplug", 0, 0) &&
+	       (mk_wait(gone, TIMEOUT) || mk_fail("usb-audio cards: still bound"));
+}
+
+static int
+card_controls(void)
+{
+	/* in the order of the path */
+	enum { CARD_MUTE, CARD_VOLUME };
+	unsigned endpoints = 0, controls = 0;
+	struct mk_audio_endpoint e;
+	struct mk_audio_control v, m;
+
+	if (!mk_audio_ready(&endpoints, &controls) || endpoints != 1 || controls != 2 ||
+	    finish(mk_audio_endpoint(0, &e)) != MK_AUDIO_OK ||
+	    e.formats != (1U << MK_AUDIO_S16 | 1U << S24_3) ||
+	    e.rates != (0x80000000U | MK_AUDIO_RATE_44100 | MK_AUDIO_RATE_48000) ||
+	    e.channels_min != 2 || e.channels_max != 8)
+		return mk_fail("usb-audio cards: %u controls, formats %x, rates %x, %u to %u "
+			       "channels", controls, e.formats, e.rates, e.channels_min,
+			       e.channels_max);
+	if (finish(mk_audio_control(MK_AUDIO_INFO, CARD_VOLUME, &v)) != MK_AUDIO_OK ||
+	    v.usage != MK_AUDIO_VOLUME || v.values != 1 || v.min != -12800 || v.max != 0 ||
+	    v.step != 256 ||
+	    finish(mk_audio_control(MK_AUDIO_INFO, CARD_MUTE, &m)) != MK_AUDIO_OK ||
+	    m.usage != MK_AUDIO_MUTE || m.values != 2)
+		return mk_fail("usb-audio cards: volume of %u values from %d to %d by %d, mute "
+			       "of %u", v.values, v.min, v.max, v.step, m.values);
+	return set_control(CARD_VOLUME, -1000, 0, -1024, 0) &&
+	       set_control(CARD_MUTE, 1, 0, 1, 0) && mk_host("controls", 0, 0) &&
+	       mk_pass("usb-audio cards: one volume for all channels, a mute for each");
+}
+
+/* All buffers at once, so the client cannot be late. lose: a packet that the
+ * card reports as lost. */
+static int
+card_play(unsigned alt, unsigned fmt, unsigned channels, unsigned rate, unsigned seed,
+	  unsigned lose)
+{
+	unsigned sample = fmt == S24_3 ? 3 : 2, i, f, c, gaps = 0, faults = mk_audio_faults();
+	struct mk_audio_stream st = format(channels);
+	struct mk_audio_ack a;
+	mk_u8 *p;
+	int v;
+
+	st.format = fmt;
+	st.rate = rate;
+	if ((lose && !host("lose %u", lose)) || !stream_op(MK_AUDIO_OPEN, &st))
+		return 0;
+	for (i = 0; i < MK_AUDIO_BUFFERS; i++) {
+		for (p = pcm[i], f = i * PERIOD; f < (i + 1) * PERIOD; f++)
+			for (c = 0; c < channels; c++) {
+				v = f < NOISE ? noise(seed, f, c) : 0;
+				if (sample == 3 && v != 0)
+					*p++ = (mk_u8)(f * 5 + c);
+				else if (sample == 3)
+					*p++ = 0;
+				*p++ = (mk_u8)v;
+				*p++ = (mk_u8)((unsigned)v >> 8);
+			}
+		if (mk_audio_play(st.stream, i, pcm[i], PERIOD * channels * sample, 0) != 0)
+			return mk_fail("usb-audio cards: buffer %u not accepted", i);
+	}
+	if (!stream_op(MK_AUDIO_START, &st) || !stream_op(MK_AUDIO_DRAIN, &st))
+		return 0;
+	for (i = 0; mk_audio_returned(&a); i++) {
+		if (a.tag != i || a.status != MK_AUDIO_OK || a.frames != PERIOD)
+			return mk_fail("usb-audio cards: buffer %u: tag %u status %d, %u frames",
+				       i, a.tag, a.status, a.frames);
+		gaps += a.discontinuity;
+	}
+	if (i != MK_AUDIO_BUFFERS ||
+	    (lose && (st.xruns == 0 || gaps == 0 || mk_audio_faults() == faults)))
+		return mk_fail("usb-audio cards: %u buffers, %u xruns, %u gaps", i, st.xruns,
+			       gaps);
+	return stream_op(MK_AUDIO_CLOSE, &st) &&
+	       host("played %u %u %u %u %u", alt, rate, channels, sample, seed) &&
+	       mk_pass("usb-audio cards: %u Hz, %u channels of %u bits%s", rate,
+		       channels, 8 * sample, lose ? ", with a packet lost" : "");
+}
+
+/* Whatever a damaged card offers may be tried. */
+static void
+poke(void)
+{
+	struct mk_audio_stream st = format(2);
+	struct mk_audio_control c = { .value = { 0, 0 } };
+	struct mk_audio_endpoint e;
+	struct mk_audio_ack a;
+	unsigned i;
+
+	(void)finish(mk_audio_endpoint(0, &e));
+	for (i = 0; i < 2; i++)
+		(void)finish(mk_audio_control(MK_AUDIO_SET, i, &c));
+	memset(pcm, 0, sizeof pcm);
+	if (finish(mk_audio_stream(MK_AUDIO_OPEN, &st)) != MK_AUDIO_OK)
+		return;
+	for (i = 0; i < 3; i++)
+		(void)mk_audio_play(st.stream, i, pcm[i], PERIOD * 4, 0);
+	(void)finish(mk_audio_stream(MK_AUDIO_START, &st));
+	mk_udi_run(20);
+	(void)finish(mk_audio_stream(MK_AUDIO_CLOSE, &st));
+	while (mk_audio_returned(&a))
+		;
+}
+
+static void
+cards(void)
+{
+	struct mk_audio_stream st = format(2);
+	enum mk_audio_status status;
+	unsigned i, a, b = 0, n = 0;
+	unsigned long heap;
+
+	if (!mk_host("card studio", 0, 0) || !mk_wait(present, TIMEOUT)) {
+		mk_fail("usb-audio cards: not bound");
+		return;
+	}
+	mk_udi_report();
+	if (!card_controls())
+		return;
+	/* rates and channels belong to one alternate setting each */
+	st.format = S24_3;
+	st.rate = 32000;
+	if (!refused("S24 at 32000 Hz", st, MK_AUDIO_UNSUPPORTED))
+		return;
+	st = format(1);
+	if (!refused("an asynchronous endpoint", st, MK_AUDIO_UNSUPPORTED))
+		return;
+	/* the card stalls this one */
+	st = format(2);
+	st.rate = 22050;
+	status = finish(mk_audio_stream(MK_AUDIO_OPEN, &st));
+	if (status == MK_AUDIO_OK || status == MK_AUDIO_UNSUPPORTED || !mk_host("closed", 0, 0)) {
+		mk_fail("usb-audio cards: a rate that the card refuses: status %d", status);
+		return;
+	}
+	mk_pass("usb-audio cards: refused rates");
+	if (!card_play(1, S24_3, 2, 44100, 10, 0) ||
+	    !card_play(3, MK_AUDIO_S16, 2, 11025, 11, 0) ||
+	    !card_play(3, MK_AUDIO_S16, 2, 48000, 12, 100) ||
+	    !card_play(4, MK_AUDIO_S16, 8, 48000, 14, 0) || !pull())
+		return;
+	heap = mk_udi_heap_used();
+	if (!mk_host("card novolume", 0, 0) || !mk_wait(present, TIMEOUT) ||
+	    !mk_audio_ready(&a, &b) || b != 1) {
+		mk_fail("usb-audio cards: without a volume range: %u controls", b);
+		return;
+	}
+	mk_pass("usb-audio cards: no volume if its range cannot be read");
+	if (!pull())
+		return;
+	for (i = 0; i < BROKEN; i++) {
+		if (!host("broken %u", i))
+			return;
+		mk_udi_run(100);
+		if (present()) {
+			n++;
+			poke();
+		}
+		if (!pull())
+			return;
+	}
+	if (n == 0 || n == BROKEN) {
+		mk_fail("usb-audio cards: %u of %u damaged cards bound", n, BROKEN);
+		return;
+	}
+	mk_udi_run(100);
+	if (mk_udi_heap_used() > heap + 4096) {
+		mk_fail("usb-audio cards: heap %lu -> %lu", heap, mk_udi_heap_used());
+		return;
+	}
+	if (!mk_host("card studio", 0, 0) || !mk_wait(present, TIMEOUT)) {
+		mk_fail("usb-audio cards: not bound after the damaged ones");
+		return;
+	}
+	mk_pass("usb-audio cards: %u of %u damaged cards bound, and a sound one after them", n,
+		BROKEN);
+	if (card_play(1, S24_3, 2, 48000, 13, 0))
+		(void)mk_host("end", 0, 0);
+}
+
 static int
 absent(void)
 {
@@ -601,9 +834,19 @@ test(void)
 	const struct segment *s = multi ? many : stereo;
 	unsigned i, a, b, n = multi ? sizeof many / sizeof many[0] : sizeof stereo / sizeof stereo[0];
 
+	if (variant("cards")) {
+		cards();
+		return;
+	}
 	if (!variant("ohci") && !mk_wait(present, TIMEOUT))
 		mk_fail("usb-audio: not bound");
+	if (variant("pair") && !mk_wait(both, TIMEOUT))
+		mk_fail("usb-audio: not two of them");
 	mk_udi_report();
+	if (variant("pair")) {
+		pair();
+		return;
+	}
 	if (variant("ohci")) {
 		/* no isochronous transfers in the host controller driver */
 		(void)mk_wait(absent, 200);
@@ -637,7 +880,7 @@ test(void)
 static void
 setup(void)
 {
-	if (!variant("unplug"))
+	if (!variant("unplug") && !variant("cards"))
 		mk_idle_poll();
 }
 

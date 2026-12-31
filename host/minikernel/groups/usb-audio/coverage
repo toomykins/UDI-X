@@ -1,6 +1,6 @@
 # The format is in ../README.md.
 archs     x86_64 rv64 arm64
-variants  uhci ohci multi unplug
+variants  uhci ohci multi unplug pair cards
 package   udi_uaudio
 category  Display, sound and input
 history   QEMU playback on xHCI and UHCI

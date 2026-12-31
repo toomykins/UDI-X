@@ -1,7 +1,8 @@
 # udi_uaudio
 
 A driver for the playback half of USB Audio Class 1.0 devices. It has been
-tested with QEMU's `usb-audio` device only, never on hardware.
+tested in QEMU only, with its `usb-audio` device and with sound cards that a
+test script plays, never on hardware.
 
 ## Sources
 
@@ -11,7 +12,8 @@ The code is original. The facts come from
   interface: descriptors, feature unit requests, volume in 1/256 dB, packet
   sizes of rates that are no multiple of 1000,
 * reading `hw/usb/dev-audio.c` in QEMU 9.2: which packets, requests and
-  alternate settings the emulated card takes,
+  alternate settings the emulated card takes. The test's own card follows
+  `hw/usb/redirect.c` and the public usbredir protocol,
 * reading the host controller drivers and interfaces in this tree.
 
 No code was copied from QEMU, which is GPL.
@@ -68,7 +70,8 @@ The driver goes by `max_isoc_pkts` in the bind acknowledgement.
 
 `make check-usb-audio`, `make check-usb-audio-rv64` and
 `make check-usb-audio-arm64` with QEMU 8.2.2 and `-device usb-audio`, also
-with `multi=on`. See the
+with `multi=on`, and with sound cards written in Python behind
+`-device usb-redir`. See the
 [test](../../host/minikernel/groups/usb-audio/README.md).
 
 ## Limits
@@ -80,8 +83,10 @@ with `multi=on`. See the
   range.
 * With several paths from the stream to an output the first one is taken.
   Mixer, selector and processing units stay as they are.
-* Never run, as QEMU's card has none of it: S24, a choice of rates and the
-  sampling frequency request, rates that are no multiple of 1000, a volume for
-  all channels, a mute for each channel, more than one unit or streaming
-  interface, malformed descriptors, lost packets, a control request that
-  fails.
+* Seen only with the Python cards: S24, a choice of rates and the sampling
+  frequency request, rates that are no multiple of 1000, a volume for all
+  channels, a mute for each channel, several units and streaming interfaces,
+  malformed descriptors, a lost packet, requests that the card refuses.
+* Never run: a stream that ends because no packet gets through, mixer,
+  processing and extension units, and a client that goes without an unbind.
+  The last one was tried by hand with a changed test client.
