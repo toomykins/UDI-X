@@ -1,0 +1,5 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    r2d sam460ex g3beige
+package   udi_sm501
+category  Display, sound and input
+package   udi_uart16550
