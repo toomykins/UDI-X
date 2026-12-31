@@ -793,8 +793,6 @@ rx_rdy(udi_nic_rx_cb_t *cb)
 {
 	rdata_t *rd = UDI_GCB(cb)->context;
 
-	if (cb == NULL)
-		return;
 	if (rd->rx_tail != NULL)
 		rd->rx_tail->chain = cb;
 	else
@@ -949,14 +947,20 @@ start_stats(rdata_t *rd)
 /* ---- the engine -------------------------------------------------------- */
 
 static void
+want_reset(rdata_t *rd, const char *why)
+{
+	udi_debug_printf("udi_i8255x: %s, resetting\n", why);
+	rd->fault = TRUE;
+	rd->n_resets++;
+}
+
+static void
 chip_fault(rdata_t *rd, const char *why)
 {
 	if (rd->fault)
 		return;
-	udi_debug_printf("udi_i8255x: %s, resetting\n", why);
-	rd->fault = TRUE;
 	rd->faults++;
-	rd->n_resets++;
+	want_reset(rd, why);
 }
 
 /* The chip is quiet and nobody wants it: finish an unbind that waits. */
@@ -1805,8 +1809,8 @@ nic_ctrl_req(udi_nic_ctrl_cb_t *cb)
 			      rd->path);
 		return;
 	case UDI_NIC_HW_RESET:
-		if (rd->hw != HW_OFF)
-			chip_fault(rd, "reset requested");
+		if (rd->hw != HW_OFF && !rd->fault)
+			want_reset(rd, "reset requested");
 		break;
 	default:
 		st = UDI_STAT_NOT_SUPPORTED;
