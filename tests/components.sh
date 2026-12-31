@@ -9,6 +9,10 @@ for cc in gcc clang; do
         -fsanitize=address,undefined drivers/udi_rt3070usb/test.c \
         -o "build/components/rtframe-$cc"
     "build/components/rtframe-$cc"
+    "$cc" -std=c90 -pedantic -Wall -Wextra -Werror -no-pie \
+        -fsanitize=address,undefined -DRT_STATION -DRT_WATCH \
+        drivers/udi_rt3070usb/look_test.c -o "build/components/rtlook-$cc"
+    "build/components/rtlook-$cc"
     "$cc" -std=c99 -pedantic -Wall -Wextra -Werror -no-pie \
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         drivers/udi_uhid/test.c -o "build/components/hidmouse-$cc"

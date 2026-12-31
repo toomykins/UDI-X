@@ -193,6 +193,9 @@ int rt_station(struct rt_boot *b, unsigned op, unsigned val,
 		queue_reg(b, 0x208, 64);
 		queue_reg(b, 0x1328, LISTEN_PINS);
 		b->stats = 0;
+#ifdef RT_WATCH
+		b->looking = 0;	/* a look that failed has left it set */
+#endif
 		if (i)
 			return read_reg(b, COUNTERS, counters[0]);
 	}
