@@ -67,9 +67,11 @@ QEMU's model differs from the data sheet:
 
 * No real card was tried. The bit timing was only calculated back from the
   register values. The clock of 100 MHz is Linux's figure for this card.
-* Never run, because QEMU cannot cause them: bus-off, the error-warning
-  state, an abort during a transmission, a parity error, a receive buffer out
-  of step, a card with one core.
+* Never run, because QEMU cannot cause them: the error-warning state, an abort
+  during a transmission, a parity error, a receive buffer out of step.
+* Not in the committed test, for the same reason: bus-off and a card with one
+  core. With a temporary change in the driver both did run: a WRITE failed
+  until STOP and START, and two cards with one core each exchanged frames.
 * Interrupts use INTx, not MSI.
 * Not offered: time stamps, timed transmission, self test and loopback, error
   frames, a limit on repetitions.
