@@ -236,6 +236,24 @@ static void data(void)
 		 (unsigned)(spent_in / 1000), (unsigned)(spent_out / 1000));
 }
 
+/* A batch that finds the FIFO full goes with the next transmit interrupt, not
+ * with the driver's 20 ms poll. A service reads the status five times. */
+static void full(void)
+{
+	uint8_t bytes[8], got[8];
+	unsigned i, n = 0;
+	uint64_t start = qt_now();
+
+	for (i = 0; i < 8; i++) {
+		bytes[i] = (uint8_t)('a' + i);
+		qt_inject(qt_case->devices[0]->name, 0, SR, 0x12, 5);
+		put(bytes + i, 1);
+		n += QT_WAIT(qt_receive(line(), got + i, 1, 100) == 1, 100) && !qt_injections_left();
+	}
+	qt_check(n == 8 && !memcmp(got, bytes, 8) && qt_now() - start < 20000000,
+		 "%u bytes that found the FIFO full took %u us", n, (unsigned)((qt_now() - start) / 1000));
+}
+
 /*
  * The model never reports a framing or parity error, so these are put into
  * the status registers. With interrupts held back the driver's 20 ms poll
@@ -293,6 +311,13 @@ static void errors(void)
 	held = (qt_now() - start) / 1000;
 	qt_check(done && status == MK_SERIAL_OK && (reg(CR) & (STTBRK | STPBRK)) == STPBRK && held >= 100000 &&
 		 held < 125000, "it ends after %u us", (unsigned)held);
+
+	mk_serial_ctrl(0, UDI_X_SERIAL_CTRL_BREAK, 100);
+	qt_check(QT_WAIT(reg(CR) & STTBRK, 50) && !mk_serial_ctrl(1, UDI_X_SERIAL_CTRL_SEND_XCHAR, 'x') &&
+		 answer(1, 10) == UDI_OK, "a priority character during a break");
+	qt_run(50000);
+	qt_check((reg(CR) & (STTBRK | STPBRK)) == STTBRK && !qt_available(line()), "waits for its end");
+	qt_check(answer(0, 1000) == UDI_OK && qt_receive(line(), got, 1, 100) == 1 && got[0] == 'x', "and is sent then");
 }
 
 /* Modem lines are plain registers in the model. */
@@ -373,7 +398,12 @@ static void rebind(void)
 {
 	uint8_t got[8];
 
+	/* A long break must not hold up the client. */
+	mk_serial_ctrl(0, UDI_X_SERIAL_CTRL_BREAK, 10000);
+	qt_check(QT_WAIT(reg(CR) & STTBRK, 50), "another break begins");
 	mk_serial_unbind();
+	qt_check(answer(0, 50) == UDI_STAT_TERMINATED && (reg(CR) & (STTBRK | STPBRK)) == STPBRK,
+		 "unbinding the client ends it");
 	qt_check(QT_WAIT(reg(CR) & RXDIS, 1000) && !reg(IMR) && !reg(MCR),
 		 "without a client the receiver, modem lines and interrupts are off");
 	qt_run(50000);
@@ -393,12 +423,17 @@ static void unbind(void)
 	const struct mk_serial_tx *tx = mk_serial_tx();
 	static const uint8_t bytes[1000];
 	unsigned waiting, before = tx->terminated;
+	unsigned long interrupts;
 
 	qt_inject(qt_case->devices[0]->name, 0, SR, 0x12, ~0u);
 	mk_serial_write(bytes, sizeof bytes);
 	qt_run(100000);
 	waiting = tx->waiting;
 	qt_check(waiting == 16, "%u requests wait for the transmitter", waiting);
+	interrupts = qt_interrupts(NULL);
+	qt_run(1000000);
+	interrupts = qt_interrupts(NULL) - interrupts;
+	qt_check(interrupts <= 500, "it interrupts %lu times in a second", interrupts);
 	qt_check(control(UDI_X_SERIAL_CTRL_DRAIN, 50) == UDI_STAT_TIMEOUT, "DRAIN times out");
 	qt_unbind("cdnsuart");
 	qt_check(!tx->waiting && tx->terminated == before + waiting && !tx->failed, "unbinding returned %u requests",
@@ -416,6 +451,7 @@ static void run(void)
 		 !(info->caps & UDI_X_SERIAL_CAP_ERR_PRECISE) == !r1p12(), "a UART with FIFOs of %u", info->fifo);
 	lines();
 	data();
+	full();
 	errors();
 	modem();
 	flow();

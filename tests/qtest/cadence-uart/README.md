@@ -14,14 +14,18 @@ end of the line.
   interrupts arrive, and neither direction waits for the driver's 20 ms poll.
 * Framing, parity and break errors, injected into the status registers, are
   reported and counted. An overrun of the full FIFO is real.
-* A break of 100 ms sets and clears the control bits.
+* Output that finds the transmit FIFO full, by injection, goes out without the
+  poll.
+* A break of 100 ms sets and clears the control bits. A priority character waits
+  for its end.
 * DTR and RTS reach the register, and changes of CTS and DCD the client.
 * With RTS/CTS and no reader, the driver leaves characters in the FIFO, and all
   16384 arrive later. With XON/XOFF both directions stop and resume. A priority
   character passes a stopped transmitter. FLUSH ends a DRAIN that waits.
-* The client unbinds, input meanwhile is dropped, and it binds again.
-* With the transmitter stuck, DRAIN times out. Unbind then returns every
-  queued request and masks the interrupts.
+* The client unbinds, which cuts a break of 10 s short, input meanwhile is
+  dropped, and it binds again.
+* With the transmitter stuck, the interrupts stay few and DRAIN times out.
+  Unbind then returns every queued request and masks the interrupts.
 * `gone`: a device that reads as all ones is reported gone and requests fail.
 * `refuse`: another device, a missing clock and too few registers are refused
   without a leak, and the good UART beside them works.
