@@ -27,8 +27,10 @@ driver does what the vendor's driver and Linux expect of the hardware, and no mo
   passes while it is being armed. It can be taken back and does not survive an unbind.
 * `shared`: interrupts of another device are refused, also if the status shows an alarm that is
   disabled or the end of a second.
+* `registers`: QEMU's trace of register writes shows their order at bind, for a new time, an alarm
+  and its interrupt, and at unbind. A status is cleared after the new time or alarm is written.
 * `odd`: a device that reads as all ones is refused and not written to. A stopped
   clock is started, and its time is invalid until it is set.
 
 `make check-qtest-faults GROUP=zynqmp-rtc` expects another day, returns another time than was
-set, and withholds the interrupts. Each run must fail.
+set, withholds the interrupts, and expects another order. Each run must fail.

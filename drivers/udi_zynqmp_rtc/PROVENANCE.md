@@ -32,7 +32,8 @@ identifies the device. The bind only fails if the control register reads as all 
   of that moment, and answers with the time that was set until the seconds status shows
   that it has come.
 * SET_TIME reads the new time back. If the device did not take it, the answer is
-  `UDI_STAT_HW_PROBLEM`.
+  `UDI_STAT_HW_PROBLEM`. That SET_TIME_READ shows it at once is an assumption: Linux and
+  Xilinx read it there, but only for a GET_TIME that comes later.
 * Bind switches the clock to the battery for when power fails, turns the interrupts off,
   and writes the default calibration of 0x7fff if there is none. A clock without a
   calibration probably has no useful time either. The driver does not report that,
@@ -45,7 +46,8 @@ QEMU 8.2.2: `make check-qtest GROUP=zynqmp-rtc` uses `xlnx-zcu102` and
 `xlnx-versal-virt`. In the full source, `tests/qtest/zynqmp-rtc/README.md` has the checks.
 
 QEMU's clock only counts. It takes no new time and has no alarm, so on QEMU SET_TIME
-fails, and an alarm is accepted and never comes. The driver cannot tell. Both work only against
+fails, and an alarm is accepted and never comes. The driver cannot tell. (SET_TIME_READ returns
+the count there, so the time of one second ago passes as set, and goes on from there.) Both work only against
 registers and interrupts that the test makes up.
 
 Never tested on real hardware.

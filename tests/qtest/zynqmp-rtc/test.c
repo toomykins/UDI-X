@@ -8,6 +8,7 @@
  * alarm's interrupt, and the reads of registers that the chip would have
  * changed are injected.
  */
+#include <stdio.h>
 #include <string.h>
 #include <udi.h>
 #include "qtest.h"
@@ -22,6 +23,7 @@
 #define INT_STATUS	0x20
 #define INT_MASK	0x24
 #define INT_EN		0x28
+#define INT_DIS		0x2c
 #define CONTROL		0x40
 #define ALARMED		2
 
@@ -288,6 +290,70 @@ static void shared(void)
 	qt_check(events() == n, "there is no event");
 }
 
+/* ---- writes, as QEMU traces them ------------------------------------------------ */
+
+struct write { unsigned offset; uint32_t value; };
+
+/* The register writes since the last call are these. */
+static bool wrote(const struct write *want, unsigned n)
+{
+	static unsigned before;
+	uint64_t base = qt_case->devices[0]->regs[0].base;
+	unsigned long long address, value;
+	unsigned seen = 0, right = 0;
+	char text[300], *at;
+	FILE *log;
+
+	qt_qemu_finish();
+	log = fopen(qt_path("guest-errors.log"), "r");
+	while (log && fgets(text, sizeof text, log)) {
+		if (!strstr(text, "memory_region_ops_write") || !(at = strstr(text, " addr 0x")) ||
+		    sscanf(at, " addr 0x%llx value 0x%llx", &address, &value) != 2 ||
+		    address < base || address >= base + 0x44 || seen++ < before)
+			continue;
+		right += seen - before <= n && want[seen - before - 1].offset == address - base &&
+			want[seen - before - 1].value == value;
+		qt_log("write %02llx = %08llx", address - base, value);
+	}
+	if (log)
+		fclose(log);
+	seen -= before;
+	before += seen;
+	return seen == n && right == n;
+}
+#define WRITES(...) wrote((const struct write[]){ __VA_ARGS__ }, \
+			  sizeof((const struct write[]){ __VA_ARGS__ }) / sizeof(struct write))
+
+/* The model does not care for the order, but the clock does: a status that is
+ * cleared too early or not at all is that of an old second or alarm. */
+static void registers(void)
+{
+	struct mk_rtc_time t = BASE_TIME;
+	unsigned n = events();
+
+	if (!ready())
+		return;
+	qt_check(WRITES({ CONTROL, 0x81000000 }, { CALIB_WRITE, 0x7fff }, { INT_DIS, 3 }, { INT_STATUS, ALARMED }),
+		 "binding prepares the clock and turns the interrupts off");
+	inject(SET_TIME_READ, BASE_SECS + 1, 1);
+	qt_check(ask(MK_RTC_SET, &t).ok && (qt_fault("other-order") ?
+		 WRITES({ INT_STATUS, 1 }, { SET_TIME_WRITE, BASE_SECS + 1 }) :
+		 WRITES({ SET_TIME_WRITE, BASE_SECS + 1 }, { INT_STATUS, 1 })),
+		 "the status of the seconds is cleared after a new time is written");
+	inject(INT_STATUS, 1, 1);
+	ask(MK_RTC_GET, NULL);
+	qt_check(wrote(NULL, 0) && !qt_injections_left(), "reading the time writes nothing");
+	t.sec += 2;
+	qt_check(ask(MK_RTC_SET_ALARM, &t).ok &&
+		 WRITES({ INT_DIS, ALARMED }, { ALARM, BASE_SECS + 2 }, { INT_STATUS, ALARMED }, { INT_EN, ALARMED }),
+		 "the status of an earlier alarm is cleared before the interrupt is on");
+	qt_check(QT_WAIT(events() != n, 3000) &&
+		 WRITES({ INT_DIS, ALARMED }, { INT_STATUS, ALARMED }, { INT_DIS, 3 }, { INT_STATUS, ALARMED }),
+		 "the interrupt handler turns the interrupt off and clears it, and then the alarm is over");
+	qt_unbind("udi_zynqmp_rtc");
+	qt_check(WRITES({ INT_DIS, 3 }, { INT_STATUS, ALARMED }), "unbinding only turns the interrupts off");
+}
+
 /* ---- odd devices ----------------------------------------------------------------------- */
 
 static void odd(void)
@@ -370,6 +436,9 @@ const struct qt_case qt_cases[] = {
 	CASE("versal-alarms", versal, versal_rtc, alarms, BASE),
 	CASE("shared", zcu102, zcu102_rtc, shared, BASE),
 	CASE("odd", zcu102, zcu102_rtc, odd, BASE),
+	{ .name = "registers", .board = &zcu102, .devices = QT_DEVICES(&zcu102_rtc), .run = registers,
+	  .args = QT_LIST("-rtc", "base=" BASE ",clock=vm", "-trace", "memory_region_ops_write"),
+	  .guest_errors = "the log holds the trace of register writes" },
 	CASE("no-alarm", zcu102, no_irq_rtc, no_alarm, BASE),
 	CASE("small", zcu102, small_rtc, small, BASE),
 	{0}
