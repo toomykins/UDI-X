@@ -522,13 +522,14 @@ bus_bind_ack(udi_bus_bind_cb_t *cb, udi_dma_constraints_t constraints,
 	udi_channel_event_cb_t *bound_cb = rd->bound_cb;
 
 	(void)endianness;
+	udi_dma_constraints_free(constraints);		/* no DMA */
 	if (st != UDI_OK) {
 		udi_debug_printf("udi_imx2_wdt: no bus\n");
+		udi_cb_free(UDI_GCB(cb));	/* the unbind will not see it */
 		rd->bound_cb = NULL;
 		udi_channel_event_complete(bound_cb, st);
 		return;
 	}
-	udi_dma_constraints_free(constraints);		/* no DMA */
 	rd->bus_gcb = UDI_GCB(cb);
 	udi_cb_alloc(got_gcb, rd->bus_gcb, CB_GCB, UDI_NULL_CHANNEL);
 }
