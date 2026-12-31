@@ -1,0 +1,7 @@
+# The format is in groups/README.md.
+archs     x86_64 rv64 arm64
+variants  absent size readonly
+targets   check-display
+package   udi_ramfb
+category  Display, sound and input
+history   QEMU ramfb pictures through fw_cfg
