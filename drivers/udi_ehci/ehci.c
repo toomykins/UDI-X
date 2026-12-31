@@ -157,6 +157,7 @@
 #define CI_KNOWN(rd) ((rd)->ci_known)
 #endif
 #define EHCI_MAP_LEN		0x400	/* ICH: 1 KiB memory BAR */
+#define EHCI_MIN_LEN		0x54	/* CAPLENGTH 0x0C, one port */
 
 /* capability registers, BAR0 + 0 (§2.2) */
 #define EHCI_CAPLENGTH		0x00	/* byte; HCIVERSION at 0x02 */
@@ -5172,13 +5173,14 @@ bind_attr_got(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t len)
 				      0, rd->attr, sizeof (rd->attr));
 		return;
 	}
+	if (rd->map_len < (rd->chipidea ? CI_CAP_OFFSET + CI_MIN_LEN :
+	    EHCI_MIN_LEN)) {
+		udi_debug_printf("ehci: %d bytes of registers are too few\n",
+				 (int)rd->map_len);
+		bind_fail(rd, UDI_STAT_CANNOT_BIND);
+		return;
+	}
 	if (rd->chipidea) {
-		if (rd->map_len < CI_CAP_OFFSET + CI_MIN_LEN) {
-			udi_debug_printf("ehci: %d bytes of ChipIdea registers "
-					 "are too few\n", (int)rd->map_len);
-			bind_fail(rd, UDI_STAT_CANNOT_BIND);
-			return;
-		}
 		rd->cap_off = CI_CAP_OFFSET;
 		rd->map_len -= CI_CAP_OFFSET;
 	}
@@ -5258,6 +5260,8 @@ bind_dma_got(udi_cb_t *gcb, udi_dma_handle_t h, void *mem, udi_size_t gap,
 	ehci_eng_t *e = &rd->eng;
 
 	(void)gap; (void)must_swap;
+	g->va = mem;			/* free_all's, whatever it is */
+	g->dmah = h;
 	if (mem == NULL || !single || sg->scgth_num_elements != 1 ||
 	    !(sg->scgth_format & UDI_SCGTH_32) ||
 	    sg->scgth_elements.el32p[0].block_length < EHCI_PAGE ||
@@ -5268,8 +5272,6 @@ bind_dma_got(udi_cb_t *gcb, udi_dma_handle_t h, void *mem, udi_size_t gap,
 		bind_fail(rd, UDI_STAT_RESOURCE_UNAVAIL);
 		return;
 	}
-	g->va = mem;
-	g->dmah = h;
 	g->bus = sg->scgth_elements.el32p[0].block_busaddr;
 	if (++rd->init_i < EHCI_NPAGE) {
 		udi_dma_mem_alloc(bind_dma_got, gcb, rd->constraints,
