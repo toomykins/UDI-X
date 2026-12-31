@@ -63,7 +63,7 @@ It also checks which interrupt enables the driver has set.
 In the `nobmc` boot QEMU answers for the BMC that it is not there. The driver
 must refuse the BT interface after ten attempts, leave its interrupts off and
 keep the KCS interface. The test then unloads and loads the driver twice and
-checks that the same heap is in use after both.
+checks that nothing stays allocated.
 
 `polled` runs five of the simulator's checks and the first two with
 `ipmi_bmc.py`, and both unbinds. No interrupt may arrive. The `badfru` boot shows

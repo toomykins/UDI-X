@@ -47,8 +47,8 @@ EOF
 verify() {
   if [ "$VARIANT" = absent ]; then
     result 1
-    count "^udi_ipmi: kcs: no device\$" 3 "refusals of KCS"
-    count "^udi_ipmi: bt: no device\$" 3 "refusals of BT"
+    count "^udi_ipmi: kcs: no device\$" 10 "refusals of KCS"
+    count "^udi_ipmi: bt: no device\$" 10 "refusals of BT"
     reject "bound udi_ipmi" "binding"
     return
   fi

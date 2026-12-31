@@ -24,8 +24,8 @@ struct ipmi_test {
  * ipmi_bmc.py is told at the end. With no_bmc one pass. */
 void	ipmi_test(const struct ipmi_test *t);
 
-/* The driver must have refused all devices, and does so again twice without a
- * leak. One pass. */
+/* The driver must have refused all devices, and does so nine times more
+ * without a leak. One pass. */
 void	ipmi_absent_test(const char *driver);
 
 /* The checks for one BMC behind udi_ssif, udi_i2cbus and udi_i801: 8 passes with

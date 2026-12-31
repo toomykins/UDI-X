@@ -18,8 +18,8 @@ BMC. The BMC of the other is [`ipmi_bmc.py`](../common/ipmi_bmc.py).
 
 Ports 0xCA2 and 0xE4 and IRQ 5 are QEMU's defaults.
 
-In the `absent` boot the driver must refuse both devices, three times, and not
-leak memory.
+In the `absent` boot the driver must refuse both devices, ten times, and not leak
+memory.
 
 The checks are those of [`ipmi-pci`](../ipmi-pci/README.md), from the same
 source, with these differences:

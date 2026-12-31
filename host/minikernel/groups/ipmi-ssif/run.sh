@@ -51,7 +51,7 @@ verify() {
   unchanged "$RUN/fru"
   if [ "$VARIANT" = absent ]; then
     result 1
-    count "^udi_ssif: bind failed: no BMC at address 11\$" 3 "refusals"
+    count "^udi_ssif: bind failed: no BMC at address 11\$" 10 "refusals"
     reject "bound udi_ssif" "binding"
     return
   fi

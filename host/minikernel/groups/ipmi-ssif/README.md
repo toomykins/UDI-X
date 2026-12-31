@@ -49,7 +49,7 @@ reacts and nothing about a real bus:
 * A response without a last block.
 * The BMC is unbound while a request waits for it.
 
-`absent` offers the BMC's address three times. The driver must refuse it each
+`absent` offers the BMC's address ten times. The driver must refuse it each
 time, leave the bus driver alone and not leak memory.
 
 `ipmi_bmc.py` connects late, so the driver first finds a BMC that is not ready.

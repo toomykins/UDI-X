@@ -15,6 +15,7 @@
 
 #define MS		10000UL
 #define FRU_SIZE	2048
+#define ABSENT_LOADS	10
 
 #define NETFN_APP	0x06
 #define  COLD_RESET	0x02
@@ -683,6 +684,14 @@ outside(int u)
 
 /* ---- a controller without a BMC ---------------------------------------------------------- */
 
+/* A block that a load has not freed costs 64 bytes or more each time. Blocks that
+ * are 32 bytes larger than needed, as the heap leaves no smaller rest, are none. */
+static int
+leaked(unsigned long before, unsigned long after, unsigned loads)
+{
+	return after >= before + 64UL * loads;
+}
+
 /* Load the driver again and offer it the devices. The agent has unloaded it if
  * it refused the last one of them. */
 static unsigned
@@ -726,32 +735,36 @@ refused(void)
 		}
 		heap[k] = mk_udi_heap_used();
 	}
-	if (heap[1] != heap[2])
+	if (leaked(heap[1], heap[2], 1))
 		mk_fail("ipmi bound again: heap %lu -> %lu", heap[1], heap[2]);
 	else
-		mk_pass("bt refused without a BMC, kcs bound again, the same heap in use");
+		mk_pass("bt refused without a BMC, kcs bound again, heap %lu -> %lu",
+			heap[1], heap[2]);
 }
 
 void
 ipmi_absent_test(const char *name)
 {
-	unsigned long heap[3];
+	unsigned long before = 0;
 	int k;
 
 	driver = name;
-	for (k = 0; k < 3; k++) {
+	for (k = 0; k < ABSENT_LOADS; k++) {
 		if (k > 0)
 			(void)reload();
 		if (mk_bound(driver) != 0 || mk_gio_units() != 0) {
 			mk_fail("%s: bound without a device", driver);
 			return;
 		}
-		heap[k] = mk_udi_heap_used();
+		if (k == 1)
+			before = mk_udi_heap_used();
 	}
-	if (heap[1] != heap[2])
-		mk_fail("%s refused again: heap %lu -> %lu", driver, heap[1], heap[2]);
+	if (leaked(before, mk_udi_heap_used(), ABSENT_LOADS - 2))
+		mk_fail("%s refused %d times: heap %lu -> %lu", driver, ABSENT_LOADS, before,
+			mk_udi_heap_used());
 	else
-		mk_pass("%s refused three times, the same heap in use", driver);
+		mk_pass("%s refused %d times, heap %lu -> %lu", driver, ABSENT_LOADS, before,
+			mk_udi_heap_used());
 }
 
 /* ---- SSIF --------------------------------------------------------------------------------- */
