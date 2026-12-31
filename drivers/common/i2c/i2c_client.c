@@ -74,8 +74,8 @@ got_address(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t length)
 	i2c_client_t *c = gcb->context;
 
 	(void)length;
-	if (type != UDI_ATTR_UBIT32)
-		c->address = I2C_CLIENT_NO_ADDRESS;
+	c->address = type == UDI_ATTR_UBIT32 ? UDI_ATTR32_GET(c->attr) :
+					       I2C_CLIENT_NO_ADDRESS;
 	udi_instance_attr_get(got_read_only, gcb, "read_only", 0, &c->read_only,
 			      sizeof c->read_only);
 }
@@ -88,8 +88,8 @@ got_compatible(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t length)
 	if (type != UDI_ATTR_STRING || length == 0)
 		c->compatible[0] = 0;
 	c->compatible[sizeof c->compatible - 1] = 0;
-	udi_instance_attr_get(got_address, gcb, "i2c_address", 0, &c->address,
-			      sizeof c->address);
+	udi_instance_attr_get(got_address, gcb, "i2c_address", 0, c->attr,
+			      sizeof c->attr);
 }
 
 static void

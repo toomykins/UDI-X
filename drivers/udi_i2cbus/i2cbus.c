@@ -38,6 +38,7 @@ typedef struct {
 	entry_t		entry[I2C_SLAVE_MAX];
 	udi_ubit32_t	n;
 	udi_ubit32_t	enum_pos;
+	udi_ubit8_t	attr[4];	/* a ubit32 as attributes have it */
 	udi_ubit32_t	channel;	/* of a multiplexer */
 	udi_boolean_t	is_channel;
 	char		name[UDI_MAX_ATTR_NAMELEN];
@@ -210,6 +211,8 @@ got_channel(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t length)
 
 	(void)length;
 	rd->is_channel = type == UDI_ATTR_UBIT32;
+	if (rd->is_channel)
+		rd->channel = UDI_ATTR32_GET(rd->attr);
 	next_entry(rd);
 }
 
@@ -219,7 +222,7 @@ i2c_client_ready(i2c_client_t *c)
 	rdata_t *rd = (rdata_t *)c;
 
 	udi_instance_attr_get(got_channel, UDI_GCB(c->bind), "i2c_channel", 0,
-			      &rd->channel, sizeof rd->channel);
+			      rd->attr, sizeof rd->attr);
 }
 
 /* ---- transfers ------------------------------------------------------------------- */

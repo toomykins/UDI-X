@@ -47,6 +47,7 @@ typedef struct {
 	udi_mgmt_cb_t	*unbind;
 	udi_gio_xfer_cb_t *xfer;
 	udi_boolean_t	have_path;
+	udi_ubit8_t	attr[4];	/* a ubit32 as attributes have it */
 	udi_ubit32_t	xfer_address, n_out, n_in;
 	udi_boolean_t	forwarding;
 	udi_ubit8_t	tries;
