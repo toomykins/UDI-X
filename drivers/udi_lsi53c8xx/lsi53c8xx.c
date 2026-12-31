@@ -634,6 +634,9 @@ finish(rdata_t *rd, target_t *t, udi_status_t st)
 		if (t->fail == UDI_OK || t->fail == UDI_STAT_TIMEOUT) {
 			/* the command itself has failed with CHECK CONDITION */
 			if (st == UDI_OK && status == 0 && actual >= MIN_SENSE) {
+				/* never more than the PD has asked for */
+				if (t->max_sense != 0 && actual > t->max_sense)
+					actual = t->max_sense;
 				udi_buf_write(sense_written, UDI_GCB(t->cur), b + B_SMALL,
 					      actual, NULL, 0, 0, rd->path);
 				return;

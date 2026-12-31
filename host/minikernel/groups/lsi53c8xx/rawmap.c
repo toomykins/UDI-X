@@ -16,7 +16,7 @@
 #define CB_BIND	1
 #define CB_IO	2
 #define CB_CTL	3
-#define SENSE	64		/* more than the usual 18 */
+#define SENSE	14		/* less than the usual 18; ASC and ASCQ are the last */
 
 typedef struct {
 	udi_init_context_t init;
@@ -135,6 +135,9 @@ io_nak(udi_scsi_io_cb_t *cb, udi_status_t st, udi_ubit8_t scsi_status,
 	c->scsi_status = scsi_status;
 	c->sense_status = sense_status;
 	if (sense != NULL) {
+		if (sense->buf_size > SENSE)
+			mk_printf("FAIL: lsiraw: %u bytes of sense data, more than allowed\n",
+				  (unsigned)sense->buf_size);
 		if (sense->buf_size >= sizeof s) {
 			udi_buf_read(sense, 0, sizeof s, s);
 			c->sense = (unsigned)(s[2] & 15) << 16 | (unsigned)s[12] << 8 | s[13];
