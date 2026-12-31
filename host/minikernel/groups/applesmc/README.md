@@ -20,7 +20,7 @@ one is not needed here. Do not add it.
 | `badkey` | q35 | the guest expects another last character |
 | `absent` | q35 | no device |
 
-The first four have ten checks:
+The first four have eleven checks:
 
 * Both halves of the text arrive exactly.
 * The revision and the three keys of one byte have the values from QEMU's
@@ -37,8 +37,10 @@ The first four have ten checks:
   request succeeds each time.
 * While the driver waits, a foreign command makes the device busy for good. The
   request ends with `UDI_STAT_TIMEOUT`, and the next one succeeds.
-* The driver is unloaded and loaded twice. It works, and the same heap is in use
-  both times.
+* The same, but the test completes the foreign command after 200 ms. The driver
+  must wait for the answer and take it.
+* The driver is unloaded and loaded twice, the second time with a foreign command
+  open. It works, and the same heap is in use both times.
 * Unbind returns three requests with `UDI_STAT_TERMINATED`, one of them in
   progress, and leaves the device idle.
 

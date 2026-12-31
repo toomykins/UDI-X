@@ -39,8 +39,9 @@ verify() {
     moved) want "^isa 4150:0001 reg0 io 340\+20\$" "declaration at 0x340" ;;
     *)     want "^isa 4150:0001 reg0 io 300\+20\$" "declaration at 0x300" ;;
   esac
-  # three commands that the test leaves open, and the one that timed out
-  count "^udi_applesmc: ending a foreign command\$" 4 "repairs"
+  # three commands that the test leaves open, the one that timed out, and one
+  # before the driver is loaded
+  count "^udi_applesmc: ending a foreign command\$" 5 "repairs"
   count "^udi_applesmc: timeout, status 0c\$" 1 "timeouts"
-  result 10
+  result 11
 }

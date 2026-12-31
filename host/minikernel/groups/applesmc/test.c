@@ -249,6 +249,37 @@ timeout(void)
 	return whole() && mk_pass("applesmc: timeout and recovery");
 }
 
+/* The same, but the foreign command is completed after 200 ms. For the driver this
+ * is an SMC that is slow to answer: it must wait and take the value. */
+static int
+late(void)
+{
+	static const char key[] = "OSK1";
+	static mk_u8 data[32];
+	mk_u64 start;
+	unsigned long len;
+	unsigned st;
+	int i;
+
+	mk_outb(COMMAND, 0x77);
+	if (mk_gio_start(0, 0, APPLESMC_OP_READ, NONE, data, sizeof data) != 0 ||
+	    !mk_wait(given_up, 1000) || mk_gio_done(0, 0, &st, 0))
+		return mk_fail("applesmc: late: no request on the way");
+	mk_outb(COMMAND, READ);
+	for (start = mk_ticks; mk_ticks - start < 200; mk_udi_run(1))
+		if (mk_gio_done(0, 0, &st, 0))
+			return mk_fail("applesmc: late: status %x before the answer", st);
+	for (i = 0; i < 4; i++)
+		mk_outb(DATA, (mk_u8)key[i]);
+	mk_outb(DATA, 32);
+	for (start = mk_ticks; !mk_gio_done(0, 0, &st, &len); mk_udi_run(1))
+		if (mk_ticks - start > MS)
+			return mk_fail("applesmc: late: no end of the request");
+	if (st != UDI_OK || len != 32 || memcmp(data, text + 32, 32) != 0)
+		return mk_fail("applesmc: late answer: status %x, %lu bytes", st, len);
+	return whole() && mk_pass("applesmc: an answer that is 200 ms late");
+}
+
 /* ---- unbind and bind --------------------------------------------------------------- */
 
 /* Unload the driver, then load it and offer it the device again. */
@@ -295,7 +326,8 @@ unbind(void)
 	return mk_pass("applesmc: unbound, 3 requests terminated");
 }
 
-/* Load the driver twice more. The heap in use must not grow. */
+/* Load the driver twice more, the second time with a foreign command open. The
+ * heap in use must not grow. */
 static int
 again(int bound)
 {
@@ -304,6 +336,8 @@ again(int bound)
 	int k;
 
 	for (k = 0; k < 2; k++) {
+		if (bound && k == 1)
+			mk_outb(COMMAND, READ);
 		st = reload();
 		if (st != (bound ? UDI_OK : UDI_STAT_CANNOT_BIND) ||
 		    mk_bound("udi_applesmc") != bound ||
@@ -362,7 +396,7 @@ test(void)
 	}
 	(void)(whole() && mk_pass("applesmc: both halves of the text given to QEMU") &&
 	       values() && lengths() && refusals() && errors() && queue() && foreign() &&
-	       timeout() && again(1) &&
+	       timeout() && late() && again(1) &&
 	       mk_pass("applesmc: bound twice again, the same heap in use") && unbind());
 }
 
