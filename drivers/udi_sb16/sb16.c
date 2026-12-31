@@ -153,7 +153,8 @@
 
 /* R2: which interrupts are pending. Acknowledges them. */
 #define ACKNOWLEDGE \
-	IMM(R0, MIX_STATUS), OUT(R0, MIXER_INDEX), IN(R2, MIXER_DATA), ANDI(R2, 3), \
+	IMM(R0, MIX_STATUS), OUT(R0, MIXER_INDEX), DELAY(10), \
+	IN(R2, MIXER_DATA), ANDI(R2, 3), \
 	MOV(R1, R2), ANDI(R1, 1), SKIPZ(R1), IN(R0, DSP_STATUS), \
 	MOV(R1, R2), ANDI(R1, 2), SKIPZ(R1), IN(R0, ACK_16)
 
