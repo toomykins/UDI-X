@@ -224,9 +224,11 @@ check_reg(const mk_isa_dev_t *isa, mk_u32 base, mk_u32 size, int mem)
 					 isa->vendor, isa->device, base, size,
 					 devs[k].vendor, devs[k].device);
 	if (mem) {
-		/* Devices of the chip set are above all PCI windows. The board
-		 * microvm has no PCI, and devices from 0xC0000000 up. */
-		mk_u32 lowest = ndevs && !devs[0].isa ? 0xFEC00000 : 0xC0000000;
+		/* Devices of the chip set are above all PCI windows. The ISA VGA has
+		 * its framebuffer at 0xE0000000, far above RAM, and what SeaBIOS
+		 * gave to PCI has been looked at. The board microvm has no PCI,
+		 * and devices from 0xC0000000 up. */
+		mk_u32 lowest = ndevs && !devs[0].isa ? 0xE0000000 : 0xC0000000;
 
 		if (base >= lowest && size - 1 <= 0xFFFFFFFF - base)
 			return;
