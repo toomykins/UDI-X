@@ -307,10 +307,10 @@ udi_pio_trans_t	ne2k_pio_irqack[] = {
 	{UDI_PIO_LOAD|UDI_PIO_DIRECT|UDI_PIO_R0, UDI_PIO_1BYTE, UDI_PIO_R1},
 	{UDI_PIO_ADD_IMM|UDI_PIO_R1, UDI_PIO_1BYTE, 1},
 	{UDI_PIO_CSKIP|UDI_PIO_R1, UDI_PIO_1BYTE, UDI_PIO_NZ},
-	{UDI_PIO_BRANCH, 0, 3},
+	{UDI_PIO_BRANCH, 0, 4},
 	{UDI_PIO_AND_IMM|UDI_PIO_R0, UDI_PIO_1BYTE, NE2K_IRQS},
 	{UDI_PIO_CSKIP|UDI_PIO_R0, UDI_PIO_1BYTE, UDI_PIO_NZ},
-	{UDI_PIO_BRANCH, 0, 3},
+	{UDI_PIO_BRANCH, 0, 4},
 	PIO_OUT_RI1(R0, NE2K_REG_ISR),
 	// - Reading the error counters clears them, and with them ISR.CNT
 	PIO_IN_RI1(R1, NE2K_REG_CNTR0),
@@ -326,8 +326,14 @@ udi_pio_trans_t	ne2k_pio_irqack[] = {
 	{UDI_PIO_LABEL, 0, 2},
 	PIO_MOV_RI1(R6, 1),
 	{UDI_PIO_BRANCH, 0, 10},
-	// 3: No event CB, so IMR is 0 and this comes from another device
+	// 3: No event CB. IMR is 0, unless ne2k_pio_enable has set it since:
+	// clear it again, or the line stays active. ISR keeps the status for
+	// label 0. [UDI port fix 19]
 	{UDI_PIO_LABEL, 0, 3},
+	PIO_MOV_RI1(R1, 0),
+	PIO_OUT_RI1(R1, NE2K_REG_IMR),
+	// Another device
+	{UDI_PIO_LABEL, 0, 4},
 	PIO_MOV_RI1(R0, UDI_INTR_UNCLAIMED),
 	PIO_MOV_RI1(R1, 0),	// scratch offset
 	{UDI_PIO_STORE|UDI_PIO_SCRATCH|UDI_PIO_R1, UDI_PIO_1BYTE, UDI_PIO_R0},
@@ -337,6 +343,21 @@ udi_pio_trans_t	ne2k_pio_irqack[] = {
 //
 //
 udi_pio_trans_t ne2k_pio_tx[] = {
+	// [UDI port fix 19] The chip may still send: an interrupt from before a
+	// reset can come after it, and then seems to belong to a later frame.
+	// 1514 bytes take 1.2 ms; wait at most 200 times 10 us.
+	PIO_MOV_RI1(R7, 200),
+	{UDI_PIO_LABEL, 0, 3},
+		PIO_IN_RI1(R0, NE2K_REG_CMD),
+		{UDI_PIO_AND_IMM|UDI_PIO_R0, UDI_PIO_1BYTE, 0x04},
+	{UDI_PIO_CSKIP|UDI_PIO_R0, UDI_PIO_1BYTE, UDI_PIO_NZ},
+	{UDI_PIO_BRANCH, 0, 4},
+		{UDI_PIO_DELAY, 0, 10},
+		{UDI_PIO_ADD_IMM|UDI_PIO_R7, UDI_PIO_2BYTE, (udi_ubit16_t)-1},
+		{UDI_PIO_CSKIP|UDI_PIO_R7, UDI_PIO_2BYTE, UDI_PIO_NZ},
+		{UDI_PIO_END_IMM, UDI_PIO_2BYTE, 1},
+	{UDI_PIO_BRANCH, 0, 3},
+	{UDI_PIO_LABEL, 0, 4},
 	// Switch to page 0
 	// CMD = 0x40|0x21 [Page1, NoDMA, Stop]
 	PIO_MOV_RI1(R0, 0x22),
@@ -348,9 +369,14 @@ udi_pio_trans_t ne2k_pio_tx[] = {
 	PIO_MOV_RI1(R1, 0x00),
 	{UDI_PIO_LOAD|UDI_PIO_MEM|UDI_PIO_R1, UDI_PIO_2BYTE, UDI_PIO_R0},
 	PIO_OUT_RI1(R0, NE2K_REG_TBCR0),
-	PIO_OUT_RI1(R0, NE2K_REG_RBCR0),
 	{UDI_PIO_SHIFT_RIGHT|UDI_PIO_R0, UDI_PIO_2BYTE, 8},
 	PIO_OUT_RI1(R0, NE2K_REG_TBCR1),
+	// [UDI port fix 19] the chip gets words, so its count must be even
+	{UDI_PIO_LOAD|UDI_PIO_MEM|UDI_PIO_R1, UDI_PIO_2BYTE, UDI_PIO_R0},
+	{UDI_PIO_ADD_IMM|UDI_PIO_R0, UDI_PIO_2BYTE, 1},
+	{UDI_PIO_AND_IMM|UDI_PIO_R0, UDI_PIO_2BYTE, 0xFFFE},
+	PIO_OUT_RI1(R0, NE2K_REG_RBCR0),
+	{UDI_PIO_SHIFT_RIGHT|UDI_PIO_R0, UDI_PIO_2BYTE, 8},
 	PIO_OUT_RI1(R0, NE2K_REG_RBCR1),
 	// Set up transfer
 	PIO_MOV_RI1(R0, 0x00),
