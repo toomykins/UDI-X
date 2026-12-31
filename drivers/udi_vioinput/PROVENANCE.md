@@ -20,7 +20,7 @@ With QEMU 8.2.2, in guests on x86-64, RV64 and AArch64, except for the last line
 | `virtio-keyboard-pci`, `virtio-mouse-pci` | `make check-virtio`, boot `vioinput` |
 | `virtio-tablet-pci` | `make check-virtio`, boot `viotablet` |
 | `virtio-multitouch-pci`, with and without the event index | [`make check-viomultitouch`](../../host/minikernel/groups/viomultitouch/README.md) |
-| `virtio-multitouch-device` on virtio-MMIO, register versions 1 and 2 | `make check-qtest GROUP=viomultitouch`, on Arm `virt` without a guest |
+| `virtio-multitouch-device` on virtio-MMIO, register versions 1 and 2, and `virtio-keyboard-device` for its LED requests | `make check-qtest GROUP=viomultitouch`, on Arm `virt` without a guest |
 
 ## Limitations
 
@@ -33,12 +33,18 @@ With QEMU 8.2.2, in guests on x86-64, RV64 and AArch64, except for the last line
 - The device drops a report without a word when it finds too few of the 64
   event buffers free. If that report lifted a finger, the client sees it down
   until the slot is used again.
-- Positions are scaled to 0..32767. QEMU uses that range itself, so the scaling
-  of other ranges is untested. So are more than 11 slots.
+- Positions are scaled to 0..32767. On a range over 65535 the result may be one
+  too low. QEMU uses 0..32767 itself. One larger range, and 16 contacts, are
+  tested by changing what the driver reads from the device.
+- `ABS_X` and `ABS_Y` of a device with contacts are dropped, like `BTN_TOUCH`,
+  because the client could not tell them from slot 0. QEMU's screen does not
+  send them, so this is untested.
 - `UDI_X_INPUT_DROPPED` means that two reports were merged, or that the device
   sent `SYN_DROPPED`, which QEMU does not.
-- On virtio-MMIO only touch is tested. No test covers a slot that is empty or
-  has another device, which the first MMIO match line also finds.
+- On virtio-MMIO only touch and LEDs are tested. The test does not see whether
+  QEMU's keyboard changed its LEDs, only that it took the request.
+- No test covers a virtio-MMIO slot that is empty or has another device, which
+  the first MMIO match line also finds.
 - Suspend and resume are acknowledged but do nothing.
 
 ## Open question

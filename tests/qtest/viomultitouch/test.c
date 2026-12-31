@@ -5,6 +5,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include <udi.h>
 #include "boards/arm-virt.h"
 #include "../minikernel/groups/viomultitouch/mtmap.h"
 
@@ -18,11 +19,14 @@ static const struct qt_device slot0 = {
 /* Registers, VIRTIO 1.2 section 4.2.2. */
 #define VERSION		0x04
 #define DEVICE_ID	0x08
+#define QUEUE_NUM_MAX	0x34
 #define ISR		0x60
 #define STATUS		0x70
+#define CONFIG_MAX	0x10c		/* the second word of the selected item */
 
 #define MORE	0x04				/* batch flags */
 #define DROPPED	0x01
+#define GONE	0x02
 
 static uint32_t reg(unsigned offset)
 {
@@ -78,7 +82,8 @@ static const char *seen(void)
 
 		if (!b)
 			qt_fatal("too many batches");
-		n += (size_t)snprintf(text + n, sizeof text - n, "%s%s", i ? " " : "", b->flags & DROPPED ? "!" : "");
+		n += (size_t)snprintf(text + n, sizeof text - n, "%s%s", i ? " " : "",
+			      b->flags & GONE ? "gone" : b->flags & DROPPED ? "!" : "");
 		for (k = 0; k < b->count; k++) {
 			const struct mt_event *e = &b->ev[k];
 			const char *name = e->page == 0x01 && e->flags == 2 ? e->usage == 0x30 ? "x" : "y" :
@@ -201,11 +206,101 @@ static void run(void)
 	unbind();
 }
 
+/* The driver starts again and reads value where the device says something else. */
+static void again(uint32_t offset, uint32_t value, unsigned count)
+{
+	qt_unbind("vioinput");
+	mt_clear();
+	qt_inject("slot0", 0, offset, value, count);
+	qt_rescan();
+	qt_check(qt_bound("vioinput") == 1 && mt_bound() && !qt_injections_left(), "bound again");
+}
+
+/* A queue shorter than the driver's 64 buffers. */
+static void short_queue(void)
+{
+	int i;
+
+	again(QUEUE_NUM_MAX, 16, 1);
+	for (i = 0; i < 5; i++) {
+		finger("update", 0, 3, 10 + i, 20);
+		finger("update", 1, 4, 30, 40 + i);
+		send();
+		expect("two fingers", 1, i == 0 ? "0:id=3 0:tip=1 0:x=10 0:y=20 1:id=4 1:tip=1 1:x=30 1:y=40." :
+		       i == 1 ? "0:x=11 1:y=41." : i == 2 ? "0:x=12 1:y=42." : i == 3 ? "0:x=13 1:y=43." :
+		       "0:x=14 1:y=44.");
+	}
+	for (i = 0; i < 4; i++)
+		finger("update", i, 5, 1, 1);
+	send();
+	expect("17 events are too many for the device", 0, "");
+}
+
+/* A larger screen than QEMU's. The word is the upper half of the ABS bits, the
+ * last slot and the ends of both axes, so it has to make sense as each. The
+ * driver may put a point one too low on so large an axis. These it does not. */
+#define LARGE	0x02608000
+static void large(void)
+{
+	again(CONFIG_MAX, LARGE, 7);
+	qt_check(mt_bound()->contacts == 16 && mt_bound()->kinds == 0x10, "%u contacts of a screen with more",
+		 mt_bound()->contacts);
+	finger("begin", 15, 1, LARGE, LARGE / 4);
+	finger("begin", 16, 2, 5, 5);
+	finger("begin", 0, 3, 0, LARGE);
+	send();
+	expect("positions are scaled", 1,
+	       "0:id=3 0:tip=1 0:x=0 0:y=32767 15:id=1 15:tip=1 15:x=32767 15:y=8191.");
+}
+
+/* A keyboard, for what a touch screen has not: LEDs. */
+static int leds(unsigned bits)
+{
+	return mt_set_leds(bits) && QT_WAIT(mt_leds_status() != -1, 100) ? mt_leds_status() : -1;
+}
+
+static void leds_unbind(void)
+{
+	if (!qt_check(mt_bound() && mt_bound()->leds == 7, "a keyboard with three LEDs"))
+		return;
+	qt_check(leds(2) == UDI_OK && leds(5) == UDI_OK, "LEDs are set");
+	qt_hold_interrupts(true);
+	qt_check(leds(2) == -1, "without its interrupt the request stays with the device");
+	qt_unbind_start("vioinput");
+	QT_WAIT(qt_unbound(), 1000);
+	qt_check(qt_unbound() && mt_leds_status() == UDI_STAT_TERMINATED, "unbind ends it, status %d",
+		 mt_leds_status());
+	qt_check(!reg(STATUS) && !qt_dma_in_use(), "the device is reset");
+	qt_hold_interrupts(false);
+}
+
+static void leds_gone(void)
+{
+	if (!qt_check(mt_bound() != NULL, "a keyboard"))
+		return;
+	qt_inject("slot0", 0, ISR, 0xffffffff, 1);
+	qt_check(leds(1) == UDI_STAT_NOT_RESPONDING && !qt_injections_left(),
+		 "a device that disappears ends the request, status %d", mt_leds_status());
+	expect("the client hears of it", 1, "gone.");
+	qt_check(leds(1) == UDI_STAT_NOT_RESPONDING, "so does the next request");
+	qt_unbind("vioinput");
+}
+
+#define MODERN	"-global", "virtio-mmio.force-legacy=off"
+#define KEYBOARD "-device", "virtio-keyboard-device,bus=virtio-mmio-bus.0"
 #define TOUCH	"-device", "virtio-multitouch-device,bus=virtio-mmio-bus.0"
 const struct qt_case qt_cases[] = {
 	{ .name = "mmio", .board = &arm_virt, .devices = QT_DEVICES(&slot0),
-	  .args = QT_LIST("-global", "virtio-mmio.force-legacy=off", TOUCH), .run = run },
+	  .args = QT_LIST(MODERN, TOUCH), .run = run },
 	{ .name = "mmio-legacy", .board = &arm_virt, .devices = QT_DEVICES(&slot0),
 	  .args = QT_LIST("-global", "virtio-mmio.force-legacy=on", TOUCH), .run = run },
+	{ .name = "short-queue", .board = &arm_virt, .devices = QT_DEVICES(&slot0),
+	  .args = QT_LIST(MODERN, TOUCH), .run = short_queue },
+	{ .name = "large", .board = &arm_virt, .devices = QT_DEVICES(&slot0),
+	  .args = QT_LIST(MODERN, TOUCH), .run = large },
+	{ .name = "leds-unbind", .board = &arm_virt, .devices = QT_DEVICES(&slot0),
+	  .args = QT_LIST(MODERN, KEYBOARD), .run = leds_unbind },
+	{ .name = "leds-gone", .board = &arm_virt, .devices = QT_DEVICES(&slot0),
+	  .args = QT_LIST(MODERN, KEYBOARD), .run = leds_gone },
 	{0}
 };

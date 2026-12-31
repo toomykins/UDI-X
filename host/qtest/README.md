@@ -183,6 +183,7 @@ Tests use the drivers through the clients of the minikernel, with the API in
 | `input` | `mk_input.h` | A keyboard, mouse or tablet |
 | `inputctl` | `qt_input.h` | The same with LEDs, batch flags, suspend, and a client that keeps the events |
 | `audio` | `mk_audio.h` | A sound device |
+| `mt` | `mtmap.h` of the minikernel group `viomultitouch` | A touch screen, or a keyboard for its LEDs |
 | `rtc` | `mk_rtc.h` | A clock, with or without alarm |
 | `rng` | `mk_rng.h` | `gio_type` "entropy" |
 | `wdt` | `qt_wdt.h` | A `udi_x_wdt` watchdog |

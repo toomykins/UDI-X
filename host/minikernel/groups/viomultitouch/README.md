@@ -42,4 +42,3 @@ report exactly that.
 
 `virtio-multitouch-device`, the same device on a virtio-MMIO bus, has a test
 for the qtest host in the full source: `make check-qtest GROUP=viomultitouch`.
-The minikernel has no such bus.
