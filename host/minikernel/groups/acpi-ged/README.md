@@ -24,7 +24,7 @@ Arm uses `virt` with one memory slot:
 * The host asks for the removal. The guest sees the request, ejects the module, and QEMU
   reports `DEVICE_DELETED` and has no memory device left.
 * An NVDIMM gives its own event.
-* The unbind comes with twelve requests on their way, and all are answered.
+* The unbind comes right after twelve requests, and all are answered.
 
 In the variant `silent` nobody presses the button, and the guest has to fail.
 

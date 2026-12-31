@@ -76,6 +76,6 @@ With QEMU 8.2.2:
 * Sleep states other than S5 do not exist in the device.
 * An event that was read and that no client has taken is lost when the driver is unbound.
 * Bits 16 to 31 of the selector are taken for a sign that nothing is there. QEMU uses four.
-* Not tested: the interrupt when the bridge has no control block left, which leaves
-  the event in the selector until it has, a register access that fails, and a bus that
-  refuses the bind.
+* Not tested: a register access that fails, and a bus that refuses the bind. The test hosts
+  finish a register list at once, so no unbind finds a request in work and has to wait for it.
+  That was only tried once, with a copy of the driver that was slowed down.

@@ -16,6 +16,7 @@
 #include "ged_gio.h"
 #include "mk_gio.h"
 #include "qtest.h"
+#include "osdep/host.h"
 
 #define PAUSE "-action", "shutdown=pause,panic=none"
 #define MIB ((uint64_t)1 << 20)
@@ -107,7 +108,7 @@ static void button(void)
 	const struct qt_device *d = qt_case->devices[0];
 	int units = d == &virt_ged ? 1 : 2;
 	unsigned long before;
-	unsigned n;
+	unsigned n, last = 99;
 
 	if (!bound(units, "at first"))
 		return;
@@ -132,6 +133,25 @@ static void button(void)
 	event(-1, "pressed twice while interrupts are held back");
 	qt_hold_interrupts(false);
 	event(GED_GIO_EVENT_POWER, "and let through");
+
+	/* Interrupts while the driver does not run. Three use up the bridge's
+	 * control blocks but one. An event after that has to stay in the selector
+	 * until the interrupt is armed again. Another number shows which read it
+	 * came from. */
+	for (n = 0; n < 5; n++) {
+		if (n == 3)
+			qt_inject("ged", 0, 0, 1 << GED_GIO_EVENT_CPU, 1);
+		press();
+		qt_run_isrs();
+	}
+	qt_check(qt_injections_left() == 1, "without a control block left the selector is not read");
+	qt_run(2000);
+	n = mk_gio_events(EVENTS, &last) - seen;
+	seen += n;
+	qt_check(n > 1 && last == GED_GIO_EVENT_CPU && !qt_injections_left(),
+		 "it is when they are back: %u events, the last one %u", n, last);
+	press();
+	event(GED_GIO_EVENT_POWER, "and the button still works");
 
 	/* Bits that QEMU does not set by itself here. Interrupts still need a press. */
 	qt_inject("ged", 0, 0, 0x8008, 1);
@@ -243,7 +263,7 @@ static bool told(const char *name, const char *text)
 static void slots(void)
 {
 	bool arm = qt_case->devices[0] == &virt_ged;
-	unsigned mib = qt_fault("other-size") ? 256 : 128, st, refused = 0;
+	unsigned mib = qt_fault("other-size") ? 256 : 128, st, n, refused = 0, done = 0;
 	uint8_t b[GED_GIO_SLOT_SIZE + 4];
 	const char *line;
 	struct slot s;
@@ -321,14 +341,20 @@ static void slots(void)
 	refused += request(EVENTS, POWER_GIO_OP_OFF, 0, 0) == UDI_STAT_NOT_SUPPORTED;
 	qt_check(refused == 8, "%u of 8 malformed requests are refused", refused);
 
-	/* Unbind with requests on their way. The client reports any that is kept. */
-	for (st = 0; st < MK_GIO_SLOTS; st++)
-		if (mk_gio_start(EVENTS, (int)st, GED_GIO_OP_SEEN, (uint64_t)GED_GIO_SLOT_REMOVE << 32, NULL, 0))
-			qt_fatal("request %u was not accepted", st);
+	/* The driver has half of these before the unbind. The unbind overtakes the
+	 * rest. The client reports any that is kept. */
+	for (n = 0; n < MK_GIO_SLOTS; n++) {
+		if (mk_gio_start(EVENTS, (int)n, GED_GIO_OP_SEEN, (uint64_t)GED_GIO_SLOT_REMOVE << 32, NULL, 0))
+			qt_fatal("request %u was not accepted", n);
+		if (n == MK_GIO_SLOTS / 2 - 1)
+			qt_poll();
+	}
 	qt_unbind("ged");
-	for (refused = st = 0; st < MK_GIO_SLOTS; st++)
-		refused += mk_gio_done(EVENTS, (int)st, NULL, NULL);
-	qt_check(refused == MK_GIO_SLOTS, "unbound with %d requests, %u are answered", MK_GIO_SLOTS, refused);
+	for (n = 0; n < MK_GIO_SLOTS; n++)
+		if (mk_gio_done(EVENTS, (int)n, &st, NULL))
+			done += st == (n < MK_GIO_SLOTS / 2 ? UDI_OK : UDI_STAT_TERMINATED);
+	qt_check(done == MK_GIO_SLOTS, "unbound with requests: the first %d worked, the others were ended: %u of %d",
+		 MK_GIO_SLOTS / 2, done, MK_GIO_SLOTS);
 }
 
 /* ---- power --------------------------------------------------------------------- */
