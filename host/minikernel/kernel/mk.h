@@ -138,6 +138,11 @@ static __inline__ const mk_plat_dev_t *mk_plat_find(mk_u32 bdf) { (void)bdf; ret
 
 /* ---- interrupts and time -------------------------------------------- */
 extern volatile mk_u64 mk_ticks;		/* 1 kHz */
+/* Timer interrupts taken. On the virt boards mk_ticks follows the host's clock
+ * and jumps when QEMU has not run for a while. This count does not. So use it
+ * to give somebody time to work, or to measure how long they need. On the PC
+ * the two are the same. */
+extern volatile mk_u64 mk_ticks_run;
 #define MK_HZ	1000
 #ifdef MK_VIRT
 #define MK_IRQ_LINES	32

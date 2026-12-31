@@ -220,6 +220,12 @@ mk_host(const char *request, char *reply, unsigned long size)
 	return mk_fail("the host did not answer \"%s\"", request);
 }
 
+void
+mk_tell(const char *request)
+{
+	mk_printf("HOST: %s\n", request);
+}
+
 const mk_pci_dev_t *
 mk_pci_by_id(unsigned vendor, unsigned device, int n)
 {

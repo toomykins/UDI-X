@@ -11,6 +11,7 @@
 int	mk_udi_start(void);		/* load + bind every linked module */
 int	mk_udi_poll(void);		/* one main-loop pass; 1 if it did work */
 void	mk_udi_run(unsigned long ms);	/* run the loop for ms milliseconds */
+void	mk_udi_work(unsigned long ms);	/* the same in mk_ticks_run's time */
 void	mk_udi_report(void);		/* print driver/node bindings */
 unsigned long mk_udi_heap_used(void);
 

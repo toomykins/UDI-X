@@ -44,6 +44,9 @@ int	mk_option(const char *name, char *buf, unsigned long size);
  * goes to reply (may be 0). 0 after a timeout, which is also reported. Not
  * with -icount and sleep=off, where the guest's clock outruns the host. */
 int	mk_host(const char *request, char *reply, unsigned long size);
+/* Print the same line and go on at once. UDI does not run, so this is for what
+ * the host has to do while it stands still. drive.py must not answer. */
+void	mk_tell(const char *request);
 
 /* ---- results ----------------------------------------------------------- */
 int	mk_pass(const char *fmt, ...) __attribute__((format(printf, 1, 2)));	/* 1 */

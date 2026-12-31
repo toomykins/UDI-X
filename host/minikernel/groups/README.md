@@ -161,8 +161,10 @@ services, `osdep/mk_udi.h` those of the UDI host.
 | `mk_variant()` | The variant's name, or `""` |
 | `mk_option(name, buf, size)` | Copies the string that `run.sh` passed with `-fw_cfg name=opt/org.udi-x/NAME,string=...`. Returns its length, or -1 |
 | `mk_host(request, reply, size)` | Prints `HOST: request` and waits up to 30 s for `drive.py` to answer with a line. `reply` may be 0. Returns 0 on failure, which is then reported already. Do not use it with `-icount` and `sleep=off`: the guest's clock then outruns the host |
+| `mk_tell(request)` | Prints the same line but waits for nothing, so that UDI stands still while the host acts. `drive.py` must not answer |
 | `mk_wait(ready, ms)` | Runs UDI until `ready()` is not 0, or for `ms` milliseconds. Returns the last value |
 | `mk_udi_run(ms)`, `mk_udi_poll()` | Run UDI for a time, or for one pass |
+| `mk_udi_work(ms)` | Like `mk_udi_run`, but for UDI to get something done that has no sign to wait for. On the virt boards the clock follows the host's and jumps when QEMU has not run for a while. A jump over the whole time leaves `mk_udi_run` one pass. This one counts the timer interrupts that the guest took. If there is a sign, use `mk_wait` |
 | `mk_udi_report()` | Prints the bindings. Call it first: `bindings` in `run.sh` reads them |
 | `mk_bound(driver)` | The number of bound instances, by `shortname` |
 | `mk_load(name)` | Loads an unloaded driver or mapper again, as at the start, and returns the UDI status. An image can hold several modules of one name, one for each group: this takes the right one |

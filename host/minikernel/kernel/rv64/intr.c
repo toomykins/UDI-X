@@ -16,7 +16,7 @@
 #define SOURCES    96
 #define MIE        8UL
 
-volatile mk_u64 mk_ticks;
+volatile mk_u64 mk_ticks, mk_ticks_run;
 static volatile mk_u32 pending, active;
 static volatile mk_u64 counts[MK_IRQ_LINES];
 /* Each line's PLIC source, 0: unused, and back. Lines 8 to 11 are PCI's.
@@ -52,6 +52,7 @@ trap(void)
 
 	__asm__ volatile ("csrr %0, mcause" : "=r"(cause));
 	if (cause == ((1UL << 63) | 7)) {
+		mk_ticks_run++;
 		mk_ticks = (MTIME - epoch) / (CLOCK_HZ / MK_HZ);
 		MTIMECMP = epoch + (mk_ticks + 1) * (CLOCK_HZ / MK_HZ);
 	} else if (cause == ((1UL << 63) | 11)) {

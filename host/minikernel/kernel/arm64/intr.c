@@ -51,7 +51,7 @@ void	mk_arm64_irq(void);
 void	mk_arm64_fault(const struct fault_frame *f, mk_u64 vec)
 	__attribute__((noreturn));
 
-volatile mk_u64 mk_ticks;
+volatile mk_u64 mk_ticks, mk_ticks_run;
 int mk_arm64_poll_idle;
 int mk_arm64_secure;			/* set by boot.S */
 static volatile mk_u32 pending;		/* fired, not yet taken */
@@ -115,6 +115,7 @@ timer_tick(void)
 	mk_u64 t = (counter() - epoch) / period;
 
 	mk_ticks = t;
+	mk_ticks_run++;
 	WRITE_SYS(cntv_cval_el0, epoch + (t + 1) * period);
 	ISB();				/* drop the level before EOI */
 }

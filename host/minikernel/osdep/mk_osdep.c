@@ -299,6 +299,18 @@ mk_udi_run(unsigned long ms)
 			mk_idle();
 }
 
+/* When the host does not run QEMU for 50 ms, the clock jumps by 50 and one pass
+ * can be all that mk_udi_run(50) does. Here each millisecond has a pass. */
+void
+mk_udi_work(unsigned long ms)
+{
+	unsigned long end = mk_ticks_run + ms;
+
+	while ((long)(mk_ticks_run - end) < 0)
+		if (!mk_udi_poll())
+			mk_idle();
+}
+
 /* ======================================== (i) library odds ========= */
 udi_ubit32_t
 udi_strtou32(const char *s, char **endptr, int base)

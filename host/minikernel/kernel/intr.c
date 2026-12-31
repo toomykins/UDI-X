@@ -29,7 +29,7 @@ struct idt_gate {
 extern const mk_u64 isr_table[48];
 static struct idt_gate idt[48] __attribute__((aligned(16)));
 
-volatile mk_u64 mk_ticks;
+volatile mk_u64 mk_ticks, mk_ticks_run;
 static volatile mk_u32 pending;		/* lines masked by the handler */
 static mk_u32 claimed;			/* lines with deferred handling */
 static mk_u16 imr = 0xFFFB;		/* all masked except the cascade */
@@ -88,6 +88,7 @@ isr_dispatch(struct frame *f)
 	irq_count[line]++;
 	if (line == 0) {
 		mk_ticks++;
+		mk_ticks_run++;
 	} else if (claimed & (1U << line)) {
 		imr |= (mk_u16)(1U << line);
 		imr_write();
