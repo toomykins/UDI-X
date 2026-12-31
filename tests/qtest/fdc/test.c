@@ -122,6 +122,25 @@ static void errors(void)
 	qt_check(reads(0, 100, 4, disk0), "the next read works");
 }
 
+/* While the driver waits for a seek, the controller claims for a while that it
+ * has data. Nobody asked for any. The read before has filled the buffer for
+ * the FIFO, so bytes that are taken now land behind it. */
+static void noise(void)
+{
+	qt_inject("fdc", 0, FD_MSR, 0xf0, 5000);
+	qt_hold_interrupts(false);
+}
+
+static void unwanted_data(void)
+{
+	qt_check(reads(0, 100, 4, disk0), "read 4 blocks at 100");
+	qt_hold_interrupts(true);
+	qt_after(200000, noise);
+	qt_check(reads(0, 300, 1, disk0) && !qt_injections_left(),
+		 "data that nobody asked for is thrown away");
+	(void)qt_unclaimed();
+}
+
 static void unbind_now(void)
 {
 	qt_unbind_start("udi_fdc");
@@ -145,6 +164,7 @@ static void sun(void)
 	read_parts();
 	write_part();
 	errors();
+	unwanted_data();
 	/* It waits for an interrupt that does not come. */
 	qt_hold_interrupts(true);
 	unbind_during_read(sun_fdc.regs[0].base, 100000);

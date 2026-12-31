@@ -372,7 +372,8 @@ typedef struct fdc {
 	udi_ubit16_t	pio;		/* result of the last trans list */
 	udi_ubit8_t	res[10];
 	unsigned	nres;
-	udi_ubit32_t	taken;		/* bytes read through the FIFO */
+	udi_ubit32_t	wanted;		/* bytes to read through the FIFO */
+	udi_ubit32_t	taken;		/* and those that came */
 	udi_boolean_t	checking;	/* into the second half of f->data */
 	udi_ubit32_t	left;		/* bytes that the 8237 did not move */
 	unsigned long	interrupts, errors, retries, checks;
@@ -538,6 +539,10 @@ command(fdc_t *f, udi_index_t label, const udi_ubit8_t *bytes, unsigned n, unsig
 		udi_memcpy(s + S_OUT, bytes, n);
 	f->event = FALSE;
 	f->nres = 0;
+	/* Only a read has data. What the controller offers otherwise is dropped. */
+	f->wanted = !f->dma && n != 0 && (bytes[0] & 0x1F) == CMD_READ ?
+		    (udi_ubit32_t)f->a_count * SECTOR : 0;
+	f->taken = 0;
 	f->patience = patience;
 	f->pending = patience != 0;
 	f->in_command = TRUE;
@@ -810,7 +815,6 @@ start_transfer(fdc_t *f)
 	}
 	b[7] = 0x1B;				/* gap */
 	b[8] = 0xFF;
-	f->taken = 0;
 	if (f->dma || !f->a_write) {
 		command(f, L_COMMAND, b, 9, 0, T_TRANSFER);
 	} else {
@@ -1674,8 +1678,8 @@ intr_event_ind(udi_intr_event_cb_t *cb, udi_ubit8_t flags)
 	} else {
 		udi_memcpy(&n, s + I_COUNT, sizeof n);
 		nres = s[I_NRES];
-		if (!f->dma && f->pending && !f->a_write && n != 0) {
-			udi_ubit32_t room = (udi_ubit32_t)f->a_count * SECTOR - f->taken;
+		if (f->pending && f->wanted > f->taken) {
+			udi_ubit32_t room = f->wanted - f->taken;
 
 			if (n > room)
 				n = (udi_ubit16_t)room;

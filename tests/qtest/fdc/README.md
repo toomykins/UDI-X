@@ -17,7 +17,8 @@ channel. All data goes through the FIFO.
 * Seven blocks written across a cylinder boundary are read back. The image has
   them and is otherwise unchanged.
 * `sun`: the status register reads 0 for a while, and the driver recovers. If
-  it stays 0, the read fails, and the next one works.
+  it stays 0, the read fails, and the next one works. If it offers data during
+  a seek, that is dropped.
 * `jazz`: a write to the protected disk is refused. A 1.44 MB disk is put into
   the second drive. The next read reports the change, and then the new disk is
   read.
