@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    versatilepb vexpress-a9 vexpress-a15 integratorcp realview-eb
+package   udi_aaci
+category  Display, sound and input
