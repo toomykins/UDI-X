@@ -21,7 +21,8 @@ in a big-endian `sun4u`. The test is at the other end of the wire.
 * `damage`: receive descriptors with wrong lengths. `too-long`: frames of 1519 to
   4000 bytes.
 * `recovery`: an interrupt that the driver has not asked for, overruns, the 12
-  causes that need a reset, the error counters, a MAC that someone switches
+  causes that need a reset, two of them in one second, a reset while a received
+  frame waits, the error counters, a MAC that someone switches
   off, a transmitter that stands still, lost interrupts, a lost register
   write, a reset that takes too long.
 * `refused`: a chip whose reset never ends, at bind and at enable, and an unbind

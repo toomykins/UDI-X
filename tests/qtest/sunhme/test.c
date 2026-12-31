@@ -512,6 +512,30 @@ static void recovery(void)
 	}
 	qt_check(good == n, "%u of %u errors reset the chip, and frames pass", good, n);
 
+	/* Two errors in the same second: the counters are read right after a tick. */
+	qt_inject(card, 0, H_COLL, 0, 1);
+	QT_WAIT(!qt_injections_left(), 1500);
+	for (k = 0; k < 2; k++) {
+		FORGET();
+		qt_inject(card, 0, H_STAT, ST_RXERR | ST_RX, 1);
+		nic_send("wire", mac, 100, 150 + k);
+		if (!k)
+			qt_check(nic_in(mac, 100, 150, 0) && QT_WAIT(SET_UP(), 100), "an error resets the chip at once");
+	}
+	qt_check(nic_in(mac, 100, 151, 0) && !QT_WAIT(SET_UP(), 500) && !(reg(H_RXMAC_CFG) & RXMAC_ON),
+		 "after a second one it stays off for a while");
+	qt_check(QT_WAIT(SET_UP(), 1000) && both_ways(20), "and is started again within the second");
+
+	/* The reset does not lose what the chip has received before. */
+	qt_hold_interrupts(true);
+	nic_send("wire", mac, 100, 160);
+	if (!QT_WAIT(qt_pci_read(bdf(1), 6, 2) & 8, 100))
+		qt_fatal("no frame arrived");
+	qt_check(ctrl(UDI_NIC_HW_RESET, NULL, 0, 0, UDI_OK) && nic_in(mac, 100, 160, 0),
+		 "a frame that waits in the ring survives a reset");
+	qt_hold_interrupts(false);
+	qt_run(1100000);
+
 	/* The MAC's counters */
 	i = info();
 	qt_inject(card, 0, H_RX_CRC, 5, 1);
