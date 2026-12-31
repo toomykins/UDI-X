@@ -841,8 +841,10 @@ todo_done(rdata_t *rd, can_t *ch, udi_boolean_t ok)
 	case TO_STOP:
 		ch->state = ok ? CAN_STATE_STOPPED : CAN_STATE_FAULT;
 		flush_writes(ch, UDI_STAT_TERMINATED);
-		if (ch->unbind != NULL)
+		if (ch->unbind != NULL) {
 			ch->left = TRUE;
+			ch->ring_n = 0;	/* not for the next client */
+		}
 		ch->control = NULL;
 		answer(cb, st);
 		return;
