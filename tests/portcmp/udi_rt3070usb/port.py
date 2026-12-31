@@ -204,9 +204,6 @@ INTENDED = [
     {"name": "failed control read", "rank": 1,
      "why": "TO FIX. The original leaves its counters alone and reads them a second later. The port stops as above.",
      "key": ".*", "where": r"^control "},
-    {"name": "time limits", "rank": 2,
-     "why": "TO FIX. The original waits 5 s for a control or a bulk OUT transfer, the port 1 s, and then see the first three.",
-     "key": "time limit (control|bulk OUT)", "original": "5000 ms", "ported": "1000 ms"},
     {"name": "transmit reports", "rank": 3,
      "why": "For its rate control the original reads the counters 170c to 1714 every second and nothing for a single frame. The "
             "port reads 1718 after each frame until it has the report, up to 200 times, and the next frame waits for that. Its "

@@ -13,6 +13,7 @@
 #endif
 
 #define TX_LINE 32
+#define USB_LIMIT 5000	/* ms, as USBD_DEFAULT_TIMEOUT and RUN_TX_TIMEOUT in OpenBSD */
 struct radio {
 	udi_init_context_t init;
 	udi_channel_event_cb_t *event;
@@ -356,7 +357,7 @@ static void drive(struct radio *r, int result)
 	x->ep_addr = x->actual = x->result = x->n_pkts = x->frame = 0;
 	x->data_buf = x->pkt_buf = NULL;
 	x->length = b->length;
-	x->timeout_ms = 1000;
+	x->timeout_ms = USB_LIMIT;
 	x->setup[0] = b->input ? 0xc0 : 0x40;
 	x->setup[1] = b->request;
 	x->setup[2] = b->value;

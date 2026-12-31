@@ -241,7 +241,7 @@ static void ask_report(struct radio *r)
 	x->ep_addr = x->actual = x->result = x->n_pkts = x->frame = 0;
 	x->data_buf = x->pkt_buf = NULL;
 	x->length = 4;
-	x->timeout_ms = 1000;
+	x->timeout_ms = USB_LIMIT;
 	udi_memset(x->setup, 0, 8);
 	x->setup[0] = 0xc0;
 	x->setup[1] = 7;
@@ -384,7 +384,7 @@ static void send_frame(struct radio *r, udi_x_wlan_tx_cb_t *cb)
 	x->ep_addr = r->out;
 	x->flags = x->actual = x->result = x->n_pkts = x->frame = 0;
 	x->length = n;
-	x->timeout_ms = 1000;
+	x->timeout_ms = USB_LIMIT;
 	x->pkt_buf = NULL;
 	udi_buf_write(tx_ready, UDI_GCB(x), r->output, n, NULL, 0, 0, r->path);
 }
