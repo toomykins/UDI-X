@@ -16,7 +16,8 @@ works, and at the USB packets that QEMU records.
 * Error responses reach the client. The driver refuses what would end the
   session, buffers of the wrong size and an object without an ObjectInfo.
 * A file that does not fit into the buffer is cancelled, and the next
-  transaction works. The recording shows the cancel requests.
+  transaction works. The recording shows the cancel requests and that both bulk
+  endpoints were cleared after each.
 * 27 files with sizes around packets, pages and 512 KiB: the host compares
   those that are written, and QEMU cannot take the others.
 * The host finds 48 files with names of 3 to 250 characters.

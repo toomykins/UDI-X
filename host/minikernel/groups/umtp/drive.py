@@ -16,8 +16,14 @@ class Test:
         return list(packets(self.guest.run / name))
 
     def cancelled(self, count):
-        n = cancels(self._wire())
+        wire = self._wire()
+        n = cancels(wire)
         self.guest.require(n == int(count), f"{n} cancel requests")
+        # Each one is followed by clearing both bulk endpoints. Bulk OUT is also
+        # cleared when the device refuses data.
+        n_in, n_out = clears(wire, 0x81), clears(wire, 0x02)
+        self.guest.require(n_in == n and n_out >= n,
+                           f"{n} cancel requests, but {n_in} and {n_out} endpoints cleared")
 
     # ---- what the guest did ----
 
@@ -97,6 +103,11 @@ def packets(path):
 
 def cancels(wire):
     return sum(p[0] == "S" and p[1] == 2 and p[4][:2] == b"\x21\x64" for p in wire)
+
+
+def clears(wire, endpoint):
+    setup = bytes([2, 1, 0, 0, endpoint])
+    return sum(p[0] == "S" and p[1] == 2 and p[4][:5] == setup for p in wire)
 
 
 def containers(wire):
