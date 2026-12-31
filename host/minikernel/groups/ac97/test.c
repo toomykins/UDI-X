@@ -31,6 +31,8 @@ enum { MASTER, MASTER_MUTE, PCM, PCM_MUTE, GAIN, GAIN_MUTE, INPUT, CONTROLS };
 #define X_CIV		0x04
 #define X_SR		0x06
 #define X_CR		0x0B
+#define GLOB_STA	0x30
+#define  STA_BOTH	0x60	/* interrupts of PCM in and PCM out */
 
 static const mk_pci_dev_t *dev;
 static mk_u8 pcm[MK_AUDIO_BUFFERS][PERIOD * FRAME];
@@ -750,6 +752,42 @@ late_drain(void)
 	       mk_pass("ac97 drain ends once after the driver was late");
 }
 
+/* QEMU drops the interrupt line when the status of one engine is cleared, and
+ * does not raise it again for a status that the other one has already. Close
+ * capture at such a moment, with the line masked. Playback must get its
+ * interrupts back. */
+static int
+lost_interrupt(void)
+{
+	struct mk_audio_stream out = format(PLAY, 48000), in = format(CAPTURE, 48000);
+	mk_u16 sta = (mk_u16)(dev->bar[1].base + GLOB_STA);
+	unsigned both, left, line;
+	mk_u64 until, irqs;
+
+	if (!stream_op(MK_AUDIO_OPEN, &out) || !stream_op(MK_AUDIO_OPEN, &in) ||
+	    !stream_op(MK_AUDIO_START, &out) || !stream_op(MK_AUDIO_START, &in))
+		return 0;
+	mk_irq_release(dev->irq);
+	for (until = mk_ticks + 100; mk_ticks < until && (mk_inl(sta) & STA_BOTH) != STA_BOTH; )
+		mk_idle();
+	both = mk_inl(sta) & STA_BOTH;
+	if (!stream_op(MK_AUDIO_CLOSE, &in))
+		return 0;
+	left = mk_inl(sta) & STA_BOTH;
+	line = mk_pci_read(dev->bdf, 6, 2) >> 3 & 1;	/* INTx, as the device has it */
+	mk_irq_claim(dev->irq, 1);
+	mk_udi_run(400);
+	irqs = mk_irq_count(dev->irq);
+	mk_udi_run(430);		/* 20 periods */
+	irqs = mk_irq_count(dev->irq) - irqs;
+	if (both != STA_BOTH || left != 0x40 || irqs < 15)
+		return mk_fail("ac97 lost interrupt: status %x, then %x, INTx %u, %lu interrupts "
+			       "in 20 periods", both, left, line, irqs);
+	return stream_op(MK_AUDIO_CLOSE, &out) &&
+	       mk_pass("ac97 lost interrupt: INTx %u with a status, later %lu in 20 periods", line,
+		       irqs);
+}
+
 /* STOP keeps what was not played, START goes on with it from position 0. */
 static int
 stop_start(void)
@@ -858,7 +896,7 @@ test(void)
 	else if (memcmp(mk_variant(), "capture", 8) == 0)
 		(void)(capture(48000, 40, PERIOD, PERIODS) && capture(8000, 40, 500, 7) && overrun() &&
 		       late_driver(PLAY) && late_driver(CAPTURE) && late_drain() && stop_start() &&
-		       duplex() && capture(48000, 40, PERIOD, PERIODS) &&
+		       duplex() && lost_interrupt() && capture(48000, 40, PERIOD, PERIODS) &&
 		       unbind());
 	else
 		(void)(playback() && unbind());

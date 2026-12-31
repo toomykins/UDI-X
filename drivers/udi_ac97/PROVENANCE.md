@@ -72,5 +72,7 @@ QEMU 8.2.2 and `-device AC97`. See the
   errors, an engine that does not halt, an interrupt line shared with another
   active device.
 * QEMU drops the interrupt line when one engine's status is cleared, even if
-  another engine still has some. The interrupt code therefore looks twice.
-  This was seen in QEMU's source, not in a test.
+  another engine still has some, and does not raise it again. The interrupt
+  code therefore looks twice. No test covers that second look. Stopping an
+  engine can lose the line as well: the timer then clears the status of both
+  engines when it finds progress without interrupts, which the test covers.

@@ -168,6 +168,7 @@
 			IN(B4, R0, (b) + X_PICB), ST((w) + 1, R0), \
 			IN(B4, R0, (b) + X_CIV), ST((w) + 2, R0)
 
+#define L_KICK		0	/* clear the status of both engines, then L_SNAP */
 #define L_HALT		1	/* stop an engine, read where it was, reset it */
 #define L_START		2
 #define L_LVI		3
@@ -177,6 +178,16 @@
 #define L_RCS		7	/* result 1: the last codec read timed out */
 
 static udi_pio_trans_t bm_list[] = {
+	/* L_KICK, the start of the list. An engine that has a status already
+	 * does not raise QEMU's interrupt line again, once clearing the other
+	 * one's has dropped it. */
+	IMM(R0, SR_CLEAR), OUT(B2, R0, PI + X_SR), OUT(B2, R0, PO + X_SR),
+	LABEL(L_SNAP),
+	SNAP(PI, M_SNAP),
+	SNAP(PO, M_SNAP + 3),
+	IN(B4, R0, GLOB_STA), ST(M_STA, R0),
+	ENDI(0),
+
 	LABEL(L_HALT),
 	LD(R5, M_BASE),
 	AT(X_CR), IMM(R0, 0), OUTI(B1, R0, R4),
@@ -208,12 +219,6 @@ static udi_pio_trans_t bm_list[] = {
 	LABEL(L_LVI),
 	LD(R5, M_BASE),
 	AT(X_LVI), LD(R0, M_LVI), OUTI(B1, R0, R4),
-	ENDI(0),
-
-	LABEL(L_SNAP),
-	SNAP(PI, M_SNAP),
-	SNAP(PO, M_SNAP + 3),
-	IN(B4, R0, GLOB_STA), ST(M_STA, R0),
 	ENDI(0),
 
 	LABEL(L_LINK),
@@ -1187,7 +1192,9 @@ pump(rdata_t *rd)
 	}
 	if (rd->look && (rd->st[0].running || rd->st[1].running)) {
 		rd->look = FALSE;
-		sio(rd, SIO_SNAP, L_SNAP, NULL);
+		/* only if a whole tick had progress and no interrupt */
+		sio(rd, SIO_SNAP, rd->ticked != 0 && rd->quiet != 0 ? L_KICK : L_SNAP,
+		    NULL);
 		return;
 	}
 	for (i = 0; i < ENDPOINTS; i++) {

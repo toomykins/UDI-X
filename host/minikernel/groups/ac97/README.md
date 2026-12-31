@@ -39,6 +39,8 @@ have been overwritten. The boot also checks
   that was waiting meanwhile
 * `STOP` and `START` with buffers queued
 * playback and capture at once, with different rates and periods
+* that playback gets its interrupts back when capture closes at a moment that
+  makes QEMU drop the shared line
 
 Both boots end with an unbind while both engines run and a drain waits. All
 buffers come back and the engines are off.
