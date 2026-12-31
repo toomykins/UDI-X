@@ -7,6 +7,8 @@
 #define QT_LM3S6965EVB_H
 #include "qtest.h"
 
+#define LM3S_SYSCLK	12500000u	/* after a reset in QEMU. The chip starts with about 12 MHz */
+#define LM3S_WATCHDOG	0x40000000	/* 18 */
 #define LM3S_GPIO_A	0x40004000
 #define LM3S_GPIO_C	0x40006000
 #define LM3S_GPIO_D	0x40007000
