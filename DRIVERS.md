@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **65 driver packages** and 10 additional property files.
-The public suite runs code from **54 packages**. The scope ranges from
+This tree has **66 driver packages** and 10 additional property files.
+The public suite runs code from **55 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -9,7 +9,7 @@ appears once under its most extensive public check.
 |---|---:|
 | QEMU on three architectures | 29 |
 | QEMU on x86-64 only | 3 |
-| QEMU device model without a guest CPU (qtest) | 12 |
+| QEMU device model without a guest CPU (qtest) | 13 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -156,6 +156,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_cadence_uart`](drivers/udi_cadence_uart/udiprops.txt) · [notes](drivers/udi_cadence_uart/PROVENANCE.md)<br>Cadence UART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_ec`](drivers/udi_ec/udiprops.txt)<br>ACPI Embedded Controller transport | **Compile only** | Model ownership and timeouts | 901 temperature and hotkey queries | `udi_x_ec` |
 | [`udi_edu`](drivers/udi_edu/udiprops.txt) · [notes](drivers/udi_edu/PROVENANCE.md)<br>QEMU edu teaching device driver | **QEMU × 3** | QEMU factorials and DMA | — | — |
+| [`udi_imx_uart`](drivers/udi_imx_uart/udiprops.txt) · [notes](drivers/udi_imx_uart/PROVENANCE.md)<br>Freescale/NXP i.MX UART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_mv64xxx_i2c`](drivers/udi_mv64xxx_i2c/udiprops.txt) · [notes](drivers/udi_mv64xxx_i2c/PROVENANCE.md)<br>Allwinner I2C controller driver | **QEMU qtest** | — | — | — |
 | [`udi_pl011`](drivers/udi_pl011/udiprops.txt) · [notes](drivers/udi_pl011/PROVENANCE.md)<br>ARM PrimeCell UART (PL011) | **QEMU qtest** | QEMU Arm virt live unbind | — | `udi_x_serial` |
 | [`udi_resnull`](drivers/udi_resnull/udiprops.txt)<br>Resources-already-on clock and reset provider | **Compile only** | QEMU Orange Pi with resources already enabled | — | `udi_x_clk`, `udi_x_reset` |
@@ -205,6 +206,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`bcm2835-wdt`](tests/qtest/bcm2835-wdt/README.md) | raspi0 | `udi_bcm2835_wdt` |
 | [`cadence-gem`](tests/qtest/cadence-gem/README.md) | xilinx-zynq-a9, xlnx-zcu102, xlnx-versal-virt, sifive_u, microchip-icicle-kit | `udi_cadence_gem` |
 | [`cadence-uart`](tests/qtest/cadence-uart/README.md) | xilinx-zynq-a9, xlnx-zcu102 | `udi_cadence_uart` |
+| [`imx-uart`](tests/qtest/imx-uart/README.md) | sabrelite, mcimx7d-sabre, mcimx6ul-evk, kzm, imx25-pdk | `udi_imx_uart` |
 | [`pci-hosts`](tests/qtest/pci-hosts/README.md) | virt, sun4u, g3beige, pc | `udi_em` |
 | [`pl011`](tests/qtest/pl011/README.md) | virt, raspi0 | `udi_pl011` |
 | [`sun8i-emac`](tests/qtest/sun8i-emac/README.md) | orangepi-pc | `udi_sun8i_emac` |
