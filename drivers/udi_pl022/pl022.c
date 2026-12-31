@@ -413,10 +413,14 @@ prepare(rdata_t *rd)
 	cs_t *cs = &rd->cs[rd->cur_cs];
 	udi_gio_xfer_cb_t *cb = rd->cur;
 	udi_gio_rw_params_t *params = cb->tr_params;
-	udi_ubit32_t lo = params->offset_lo, hz = params->offset_hi;
-	udi_ubit32_t bits = SPI_GIO_WORD_OF(lo), cpsr = 0, scr = 0;
+	udi_ubit32_t lo, hz, bits, cpsr = 0, scr = 0;
 	udi_size_t len = cb->data_buf != NULL ? cb->data_buf->buf_size : 0;
 
+	if (params == NULL)
+		return UDI_STAT_NOT_UNDERSTOOD;
+	lo = params->offset_lo;
+	hz = params->offset_hi;
+	bits = SPI_GIO_WORD_OF(lo);
 	if (bits == 0)
 		bits = 8;
 	if ((lo & ~SPI_GIO_KNOWN) != 0 || bits > 32 || len > XFER_MAX ||
