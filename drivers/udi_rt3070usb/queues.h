@@ -198,6 +198,14 @@ static int lost(udi_usbdi_xfer_cb_t *x, udi_status_t st)
 	       st == UDI_STAT_ABORTED;
 }
 
+/* The adapter may have the beginning of a frame and wait for the rest. What it
+ * would send when another frame follows is not known. */
+static int torn(udi_usbdi_xfer_cb_t *x)
+{
+	return !(x->flags & UDI_USBDI_XFER_IN) && x->length > 512 &&
+	       (x->actual || x->result != UDI_USB_STALL);
+}
+
 /* As run_rxeof and run_txeof of if_run.c: clear a stall and go on. Without a
  * limit it would try for ever, so then the client starts the radio again.
  * Other errors are cleared too, as udi_usbdi.h asks: when a handshake was lost
@@ -208,7 +216,7 @@ static void failed(struct radio *r, const char *what, udi_usbdi_xfer_cb_t *x,
 	int in = x == r->bulk;
 	if (r->fault || r->gone)
 		return;
-	if ((in ? ++r->bad_in > BAD_IN : ++r->bad_out > BAD_OUT) || lost(x, st)) {
+	if ((in ? ++r->bad_in > BAD_IN : ++r->bad_out > BAD_OUT) || lost(x, st) || torn(x)) {
 		trouble(r, what, st, x->result, x->actual);
 		return;
 	}
