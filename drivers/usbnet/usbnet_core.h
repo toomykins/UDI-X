@@ -1839,6 +1839,10 @@ un_nd_unbind_req(udi_nic_cb_t *cb)
 	rd->seq_want &= (udi_ubit16_t)~(UN_SEQ_UP | UN_SEQ_FILTER);
 	if (!rd->gone && un_running(rd))
 		un_seq_req(rd, UN_SEQ_DOWN);
+	/* a region's end destroys its bind channels only */
+	udi_channel_close(rd->tx_ch);
+	udi_channel_close(rd->rx_ch);
+	rd->tx_ch = rd->rx_ch = UDI_NULL_CHANNEL;
 	udi_nsr_unbind_ack(cb, UDI_OK);
 }
 
