@@ -1,0 +1,5 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    pica61
+package   udi_vga
+category  Display, sound and input
+history   QEMU mode 13h
