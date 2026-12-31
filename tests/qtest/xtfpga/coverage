@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    kc705 kc705-nommu lx60 lx200 ml605
+package   udi_xtfpga
+category  Platform, serial and time
