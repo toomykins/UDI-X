@@ -148,7 +148,8 @@ void ne2k_ctl_run(ne2k_rdata_t *rdata)
 	if( rdata->op != NE2K_OP_IDLE )
 		return ;
 	if( rdata->want & NE2K_WANT_DISABLE ) {
-		ne2k_go_down(rdata);	// if an enable came between
+		if( rdata->up )
+			ne2k_go_down(rdata);	// it came during an enable
 		rdata->want = 0;
 		rdata->op = NE2K_OP_DISABLE;
 		ne2k_stop(rdata);
@@ -190,6 +191,8 @@ void ne2k_reset_wanted(ne2k_rdata_t *rdata, const char *why)
 // From now on nothing goes to the NSR
 static void ne2k_go_down(ne2k_rdata_t *rdata)
 {
+	udi_nic_cb_t	*cb = rdata->enable_cb;
+
 	if( rdata->up ) {
 		rdata->up = FALSE;
 		udi_timer_cancel(rdata->tick_cb);
@@ -197,6 +200,11 @@ static void ne2k_go_down(ne2k_rdata_t *rdata)
 	}
 	else if( rdata->op == NE2K_OP_ENABLE )
 		rdata->want |= NE2K_WANT_DISABLE;	// as soon as it is up
+	else if( cb ) {	// [UDI port fix 19]
+		// it still waits, and must not come after this
+		rdata->enable_cb = NULL;
+		udi_nsr_enable_ack(cb, UDI_STAT_TERMINATED);
+	}
 }
 // Reset the chip, which also takes the current frame off it
 static void ne2k_stop(ne2k_rdata_t *rdata)

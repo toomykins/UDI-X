@@ -3439,10 +3439,17 @@ shrk_nd_disable_req(udi_nic_cb_t *cb)
 void
 shrk_go_down(shrktx_rdata_t *dv)
 {
+	udi_nic_cb_t *ncb = dv->enable_cb;
+
 	if (!dv->tx_up) {
-		/* an enable under way comes first, then the engine calls again */
-		if (dv->ctl_op == SHRK_CTL_ENABLE)
+		if (dv->ctl_op == SHRK_CTL_ENABLE) {
+			/* the enable comes first, then the engine calls again */
 			dv->want |= SHRK_WANT_DISABLE;
+		} else if (ncb != NULL) {
+			/* it still waits, and must not come after this */
+			dv->enable_cb = NULL;
+			udi_nsr_enable_ack(ncb, UDI_STAT_TERMINATED);
+		}
 		return;
 	}
 	dv->tx_up = FALSE;
@@ -4103,7 +4110,8 @@ shrk_ctl_run(shrktx_rdata_t *dv)
 		return;
 
 	if (dv->want & SHRK_WANT_DISABLE) {
-		shrk_go_down(dv);	/* if an enable came between */
+		if (dv->tx_up)
+			shrk_go_down(dv);	/* it came during an enable */
 		dv->want = 0;
 		dv->ctl_op = SHRK_CTL_DISABLE;
 		shrk_stop(dv);
