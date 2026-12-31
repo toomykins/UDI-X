@@ -1,14 +1,14 @@
 # UDI-X driver coverage
 
-This tree has **181 driver packages** and 16 additional property files.
-The public suite runs code from **172 packages**. The scope ranges from
+This tree has **182 driver packages** and 16 additional property files.
+The public suite runs code from **173 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
 | Public suite | Packages |
 |---|---:|
 | QEMU on three architectures | 62 |
-| QEMU on x86-64 only | 17 |
+| QEMU on x86-64 only | 18 |
 | QEMU on other architectures | 9 |
 | QEMU device model without a guest CPU (qtest) | 74 |
 | Guest software fixture on three architectures | 1 |
@@ -33,7 +33,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  116 packages. QEMU means an emulated device. Model means a synthetic
+  117 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -97,6 +97,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_blkpart`](drivers/udi_blkpart/udiprops.txt)<br>Partition component (MBR, GPT) | **QEMU × 3** | QEMU USB disk partitions | — | `udi_x_blk` |
 | [`udi_cfiflash`](drivers/udi_cfiflash/udiprops.txt) · [notes](drivers/udi_cfiflash/PROVENANCE.md)<br>CFI parallel NOR flash | **QEMU × 2** | — | — | `udi_x_blk` |
 | [`udi_esp`](drivers/udi_esp/udiprops.txt) · [notes](drivers/udi_esp/PROVENANCE.md)<br>AMD Am53C974 SCSI host adapter driver | **QEMU × 3** | QEMU SCSI disks and CD | — | — |
+| [`udi_fdc`](drivers/udi_fdc/udiprops.txt) · [notes](drivers/udi_fdc/PROVENANCE.md)<br>Floppy disk controller | **QEMU x86-64** | QEMU floppy disks | — | `udi_x_blk` |
 | [`udi_lsi53c8xx`](drivers/udi_lsi53c8xx/udiprops.txt) · [notes](drivers/udi_lsi53c8xx/PROVENANCE.md)<br>Symbios/LSI 53C810 and 53C895A SCSI host adapter driver | **QEMU × 3** | QEMU disks and CD on both chips | — | — |
 | [`udi_macio_ide`](drivers/udi_macio_ide/udiprops.txt) · [notes](drivers/udi_macio_ide/PROVENANCE.md)<br>Apple mac-io ATA/ATAPI host adapter | **QEMU qtest** | — | — | — |
 | [`udi_megasas`](drivers/udi_megasas/udiprops.txt) · [notes](drivers/udi_megasas/PROVENANCE.md)<br>LSI MegaRAID SAS (MFI) host adapter driver | **QEMU × 3** | QEMU reads, writes, aborts and firmware resets | — | — |
@@ -321,6 +322,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`em-variants`](host/minikernel/groups/em-variants/README.md) | x86-64, RV64, AArch64 | `udi_em` |
 | [`es1370`](host/minikernel/groups/es1370/README.md) | x86-64, RV64, AArch64 | `udi_es1370` |
 | [`esp`](host/minikernel/groups/esp/README.md) | x86-64, RV64, AArch64 | `udi_esp` |
+| [`fdc`](host/minikernel/groups/fdc/README.md) | x86-64 | `udi_fdc` |
 | [`fwcfg`](host/minikernel/groups/fwcfg/README.md) | x86-64, RV64, AArch64 | `udi_fwcfg` |
 | [`fwcfg-fault`](host/minikernel/groups/fwcfg-fault/README.md) | x86-64, RV64, AArch64 | `udi_fwcfg` |
 | [`fwcfg-move`](host/minikernel/groups/fwcfg-move/README.md) | x86-64, AArch64 | `udi_fwcfg` |
@@ -428,6 +430,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`etsec`](tests/qtest/etsec/README.md) | ppce500 | `udi_etsec` |
 | [`exynos-fimd`](tests/qtest/exynos-fimd/README.md) | smdkc210, nuri | `udi_exynos_fimd` |
 | [`exynos-uart`](tests/qtest/exynos-uart/README.md) | smdkc210, nuri | `udi_samsung_uart` |
+| [`fdc`](tests/qtest/fdc/README.md) | SS-5, magnum | `udi_fdc` |
 | [`fec`](tests/qtest/fec/README.md) | sabrelite, mcimx6ul-evk, mcimx7d-sabre, imx25-pdk, mcf5208evb | `udi_fec` |
 | [`ftgmac100`](tests/qtest/ftgmac100/README.md) | palmetto-bmc, ast2500-evb, ast2600-evb | `udi_ftgmac100` |
 | [`goldfish-rtc`](tests/qtest/goldfish-rtc/README.md) | virt | `udi_goldfish_rtc` |
