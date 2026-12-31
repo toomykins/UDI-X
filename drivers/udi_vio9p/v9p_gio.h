@@ -33,8 +33,9 @@
  *   UDI_STAT_BUSY            V9P_QUEUE requests are already waiting
  *   UDI_STAT_ABORTED         a Tflush cancelled it: there is no reply
  *   UDI_STAT_DATA_OVERRUN    executed, but data_buf is too small for the reply
- *   UDI_STAT_TIMEOUT         no reply for V9P_TIMEOUT seconds. The server may
- *                            still execute the request
+ *   UDI_STAT_TIMEOUT         no reply for V9P_TIMEOUT seconds, or none of the
+ *                            V9P_ACTIVE places in the device was free for so
+ *                            long. The server may still execute the request
  *   UDI_STAT_HW_PROBLEM      the reply is not one, or the device has failed.
  *                            It works again after a new bind
  *   UDI_STAT_NOT_RESPONDING  the device is gone

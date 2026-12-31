@@ -20,7 +20,8 @@
  *   - One slot is for Tflush alone. Otherwise a client whose requests all
  *     hang could not cancel any of them.
  *   - A timer looks at the queue every second while requests are out. It
- *     finds replies whose interrupt was lost, and requests that are too old.
+ *     finds replies whose interrupt was lost, and requests that are too old,
+ *     in a slot or waiting for one.
  */
 
 #define UDI_VERSION		0x101
@@ -88,6 +89,13 @@ typedef struct {
 	udi_ubit32_t	len, done;	/* of the reply, while COPYING */
 } slot_t;
 
+/* a request that waits for a slot */
+typedef struct {
+	udi_gio_xfer_cb_t *cb;
+	udi_boolean_t	flush;		/* a Tflush */
+	udi_ubit8_t	age;		/* seconds */
+} wait_t;
+
 typedef struct {
 	vio_dev_t	v;		/* first: the library's */
 
@@ -100,7 +108,7 @@ typedef struct {
 	udi_ubit8_t	tag[TAG_MAX];	/* the mount tag */
 
 	slot_t		slot[NSLOTS];
-	udi_gio_xfer_cb_t *q[V9P_QUEUE];	/* the oldest first */
+	wait_t		q[V9P_QUEUE];	/* the oldest first */
 	udi_ubit8_t	q_n;
 	udi_ubit8_t	copying;	/* requests in udi_buf_write() */
 	udi_boolean_t	timer_on;
@@ -130,12 +138,23 @@ answer(rdata_t *rd, udi_gio_xfer_cb_t *cb, udi_status_t st)
 static udi_gio_xfer_cb_t *
 dequeue(rdata_t *rd, udi_ubit8_t i)
 {
-	udi_gio_xfer_cb_t *cb = rd->q[i];
+	udi_gio_xfer_cb_t *cb = rd->q[i].cb;
 
 	rd->q_n--;
 	for (; i < rd->q_n; i++)
 		rd->q[i] = rd->q[i + 1];
 	return cb;
+}
+
+/* There is room. */
+static void
+enqueue(rdata_t *rd, udi_gio_xfer_cb_t *cb, udi_boolean_t flush)
+{
+	udi_ubit8_t i = rd->q_n++;
+
+	rd->q[i].cb = cb;
+	rd->q[i].flush = flush;
+	rd->q[i].age = 0;
 }
 
 /* Return every request that is not being copied. The device keeps the slots. */
@@ -306,6 +325,7 @@ tick(udi_cb_t *gcb)
 	rdata_t *rd = gcb->context;
 	udi_gio_xfer_cb_t *cb;
 	slot_t *s;
+	udi_ubit8_t i;
 	int n;
 
 	rd->timer_on = FALSE;
@@ -322,6 +342,15 @@ tick(udi_cb_t *gcb)
 		cb = s->cb;
 		s->cb = NULL;
 		answer(rd, cb, UDI_STAT_TIMEOUT);
+	}
+	/* The slots may never come back, so waiting has an end too. */
+	for (i = 0; i < rd->q_n; ) {
+		if (++rd->q[i].age <= V9P_TIMEOUT) {
+			i++;
+			continue;
+		}
+		udi_debug_printf("vio9p: a waiting request timed out\n");
+		answer(rd, dequeue(rd, i), UDI_STAT_TIMEOUT);
 	}
 	watch(rd);
 }
@@ -431,8 +460,8 @@ next(rdata_t *rd)
 	slot_t *s;
 
 	while (rd->q_n > 0 && rd->v.running && dead(rd) == UDI_OK) {
-		(void)parse(rd->q[0], h, &len);		/* passed before */
-		s = free_slot(rd, h[4] == P9_TFLUSH);
+		(void)parse(rd->q[0].cb, h, &len);	/* passed before */
+		s = free_slot(rd, rd->q[0].flush);
 		if (s == NULL)
 			return;
 		send(rd, s, dequeue(rd, 0), h, len);
@@ -456,7 +485,7 @@ rpc(rdata_t *rd, udi_gio_xfer_cb_t *cb)
 	/* The server does not know the requests that wait here. It would
 	 * answer the Tflush, and get the request itself afterwards. */
 	for (i = 0; flush && i < rd->q_n; i++) {
-		(void)parse(rd->q[i], old, &n);
+		(void)parse(rd->q[i].cb, old, &n);
 		if (vio_le16(old + 5) == vio_le16(h + P9_HDR)) {
 			answer(rd, dequeue(rd, i), UDI_STAT_ABORTED);
 			break;
@@ -466,7 +495,7 @@ rpc(rdata_t *rd, udi_gio_xfer_cb_t *cb)
 	if (s != NULL)
 		send(rd, s, cb, h, len);
 	else if (rd->q_n < V9P_QUEUE)
-		rd->q[rd->q_n++] = cb;
+		enqueue(rd, cb, flush);
 	else
 		answer(rd, cb, UDI_STAT_BUSY);
 }

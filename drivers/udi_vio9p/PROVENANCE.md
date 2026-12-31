@@ -35,7 +35,9 @@ separate buffers for the message and the reply and a way to abort a request.
   `UDI_STAT_BUSY`. `Tflush` has a slot of its own and overtakes the queue.
 * A request without a reply for 20 seconds gets `UDI_STAT_TIMEOUT`. The
   server may still execute it. Its slot is used again once the device has
-  returned it.
+  returned it. A request that waits for a slot for 20 seconds gets the same
+  status and is never sent. The driver does not reset a device that keeps
+  its slots.
 * Replies whose interrupt is lost are found within a second.
 * Unbind returns all requests with `UDI_STAT_TERMINATED` and resets the
   device before its memory is freed.
