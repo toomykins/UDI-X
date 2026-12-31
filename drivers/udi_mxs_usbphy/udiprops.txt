@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# USB 2.0 PHY of the i.MX6 on the platform bus: a udi_gio provider with
+# custom operations (mxs_usbphy_gio.h, draft). See PROVENANCE.md.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 i.MX6 USB PHY driver
+supplier 1
+contact 2
+name 3
+shortname mxsphy
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_gio 0x101
+
+meta 1 udi_bridge
+meta 2 udi_gio
+
+parent_bind_ops 1 0 1 1
+child_bind_ops 2 0 2
+
+message 101 i.MX6 Quad and Dual USB PHY
+message 102 i.MX6 UltraLite USB PHY
+device 101 1 bus_type string platform compatible string fsl,imx6q-usbphy
+device 102 1 bus_type string platform compatible string fsl,imx6ul-usbphy
+
+module mxsphy
+region 0
+
+source_files mxs_usbphy.c mxs_usbphy_gio.h
