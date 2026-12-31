@@ -12,15 +12,16 @@
  * So the handler closes a gate for the whole card, in PCI configuration space
  * or in Kvaser's PCI bridge. The region then does this, one trans list at a
  * time (step()):
- *   1. service every controller, again and again until none has news;
+ *   1. service every controller, again and again until none has news, but
+ *      not for ever on a busy bus;
  *   2. start frames that wait;
  *   3. open the gate;
  *   4. look at every status register once more. A register read in 1 can
  *      withdraw an interrupt that another controller has just raised: QEMU
  *      connects them all to the line without an OR gate. 4 finds the event.
  *
- * A timer runs while a frame is being sent. It rescues a lost interrupt and
- * gives up a frame that cannot be sent.
+ * A timer runs while a frame is being sent, or when 1 was cut short. It
+ * rescues a lost interrupt and gives up a frame that cannot be sent.
  */
 
 #define UDI_VERSION		0x101
@@ -49,7 +50,8 @@
 #define QUEUE		8	/* requests that wait, of each kind */
 #define RING		32	/* received frames that wait for a READ */
 #define EVENT_CBS	2
-#define MAX_PASSES	256	/* a full FIFO has 21 frames: more is broken */
+#define MAX_PASSES	256	/* over the controllers for one interrupt */
+#define MAX_ODD		256	/* passes with news other than a frame */
 #define TICK_NS		500000000UL
 #define TICKS_LOOK	2	/* look at a frame without an interrupt */
 #define TICKS_GIVE_UP	4	/* 1.5 to 2 seconds */
@@ -323,6 +325,7 @@ typedef struct {
 	udi_boolean_t	pumping;
 	udi_ubit8_t	out[CAN_STATUS_SIZE];
 
+	udi_ubit16_t	odd;		/* passes in a row without a frame */
 	udi_ubit8_t	sr, rx_err, tx_err;
 	udi_ubit32_t	received, sent, dropped, overruns, timeouts;
 } can_t;
@@ -361,6 +364,7 @@ typedef struct {
 	udi_boolean_t	gate_shut;
 	udi_boolean_t	service, peek;
 	udi_boolean_t	news;		/* in this pass over the controllers */
+	udi_boolean_t	cut_short;	/* the last round left news behind */
 	udi_ubit8_t	at;		/* the next controller */
 	udi_ubit16_t	passes;
 	udi_boolean_t	timer_on;
@@ -665,6 +669,8 @@ expired(udi_cb_t *gcb)
 	int i;
 
 	rd->timer_on = FALSE;
+	if (rd->cut_short)
+		service_all(rd);
 	for (i = 0; i < rd->n_ch; i++)
 		if (rd->ch[i].sending != NULL && ++rd->ch[i].ticks >= TICKS_LOOK)
 			service_all(rd);
@@ -724,14 +730,18 @@ step(rdata_t *rd)
 				return TRUE;
 			}
 		}
-		if (rd->news) {
-			rd->passes++;
+		if (rd->news && ++rd->passes < MAX_PASSES) {
 			service_all(rd);
 			return TRUE;
 		}
+		/* On a bus that is faster than this machine there is always
+		 * news. Then let the others in the system run. The line is
+		 * still asserted and brings the driver back, or the timer
+		 * does if another controller has withdrawn it. */
 		rd->service = FALSE;
 		rd->passes = 0;
-		rd->peek = TRUE;
+		rd->peek = !rd->news;
+		rd->cut_short = rd->news;
 		rd->at = 0;
 	}
 
@@ -795,7 +805,7 @@ run(rdata_t *rd)
 		return;
 	}
 	for (i = 0; i < rd->n_ch && !rd->timer_on; i++)
-		if (rd->ch[i].sending != NULL) {
+		if (rd->cut_short || rd->ch[i].sending != NULL) {
 			t.seconds = 0;
 			t.nanoseconds = TICK_NS;
 			rd->timer_on = TRUE;
@@ -871,11 +881,16 @@ serviced(rdata_t *rd, can_t *ch)
 	}
 	if (b[M_IR] != 0 || has_news(ch, sr)) {
 		rd->news = TRUE;
-		if (rd->passes >= MAX_PASSES) {
+		/* Only frames can keep coming from a chip that works. */
+		if (sr & SR_RBS)
+			ch->odd = 0;
+		else if (++ch->odd >= MAX_ODD) {
+			ch->odd = 0;
 			fault(rd, ch, CAN_STATE_FAULT, "is never done");
 			return;
 		}
-	}
+	} else
+		ch->odd = 0;
 	if (sr & SR_DOS)
 		ch->overruns++;
 	if (sr & SR_RBS)

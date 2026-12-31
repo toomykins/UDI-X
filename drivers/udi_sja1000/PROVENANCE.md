@@ -53,6 +53,9 @@ bit timing itself.
   card without the disable bit is refused. For Kvaser it uses the bridge.
 * A frame that is not sent within 1.5 to 2 seconds fails with
   `UDI_STAT_TIMEOUT` and the controller is restarted.
+* One interrupt is served for 256 passes over the controllers at most. A bus
+  that is busier than that costs frames, which are counted, but does not stop
+  the rest of the system.
 * After bus-off, or when a controller does not answer or has left the bus by
   itself, writes fail with `UDI_STAT_HW_PROBLEM` until STOP and START.
 
@@ -79,8 +82,11 @@ QEMU's model differs from the chip:
 
 * No real card was tried.
 * Never run in the committed test, because QEMU cannot cause them: a send
-  timeout, bus-off, the error-warning state, a chip that is never done, and
-  Kvaser cards with several controllers. With a temporary change in the
-  driver, the timeout, the state after bus-off and a failed bind did run.
+  timeout, bus-off, the error-warning state, a chip that is never done, more
+  frames than one interrupt may serve, and Kvaser cards with several
+  controllers. All but the warning state and those cards did run with a
+  temporary change in the driver, as did a failed bind.
+* Binding a second client to a controller after the first has gone was not
+  tried.
 * Self reception, single-shot transmission and bus error details are not
   offered.
