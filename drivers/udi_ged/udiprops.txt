@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# QEMU's ACPI Generic Event Device. Two udi_gio providers: ged_gio.h, and the
+# operations of ../udi_syscon_power/syscon_power_gio.h.
+#
+# ACPI's name for any such device is ACPI0013, which says nothing about its
+# registers: they are in the board's AML code. So the driver matches a name of
+# our own for this one. As a child of the platform bus
+# (meta/platform/udi_x_platform.h) it has interrupt 0 and in register set 0 the
+# event selector. The other sets can be left out and have any order, because
+# their sizes differ: sleep control has 3 bytes and memory hot-plug 24.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 ACPI Generic Event Device driver
+supplier 1
+contact 2
+name 3
+shortname ged
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_gio 0x101
+
+meta 1 udi_bridge
+meta 2 udi_gio
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_gio provider: events, power
+
+message 101 QEMU Generic Event Device
+device 101 1 bus_type string platform compatible string qemu,acpi-ged
+# On the PC board microvm hosts present it as a PCI function with vendor
+# 0x5043, like devices with a PnP ID. The number is our own. Register set 0 is
+# the event selector and set 1 sleep control.
+message 102 QEMU Generic Event Device of the microvm board
+device 102 1 bus_type string pci pci_vendor_id ubit32 0x5043 pci_device_id ubit32 0xAC13
+
+module udi_ged
+region 0
+
+source_files ged.c ged_gio.h ../udi_syscon_power/syscon_power_gio.h
