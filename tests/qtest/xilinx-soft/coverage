@@ -1,0 +1,12 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    petalogix-s3adsp1800 petalogix-ml605 virtex-ml507
+package   udi_uartlite
+category  Platform, serial and time
+package   udi_xps_timer
+category  Platform, serial and time
+package   udi_xilinx_spi
+category  Platform, serial and time
+package   udi_emaclite
+category  Networking and radio
+package   udi_axienet
+category  Networking and radio
