@@ -38,13 +38,16 @@ mostly for.
   its end describes the part.
 * Whole words only. The hardware can do bytes, but QEMU's model cannot, so nothing would test
   it.
+* A part has ended when the end bit is set and no control block is left. The active bit does not
+  count: after the interrupt it may stay set in a channel that is idle, as Linux's driver notes.
+  QEMU's model clears it.
 * A part that takes a second, an error on the bus and a client that leaves end in a reset of the
   channel. Without an end of that the channel is not used any more. Unbind resets it once more,
   and the page is given up if that fails too, rather than freed while the hardware may write to
   it.
 * The driver does not touch the registers that all channels share, so whoever starts the machine
-  must have enabled the channels, as the firmware does. A channel that is busy at bind is
-  refused.
+  must have enabled the channels, as the firmware does. The bind fails if one of the chosen
+  channels is busy.
 
 ## Tests
 

@@ -213,6 +213,19 @@ void dma_errors(void)
 	qt_check(st == UDI_STAT_HW_PROBLEM && !qt_injections_left(), "an end with 8 bytes left: status %u", st);
 	qt_check(good_read(0, 256, 256) && good_read(1, 512, 256), "and both channels work afterwards");
 
+	/* Hardware may leave the active bit set after the end. Without a control
+	 * block the channel is idle all the same. */
+	qt_inject("dma", 0, CS, ACTIVE | END, 1);
+	qt_inject_skip(1);
+	start = qt_now();
+	qt_check(good_read(0, 256, 256) && !qt_injections_left() && qt_now() - start < 1000000000, "an active bit that stays set is not a transfer");
+	/* The end of a part whose control block is still there */
+	qt_inject("dma", 0, CS, ACTIVE | END, 1);
+	qt_inject_skip(1);
+	qt_inject_also("dma", 0, BLOCK, 0x1000, 1);
+	start = qt_now();
+	qt_check(good_read(0, 512, 256) && !qt_injections_left() && qt_now() - start >= 1000000000, "with one it goes on, and the timer looks again");
+
 	/* Lost interrupts, and one of somebody else. */
 	qt_hold_interrupts(true);
 	start = qt_now();
@@ -259,6 +272,7 @@ void dma_errors(void)
 	qt_hold_interrupts(false);
 
 	qt_inject("dma", 0, CS, ACTIVE, 1);
+	qt_inject_also("dma", 0, BLOCK, 0x1000, 1);
 	qt_rescan();
 	qt_check(!qt_bound("bcm2835_dma") && !qt_injections_left(), "a channel in use by somebody else: not bound");
 	qt_inject("dma", 0, 0x300 + CS, ONES, 1);
@@ -268,7 +282,9 @@ void dma_errors(void)
 	qt_inject_skip(2);
 	qt_rescan();
 	qt_check(!qt_bound("bcm2835_dma") && !qt_injections_left(), "nor one that cannot be reset");
+	qt_inject("dma", 0, CS, ACTIVE | END, 1);
 	qt_rescan();
+	qt_check(!qt_injections_left(), "one that is idle with the active bit set is taken");
 	ready(4);
 	qt_check(good_read(0, 512, 256), "bound again, it works");
 }

@@ -49,7 +49,7 @@
 
 /* Registers of a channel. The channels are 0x100 apart. */
 #define R_CS		0x00
-#define  CS_ACTIVE	0x0001
+#define  CS_ACTIVE	0x0001		/* may stay 1 in a channel that is idle */
 #define  CS_END		0x0002		/* 1 clears it */
 #define  CS_INT		0x0004		/* 1 clears it */
 #define  CS_WAITING	0x0040		/* for the end of writes */
@@ -59,7 +59,7 @@
 #define  CS_PANIC	(8UL << 20)
 #define  CS_RESET	(1UL << 31)
 #define  CS_ABSENT	0xFFFFFFFFUL	/* where nothing answers */
-#define R_BLOCK		0x04		/* bus address of the control block */
+#define R_BLOCK		0x04		/* bus address of the control block, 0: none is left */
 #define R_LENGTH	0x14		/* bytes still to do */
 #define R_DEBUG		0x20
 #define  DEBUG_ERRORS	0x0007		/* 1 clears them */
@@ -81,7 +81,7 @@
 /* ---- PIO ------------------------------------------------------------------- */
 
 /* words of the trans memory */
-#define M_BLOCK		0	/* in */
+#define M_BLOCK		0	/* in, and out of L_CHECK */
 #define M_START		1	/* in: how to start */
 #define M_CS		2	/* out */
 #define M_DEBUG		3
@@ -124,6 +124,7 @@ static udi_pio_trans_t reg_list[] = {
 	GET(M_LENGTH, R_LENGTH),
 	GET(M_DEBUG, R_DEBUG),
 	GET(M_CS, R_CS),
+	GET(M_BLOCK, R_BLOCK),
 	ENDI(0),
 
 	/* Errors and the last end are cleared first. */
@@ -149,9 +150,9 @@ static udi_pio_trans_t reg_list[] = {
 	ENDI(0)
 };
 
-/* Interrupt preprocessing: clear the reason. ACTIVE is written as 1, which
- * does nothing at the end of a transfer, because 0 would pause one that has been
- * started in the meantime. */
+/* Interrupt preprocessing: clear the reason. ACTIVE is written as 1, because 0
+ * would pause a transfer that has been started in the meantime. An idle channel
+ * stays idle, but hardware may then say that it is active. */
 static udi_pio_trans_t intr_list[] = {
 	IMM(R0, UDI_INTR_NO_EVENT), IMM(R1, 0),		/* 0: arming */
 	{ UDI_PIO_STORE + UDI_PIO_SCRATCH + R1, B1, R0 },
@@ -428,6 +429,14 @@ start_timer(dma_t *d)
 	udi_timer_start(expired, d->timer_gcb, t);
 }
 
+/* L_CHECK has found a transfer in the channel, of this driver or of somebody
+ * else. ACTIVE alone does not say so: see intr_list. */
+static udi_boolean_t
+in_use(const dma_t *d)
+{
+	return (d->mem[M_CS] & CS_ACTIVE) != 0 && d->mem[M_BLOCK] != 0;
+}
+
 /* L_CHECK has read the state of a transfer. */
 static void
 checked(dma_t *d, udi_status_t st)
@@ -443,7 +452,7 @@ checked(dma_t *d, udi_status_t st)
 		reset(d, UDI_STAT_HW_PROBLEM);
 		return;
 	}
-	if (gone || (cs & (CS_ACTIVE | CS_END)) != CS_END) {
+	if (gone || !(cs & CS_END) || in_use(d)) {
 		if (!late)
 			return;		/* a stale interrupt: the timer runs on */
 		udi_debug_printf("bcm2835_dma: channel %u timed out, status %x\n",
@@ -482,7 +491,7 @@ io_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 	switch (was) {
 	case IO_PROBE:
 		/* Nothing there, or a transfer of somebody else */
-		if (st != UDI_OK || (d->mem[M_CS] & CS_ACTIVE) != 0) {
+		if (st != UDI_OK || d->mem[M_CS] == CS_ABSENT || in_use(d)) {
 			bind_fail(rd, "no DMA channel, or in use", UDI_STAT_CANNOT_BIND);
 			return;
 		}
