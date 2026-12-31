@@ -1,0 +1,5 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    microvm virt
+package   udi_ged
+category  Platform, serial and time
+history   QEMU power button, memory slots and power-off
