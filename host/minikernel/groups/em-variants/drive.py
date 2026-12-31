@@ -141,7 +141,7 @@ def drive(guest):
                       peer.frame(7, 100))
         elif verb == "each":                # of each: sees() has the same list
             guest.answer()
-            to = [None, "52540099aabb", "01005e010203", "01005e7ffffa", "ff" * 6, None]
+            to = [None, "52540099aabb", "01005e5a9c63", "01005e7ffffa", "ff" * 6, None]
             peer.send(*(peer.frame(100 + k, 100 + k, a and bytes.fromhex(a))
                         for k, a in enumerate(to)))
         elif verb == "link":

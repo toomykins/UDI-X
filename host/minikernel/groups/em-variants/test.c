@@ -268,7 +268,7 @@ filter(struct nic *n)
 #define ALL		0x10
 #define LAST		0x20	/* our own address again */
 static const mk_u8 dest[6][6] = {
-	{ 0 }, { 0x52, 0x54, 0, 0x99, 0xaa, 0xbb }, { 1, 0, 0x5e, 1, 2, 3 },
+	{ 0 }, { 0x52, 0x54, 0, 0x99, 0xaa, 0xbb }, { 1, 0, 0x5e, 0x5a, 0x9c, 0x63 },
 	{ 1, 0, 0x5e, 0x7f, 0xff, 0xfa }, { 255, 255, 255, 255, 255, 255 }, { 0 }
 };
 
@@ -306,7 +306,7 @@ groups(struct nic *n, unsigned count)
 
 	for (i = 0; i < count; i++) {
 		memcpy(list + 6 * i, dest[2], 6);
-		list[6 * i + 5] = (mk_u8)(3 + count - 1 - i);
+		list[6 * i + 5] = (mk_u8)(0x63 + count - 1 - i);
 	}
 	return control(n, UDI_NIC_ADD_MULTI, list, 6 * count);
 }
