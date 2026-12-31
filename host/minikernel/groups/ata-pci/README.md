@@ -24,9 +24,10 @@ from `mk_pattern()`. The first two boots have eleven checks:
   0B/00/00, and the repeated command works.
 * With the card slowed down, a read exceeds the driver's timeout. It fails,
   the channel is reset once, and everything can be read again.
-* The driver is unbound during a read. The read still completes, a write
-  that was not flushed is flushed, as QEMU's statistics show, and the memory
-  is free again.
+* The driver is unbound during a read of the slowed-down disk, with a read of
+  the card queued behind it. The first completes, the second comes back as
+  failed. A write to the card that was not flushed is flushed, as QEMU's
+  statistics show, and the memory is free again.
 * A command given to the card by hand then interrupts nobody.
 
 `badimage` must fail in the guest, at the wrong byte.

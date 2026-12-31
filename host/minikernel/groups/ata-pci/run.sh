@@ -13,7 +13,7 @@ fi
 [ "$VARIANT" != badimage ] || GUEST_FAILS=1
 DRIVE=drive.py
 . "$G/media.sh"
-DEV="$DEV $MEDIA -device $CFDEV,bus=$IDE.0,unit=0 -device ide-hd,drive=disk,bus=$IDE.0,unit=1"
+DEV="$DEV $MEDIA -device $CFDEV,bus=$IDE.0,unit=0 -device ide-hd,id=disk0,drive=disk,bus=$IDE.0,unit=1"
 DEV="$DEV -device ide-cd,drive=cd,bus=$IDE.1,unit=0"
 
 verify() {

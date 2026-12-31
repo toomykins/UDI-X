@@ -354,6 +354,31 @@ silent(void)
 			       mk_irq_count(14) - irqs);
 	return mk_pass("no interrupt reaches the kernel after the unbind");
 }
+#else
+/* QEMU's edu device has no driver here and shares the controller's line. */
+static int
+silent(void)
+{
+	const mk_pci_dev_t *edu = mk_pci_by_id(0x1234, 0x11E8, 0);
+	volatile mk_u32 *reg;
+	mk_u64 irqs;
+	int raised;
+
+	if (!edu || edu->irq != media[CF].irq)
+		return mk_fail("no edu device on line %d", media[CF].irq);
+	mk_pci_write(edu->bdf, 4, 2, 2);	/* memory space, INTx allowed */
+	reg = mk_mmio_map(edu->bar[0].base, 0x100);
+	irqs = mk_irq_count(edu->irq);
+	reg[0x60 / 4] = 1;
+	mk_udi_run(100);
+	raised = (mk_pci_read(edu->bdf, 6, 2) & 8) != 0;
+	irqs = mk_irq_count(edu->irq) - irqs;
+	reg[0x64 / 4] = 1;
+	if (!raised || irqs)
+		return mk_fail("after the unbind: line %sraised, %lu interrupts",
+			       raised ? "" : "not ", irqs);
+	return mk_pass("no interrupt reaches the kernel after the unbind");
+}
 #endif
 
 static int
@@ -365,25 +390,33 @@ unbind(void)
 
 	if (write(CF, LAST_LBA, LAST_COUNT, LAST_SEED, &sense) != LAST_COUNT)
 		return mk_fail("CF card: last write: sense %06x", sense);
-	/* At 128 KiB/s the second read takes half a second. */
-	if (!mk_host("slow down the card", 0, 0) || !read_ok(CF, 0, 128))
+	/* At 128 KiB/s the second read takes half a second. The card's read
+	 * waits behind it if both are on one IDE channel. */
+	if (!mk_host("slow down the disk", 0, 0) || !read_ok(DISK, 0, 128))
 		return 0;
 	heap = mk_udi_heap_used();
-	r = start_read(CF, 450, 128);
+	r = start_read(DISK, 450, 128);
+	if (r == 0)
+		r = start_read(CF, 450, 128);
 	mk_udi_run(20);
-	if (r != 0 || smap_poll(media[CF].unit, &sense) != -7 || !mk_unbind_start(DRIVER))
+	if (r != 0 || smap_poll(media[DISK].unit, &sense) != -7 || !mk_unbind_start(DRIVER))
 		return mk_fail("unbind not started during a read (%d)", r);
-	r = finish(&media[CF], &sense);
-	if (r != 128 || !contents_ok(CF, 450, 128))
+	r = finish(&media[DISK], &sense);
+	if (r != 128 || !contents_ok(DISK, 450, 128))
 		return mk_fail("read during the unbind: %d, sense %06x", r, sense);
+	r = finish(&media[CF], &sense);
+	/* -6: the driver gave it back as "not present" */
+	if (PCIIDE ? r != -6 || !contents_ok(CF, 450, 0) :
+		     r != 128 || !contents_ok(CF, 450, 128))
+		return mk_fail("CF card: read at the unbind: %d, sense %06x", r, sense);
 	if (!mk_wait(mk_unbind_done, MS) || mk_bound(DRIVER) || mk_bound("scsimap") ||
 	    mk_bound("scsimap_cd") || mk_udi_heap_used() + 30 * MK_PAGE > heap)
 		return mk_fail("unbind: %d + %d + %d bound, heap %lu -> %lu", mk_bound(DRIVER),
 			       mk_bound("scsimap"), mk_bound("scsimap_cd"), heap,
 			       mk_udi_heap_used());
 	return mk_host("unbound", 0, 0) &&
-	       mk_pass("unbound after the read in progress, heap %lu -> %lu bytes", heap,
-		       mk_udi_heap_used());
+	       mk_pass("unbound after the read in progress%s, heap %lu -> %lu bytes",
+		       PCIIDE ? ", the waiting one failed" : "", heap, mk_udi_heap_used());
 }
 
 static void
@@ -399,9 +432,7 @@ test(void)
 	if (!identity() || !contents(CF) || !contents(DISK) || !contents(CD) || !together() ||
 	    !bounds() || !writing() || !errors() || !timeout() || !unbind())
 		return;
-#if PCIIDE
 	(void)silent();
-#endif
 }
 
 MK_GROUP = { .name = GROUP, .test = test, .use = "scsimap_cd" };
