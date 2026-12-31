@@ -442,7 +442,7 @@ tx_give_back(rdata_t *rd, udi_nic_tx_cb_t *head, udi_nic_tx_cb_t *tail)
 {
 	if (head == NULL)
 		return;
-	if (rd->enabled) {
+	if (rd->enabled && rd->enable_cb == NULL) {
 		tail->chain = NULL;
 		udi_nsr_tx_rdy(head);
 	} else {
@@ -534,13 +534,16 @@ op_done(rdata_t *rd, udi_status_t st)
 	}
 }
 
-/* The interface does not come up, or goes down again. */
+/* The interface does not come up, or goes down again. "up" goes at once: if the
+ * client enables it again before the control engine is free, the chip must
+ * still be started anew, as that is what answers the request. */
 static void
 end_enable(rdata_t *rd, udi_status_t st)
 {
 	udi_nic_cb_t *cb = rd->enable_cb;
 
 	rd->enabled = rd->link_told = FALSE;
+	rd->up = rd->link_up = FALSE;
 	rd->enable_cb = NULL;
 	if (cb != NULL)
 		udi_nsr_enable_ack(cb, st);
@@ -855,7 +858,7 @@ rx_copied(udi_cb_t *gcb, udi_buf_t *new_buf)
 			      done, 0, rd->path);
 		return;
 	}
-	if (!rd->enabled) {			/* keep it for the next time */
+	if (!rd->link_told) {			/* disabled: keep it for later */
 		if ((cb->chain = rd->rx_head) == NULL)
 			rd->rx_tail = cb;
 		rd->rx_head = cb;
