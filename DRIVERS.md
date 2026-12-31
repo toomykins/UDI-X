@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **90 driver packages** and 12 additional property files.
-The public suite runs code from **80 packages**. The scope ranges from
+This tree has **91 driver packages** and 12 additional property files.
+The public suite runs code from **81 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 37 |
 | QEMU on x86-64 only | 5 |
 | QEMU on other architectures | 3 |
-| QEMU device model without a guest CPU (qtest) | 25 |
+| QEMU device model without a guest CPU (qtest) | 26 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -118,6 +118,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_fec`](drivers/udi_fec/udiprops.txt) · [notes](drivers/udi_fec/PROVENANCE.md)<br>Freescale FEC and ENET Ethernet driver | **QEMU qtest** | — | — | — |
 | [`udi_ftgmac100`](drivers/udi_ftgmac100/udiprops.txt) · [notes](drivers/udi_ftgmac100/PROVENANCE.md)<br>Aspeed FTGMAC100 Ethernet driver | **QEMU qtest** | — | — | — |
 | [`udi_igb`](drivers/udi_igb/udiprops.txt) · [notes](drivers/udi_igb/PROVENANCE.md)<br>Intel 82576 Gigabit Ethernet driver | **QEMU × 3** | QEMU frame exchange, filters and hang recovery | — | — |
+| [`udi_lan9118`](drivers/udi_lan9118/udiprops.txt) · [notes](drivers/udi_lan9118/PROVENANCE.md)<br>SMSC LAN9118 Ethernet driver | **QEMU qtest** | — | — | — |
 | [`udi_rt2800`](drivers/udi_rt2800/udiprops.txt) · [notes](drivers/udi_rt2800/PROVENANCE.md)<br>Ralink RT2860 family wireless LAN driver | **Compile only** | Model TX/RX without radio | — | `udi_x_wlan` |
 | [`udi_rtl8139`](drivers/udi_rtl8139/udiprops.txt) · [notes](drivers/udi_rtl8139/PROVENANCE.md)<br>RealTek RTL8139 Fast Ethernet driver | **QEMU × 3** | QEMU ARP, ICMP and ring wrap | — | — |
 | [`udi_rtl8168`](drivers/udi_rtl8168/udiprops.txt) · [notes](drivers/udi_rtl8168/PROVENANCE.md)<br>Realtek RTL8168 Ethernet driver | **Linux mock** | Model frames and interrupts | RTL8168H MAC loopback | — |
@@ -268,6 +269,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`ftgmac100`](tests/qtest/ftgmac100/README.md) | palmetto-bmc, ast2500-evb, ast2600-evb | `udi_ftgmac100` |
 | [`imx-uart`](tests/qtest/imx-uart/README.md) | sabrelite, mcimx7d-sabre, mcimx6ul-evk, kzm, imx25-pdk | `udi_imx_uart` |
 | [`imx-wdt`](tests/qtest/imx-wdt/README.md) | imx25-pdk, kzm, sabrelite, mcimx6ul-evk, mcimx7d-sabre | `udi_imx2_wdt` |
+| [`lan9118`](tests/qtest/lan9118/README.md) | vexpress-a9, vexpress-a15, realview-pb-a8, realview-pbx-a9, kzm, smdkc210, mps2-an385, mps2-an386, mps2-an500, mps2-an511 | `udi_lan9118` |
 | [`ohci-platform`](tests/qtest/ohci-platform/README.md) | orangepi-pc, spitz, r2d | `udi_ohci` |
 | [`pci-hosts`](tests/qtest/pci-hosts/README.md) | virt, sun4u, g3beige, pc | `udi_em` |
 | [`pl011`](tests/qtest/pl011/README.md) | virt, raspi0 | `udi_pl011` |
