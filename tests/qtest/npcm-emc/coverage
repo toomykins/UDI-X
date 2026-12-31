@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    npcm750-evb quanta-gsj
+package   udi_npcm_emc
+category  Networking and radio
