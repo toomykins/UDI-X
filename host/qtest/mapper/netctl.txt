@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# The minikernel's network client (../../minikernel/mapper/net.txt) with the
+# requests of qt_nic.h. netctl/netmap.c and netmap.h are found by include.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Network test client with control requests
+supplier 1
+contact 2
+name 3
+shortname netmap
+release 3 0.1
+requires udi 0x101
+requires udi_nic 0x101
+requires udi_gio 0x101
+module netmap_mk
+region 0
+region 1		# transmit
+meta 1 udi_nic
+meta 2 udi_gio
+parent_bind_ops 1 0 1 0
+internal_bind_ops 2 1 4 5 0
+device 3 1
+# As in net.txt. The mapper of 2001 has warnings.
+compile_options \
+	-DNSRMAP_CTRL_IDX=1 -DNSRMAP_TX_IDX=2 -DNSRMAP_RX_IDX=3 \
+	-DNSRMAP_GIO_TX_CLIENT_IDX=4 -DNSRMAP_GIO_TX_PROV_IDX=5 \
+	-DNSRMAP_NIC_META=1 -DNSRMAP_GIO_META=2 -DNSRMAP_TX_REG_IDX=1 \
+	-DNSR_LINKUP_SECS=0 -DNSR_LINKUP_NSECS=0 -DTX_TIMER_REMV=1 \
+	-w
+source_files netctl/netctl.c qt_nic.h

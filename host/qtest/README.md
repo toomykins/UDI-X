@@ -171,6 +171,7 @@ Tests use the drivers through the clients of the minikernel, with the API in
 | `client` | Header | Above |
 |---|---|---|
 | `net` | `mk_nic.h`, and `checks/nic.h` with ready-made checks | A NIC |
+| `netctl` | Those, and `qt_nic.h` | The same with filter, address, reset, counters, disable and enable |
 | `disk` | `mk_block.h` | A block device: `udi_sdmmc`, or a SCSI host adapter or disk controller with `driver udi_sd` |
 | `blk` | `mk_block.h` | The same with `driver udi_blkpart`, for partitions |
 | `scsi`, `scsi_cd` | none | A SCSI host adapter, as in the minikernel |
