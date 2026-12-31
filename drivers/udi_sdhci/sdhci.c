@@ -9,7 +9,8 @@
  *         bus (meta/platform/udi_x_platform.h, 0.9 draft): register set 0
  *         is the node's first `reg' entry, interrupt 0 its first
  *         interrupt; plat_clock_frequency gives the base clock when the
- *         capabilities do not (required on Tegra20 SDMMC1).
+ *         capabilities do not (required on Tegra20 SDMMC1, uSDHC and
+ *         Aspeed).
  * Child:  one per slot (only slot 0 is driven): mmc_kind "slot",
  *         mmc_slot 0, mmc_removable TRUE; the slot's driver binds with
  *         udi_x_mmc and this driver serves cmd_req, ios_req and
@@ -117,6 +118,26 @@
  *               must route them to ALT3 for this controller.  Nothing
  *               here changes pin muxing.
  *
+ * Other platform controllers (sd_compat[]):
+ *   QK_USDHC    (NXP i.MX6 / i.MX7 uSDHC) the SDHCI registers with the
+ *               differences listed in sdhci_reg.h: only 32-bit accesses,
+ *               Transfer Mode in a register of its own (MIX_CTRL), other
+ *               Host Control bits, another clock divider and no Power
+ *               Control (the board supplies the slot at 3.3 V).  All of
+ *               them are in s_pair, s_hctl, s_power, s_reset, s_clk_on,
+ *               s_clk_off, clk_div and the enables.  ADMA2 only.
+ *   QK_CDNS     (Cadence SD4HC) the slot's registers start at 0x200,
+ *               behind the controller's own.  The PHY is put in SD and
+ *               legacy MMC mode (HRS06), so MMC high speed is not
+ *               offered.
+ *   QK_NO_BUSY_IRQ no Transfer Complete is guaranteed after a command
+ *               with busy: DAT0 and Command Inhibit (DAT) in Present
+ *               State tell, at once and then on every tick.
+ *   QK_PLAT_CLOCK plat_clock_frequency overrides the base clock of the
+ *               capabilities.
+ *   QK_DIV_V2, QK_DIV_V3 (Aspeed) the divider is that of SDHCI 2.00, but
+ *               at least 2, or that of 3.00, whatever the version says.
+ *
  * Copyright (c) 2026 the UDI-X port authors.
  *
  * Redistribution and use in source and binary forms, with or without
@@ -212,9 +233,38 @@
 #define QK_NO_PWR0		0x0040
 #define QK_NO_WP		0x0080	/* write protect not trusted */
 #define QK_TEGRA20		0x0100	/* Paz00 platform slot policy */
+#define QK_USDHC		0x0200
+#define QK_CDNS			0x0400
+#define QK_NO_BUSY_IRQ		0x0800
+#define QK_PLAT_CLOCK		0x1000
+#define QK_DIV_V2		0x2000
+#define QK_DIV_V3		0x4000
+#define QK_ERR004536		0x8000	/* i.MX6Q, see bind_regs */
 #define QK_BCM2835		(QK_32BIT | QK_WDELAY | QK_HOSTCAPS | \
 				 QK_NO_HS_BIT | QK_TMO_SDCLK | QK_NO_CD | \
 				 QK_NO_PWR0)
+#define QK_IMX			(QK_USDHC | QK_NO_BUSY_IRQ | QK_PLAT_CLOCK | \
+				 QK_TMO_SDCLK | QK_NO_HS_BIT | QK_NO_PWR0)
+
+/* platform controllers, by `compatible' or `compatible1' */
+static const struct {
+	const char	*name;
+	unsigned	quirks;
+} sd_compat[] = {
+	{ "brcm,bcm2835-sdhci", QK_BCM2835 },
+	{ "fsl,imx6q-usdhc", QK_IMX | QK_ERR004536 },
+	{ "fsl,imx6ul-usdhc", QK_IMX },
+	{ "fsl,imx7d-usdhc", QK_IMX },
+	/* The timeout counter runs on the SD clock, and Transfer Complete
+	 * does not follow a command whose card was never busy. */
+	{ "samsung,exynos4210-sdhci", QK_NO_BUSY_IRQ | QK_TMO_SDCLK |
+	  QK_NO_HS_BIT | QK_PLAT_CLOCK },
+	{ "aspeed,ast2400-sdhci", QK_PLAT_CLOCK | QK_DIV_V2 },
+	{ "aspeed,ast2500-sdhci", QK_PLAT_CLOCK | QK_DIV_V2 },
+	{ "aspeed,ast2600-sdhci", QK_PLAT_CLOCK | QK_DIV_V3 },
+	{ "nuvoton,npcm750-sdhci", QK_PLAT_CLOCK },
+	{ "microchip,mpfs-sd4hc", QK_CDNS }
+};
 
 /* transfer modes */
 #define M_PIO			0
@@ -227,7 +277,8 @@
 				 SDHCI_NIS_INS | SDHCI_NIS_REM)
 #define SD_EIS_OTHER		0x8000	/* summary bit from the ISR */
 /* status bits a command start clears (normal 5..0, every error) */
-#define SD_CLR_CMD		(((udi_ubit32_t)SDHCI_EIS_ALL << 16) | 0x003F)
+#define SD_CLR_CMD		(((udi_ubit32_t)(SDHCI_EIS_ALL | \
+				 USDHC_EIS_DMA) << 16) | 0x003F)
 
 /* ---- PIO register script engine ---------------------------------------- */
 
@@ -447,6 +498,15 @@ static udi_pio_trans_t isr_list[] = {
 	ENDI(0)
 };
 
+/* QK_CDNS: the card mode back to SD, which boot code may have changed */
+static udi_pio_trans_t cdns_list[] = {
+	IMM(R1, 0),
+	INI(R0, R1),
+	SHR(R0, CDNS_HRS06_MODE_BITS), SHL(R0, CDNS_HRS06_MODE_BITS),
+	OUTI(R0, R1, B4),
+	ENDI(0)
+};
+
 #define NELEM(a)	(sizeof (a) / sizeof ((a)[0]))
 
 /* ---- state ---------------------------------------------------------------- */
@@ -523,7 +583,7 @@ typedef struct sd_rdata {
 	udi_boolean_t	have_constraints;
 	udi_buf_path_t	path;
 	udi_boolean_t	have_path;
-	udi_pio_handle_t pio, isr;
+	udi_pio_handle_t pio, isr, cdns;
 	udi_ubit32_t	*vm;			/* script + PIO data area */
 	udi_cb_t	*eng_gcb, *tick_gcb, *tmo_gcb, *aux_gcb;
 	udi_channel_t	intr_chan;
@@ -537,6 +597,7 @@ typedef struct sd_rdata {
 	udi_boolean_t	platform;
 	udi_ubit32_t	plat_clock;
 	udi_ubit32_t	reg0_size;
+	udi_ubit32_t	reg_base;		/* the slot in register set 0 */
 	udi_ubit32_t	pci_id;
 	unsigned	quirks;
 
@@ -702,12 +763,85 @@ s_wn(sd_rdata_t *rd, udi_ubit32_t off, udi_ubit32_t v, int bytes)
 static void
 s_pair(sd_rdata_t *rd, udi_ubit32_t off, udi_ubit16_t lo, udi_ubit16_t hi)
 {
+	if (rd->quirks & QK_USDHC) {
+		if (off == SDHCI_TRANSFER_MODE) {
+			W32(rd, USDHC_MIX_CTRL, USDHC_MIX_ONE | lo);
+			lo = 0;
+		}
+		W32(rd, off, (udi_ubit32_t)lo | ((udi_ubit32_t)hi << 16));
+		return;
+	}
 	if (rd->quirks & QK_32BIT) {
 		W32(rd, off, (udi_ubit32_t)lo | ((udi_ubit32_t)hi << 16));
 		return;
 	}
 	s_op(rd, OP_W16, off, lo, 0);
 	s_op(rd, OP_W16, off + 2, hi, 0);
+}
+
+/* Host Control 1, v in the standard layout */
+static void
+s_hctl(sd_rdata_t *rd, udi_ubit8_t v)
+{
+	if (rd->quirks & QK_USDHC) {
+		W32(rd, SDHCI_HOST_CONTROL, USDHC_PROT_BASE |
+		    ((v & SDHCI_HCTL_4BIT) ? USDHC_PROT_4BIT : 0) |
+		    ((v & SDHCI_HCTL_DMA_MASK) == SDHCI_HCTL_ADMA32 ?
+		     USDHC_PROT_ADMA2 : 0));
+		return;
+	}
+	W8(rd, SDHCI_HOST_CONTROL, v);
+}
+
+static void
+s_power(sd_rdata_t *rd, udi_ubit8_t v)
+{
+	if (!(rd->quirks & QK_USDHC))
+		W8(rd, SDHCI_POWER_CONTROL, v);
+}
+
+/* Software Reset; the caller polls for its end */
+static void
+s_reset(sd_rdata_t *rd, udi_ubit32_t bits)
+{
+	if (rd->quirks & QK_USDHC) {
+		W32(rd, SDHCI_CLOCK_CONTROL, USDHC_SYS_BASE | rd->clk_bits |
+		    bits << 24);
+		return;
+	}
+	W8(rd, SDHCI_SOFTWARE_RESET, bits);
+}
+
+/* the SD clock off, the divider kept */
+static void
+s_clk_off(sd_rdata_t *rd)
+{
+	if (rd->quirks & QK_USDHC) {
+		s_op(rd, OP_RMW, USDHC_VEND_SPEC,
+		     ~(udi_ubit32_t)USDHC_VEND_FRC_SDCLK, 0);
+		POLL(rd, SDHCI_PRESENT_STATE, USDHC_PS_SDOFF, USDHC_PS_SDOFF);
+		return;
+	}
+	W16(rd, SDHCI_CLOCK_CONTROL, rd->clk_bits | SDHCI_CLK_INT_EN);
+}
+
+/* the SD clock on, with these divider bits */
+static void
+s_clk_on(sd_rdata_t *rd, udi_ubit16_t bits)
+{
+	if (rd->quirks & QK_USDHC) {
+		W32(rd, SDHCI_CLOCK_CONTROL, USDHC_SYS_BASE | bits);
+		POLL(rd, SDHCI_PRESENT_STATE, USDHC_PS_SDSTB, USDHC_PS_SDSTB);
+		/* Without this it only runs during commands, and a card needs
+		 * clocks before the first. */
+		s_op(rd, OP_RMW, USDHC_VEND_SPEC, 0xFFFFFFFFUL,
+		     USDHC_VEND_FRC_SDCLK);
+		return;
+	}
+	W16(rd, SDHCI_CLOCK_CONTROL, bits | SDHCI_CLK_INT_EN);
+	POLL(rd, SDHCI_CLOCK_CONTROL, SDHCI_CLK_INT_STABLE,
+	     SDHCI_CLK_INT_STABLE);
+	W16(rd, SDHCI_CLOCK_CONTROL, bits | SDHCI_CLK_INT_EN | SDHCI_CLK_SD_EN);
 }
 
 /* ---- the engine ----------------------------------------------------------------- */
@@ -810,10 +944,12 @@ static udi_ubit32_t
 int_enables(sd_rdata_t *rd)
 {
 	udi_ubit32_t n = SD_NIS_EN;
+	udi_ubit32_t e = (rd->quirks & QK_USDHC) ? USDHC_EIS_ALL :
+		SDHCI_EIS_ALL;
 
 	if (rd->quirks & QK_NO_CD)
 		n &= ~(udi_ubit32_t)(SDHCI_NIS_INS | SDHCI_NIS_REM);
-	return n | ((udi_ubit32_t)(SDHCI_EIS_ALL &
+	return n | ((e &
 		~(rd->dto_off ? SDHCI_EIS_DATA_TIMEOUT : 0)) << 16);
 }
 
@@ -1087,13 +1223,30 @@ q_fail_all(sd_rdata_t *rd, udi_status_t st)
 
 /* ---- clock --------------------------------------------------------------------------- */
 
+static udi_boolean_t
+div_v3(sd_rdata_t *rd)
+{
+	return (rd->quirks & QK_DIV_V3) ||
+		(rd->spec >= SDHCI_SPEC_300 && !(rd->quirks & QK_DIV_V2));
+}
+
 /* the divider for at most `hz': Clock Control bits, *actual set */
 static udi_ubit16_t
 clk_div(sd_rdata_t *rd, udi_ubit32_t hz, udi_ubit32_t *actual)
 {
-	udi_ubit32_t n;
+	udi_ubit32_t n, d;
 
-	if (rd->spec >= SDHCI_SPEC_300) {
+	if (rd->quirks & QK_USDHC) {
+		/* base / (n * d), n a power of two 1..256, d 1..16: the
+		 * smallest n has the finest steps */
+		for (n = 1; n < 256 && rd->base_hz / (n * 16) > hz; n <<= 1)
+			;
+		for (d = 1; d < 16 && rd->base_hz / (n * d) > hz; d++)
+			;
+		*actual = rd->base_hz / (n * d);
+		return USDHC_SYS_DIV(n, d);
+	}
+	if (div_v3(rd)) {
 		/* 10-bit divided clock: base / 2N (N = 0: base) */
 		if (hz >= rd->base_hz) {
 			*actual = rd->base_hz;
@@ -1106,7 +1259,8 @@ clk_div(sd_rdata_t *rd, udi_ubit32_t hz, udi_ubit32_t *actual)
 		return (udi_ubit16_t)(SDHCI_CLK_DIV_LO(n) | SDHCI_CLK_DIV_HI(n));
 	}
 	/* 8-bit: base / d, d a power of two 1..256, written as d / 2 */
-	for (n = 1; n < SDHCI_DIV_MAX_V2 && rd->base_hz / n > hz; n <<= 1)
+	for (n = (rd->quirks & QK_DIV_V2) ? 2 : 1;
+	     n < SDHCI_DIV_MAX_V2 && rd->base_hz / n > hz; n <<= 1)
 		;
 	*actual = rd->base_hz / n;
 	return SDHCI_CLK_DIV_LO(n >> 1);
@@ -1253,7 +1407,8 @@ cmd_prep(sd_rdata_t *rd, udi_x_mmc_cmd_cb_t *cb)
 				  UDI_X_MMC_DATA_F_SET_COUNT)) != 0;
 		if (cb->data_flags & UDI_X_MMC_DATA_F_SET_COUNT) {
 #ifndef SDHCI_NO_AUTO_CMD23
-			if (rd->spec >= SDHCI_SPEC_300 && rd->mode != M_SDMA) {
+			if (rd->spec >= SDHCI_SPEC_300 && rd->mode != M_SDMA &&
+			    !(rd->quirks & QK_USDHC)) {
 				q->auto23 = TRUE;
 				q->tm |= SDHCI_TM_ACMD23;
 			} else
@@ -1389,7 +1544,9 @@ issue_main(sd_rdata_t *rd)
 		}
 		if (q->auto23)
 			W32(rd, SDHCI_ARGUMENT2, cb->sbc_arg);
-		s_pair(rd, SDHCI_BLOCK_SIZE, (udi_ubit16_t)(SDHCI_SDMA_BOUND_512K |
+		/* (uSDHC has no boundary: the size field is wider) */
+		s_pair(rd, SDHCI_BLOCK_SIZE, (udi_ubit16_t)
+		       (((rd->quirks & QK_USDHC) ? 0 : SDHCI_SDMA_BOUND_512K) |
 		       (cb->blksz & SDHCI_BLKSZ_MASK)),
 		       (udi_ubit16_t)cb->blocks);
 	}
@@ -1499,6 +1656,18 @@ map_err(udi_ubit16_t e)
 	return UDI_X_MMC_STAT_DATA_ERROR;	/* end bit, ACMD, ADMA, other */
 }
 
+/* QK_NO_BUSY_IRQ: the last Present State shows that the card has let go
+ * of DAT0 */
+static udi_boolean_t
+busy_over(sd_rdata_t *rd)
+{
+	udi_ubit32_t dat0 = (rd->quirks & QK_USDHC) ? USDHC_PS_DAT0 :
+		SDHCI_PS_DAT0;
+
+	return (rd->quirks & QK_NO_BUSY_IRQ) &&
+		(rd->pstate & (SDHCI_PS_DAT_INHIBIT | dat0)) == dat0;
+}
+
 static void
 resp_done(sd_rdata_t *rd, udi_status_t st)
 {
@@ -1515,6 +1684,8 @@ resp_done(sd_rdata_t *rd, udi_status_t st)
 	w1 = s_val(rd, 1);
 	w2 = s_val(rd, 2);
 	w3 = s_val(rd, 3);
+	if (rd->quirks & QK_NO_BUSY_IRQ)
+		rd->pstate = s_val(rd, 4);	/* later than the command */
 	switch (cb->resp_type) {
 	case UDI_X_MMC_RSP_NONE:
 		break;
@@ -1548,6 +1719,8 @@ read_resp(sd_rdata_t *rd)
 	R32(rd, SDHCI_RESPONSE + 4);
 	R32(rd, SDHCI_RESPONSE + 8);
 	R32(rd, SDHCI_RESPONSE + 12);
+	if (rd->quirks & QK_NO_BUSY_IRQ)
+		R32(rd, SDHCI_PRESENT_STATE);
 	eng_run(rd, 0, resp_done);
 }
 
@@ -1565,8 +1738,10 @@ acmd_resp_done(sd_rdata_t *rd, udi_status_t st)
 static void
 stop_resp_done(sd_rdata_t *rd, udi_status_t st)
 {
-	if (st == UDI_OK)
+	if (st == UDI_OK) {
 		rd->r.cmd->stop_resp = s_val(rd, 0);
+		rd->pstate = s_val(rd, 1);
+	}
 	kick(rd);
 }
 
@@ -1843,8 +2018,14 @@ do_reset(sd_rdata_t *rd)
 		bits |= SDHCI_RESET_DAT;
 	s_begin(rd);
 	R32(rd, SDHCI_BLOCK_SIZE);
-	W8(rd, SDHCI_SOFTWARE_RESET, bits);
-	POLL(rd, SDHCI_CLOCK_CONTROL, bits << 24, 0);
+	/* one after the other: QEMU 8.2 ignores the two bits set together */
+	s_reset(rd, SDHCI_RESET_CMD);
+	POLL(rd, SDHCI_CLOCK_CONTROL, (udi_ubit32_t)SDHCI_RESET_CMD << 24, 0);
+	if (bits & SDHCI_RESET_DAT) {
+		s_reset(rd, SDHCI_RESET_DAT);
+		POLL(rd, SDHCI_CLOCK_CONTROL,
+		     (udi_ubit32_t)SDHCI_RESET_DAT << 24, 0);
+	}
 	/* the reset must leave the lines free; if not, reset everything */
 	POLL(rd, SDHCI_PRESENT_STATE, (bits & SDHCI_RESET_DAT) ?
 	     SDHCI_PS_CMD_INHIBIT | SDHCI_PS_DAT_INHIBIT :
@@ -1929,7 +2110,8 @@ wait_data(sd_rdata_t *rd)
 		pio_run(rd);
 		return FALSE;
 	}
-	if (!pio_left && (rd->nis & SDHCI_NIS_TC)) {
+	if (!pio_left && ((rd->nis & SDHCI_NIS_TC) ||
+			  (!q->data && busy_over(rd)))) {
 		rd->nis &= ~(SDHCI_NIS_TC | SDHCI_NIS_DMA);
 		q->tc_seen = TRUE;
 		tmr_stop(rd);
@@ -1970,10 +2152,11 @@ wait_stop(sd_rdata_t *rd)
 		q->stop_cc = TRUE;
 		s_begin(rd);
 		R32(rd, SDHCI_RESPONSE);
+		R32(rd, SDHCI_PRESENT_STATE);
 		eng_run(rd, 0, stop_resp_done);
 		return FALSE;
 	}
-	if (q->stop_cc && (rd->nis & SDHCI_NIS_TC)) {
+	if (q->stop_cc && ((rd->nis & SDHCI_NIS_TC) || busy_over(rd))) {
 		rd->nis &= ~SDHCI_NIS_TC;
 		q->ph = P_FINISH;
 		return TRUE;
@@ -2228,31 +2411,27 @@ ios_start(sd_rdata_t *rd)
 	/* the SD clock off before a power or divider change */
 	if (rd->clk_hz != 0 && (pwr_change || q->n_clk_hz == 0 ||
 				q->n_clk_bits != rd->clk_bits))
-		W16(rd, SDHCI_CLOCK_CONTROL, rd->clk_bits | SDHCI_CLK_INT_EN);
+		s_clk_off(rd);
 	if (pwr_change) {
-		if (!q->n_powered)
+		if (!q->n_powered && !(rd->quirks & QK_USDHC))
 			W16(rd, SDHCI_CLOCK_CONTROL, 0);
 		if (!(rd->quirks & QK_NO_PWR0) &&
 		    (!q->n_powered || !(rd->quirks & QK_TEGRA20)))
 			W8(rd, SDHCI_POWER_CONTROL, 0);
 		if (q->n_powered) {
 			if (!(rd->quirks & QK_TEGRA20))
-				W8(rd, SDHCI_POWER_CONTROL, q->n_pwr);
-			W8(rd, SDHCI_POWER_CONTROL, q->n_pwr | SDHCI_PWR_ON);
+				s_power(rd, q->n_pwr);
+			s_power(rd, q->n_pwr | SDHCI_PWR_ON);
 			WAIT(rd, SD_POWER_MS);
 			q->ent_pwr = R32(rd, SDHCI_HOST_CONTROL);
 			rd->need74 = TRUE;
 		}
 	}
 	if (q->n_hctl != rd->hctl)
-		W8(rd, SDHCI_HOST_CONTROL, q->n_hctl);
+		s_hctl(rd, q->n_hctl);
 	if (q->n_clk_hz != 0 && (pwr_change || rd->clk_hz == 0 ||
 				 q->n_clk_bits != rd->clk_bits)) {
-		W16(rd, SDHCI_CLOCK_CONTROL, q->n_clk_bits | SDHCI_CLK_INT_EN);
-		POLL(rd, SDHCI_CLOCK_CONTROL, SDHCI_CLK_INT_STABLE,
-		     SDHCI_CLK_INT_STABLE);
-		W16(rd, SDHCI_CLOCK_CONTROL, q->n_clk_bits | SDHCI_CLK_INT_EN |
-		    SDHCI_CLK_SD_EN);
+		s_clk_on(rd, q->n_clk_bits);
 		if (rd->need74) {
 			/* >= 74 clocks before the first command */
 			ms = 74000UL / (q->n_clk_hz / 1000 + 1) / 1000 + 1;
@@ -2269,11 +2448,17 @@ ios_start(sd_rdata_t *rd)
 static void
 s_slot_off(sd_rdata_t *rd)
 {
-	W16(rd, SDHCI_CLOCK_CONTROL, 0);
+	if (rd->quirks & QK_USDHC) {
+		s_op(rd, OP_RMW, USDHC_VEND_SPEC,
+		     ~(udi_ubit32_t)USDHC_VEND_FRC_SDCLK, 0);
+		W32(rd, SDHCI_CLOCK_CONTROL, USDHC_SYS_BASE);
+	} else {
+		W16(rd, SDHCI_CLOCK_CONTROL, 0);
+	}
 	if (!(rd->quirks & QK_NO_PWR0))
-		W8(rd, SDHCI_POWER_CONTROL, 0);
+		s_power(rd, 0);
 	rd->hctl &= SDHCI_HCTL_DMA_MASK;
-	W8(rd, SDHCI_HOST_CONTROL, rd->hctl);
+	s_hctl(rd, rd->hctl);
 	rd->powered = FALSE;
 	rd->pwr = 0;
 	rd->clk_hz = 0;
@@ -2287,23 +2472,20 @@ static void
 restore_start(sd_rdata_t *rd, sd_next_t *next)
 {
 	s_begin(rd);
-	W8(rd, SDHCI_SOFTWARE_RESET, SDHCI_RESET_ALL);
+	s_reset(rd, SDHCI_RESET_ALL);
 	POLL(rd, SDHCI_CLOCK_CONTROL, (udi_ubit32_t)SDHCI_RESET_ALL << 24, 0);
 	W32(rd, SDHCI_INT_ENABLE, int_enables(rd));
 	W32(rd, SDHCI_SIGNAL_ENABLE, sig_enables(rd));
-	W8(rd, SDHCI_TIMEOUT_CONTROL, SDHCI_TIMEOUT_MAX);
-	W8(rd, SDHCI_HOST_CONTROL, rd->hctl);
+	if (!(rd->quirks & QK_USDHC))		/* in USDHC_SYS_BASE */
+		W8(rd, SDHCI_TIMEOUT_CONTROL, SDHCI_TIMEOUT_MAX);
+	s_hctl(rd, rd->hctl);
 	if (rd->powered) {
-		W8(rd, SDHCI_POWER_CONTROL, rd->pwr);
-		W8(rd, SDHCI_POWER_CONTROL, rd->pwr | SDHCI_PWR_ON);
+		s_power(rd, rd->pwr);
+		s_power(rd, rd->pwr | SDHCI_PWR_ON);
 		WAIT(rd, SD_POWER_MS);
 	}
 	if (rd->clk_hz != 0) {
-		W16(rd, SDHCI_CLOCK_CONTROL, rd->clk_bits | SDHCI_CLK_INT_EN);
-		POLL(rd, SDHCI_CLOCK_CONTROL, SDHCI_CLK_INT_STABLE,
-		     SDHCI_CLK_INT_STABLE);
-		W16(rd, SDHCI_CLOCK_CONTROL, rd->clk_bits | SDHCI_CLK_INT_EN |
-		    SDHCI_CLK_SD_EN);
+		s_clk_on(rd, rd->clk_bits);
 		WAIT(rd, 1);
 	}
 	eng_run(rd, SD_RESET_MS + SD_CLK_STABLE_MS, next);
@@ -2581,6 +2763,9 @@ static void bind_mem_got(udi_cb_t *gcb, void *mem);
 static void bind_gcb_got(udi_cb_t *gcb, udi_cb_t *new_cb);
 static void bind_path_got(udi_cb_t *gcb, udi_buf_path_t path);
 static void bind_pio_got(udi_cb_t *gcb, udi_pio_handle_t h);
+static void bind_cdns_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st,
+			   udi_ubit16_t result);
+static void bind_reset(sd_rdata_t *rd);
 static void bind_reset_done(sd_rdata_t *rd, udi_status_t st);
 static void bind_constraints(udi_cb_t *gcb, udi_dma_constraints_t c,
 			     udi_status_t st);
@@ -2671,6 +2856,7 @@ bind_attr_got(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t len)
 	udi_ubit32_t v = (type == UDI_ATTR_UBIT32 && len == 4) ?
 		UDI_ATTR32_GET(rd->attr) : 0;
 	const char *s = (const char *)rd->attr;
+	int i;
 
 	switch (rd->init_i) {
 	case 0:
@@ -2679,9 +2865,10 @@ bind_attr_got(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t len)
 		break;
 	case 1:
 	case 2:
-		if (type == UDI_ATTR_STRING &&
-		    udi_strcmp(s, "brcm,bcm2835-sdhci") == 0)
-			rd->quirks |= QK_BCM2835;
+		for (i = 0; type == UDI_ATTR_STRING &&
+		     i < (int)NELEM(sd_compat); i++)
+			if (udi_strcmp(s, sd_compat[i].name) == 0)
+				rd->quirks |= sd_compat[i].quirks;
 		if (rd->platform && type == UDI_ATTR_STRING &&
 		    udi_strcmp(s, "nvidia,tegra20-sdhci") == 0)
 			rd->quirks |= QK_TEGRA20 | QK_NO_CD | QK_NO_HS_BIT;
@@ -2745,9 +2932,10 @@ bind_attr_got(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t len)
 		rd->quirks |= QK_NO_WP;
 	rd->quirks = (rd->quirks | (SDHCI_QUIRKS_ADD)) &
 		~(unsigned)(SDHCI_QUIRKS_DEL);
+	rd->reg_base = (rd->quirks & QK_CDNS) ? CDNS_SRS : 0;
 	if (rd->platform && rd->reg0_size != 0 &&
-	    rd->reg0_size < SDHCI_REGS_LEN) {
-		bind_fail(rd, "register set 0 is smaller than 256 bytes");
+	    rd->reg0_size < rd->reg_base + SDHCI_REGS_LEN) {
+		bind_fail(rd, "register set 0 is too small");
 		return;
 	}
 	udi_mem_alloc(bind_mem_got, gcb, VM_MEMSIZE, UDI_MEM_MOVABLE);
@@ -2795,7 +2983,8 @@ bind_path_got(udi_cb_t *gcb, udi_buf_path_t path)
 	rd->path = path;
 	rd->have_path = TRUE;
 	rd->init_i = 0;
-	udi_pio_map(bind_pio_got, gcb, UDI_PCI_BAR_0, 0, SDHCI_REGS_LEN,
+	udi_pio_map(bind_pio_got, gcb, UDI_PCI_BAR_0, rd->reg_base,
+		    SDHCI_REGS_LEN,
 		    vm_list, NELEM(vm_list),
 		    UDI_PIO_LITTLE_ENDIAN | UDI_PIO_STRICTORDER, 0, 0);
 }
@@ -2805,17 +2994,53 @@ bind_pio_got(udi_cb_t *gcb, udi_pio_handle_t h)
 {
 	sd_rdata_t *rd = gcb->context;
 
-	if (rd->init_i++ == 0) {
+	switch (rd->init_i++) {
+	case 0:
 		rd->pio = h;
-		udi_pio_map(bind_pio_got, gcb, UDI_PCI_BAR_0, 0,
+		udi_pio_map(bind_pio_got, gcb, UDI_PCI_BAR_0, rd->reg_base,
 			    SDHCI_REGS_LEN, isr_list, NELEM(isr_list),
 			    UDI_PIO_LITTLE_ENDIAN | UDI_PIO_STRICTORDER, 0, 0);
 		return;
+	case 1:
+		rd->isr = h;
+		if (rd->quirks & QK_CDNS) {
+			udi_pio_map(bind_pio_got, gcb, UDI_PCI_BAR_0,
+				    CDNS_HRS06, 4, cdns_list, NELEM(cdns_list),
+				    UDI_PIO_LITTLE_ENDIAN |
+				    UDI_PIO_STRICTORDER, 0, 0);
+			return;
+		}
+		break;
+	default:
+		rd->cdns = h;
+		udi_pio_trans(bind_cdns_done, gcb, h, 0, NULL, NULL);
+		return;
 	}
-	rd->isr = h;
-	/* reset the controller, then read what it is */
+	bind_reset(rd);
+}
+
+static void
+bind_cdns_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st,
+	       udi_ubit16_t result)
+{
+	sd_rdata_t *rd = gcb->context;
+
+	(void)buf;
+	(void)result;
+	udi_pio_unmap(rd->cdns);
+	if (st != UDI_OK) {
+		bind_fail(rd, "register access");
+		return;
+	}
+	bind_reset(rd);
+}
+
+/* reset the controller, then read what it is */
+static void
+bind_reset(sd_rdata_t *rd)
+{
 	s_begin(rd);
-	W8(rd, SDHCI_SOFTWARE_RESET, SDHCI_RESET_ALL);
+	s_reset(rd, SDHCI_RESET_ALL);
 	POLL(rd, SDHCI_CLOCK_CONTROL, (udi_ubit32_t)SDHCI_RESET_ALL << 24, 0);
 	R32(rd, SDHCI_SLOT_INT_VERSION);
 	R32(rd, SDHCI_CAPABILITIES);
@@ -2861,11 +3086,24 @@ bind_reset_done(sd_rdata_t *rd, udi_status_t st)
 			SDHCI_CAP_BASE_V3(rd->caps) != 0 ?
 			SDHCI_CAP_BASE_V3(rd->caps) * 1000000UL :
 			SD_BCM_CLOCK;
+	} else if (rd->quirks & QK_USDHC) {
+		/* The version register is laid out differently and the low
+		 * half of the capabilities is not the standard's.  The slot
+		 * supply is the board's: 3.3 V. */
+		rd->spec = SDHCI_SPEC_300;
+		rd->base_hz = rd->plat_clock;
+		c = (c & (SDHCI_CAP_HS | SDHCI_CAP_330)) |
+			((c & USDHC_CAP_ADMA) ? SDHCI_CAP_ADMA2 : 0);
+		if (!(c & SDHCI_CAP_ADMA2)) {
+			bind_fail(rd, "no uSDHC (no ADMA2)");
+			return;
+		}
 	} else {
 		rd->base_hz = (rd->spec >= SDHCI_SPEC_300 ?
 			       SDHCI_CAP_BASE_V3(c) : SDHCI_CAP_BASE_V2(c)) *
 			1000000UL;
-		if (rd->base_hz == 0)
+		if (rd->base_hz == 0 || (rd->plat_clock != 0 &&
+					 (rd->quirks & QK_PLAT_CLOCK)))
 			rd->base_hz = rd->plat_clock;
 	}
 	if (rd->base_hz == 0) {
@@ -2875,6 +3113,8 @@ bind_reset_done(sd_rdata_t *rd, udi_status_t st)
 	}
 	rd->tmo_khz = SDHCI_CAP_TMO_FREQ(c) *
 		((c & SDHCI_CAP_TMO_MHZ) ? 1000 : 1);
+	if (rd->quirks & QK_CDNS)
+		rd->tmo_khz = rd->base_hz / 1000;
 	rd->ocr_avail = 0;
 	if (c & SDHCI_CAP_330)
 		rd->ocr_avail |= (1UL << 20) | (1UL << 21);
@@ -2887,7 +3127,9 @@ bind_reset_done(sd_rdata_t *rd, udi_status_t st)
 		c |= SDHCI_CAP_330;
 		rd->ocr_avail = (1UL << 20) | (1UL << 21);
 	}
-	if (rd->spec >= SDHCI_SPEC_300) {
+	if (rd->quirks & QK_USDHC) {
+		rd->f_min = (rd->base_hz + 4095) / 4096;
+	} else if (div_v3(rd)) {
 		rd->f_min = rd->base_hz / (2 * SDHCI_DIV_MAX_V3);
 		if (rd->f_min * 2 * SDHCI_DIV_MAX_V3 < rd->base_hz)
 			rd->f_min++;
@@ -2904,6 +3146,8 @@ bind_reset_done(sd_rdata_t *rd, udi_status_t st)
 #endif
 	if (rd->f_max > rd->base_hz)
 		rd->f_max = rd->base_hz;
+	if ((rd->quirks & QK_DIV_V2) && rd->f_max > rd->base_hz / 2)
+		rd->f_max = rd->base_hz / 2;
 	if (rd->f_min > 400000UL) {
 		bind_fail(rd, "the base clock is too fast for 400 kHz");
 		return;
@@ -2919,13 +3163,16 @@ bind_reset_done(sd_rdata_t *rd, udi_status_t st)
 #endif
 	if (rd->quirks & QK_HOSTCAPS)
 		rd->mode = M_PIO;
+	if (rd->quirks & QK_USDHC)
+		rd->mode = M_ADMA2;
 	rd->hctl = rd->mode == M_ADMA2 ? SDHCI_HCTL_ADMA32 : SDHCI_HCTL_SDMA;
 	rd->mmc_caps = UDI_X_MMC_CAP_4BIT | UDI_X_MMC_CAP_AUTO_STOP |
 		UDI_X_MMC_CAP_SET_COUNT | UDI_X_MMC_CAP_BUSY_DETECT;
 	if ((c & SDHCI_CAP_8BIT) && rd->spec >= SDHCI_SPEC_300)
 		rd->mmc_caps |= UDI_X_MMC_CAP_8BIT;
 	if (c & SDHCI_CAP_HS)
-		rd->mmc_caps |= UDI_X_MMC_CAP_SD_HS | UDI_X_MMC_CAP_MMC_HS;
+		rd->mmc_caps |= UDI_X_MMC_CAP_SD_HS |
+			((rd->quirks & QK_CDNS) ? 0 : UDI_X_MMC_CAP_MMC_HS);
 	if (rd->quirks & QK_NO_CD) {
 		rd->present = TRUE;
 		if (rd->quirks & QK_TEGRA20) {
@@ -2965,7 +3212,9 @@ bind_reset_done(sd_rdata_t *rd, udi_status_t st)
 			 mode_name(rd->mode), (unsigned)rd->quirks,
 			 rd->platform ? "platform" : "pci",
 			 rd->quirks & QK_TEGRA20 ? "tegra20" :
-			 rd->quirks & QK_BCM2835 ? "bcm2835" : "generic");
+			 rd->quirks & QK_HOSTCAPS ? "bcm2835" :
+			 rd->quirks & QK_USDHC ? "usdhc" :
+			 rd->quirks & QK_CDNS ? "sd4hc" : "generic");
 	if (rd->mode == M_PIO) {
 		bind_regs(rd);
 		return;
@@ -3038,7 +3287,13 @@ bind_regs(sd_rdata_t *rd)
 	W32(rd, SDHCI_INT_ENABLE, int_enables(rd));
 	W32(rd, SDHCI_SIGNAL_ENABLE, 0);
 	W32(rd, SDHCI_INT_STATUS, 0xFFFFFFFFUL);
-	W8(rd, SDHCI_TIMEOUT_CONTROL, SDHCI_TIMEOUT_MAX);
+	if (rd->quirks & QK_USDHC)	/* boot code changes the FIFO levels */
+		W32(rd, USDHC_WTMK_LVL, USDHC_WTMK_RESET);
+	else
+		W8(rd, SDHCI_TIMEOUT_CONTROL, SDHCI_TIMEOUT_MAX);
+	if (rd->quirks & QK_ERR004536)	/* ADMA length errors on slow buses */
+		s_op(rd, OP_RMW, USDHC_REG27,
+		     ~(udi_ubit32_t)USDHC_REG27_ERR004536, 0);
 	s_slot_off(rd);
 	eng_run(rd, 0, bind_regs_done);
 }
@@ -3240,7 +3495,7 @@ teardown_try(sd_rdata_t *rd)
 		W32(rd, SDHCI_SIGNAL_ENABLE, 0);
 		W32(rd, SDHCI_INT_ENABLE, 0);
 		s_slot_off(rd);
-		W8(rd, SDHCI_SOFTWARE_RESET, SDHCI_RESET_ALL);
+		s_reset(rd, SDHCI_RESET_ALL);
 		POLL(rd, SDHCI_CLOCK_CONTROL,
 		     (udi_ubit32_t)SDHCI_RESET_ALL << 24, 0);
 		eng_run(rd, SD_RESET_MS, td_shut_done);

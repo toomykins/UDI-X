@@ -96,6 +96,7 @@
 #define  SDHCI_PS_CARD_STABLE	0x00020000
 #define  SDHCI_PS_CD_LEVEL	0x00040000
 #define  SDHCI_PS_WP_LEVEL	0x00080000	/* 1: write enabled */
+#define  SDHCI_PS_DAT0		0x00100000	/* line level: 0 is busy */
 
 /* 0x28: Host Control 1 (8) */
 #define SDHCI_HOST_CONTROL	0x28
@@ -213,5 +214,47 @@
 #define  SDHCI_ADMA2_INT	0x0004
 #define  SDHCI_ADMA2_ACT_TRAN	0x0020
 #define  SDHCI_ADMA2_ACT_LINK	0x0030
+
+/*
+ * NXP uSDHC (i.MX6, i.MX7; "Ultra Secured Digital Host Controller" in
+ * their reference manuals).  Every access is 32 bits wide.  Registers
+ * that are not named here are those above, or not used.
+ */
+/* 0x24 Present State: bits 16 (card inserted) and below as above */
+#define  USDHC_PS_SDSTB		0x00000008	/* SD clock stable */
+#define  USDHC_PS_SDOFF		0x00000080	/* SD clock gated off */
+#define  USDHC_PS_DAT0		0x01000000	/* DAT line levels at 31:24 */
+/* 0x28 Protocol Control: the reset value has the endian mode (little) in
+ * 5:4 and the DMA burst setting; no power control, no high speed bit */
+#define  USDHC_PROT_BASE	0x08800020UL
+#define  USDHC_PROT_4BIT	0x00000002
+#define  USDHC_PROT_ADMA2	0x00000200
+/* 0x2C System Control: 3:0 are ones, DVS at 7:4 (divide by 1..16), SDCLKFS
+ * at 15:8 (divide by a power of two), the timeout at 19:16, 23 is the
+ * card's reset output (1: not in reset), software reset at 26:24 */
+#define  USDHC_SYS_BASE		(0x0080000FUL | \
+				 ((udi_ubit32_t)SDHCI_TIMEOUT_MAX << 16))
+#define  USDHC_SYS_DIV(n, d)	((udi_ubit16_t)((((n) >> 1) << 8) | \
+				 (((d) - 1) << 4)))
+/* 0x32 error status: no current limit, DMA error at 12 instead of 9 */
+#define  USDHC_EIS_DMA		0x1000
+#define  USDHC_EIS_ALL		(SDHCI_EIS_CMD_MASK | SDHCI_EIS_DATA_TIMEOUT | \
+				 SDHCI_EIS_DATA_CRC | SDHCI_EIS_DATA_END | \
+				 SDHCI_EIS_ACMD | USDHC_EIS_DMA)
+/* 0x40 Capabilities: ADMA at 20 */
+#define  USDHC_CAP_ADMA		0x00100000
+#define USDHC_WTMK_LVL		0x44	/* FIFO levels and burst lengths */
+#define  USDHC_WTMK_RESET	0x08100810UL
+#define USDHC_MIX_CTRL		0x48	/* the Transfer Mode bits */
+#define  USDHC_MIX_ONE		0x80000000UL	/* always written as 1 */
+#define USDHC_REG27		0x6C	/* not in the manual, for ERR004536 */
+#define  USDHC_REG27_ERR004536	0x00000080UL	/* 0: the correction is on */
+#define USDHC_VEND_SPEC		0xC0
+#define  USDHC_VEND_FRC_SDCLK	0x00000100UL	/* SD clock always on */
+
+/* Cadence SD4HC: its own registers, 32 bits wide, then the slot's */
+#define CDNS_HRS06		0x018	/* "eMMC control" */
+#define  CDNS_HRS06_MODE_BITS	3	/* 2:0, 0: SD and legacy MMC */
+#define CDNS_SRS		0x200
 
 #endif /* _SDHCI_REG_H */

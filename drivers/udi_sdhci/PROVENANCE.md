@@ -32,8 +32,48 @@ both BSD 2-clause, same authors.
 | Linux | `drivers/mmc/host/sdhci-iproc.c` | (not fetched; facts known) | GPL-2.0 | hardware facts only: the BCM2835 loses back-to-back register writes at slow card clocks (hence the write delay while <= 400 kHz) and the Transfer Mode shadow.  No text or code taken. |
 
 No source text from any of these was copied into this directory, so no
-third-party notice is carried.  QEMU's `hw/sd` sources were NOT read:
-QEMU is the test oracle.
+third-party notice is carried.  QEMU's `hw/sd` sources were not read for the
+PCI, BCM2835 and Tegra20 support, where QEMU is an independent oracle. They
+were read for the controllers of the next section.
+
+## Other platform controllers
+
+The manufacturers' manuals were not at hand. Hardware facts come from Linux
+6.17.7 (GPL-2.0; `sdhci-esdhc-imx.c`, `sdhci-s3c.c`, `sdhci-of-aspeed.c`,
+`sdhci-npcm.c`, `sdhci-cadence.c` and the device trees) and from QEMU
+(GPL-2.0; `hw/sd` and the board files). No code or text was taken.
+
+| `compatible` | QEMU device, board of the test | differences |
+|---|---|---|
+| `brcm,bcm2835-sdhci` | `generic-sdhci`, `raspi2b` | next section |
+| `fsl,imx6q-usdhc`, `fsl,imx6ul-usdhc`, `fsl,imx7d-usdhc` | `imx-usdhc`, `sabrelite`, `mcimx6ul-evk`, `mcimx7d-sabre` | 32-bit accesses, Transfer Mode in MIX_CTRL, other Host Control bits and clock divider, no Power Control, busy ends without Transfer Complete |
+| `samsung,exynos4210-sdhci` | `s3c-sdhci`, `smdkc210` | no high speed bit, busy as above |
+| `aspeed,ast2400-sdhci`, `aspeed,ast2500-sdhci` | `aspeed.sdhci`, `palmetto-bmc`, `ast2500-evb` | 8-bit divider, at least 2 |
+| `aspeed,ast2600-sdhci` | `aspeed.sdhci`, `ast2600-evb` (two SD slots, eMMC controller) | 10-bit divider |
+| `nuvoton,npcm750-sdhci` | `npcm7xx.sdhci`, `npcm750-evb` | none |
+| `microchip,mpfs-sd4hc` | `cadence.sdhci`, `microchip-icicle-kit` | the slot's registers start at 0x200, the PHY's card mode is in HRS06 |
+
+`plat_clock_frequency` must give the input clock, except for the SD4HC, whose
+capabilities tell it. Boot code or the platform sets up clocks, pins, the slot's
+supply and the PHY's delays.
+
+Tested with QEMU 8.2.2 by the qtest group
+[`sdhci-platform`](../../tests/qtest/sdhci-platform/README.md) only, not on hardware.
+Limits:
+
+- At most 52 MHz: no UHS modes, 1.8 V signalling or tuning. Only SD cards on 4
+  lines were tested, no eMMC. QEMU does not model the clock, bus timing or signal
+  voltage.
+- The i.MX6Q's ERR004536 bit and the uSDHC's FIFO levels are written as Linux
+  does, but the model ignores them.
+- The Exynos 4210 of a real board divides the clock in its clock controller too.
+  The driver only uses the divider in the SDHCI.
+- Card detection is the controller's own. Boards that use a GPIO need a platform
+  service. Write protection is not reported.
+- The i.MX25's eSDHC is not matched. QEMU gives it the uSDHC model, but Linux
+  handles it as another variant.
+- QEMU 8.2.2 ignores a reset of the command and data lines in one write, so the
+  driver resets them one after the other, for all controllers.
 
 ## BCM2835 notes (quirk flags in sdhci.c)
 

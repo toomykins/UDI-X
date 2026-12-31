@@ -13,6 +13,8 @@
 # `compatible' (or `compatible1') is brcm,bcm2835-sdhci.
 # Tegra20 uses the same compatible for SD and eMMC. Bind checks the
 # SDMMC1 resource tuple before mapping the removable slot.
+# The other platform controllers (NXP uSDHC, Exynos 4210, Aspeed, NPCM750,
+# Cadence SD4HC of the PolarFire SoC) are in sd_compat[] of sdhci.c.
 #
 # Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
 #
@@ -41,6 +43,24 @@ message 103 Broadcom BCM2835 SDHCI (Raspberry Pi 1 / Zero)
 device 103 1 bus_type string platform compatible string brcm,bcm2835-sdhci
 message 104 NVIDIA Tegra20 SDMMC1 (removable SD)
 device 104 1 bus_type string platform compatible string nvidia,tegra20-sdhci
+message 105 NXP i.MX6Q uSDHC
+device 105 1 bus_type string platform compatible string fsl,imx6q-usdhc
+message 106 NXP i.MX6UL uSDHC
+device 106 1 bus_type string platform compatible string fsl,imx6ul-usdhc
+message 107 NXP i.MX7D uSDHC
+device 107 1 bus_type string platform compatible string fsl,imx7d-usdhc
+message 108 Samsung Exynos 4210 SDHCI
+device 108 1 bus_type string platform compatible string samsung,exynos4210-sdhci
+message 109 Aspeed AST2400 SDHCI slot
+device 109 1 bus_type string platform compatible string aspeed,ast2400-sdhci
+message 110 Aspeed AST2500 SDHCI slot
+device 110 1 bus_type string platform compatible string aspeed,ast2500-sdhci
+message 111 Aspeed AST2600 SDHCI or eMMC slot
+device 111 1 bus_type string platform compatible string aspeed,ast2600-sdhci
+message 112 Nuvoton NPCM750 SDHCI
+device 112 1 bus_type string platform compatible string nuvoton,npcm750-sdhci
+message 113 Microchip PolarFire SoC Cadence SD4HC
+device 113 1 bus_type string platform compatible string microchip,mpfs-sd4hc
 module sdhci
 region 0
 source_files sdhci.c sdhci_reg.h
