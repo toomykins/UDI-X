@@ -35,7 +35,7 @@ the middle of a write, and wrong descriptions.
 **UART.** 1 to 4096 bytes pass each way. All 16 rates with and without parity give the
 manual's register values, and ten other settings are refused. A client that reads nothing,
 XON/XOFF both ways, a transmitter that is stuck, DRAIN, FLUSH, a second client, unbinding
-with requests outstanding, no interrupt, a device that disappears, and ten wrong
+with requests outstanding, no interrupt, a device that disappears, and nine wrong
 devices or descriptions.
 
 ## The test's own models
@@ -65,4 +65,4 @@ withholds interrupts.
 - Writing and erasing the flash take no time and do not stop the CPU.
 - The UART ignores all registers while it is disabled, so the case `uart` cannot see the
   driver's choice of pins. `uart-line` does.
-- The model of the GPIO block has no drive strength.
+- Standard and high drive of a pin are the same.
