@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    xilinx-zynq-a9
+package   udi_zynq_xadc
+category  Platform, serial and time
