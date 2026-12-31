@@ -251,6 +251,7 @@ typedef struct ms_rdata {
 	udi_ubit8_t	nslot;
 	udi_ubit8_t	max_pages;
 	udi_ubit32_t	max_bytes;
+	udi_ubit32_t	info_bytes;	/* controller information's, or 0 */
 	char		serial[17];
 
 	/* reply queue */
@@ -1402,6 +1403,9 @@ fw_ready(ms_rdata_t *rd, udi_ubit32_t v)
 	rd->nslot = (udi_ubit8_t)(cmds - 2 < MS_NSLOT ? cmds - 2 : MS_NSLOT);
 	rd->max_pages = (udi_ubit8_t)(sge < MS_MAX_PAGES ? sge : MS_MAX_PAGES);
 	rd->max_bytes = rd->max_pages * MS_PAGE;
+	/* (after a reset nobody asks for the information again) */
+	if (rd->info_bytes != 0 && rd->info_bytes < rd->max_bytes)
+		rd->max_bytes = rd->info_bytes;
 	/* As many entries as the firmware has commands: QEMU wraps there,
 	 * whatever the INIT frame says. */
 	rd->nreply = (udi_ubit16_t)(cmds < MS_MAX_REPLY ? cmds : MS_MAX_REPLY);
@@ -1622,6 +1626,7 @@ info_got(ms_rdata_t *rd, udi_ubit8_t status)
 		if (sectors < rd->max_bytes / 512)
 			rd->max_bytes = sectors * 512;
 	}
+	rd->info_bytes = rd->max_bytes;
 	udi_debug_printf("megasas: \"%s\", serial %s, %s\n", name, rd->serial,
 			 rd->writable ? "writable" : "read-only");
 	udi_debug_printf("megasas: %u commands, %u bytes each, %u replies\n",
@@ -1812,7 +1817,8 @@ reset_done(ms_rdata_t *rd)
 			continue;
 		if (s->want_abort) {
 			slot_nak(rd, s, s->abort_status, 0);
-		} else if (i >= rd->nslot || rd->unit[s->unit].type != 0 ||
+		} else if (i >= rd->nslot || s->len > rd->max_bytes ||
+			   rd->unit[s->unit].type != 0 ||
 			   s->retries++ >= MS_MAX_RETRIES) {
 			/* repeating it could do harm, or did no good */
 			slot_nak(rd, s, UDI_SCSI_STAT_ABORTED_HD_BUS_RESET, 0);
