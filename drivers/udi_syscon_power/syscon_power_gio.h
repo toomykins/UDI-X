@@ -19,8 +19,9 @@
  * answered by udi_gio_xfer_nak with
  *   UDI_STAT_NOT_UNDERSTOOD  a parameter or a data_buf that is not allowed
  *   UDI_STAT_NOT_SUPPORTED   another operation, or one that this device does
- *                            not have. virt-ctrl takes no code but 0, and
- *                            "sifive,test0" has no reset.
+ *                            not have. virt-ctrl takes no code but 0,
+ *                            "sifive,test0" has no reset, and
+ *                            "fsl,mpc8544-guts" has nothing else.
  *   UDI_STAT_BUSY            an earlier request is not over yet
  *   UDI_STAT_NOT_RESPONDING  the machine still runs after a second
  *   UDI_STAT_HW_PROBLEM      the register could not be reached

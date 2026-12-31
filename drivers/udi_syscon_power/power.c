@@ -4,7 +4,8 @@
 /*
  * drivers/udi_syscon_power/power.c -- UDI driver for the register that ends an
  * emulated machine: SiFive's test finisher (QEMU's RISC-V and OpenRISC "virt"
- * boards) and QEMU's virt-ctrl (m68k "virt"). A udi_gio provider
+ * boards) and QEMU's virt-ctrl (m68k "virt"). Also for the reset register of
+ * Freescale's MPC8544, among its "global utilities". A udi_gio provider
  * (syscon_power_gio.h). See PROVENANCE.md. One region, strict C90.
  *
  * A request writes one word. If that works, nobody is there to answer it. So
@@ -48,6 +49,11 @@
 
 #define REG_SIZE	0x08
 
+/* Global utilities of the MPC8544, always big-endian */
+#define GUTS_RSTCR	0xB0
+#define  RSTCR_HRESET	2UL	/* asks the board for a hard reset */
+#define GUTS_SIZE	0xB4
+
 /* ---- PIO ------------------------------------------------------------------- */
 
 #define R0		UDI_PIO_R0
@@ -55,6 +61,7 @@
 #define L_READ		1	/* scratch word 0 <- VC_FEATURES */
 #define L_FINISH	2	/* FINISHER <- scratch word 0 */
 #define L_COMMAND	3	/* VC_CMD <- scratch word 0 */
+#define L_RSTCR		1	/* GUTS_RSTCR <- scratch word 0 */
 
 #define LABEL(n)	{ UDI_PIO_LABEL, 0, (n) }
 #define ZERO(r)		{ UDI_PIO_LOAD_IMM + (r), UDI_PIO_2BYTE, 0 }
@@ -71,11 +78,17 @@ static udi_pio_trans_t reg_list[] = {
 	LOAD(R0), { UDI_PIO_OUT + UDI_PIO_DIRECT + R0, UDI_PIO_4BYTE, VC_CMD }, END
 };
 
+/* Of its own, as each list must fit the registers that are mapped */
+static udi_pio_trans_t guts_list[] = {
+	LABEL(L_RSTCR),
+	LOAD(R0), { UDI_PIO_OUT + UDI_PIO_DIRECT + R0, UDI_PIO_4BYTE, GUTS_RSTCR }, END
+};
+
 #define NELEM(a)	(sizeof (a) / sizeof ((a)[0]))
 
 /* ---- state ------------------------------------------------------------------- */
 
-typedef enum { NONE, TEST0, TEST1, VIRT_CTRL } kind_t;
+typedef enum { NONE, TEST0, TEST1, VIRT_CTRL, GUTS } kind_t;
 
 typedef struct {
 	void		*rdata;		/* udi_child_chan_context_t */
@@ -147,6 +160,8 @@ written(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 static udi_ubit32_t
 word_for(kind_t kind, udi_gio_op_t op, udi_ubit32_t code)
 {
+	if (kind == GUTS)
+		return op == POWER_GIO_OP_RESET ? RSTCR_HRESET : 0;
 	switch (op) {
 	case POWER_GIO_OP_OFF:
 		return kind == VIRT_CTRL ? CMD_HALT : FINISHER_PASS;
@@ -187,7 +202,8 @@ gio_xfer_req(udi_gio_xfer_cb_t *cb)
 	rd->xfer = cb;
 	s[0] = word;
 	udi_pio_trans(written, UDI_GCB(cb), rd->regs,
-		      rd->kind == VIRT_CTRL ? L_COMMAND : L_FINISH, NULL, NULL);
+		      rd->kind == VIRT_CTRL ? L_COMMAND : rd->kind == GUTS ? L_RSTCR :
+		      L_FINISH, NULL, NULL);
 }
 
 /* ---- udi_gio provider ------------------------------------------------------------ */
@@ -283,6 +299,11 @@ regs_mapped(udi_cb_t *gcb, udi_pio_handle_t h)
 		return;
 	}
 	rd->regs = h;
+	/* RSTCR tells nothing, and the other registers there are not ours. */
+	if (rd->kind == GUTS) {
+		bind_done(rd, NULL, UDI_OK);
+		return;
+	}
 	udi_pio_trans(probed, gcb, h, L_READ, NULL, NULL);
 }
 
@@ -292,6 +313,11 @@ got_endian(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t length)
 	rdata_t *rd = gcb->context;
 	udi_boolean_t big = type == UDI_ATTR_BOOLEAN && length != 0 && rd->attr[0] != 0;
 
+	if (rd->kind == GUTS) {
+		udi_pio_map(regs_mapped, gcb, 0, 0, GUTS_SIZE, guts_list, NELEM(guts_list),
+			    UDI_PIO_BIG_ENDIAN | UDI_PIO_STRICTORDER, 0, 0);
+		return;
+	}
 	udi_pio_map(regs_mapped, gcb, 0, 0, REG_SIZE, reg_list, NELEM(reg_list),
 		    (udi_ubit16_t)((big ? UDI_PIO_BIG_ENDIAN : UDI_PIO_LITTLE_ENDIAN) |
 				   UDI_PIO_STRICTORDER), 0, 0);
@@ -303,7 +329,8 @@ got_size(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t length)
 	rdata_t *rd = gcb->context;
 
 	(void)length;
-	if (type == UDI_ATTR_UBIT32 && UDI_ATTR32_GET(rd->attr) < REG_SIZE) {
+	if (type == UDI_ATTR_UBIT32 &&
+	    UDI_ATTR32_GET(rd->attr) < (rd->kind == GUTS ? GUTS_SIZE : REG_SIZE)) {
 		bind_done(rd, "too few registers", UDI_STAT_CANNOT_BIND);
 		return;
 	}
@@ -332,6 +359,8 @@ got_compatible(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t length)
 		rd->kind = TEST0;
 	else if (udi_strcmp(name, "qemu,virt-ctrl") == 0)
 		rd->kind = VIRT_CTRL;
+	else if (udi_strcmp(name, "fsl,mpc8544-guts") == 0)
+		rd->kind = GUTS;
 	else if (++rd->attr_i < UDI_X_PLAT_MAX_COMPATIBLE) {
 		udi_instance_attr_get(got_compatible, gcb, compatible_names[rd->attr_i],
 				      0, rd->attr, sizeof rd->attr);

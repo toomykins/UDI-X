@@ -2,8 +2,8 @@
 # Copyright (c) 2026 the UDI-X port authors.
 #
 # The register that ends an emulated machine: SiFive's test finisher and QEMU's
-# virt-ctrl, children of the platform bus (meta/platform/udi_x_platform.h:
-# register set 0). A udi_gio provider with the operations in
+# virt-ctrl. Also the reset register of Freescale's MPC8544. Children of the
+# platform bus (meta/platform/udi_x_platform.h: register set 0). A udi_gio provider with the operations in
 # syscon_power_gio.h.
 properties_version 0x101
 message 1 UDI-X
@@ -33,6 +33,8 @@ message 102 SiFive test finisher
 device 102 1 bus_type string platform compatible string sifive,test0
 message 103 QEMU virt system controller
 device 103 1 bus_type string platform compatible string qemu,virt-ctrl
+message 104 Freescale MPC8544 global utilities, reset
+device 104 1 bus_type string platform compatible string fsl,mpc8544-guts
 
 module udi_syscon_power
 region 0
