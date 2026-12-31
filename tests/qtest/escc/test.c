@@ -637,6 +637,16 @@ static void unbind(void)
 	qt_rescan();
 	qt_check(QT_WAIT(qt_serial_bound(port[0]) && qt_serial_bound(port[1]), 1000) && line_works(0) && line_works(1),
 		 "bound again, both lines work");
+
+	/* SUSPEND holds a break, and there is no RESUME. */
+	qt_serial_ctrl(port[0], 0, UDI_X_SERIAL_CTRL_BREAK, 5000);
+	qt_check(QT_WAIT(wr(0, 5) == 0xfa, 50) && qt_serial_power(port[0], 0) == UDI_OK, "suspended during a break");
+	qt_unbind("z8530");
+	qt_check(qt_serial_reply(port[0], 0) && qt_serial_reply(port[0], 0)->status == UDI_STAT_TERMINATED &&
+		 !(wr(0, 5) & 0x92) && !(wr(1, 5) & 0x92), "unbinding ends it and turns the modem lines off");
+	qt_rescan();
+	qt_check(QT_WAIT(qt_serial_bound(port[0]) && qt_serial_bound(port[1]), 1000) && line_works(0) && line_works(1),
+		 "and both lines work after that");
 }
 
 static void run(void)

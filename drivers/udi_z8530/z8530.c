@@ -184,7 +184,9 @@ static const variant_t variants[] = {
 #define M_SIZE		(M_RX + 2 * RXMAX)
 
 /* The chip's own: M_CTLA, M_CTLB and these */
-#define M_PROBE		16	/* 4 words read back */
+#define M_PROBE		16	/* L_RESET: 4 words read back */
+#define M_WR5A		16	/* L_OFF: what WR5 gets */
+#define M_WR5B		20
 #define M_CHIP_SIZE	32
 
 #define B1	UDI_PIO_1BYTE
@@ -241,7 +243,7 @@ static const variant_t variants[] = {
  *   L_WRITE    M_NW registers from M_W. Register 0 is a command.
  *   L_RESET    reset the chip, write other values to two registers of each
  *              channel, and read them back
- *   L_OFF      both receivers and all interrupts off
+ *   L_OFF      both receivers and all interrupts off, WR5 as given
  */
 static udi_pio_trans_t chip_list[] = {
 	LABEL(L_SERVICE),
@@ -344,8 +346,10 @@ static udi_pio_trans_t chip_list[] = {
 	IMM(R2, 0),
 	LDM(R7, M_CTLB), IN(R1, R7),
 	WR(1, R2), WR(15, R2), WR(3, R2),
+	LDM(R1, M_WR5B), WR(5, R1),
 	LDM(R7, M_CTLA), IN(R1, R7),
 	WR(1, R2), WR(15, R2), WR(3, R2),
+	LDM(R1, M_WR5A), WR(5, R1),
 	IMM(R1, WR9_NV), WR(9, R1),
 	IUS_BOTH,
 	ENDI(0)
@@ -2828,6 +2832,10 @@ teardown_try(chip_t *c)
 		c->teardown = T_OFF;
 		if (c->bound && !c->gone) {
 			c->busy = TRUE;
+			/* A client that left during SUSPEND may have left a
+			 * break and its modem lines behind. */
+			mset(c->mem, M_WR5A, wr5(c->port[0]));
+			mset(c->mem, M_WR5B, wr5(c->port[1]));
 			udi_pio_trans(off_done, c->io_gcb, c->pio, L_OFF, NULL,
 				      c->mem);
 		} else {
