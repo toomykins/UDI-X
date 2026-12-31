@@ -256,16 +256,18 @@ trans_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 	} else {
 		st = UDI_STAT_HW_PROBLEM;
 	}
-	if (st == UDI_OK && rd->label == L_RESET && !counting(rd) &&
-	    (wrote & (CTRL_NO_PIN | CTRL_NO_RESET)) != 0) {
-		/* Neither a reset nor a timer that will bring one. As a last
-		 * resort, ask the chip and the board together. */
-		begin(rd, W_REQUEST, L_RESET, wrote & ~(CTRL_NO_PIN | CTRL_NO_RESET));
-		return;
-	}
-	if (st == UDI_OK && rd->label == L_START &&
-	    ((rd->ctrl ^ wrote) & (CTRL_COUNT | CTRL_ENABLE)) != 0)
+	if (st == UDI_OK && (rd->label == L_START || rd->label == L_RESET) &&
+	    ((rd->ctrl ^ wrote) & (CTRL_COUNT | CTRL_ENABLE)) != 0) {
+		if (rd->label == L_RESET && (wrote & (CTRL_NO_PIN | CTRL_NO_RESET)) != 0) {
+			/* Neither a reset nor a timer that will bring one soon.
+			 * As a last resort, ask the chip and the board together. */
+			begin(rd, W_REQUEST, L_RESET, wrote & ~(CTRL_NO_PIN | CTRL_NO_RESET));
+			return;
+		}
+		/* After RESET_NOW, too: a reset may still come, but nothing
+		 * promises it, and the client can try another way. */
 		st = UDI_STAT_HW_PROBLEM;
+	}
 	if (st != UDI_OK)
 		udi_debug_printf("udi_imx2_wdt: control 0x%x after writing 0x%x\n",
 				 (unsigned)rd->ctrl, (unsigned)wrote);
@@ -279,8 +281,6 @@ trans_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 	default:
 		rd->cur = NULL;
 		fill_ack(rd, cb);
-		if (cb->op == UDI_X_WDT_RESET_NOW && st == UDI_OK)
-			cb->timeout_ms = STEP_MS;
 		udi_x_wdt_ctrl_ack(cb, st);
 		break;
 	}

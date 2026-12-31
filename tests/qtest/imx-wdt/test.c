@@ -383,9 +383,10 @@ static void run_writes(void)
 
 	r = ask(0, UDI_X_WDT_RESET_NOW, 0);
 	/* A chip has reset by now. As QEMU goes on and drops the enable bit, the
-	 * driver tries the pin as well. */
+	 * driver tries the pin as well, and then promises nothing. */
 	wrote("0:24 0:24 0:24 2:5555 2:aaaa 0:4 0:4 0:4 2:5555 2:aaaa", "RESET_NOW asks for a software reset");
-	qt_check(r.status == UDI_OK && r.timeout_ms == 500 && expired() && reg(0, CAUSE) == 1, "and gets it");
+	qt_check(r.status == UDI_STAT_HW_PROBLEM && !r.flags && expired() && reg(0, CAUSE) == 1,
+		 "and gets it, but the timer is not armed");
 }
 
 static void run_pin(void)
@@ -398,7 +399,7 @@ static void run_pin(void)
 	writes();
 	r = ask(1, UDI_X_WDT_RESET_NOW, 0);
 	wrote("0:1c 0:1c 0:1c 2:5555 2:aaaa", "RESET_NOW pulls the pin that the firmware chose");
-	qt_check(r.status == UDI_OK && expired(), "and is heard");
+	qt_check(answered(&r, 1, 500) && expired(), "and is heard, with the timer set to half a second");
 }
 
 /* ---- a real reset -------------------------------------------------------------------- */
@@ -427,10 +428,10 @@ static void run_reset(void)
 
 /* ---- hardware that fails ------------------------------------------------------------------ */
 
-static void inject(unsigned offset, uint32_t value)
+static void inject(unsigned offset, uint32_t value, unsigned reads)
 {
 	if (!qt_fault("healthy"))
-		qt_inject("wdog1", 0, offset, value, 1);
+		qt_inject("wdog1", 0, offset, value, reads);
 }
 
 static void run_broken(void)
@@ -440,15 +441,19 @@ static void run_broken(void)
 	if (!bound(1))
 		return;
 	no_reset();
-	inject(CTRL, STOPPED);
+	inject(CTRL, STOPPED, 1);
 	r = ask(0, UDI_X_WDT_START, 60000);
 	qt_check(r.status == UDI_STAT_HW_PROBLEM && !r.flags, "START: the enable bit does not take");
 	restart(1);
-	inject(CTRL, COUNT(1000) | STOPPED | ENABLE);
+	inject(CTRL, COUNT(1000) | STOPPED | ENABLE, 1);
 	r = ask(0, UDI_X_WDT_START, 60000);
 	qt_check(r.status == UDI_STAT_HW_PROBLEM && r.flags == 1 && r.timeout_ms == 1000, "START: the timeout does not take");
+	inject(CTRL, COUNT(60000) | STOPPED | ENABLE, 2);
+	r = ask(0, UDI_X_WDT_RESET_NOW, 0);
+	qt_check(r.status == UDI_STAT_HW_PROBLEM && r.flags == 1 && r.timeout_ms == 60000 && !qt_injections_left(),
+		 "RESET_NOW: the old timeout stays, also at the second try");
 	qt_unbind("udi_imx2_wdt");
-	inject(CTRL, 0xffff);
+	inject(CTRL, 0xffff, 1);
 	qt_rescan();
 	qt_check(!qt_bound("udi_imx2_wdt") && !mk_wdt_units(), "nothing answers: there is no watchdog");
 	qt_rescan();

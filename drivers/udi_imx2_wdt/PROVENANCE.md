@@ -30,7 +30,8 @@ read. The hardware facts come from these files. No code was copied from them.
   the control register fixes some of its bits.
 * `RESET_NOW` asks for a software reset, or pulls the pin WDOG_B if the firmware
   has set the bit that lets an expiry do so. The timer follows with its
-  shortest timeout. If the enable bit does not take, the driver tries both.
+  shortest timeout. If the timer does not take this, the driver tries both and
+  then fails with `UDI_STAT_HW_PROBLEM`, as nothing promises a reset.
 * At bind the driver turns off the counter that pulls WDOG_B 16 seconds after a
   reset. It reports a watchdog that already runs, and the reason of the last
   reset.

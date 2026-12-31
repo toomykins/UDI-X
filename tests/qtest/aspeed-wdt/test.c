@@ -130,6 +130,26 @@ static void check_info(unsigned unit)
 		 "unit %u is stopped, %u to %u ms, %u ms set", unit, i.min_ms, i.max_ms, i.timeout_ms);
 }
 
+/* Requests to a timer that nobody has set up since the reset. */
+static void first(unsigned unit)
+{
+	struct mk_wdt_result r;
+
+	if (ast2400()) {
+		r = ask(unit, UDI_X_WDT_START, 0);
+		qt_check(answered(&r, 1, MAX_MS) && reg(unit, RELOAD) == MAX_MS * 1000,
+			 "START without a timeout, when none is known, takes the longest");
+		ask(unit, UDI_X_WDT_STOP, 0);
+		set_reg(unit, CTRL, 0);		/* the bus clock again */
+		r = ask(unit, UDI_X_WDT_GET_STATUS, 0);
+		qt_check(answered(&r, 0, 0), "with the bus clock the timeout is not known");
+	}
+	r = ask(unit, UDI_X_WDT_SET_TIMEOUT, 4321);
+	qt_run(5000000);
+	qt_check(answered(&r, 0, 4321) && reg(unit, RELOAD) == 4321000 && reg(unit, CTRL) == clock_bit() && !expired(),
+		 "SET_TIMEOUT before START selects the clock and starts nothing: control 0x%x", reg(unit, CTRL));
+}
+
 /* Each timer on its own, as the event does not say which one expired. */
 static void timeouts(unsigned units)
 {
@@ -287,6 +307,7 @@ static void run(unsigned units)
 	no_reset();
 	for (unit = 0; unit < units; unit++)
 		check_info(unit);
+	first(0);
 	timeouts(units);
 	refusals(0);
 	pings(0);

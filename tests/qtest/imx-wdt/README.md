@@ -27,7 +27,7 @@ The other cases run on `sabrelite`:
 | `writes` | The register writes of `START`, `PING`, `SET_TIMEOUT` and `RESET_NOW`, from the model's trace |
 | `pin` | `RESET_NOW` if the firmware has chosen the external pin |
 | `reset` | An expiry after unbind, and `RESET_NOW`, reset the machine |
-| `broken` | Writes that do not take, and registers that read as ones |
+| `broken` | Writes that do not take, also those of `RESET_NOW`, and registers that read as ones |
 
 `make check-qtest-faults GROUP=imx-wdt` forgets the pings, asks for another
 timeout or leaves out the situation under test, and must fail.

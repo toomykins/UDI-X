@@ -9,6 +9,8 @@ The test reads the registers past the driver.
 
 On each chip, with all of its two to four watchdogs bound:
 
+* `SET_TIMEOUT` before the first `START` starts nothing. On the AST2400 it selects
+  the 1 MHz clock, and `START` without a timeout takes the longest one.
 * Every watchdog expires after its own timeout, 1 to 2750 ms, not before it and
   at most 5.3 ms after it. The others stay stopped.
 * Zero, too long timeouts and an unknown operation are refused.
