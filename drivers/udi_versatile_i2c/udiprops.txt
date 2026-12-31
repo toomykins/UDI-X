@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# The two-wire serial port of Arm's development boards, a child of the platform
+# bus (meta/platform/udi_x_platform.h: register set 0). A udi_gio provider with
+# the I2C operation in ../common/i2c/i2c_gio.h.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Arm Versatile I2C driver
+supplier 1
+contact 2
+name 3
+shortname versatile_i2c
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_gio 0x101
+
+meta 1 udi_bridge
+meta 2 udi_gio
+
+parent_bind_ops 1 0 1 1	# platform bus: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 3	# udi_gio provider: the bus
+
+message 101 Arm Versatile two-wire serial port
+device 101 1 bus_type string platform compatible string arm,versatile-i2c
+
+module udi_versatile_i2c
+region 0
+
+source_files versatile_i2c.c ../common/platform/plat_dev.c ../common/gio/gio_children.c ../common/platform/plat_dev.h ../common/gio/gio_children.h ../common/i2c/i2c_gio.h
