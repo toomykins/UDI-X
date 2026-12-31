@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **249 driver packages** and 17 additional property files.
-The public suite runs code from **240 packages**. The scope ranges from
+This tree has **255 driver packages** and 17 additional property files.
+The public suite runs code from **246 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 62 |
 | QEMU on x86-64 only | 24 |
 | QEMU on other architectures | 12 |
-| QEMU device model without a guest CPU (qtest) | 132 |
+| QEMU device model without a guest CPU (qtest) | 138 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -279,6 +279,12 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_mcf_timer`](drivers/udi_mcf_timer/udiprops.txt) · [notes](drivers/udi_mcf_timer/PROVENANCE.md)<br>ColdFire timer driver | **QEMU qtest** | — | — | — |
 | [`udi_mcf_uart`](drivers/udi_mcf_uart/udiprops.txt) · [notes](drivers/udi_mcf_uart/PROVENANCE.md)<br>ColdFire UART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_mv64xxx_i2c`](drivers/udi_mv64xxx_i2c/udiprops.txt) · [notes](drivers/udi_mv64xxx_i2c/PROVENANCE.md)<br>Allwinner I2C controller driver | **QEMU qtest** | — | — | — |
+| [`udi_nrf51_gpio`](drivers/udi_nrf51_gpio/udiprops.txt) · [notes](drivers/udi_nrf51_gpio/PROVENANCE.md)<br>nRF51 GPIO driver | **QEMU qtest** | — | — | — |
+| [`udi_nrf51_nvmc`](drivers/udi_nrf51_nvmc/udiprops.txt) · [notes](drivers/udi_nrf51_nvmc/PROVENANCE.md)<br>nRF51 flash memory driver | **QEMU qtest** | — | — | — |
+| [`udi_nrf51_rng`](drivers/udi_nrf51_rng/udiprops.txt) · [notes](drivers/udi_nrf51_rng/PROVENANCE.md)<br>nRF51 random number generator driver | **QEMU qtest** | — | — | — |
+| [`udi_nrf51_timer`](drivers/udi_nrf51_timer/udiprops.txt) · [notes](drivers/udi_nrf51_timer/PROVENANCE.md)<br>nRF51 timer driver | **QEMU qtest** | — | — | — |
+| [`udi_nrf51_twi`](drivers/udi_nrf51_twi/udiprops.txt) · [notes](drivers/udi_nrf51_twi/PROVENANCE.md)<br>nRF51 I2C driver | **QEMU qtest** | — | — | — |
+| [`udi_nrf51_uart`](drivers/udi_nrf51_uart/udiprops.txt) · [notes](drivers/udi_nrf51_uart/PROVENANCE.md)<br>nRF51 UART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_opentitan_spi`](drivers/udi_opentitan_spi/udiprops.txt) · [notes](drivers/udi_opentitan_spi/PROVENANCE.md)<br>OpenTitan SPI host | **QEMU qtest** | — | — | — |
 | [`udi_opentitan_timer`](drivers/udi_opentitan_timer/udiprops.txt) · [notes](drivers/udi_opentitan_timer/PROVENANCE.md)<br>OpenTitan timer | **QEMU qtest** | — | — | — |
 | [`udi_opentitan_uart`](drivers/udi_opentitan_uart/udiprops.txt) · [notes](drivers/udi_opentitan_uart/PROVENANCE.md)<br>OpenTitan UART | **QEMU qtest** | — | — | `udi_x_serial` |
@@ -552,6 +558,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`mcf-uart`](tests/qtest/mcf-uart/README.md) | mcf5208evb, an5206 | `udi_mcf_uart` |
 | [`mmio-ide`](tests/qtest/mmio-ide/README.md) | r2d | `udi_ata` |
 | [`npcm-emc`](tests/qtest/npcm-emc/README.md) | npcm750-evb, quanta-gsj | `udi_npcm_emc` |
+| [`nrf51`](tests/qtest/nrf51/README.md) | microbit | `udi_nrf51_gpio`, `udi_nrf51_nvmc`, `udi_nrf51_rng`, `udi_nrf51_timer`, `udi_nrf51_twi`, `udi_nrf51_uart` |
 | [`ohci-platform`](tests/qtest/ohci-platform/README.md) | orangepi-pc, spitz, r2d | `udi_ohci` |
 | [`open-eth`](tests/qtest/open-eth/README.md) | kc705, kc705-nommu, lx60, lx60-nommu, lx200, lx200-nommu, ml605, or1k-sim | `udi_ethoc` |
 | [`parport`](tests/qtest/parport/README.md) | B160L | `udi_parport` |
