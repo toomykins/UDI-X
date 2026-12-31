@@ -3,7 +3,8 @@
 
 /*
  * drivers/common/countrtc/countrtc.c -- a udi_x_rtc provider for clocks that
- * count from 1970 and have one alarm (countrtc.h). Parent: the platform bus.
+ * count from 1970 or keep a binary calendar, and have one alarm (countrtc.h).
+ * Parent: the platform bus.
  *
  * One register list runs at a time. The alarm needs more than one: whatever
  * may affect it (its interrupt, a new time, RESUME) starts a "settle". It reads
@@ -131,6 +132,16 @@ is_before(const count_t *a, const count_t *b)
 	return a->hi < b->hi || (a->hi == b->hi && a->lo < b->lo);
 }
 
+/* More than an alarm can hold? now is before target. */
+static udi_boolean_t
+too_far(const count_t *now, const count_t *target)
+{
+	udi_ubit32_t lo = target->lo - now->lo;
+	udi_ubit32_t hi = target->hi - now->hi - (target->lo < now->lo);
+
+	return countrtc_hw.unit == CRTC_CALENDAR && (hi != 0 || lo > CRTC_CALENDAR_AHEAD);
+}
+
 /*
  * Days from 1970-01-01, and back. The year starts in March here, so that
  * the leap day is its last. 719468 days lead from 0000-03-01 to 1970-01-01.
@@ -168,7 +179,7 @@ to_time(const count_t *count, udi_x_rtc_time_t *t)
 	count_t n = *count;
 
 	t->msec = 0;
-	if (countrtc_hw.nanoseconds) {
+	if (countrtc_hw.unit == CRTC_NANOSECONDS) {
 		(void)cut(&n, 1000);
 		(void)cut(&n, 1000);
 		t->msec = (udi_ubit16_t)cut(&n, 1000);
@@ -203,14 +214,35 @@ to_count(udi_x_rtc_time_t *t, count_t *n)
 	append(n, 24, t->hour);
 	append(n, 60, t->min);
 	append(n, 60, t->sec);
-	if (countrtc_hw.nanoseconds) {
+	if (countrtc_hw.unit == CRTC_NANOSECONDS) {
 		append(n, 1000, t->msec);
 		append(n, 1000, 0);
 		append(n, 1000, 0);
 	} else {
 		t->msec = 0;
 	}
-	return n->hi <= countrtc_hw.max_hi;
+	return countrtc_hw.unit == CRTC_CALENDAR || n->hi <= countrtc_hw.max_hi;
+}
+
+/* A calendar's time as a count of seconds. FALSE if it is none. */
+static udi_boolean_t
+unpack(const udi_ubit32_t *mem, count_t *n)
+{
+	udi_ubit32_t v = mem[CRTC_M_LO];
+	udi_x_rtc_time_t t;
+
+	t.year = (udi_ubit16_t)(mem[CRTC_M_HI] > countrtc_hw.max_hi ? 0 : mem[CRTC_M_HI]);
+	t.month = (udi_ubit8_t)(v >> 22 & 0xFF);
+	t.day = (udi_ubit8_t)(v >> 17 & 0x1F);
+	t.hour = (udi_ubit8_t)(v >> 12 & 0x1F);
+	t.min = (udi_ubit8_t)(v >> 6 & 0x3F);
+	t.sec = (udi_ubit8_t)(v & 0x3F);
+	t.wday = UDI_X_RTC_ANY;
+	t.msec = 0;
+	if (to_count(&t, n))
+		return TRUE;
+	n->hi = n->lo = 0;
+	return FALSE;
 }
 
 /* ---- the engine ----------------------------------------------------------- */
@@ -225,8 +257,16 @@ run(clock_t *c, enum engine eng, udi_index_t label)
 static void
 run_with(clock_t *c, enum engine eng, udi_index_t label, const count_t *n)
 {
-	c->mem[CRTC_M_LO] = n->lo;
-	c->mem[CRTC_M_HI] = n->hi;
+	udi_x_rtc_time_t t;
+
+	if (countrtc_hw.unit == CRTC_CALENDAR) {
+		to_time(n, &t);
+		c->mem[CRTC_M_LO] = CRTC_PACK(t.month, t.day, t.hour, t.min, t.sec);
+		c->mem[CRTC_M_HI] = t.year;
+	} else {
+		c->mem[CRTC_M_LO] = n->lo;
+		c->mem[CRTC_M_HI] = n->hi;
+	}
 	run(c, eng, label);
 }
 
@@ -277,10 +317,17 @@ finish(clock_t *c, udi_status_t st)
 static udi_ubit8_t
 time_read(clock_t *c, count_t *now, udi_x_rtc_time_t *t)
 {
-	now->lo = c->mem[CRTC_M_LO];
-	now->hi = c->mem[CRTC_M_HI];
+	udi_boolean_t valid;
+
+	if (countrtc_hw.unit == CRTC_CALENDAR) {
+		valid = unpack(c->mem, now);
+	} else {
+		now->lo = c->mem[CRTC_M_LO];
+		now->hi = c->mem[CRTC_M_HI];
+		valid = now->hi <= countrtc_hw.max_hi;
+	}
 	to_time(now, t);
-	return c->unset || now->hi > countrtc_hw.max_hi ? UDI_X_RTC_F_INVALID : 0;
+	return c->unset || !valid ? UDI_X_RTC_F_INVALID : 0;
 }
 
 /* E_LOOK and E_ARM: has the alarm's time come? */
@@ -336,10 +383,11 @@ clock_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 		bind_probed(c, st);
 		return;
 	case E_START:
-		if (st == UDI_OK) {
+		if (st == UDI_OK && result == 0) {
 			run(c, E_RESET, CRTC_L_OFF);
 			return;
 		}
+		st = UDI_STAT_HW_PROBLEM;
 		/* FALLTHROUGH */
 	case E_RESET:
 		bind_reset(c, st);
@@ -373,7 +421,7 @@ clock_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 		(void)time_read(c, &now, &t);
 		t = c->cur->time;
 		(void)to_count(&t, &target);	/* rtc_request saw that it is valid */
-		if (!is_before(&now, &target)) {
+		if (!is_before(&now, &target) || too_far(&now, &target)) {
 			finish(c, UDI_STAT_INVALID_STATE);
 			return;
 		}
@@ -528,10 +576,11 @@ event_got(udi_cb_t *gcb, udi_cb_t *new_cb)
 	cb->caps = (udi_ubit8_t)(UDI_X_RTC_CAP_CENTURY |
 		(c->has_alarm ? UDI_X_RTC_CAP_ALARM | UDI_X_RTC_CAP_ALARM_IRQ : 0));
 	cb->alarm_res = c->has_alarm ? 1 : 0;
-	cb->alarm_max_ahead = c->has_alarm ? UDI_X_RTC_AHEAD_ANY : 0;
+	cb->alarm_max_ahead = !c->has_alarm ? 0 :
+		countrtc_hw.unit == CRTC_CALENDAR ? CRTC_CALENDAR_AHEAD : UDI_X_RTC_AHEAD_ANY;
 	cb->min_year = 1970;
 	cb->max_year = countrtc_hw.max_year;
-	cb->resolution_ms = countrtc_hw.nanoseconds ? 1 : 1000;
+	cb->resolution_ms = countrtc_hw.unit == CRTC_NANOSECONDS ? 1 : 1000;
 	cb->set_phase_ns = 0;
 	udi_x_rtc_bind_ack(cb, UDI_OK);
 }

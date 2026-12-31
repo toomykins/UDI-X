@@ -4,8 +4,9 @@
 /*
  * drivers/common/countrtc/countrtc.h -- a real-time clock on the platform bus
  * that is one counter from 1970-01-01 00:00:00 UTC, in seconds or
- * nanoseconds, with one alarm. countrtc.c is the whole driver except for the
- * registers. A package adds one file that defines countrtc_hw.
+ * nanoseconds, or a binary calendar, with one alarm. countrtc.c is the whole
+ * driver except for the registers. A package adds one file that defines
+ * countrtc_hw.
  */
 #ifndef COUNTRTC_H
 #define COUNTRTC_H
@@ -16,6 +17,16 @@
 #define CRTC_M_PROBE	2		/* what probe() looks at */
 #define CRTC_M_WORDS	16
 
+/* The units of a time in M_LO and M_HI. */
+#define CRTC_SECONDS	0
+#define CRTC_NANOSECONDS 1
+#define CRTC_CALENDAR	2		/* M_HI is the year, M_LO as below */
+#define CRTC_PACK(month, day, hour, min, sec) \
+	((udi_ubit32_t)(month) << 22 | (udi_ubit32_t)(day) << 17 | \
+	 (udi_ubit32_t)(hour) << 12 | (udi_ubit32_t)(min) << 6 | (sec))
+/* The alarm of a calendar only has to tell 64 years apart. */
+#define CRTC_CALENDAR_AHEAD	(63 * 365UL * 86400UL)
+
 /*
  * The entry labels of the register list. Its own labels start at 10.
  *   READ   the time to M_LO and M_HI
@@ -25,7 +36,7 @@
  *          does not wait for the interrupt.
  *   OFF    disable the alarm and take back an interrupt
  *   PROBE  read what probe() needs. The device may be another one
- *   START  start a clock that stands still
+ *   START  start a clock that stands still. It ends with 1 if that fails
  */
 #define CRTC_L_READ	1
 #define CRTC_L_SET	2
@@ -45,8 +56,8 @@ typedef struct {
 	udi_pio_trans_t	*intr;		/* interrupt preprocessing */
 	udi_ubit16_t	regs_len, intr_len;
 	udi_ubit32_t	window;		/* bytes of registers needed */
-	udi_boolean_t	nanoseconds;
-	udi_ubit32_t	max_hi;		/* the largest upper half of a time */
+	udi_ubit8_t	unit;		/* CRTC_SECONDS and so on */
+	udi_ubit32_t	max_hi;		/* the largest M_HI of a time */
 	udi_ubit16_t	max_year;	/* that it falls in */
 	unsigned	(*probe)(const udi_ubit32_t *mem);
 } countrtc_hw_t;
