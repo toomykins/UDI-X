@@ -56,7 +56,13 @@ Open questions:
   wrote, and answers `UDI_STAT_HW_PROBLEM`.
 * An interrupt masks all pins, clears their status and notes their levels in the event
   buffer. The region unmasks them and compares the levels, as edges of masked pins may be
-  lost. What is still missed is a pin that moves and is back within that time.
+  lost. What is still missed is a pin that moves and is back within that time. If a request
+  for edges comes in between, an edge of its pin may be reported twice.
+* The bridge loses an event and its control block when that is the last one it has. Only
+  several requests for edges that all come before an interrupt is served, each followed by
+  an edge, get there. The driver has four and goes on with two. This was tried by hand
+  with a test that enabled pins behind the driver's back: edges worked again after the first
+  and the second time, and no longer after the third. The bridge needs the fix.
 * Only edges raise interrupts, never levels. Several edges of a pin may become one event.
 * Bind and unbind write only the interrupt enable and status registers.
 
@@ -75,5 +81,9 @@ Open questions:
   are not offered. The last two are in the system control unit.
 * Two edges of a pin before its interrupt is served leave QEMU's interrupt line up for
   good. This is a defect of the model.
-* Not tested: a register access that fails, a client that keeps an event, a second client,
-  which is refused, and an interrupt for which the bridge has no control block.
+* Edges are for inputs. QEMU's model has no interrupts for a pin that is an output. Whether
+  a chip has is not known.
+* Not tested: a register access that fails, an unbind while a register access waits for
+  another one, a second client at the same time, which is refused, a new client while the
+  driver stays, and, apart from the trial above, an interrupt for which the bridge has no
+  control block.

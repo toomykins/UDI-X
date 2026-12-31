@@ -21,6 +21,9 @@
  * those of udi_pl061's operation for edges, so that all can move to the
  * shared header.
  *
+ * An edge that comes while SET_EDGES is under way for its pin may be reported
+ * twice.
+ *
  * On these controllers
  * - pin 0 is A0, pin 8 is B0, pin 208 is AA0. Bank 0 holds the groups A to D.
  *   The 1.8 V controller of the AST2600 counts from 0 again.

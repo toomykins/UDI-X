@@ -9,17 +9,18 @@
  *
  * Every request is one PIO transaction, with its parameters in the scratch
  * space of its own control block. The environment runs the transactions of a
- * handle one after the other, so a read-modify-write cannot be interrupted and
- * the driver needs no queue.
+ * serialization domain one after the other, so a read-modify-write cannot be
+ * interrupted and the driver needs no queue.
  *
- * The interrupt preprocessing uses another handle. It masks all pins, clears
- * their interrupts, and leaves these and the levels in the event buffer. So a
- * few quick edges cannot use up the control blocks of the bridge, which then
- * would drop what it cannot pass on. The region unmasks the pins (L_COLLECT)
- * and compares their levels with those: it is not known whether the controller
- * notes an edge of a masked pin, and QEMU's does not. If a request that changes
- * the mask overlaps with this, a pin is unmasked a little early, which only
- * causes one more interrupt.
+ * The interrupt preprocessing uses another handle in the same domain, as both
+ * write the enable registers. It masks all pins, clears their interrupts, and
+ * leaves these and the levels in the event buffer. So a few quick edges cannot
+ * use up the control blocks of the bridge, which then would drop what it cannot
+ * pass on. The region unmasks the pins (L_COLLECT) and compares their levels
+ * with those: it is not known whether the controller notes an edge of a masked
+ * pin, and QEMU's does not. SET_EDGES may come between the two and unmask its
+ * pin early. That can cause another interrupt before the region has served the
+ * first, and report an edge twice.
  *
  * The pins belong to the board: neither bind nor unbind changes any.
  */
@@ -50,7 +51,8 @@
 #define CB_GIO_BIND	7
 
 #define BANKS		8		/* of 32 pins each, at most */
-#define INTR_CBS	4		/* one is in use, or two if an edge follows at once */
+#define INTR_CBS	4		/* one is in use, or two if an edge follows at once, */
+					/* and more if SET_EDGES come in between */
 
 /* Registers of 32 bits with a bit per pin. Each bank has two blocks: */
 #define DATA		0x00		/* read: the pins, write: the latch for outputs */
@@ -257,8 +259,9 @@ static udi_pio_trans_t reg_list[] = {
 	IN(R0, (data) + DATA), NOTE(E_LEVEL(n), R0),
 #define DROP(n, data, intr) \
 	IN(R0, (intr) + STATUS), OUT(R0, (intr) + STATUS),
-/* Label 3 is for an interrupt without a control block and a buffer. INTR_CBS are
- * enough to prevent that once the pins are in use. */
+/* Label 3 is for an interrupt without a control block and a buffer. The events
+ * before it are not served yet then, and their L_COLLECT unmasks the pins and
+ * finds those that have another level. */
 #define INTR_LIST(name, EACH_BANK) \
 static udi_pio_trans_t name[] = { \
 	IMM(R0, UDI_INTR_NO_EVENT), IMM(R1, 0),			/* 0: arming */ \
@@ -763,7 +766,9 @@ got_attach_cb(udi_cb_t *gcb, udi_cb_t *new_cb)
 
 	new_cb->context = rd;
 	a->interrupt_idx = 0;
-	a->min_event_pend = INTR_CBS;
+	/* Not INTR_CBS: the bridge may lose the control block with which it runs
+	 * out of them, and would then wait for that one forever. */
+	a->min_event_pend = 2;
 	a->preprocessing_handle = rd->intr_regs;
 	rd->intr_regs = UDI_NULL_PIO_HANDLE;
 	udi_intr_attach_req(a);
@@ -820,6 +825,7 @@ got_nirq(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t length)
 		list = intr_list_8;
 		n = NELEM(intr_list_8);
 	}
+	/* in the domain of reg_list, see above */
 	udi_pio_map(intr_mapped, gcb, 0, 0, REG_SIZE, list, n,
 		    UDI_PIO_LITTLE_ENDIAN | UDI_PIO_STRICTORDER, 0, 0);
 }
