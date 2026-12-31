@@ -433,7 +433,8 @@ un_ctl_done(un_rdata_t *rd, udi_usbdi_xfer_cb_t *x)
 			un_step(rd);
 			return;
 		}
-		if (rd->c_left == 0 || rd->teardown != UN_T_RUN) {
+		/* teardown cuts short what runs, not its own DOWN sequence */
+		if (rd->c_left == 0 || rd->teardown == UN_T_STOP) {
 			if (!rd->c_quiet)
 				udi_debug_printf("%s: timeout waiting for "
 						 "register %x & %x == %x (%x)\n",
