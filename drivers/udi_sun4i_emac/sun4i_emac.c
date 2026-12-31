@@ -70,7 +70,7 @@
 
 #define HEADER		14
 #define FCS		4
-#define MIN_FRAME	60		/* all without FCS */
+#define MIN_FRAME	60		/* these two without FCS */
 #define MAX_FRAME	1518		/* with a VLAN tag */
 #define MAX_DROP	2048		/* longer ones are not read, but flushed */
 
@@ -861,7 +861,7 @@ looked(rdata_t *rd)
 	}
 	rd->rx_left--;
 	rd->mem[M_COUNT] = (udi_ubit32_t)(len + 3) / 4;
-	if (!(head & RXH_OK) || len < HEADER + FCS || len > MAX_FRAME + FCS) {
+	if (!(head & RXH_OK) || len < MIN_FRAME + FCS || len > MAX_FRAME + FCS) {
 		rd->rx_errors++;
 		pio(rd, L_DROP, ST_LOOK);
 		return;

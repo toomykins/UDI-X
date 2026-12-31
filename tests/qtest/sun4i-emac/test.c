@@ -511,8 +511,9 @@ static void frames(void)
 	qt_check(damaged(0x00100000 | 304, 1040), "after a frame with a wrong FCS, the next arrives");
 	qt_check(damaged(0x00600000 | 304, 1050), "after one with a wrong length, too");
 	qt_check(damaged(0x00800000 | 17, 1060), "after a fragment, too");
+	qt_check(damaged(0x00800000 | 63, 1062), "after one that is a byte too short, too");
 	settle();
-	qt_check(!qt_nic_info(0, &info, false) && info.rx_errors == 6, "%u damaged frames", info.rx_errors);
+	qt_check(!qt_nic_info(0, &info, false) && info.rx_errors == 7, "%u damaged frames", info.rx_errors);
 	qt_check(reg(TX_MODE) == (MARK | TX_MODE_ABORTED), "all of it without a reset");
 
 	mark();
