@@ -209,7 +209,7 @@ struct sn_rdata {
 	udi_boolean_t	job_busy;
 	udi_x_audio_stream_cb_t *job;	/* NULL: closing for the unbind */
 	udi_ubit8_t	job_st;		/* that stream */
-	udi_boolean_t	job_wait;	/* until copying is over */
+	udi_boolean_t	job_wait;	/* until its stream's copy is over */
 	udi_x_audio_stream_cb_t *jq[SN_JOBS];
 	udi_ubit8_t	jq_head, jq_n;
 	udi_x_audio_event_cb_t *ev_free[SN_EVENTS];
@@ -591,7 +591,7 @@ cap_copied(udi_cb_t *gcb, udi_buf_t *new_buf)
 	pos_add(s, s->period_frames);
 	data_ack(s, cb, UDI_OK, s->period_frames);
 	slot_retire(s);
-	if (rd->job_wait) {
+	if (rd->job_wait && s == rd->st[rd->job_st]) {
 		rd->job_wait = FALSE;
 		job_step(rd, UDI_OK);
 		return;
