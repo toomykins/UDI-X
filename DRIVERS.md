@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **174 driver packages** and 16 additional property files.
-The public suite runs code from **165 packages**. The scope ranges from
+This tree has **175 driver packages** and 16 additional property files.
+The public suite runs code from **166 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 61 |
 | QEMU on x86-64 only | 15 |
 | QEMU on other architectures | 9 |
-| QEMU device model without a guest CPU (qtest) | 70 |
+| QEMU device model without a guest CPU (qtest) | 71 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -181,6 +181,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_bochs_display`](drivers/udi_bochs_display/udiprops.txt) · [notes](drivers/udi_bochs_display/PROVENANCE.md)<br>Bochs DISPI display (QEMU bochs-display, std VGA) | **QEMU × 3** | QEMU display modes | — | `udi_x_display` |
 | [`udi_cirrus`](drivers/udi_cirrus/udiprops.txt) · [notes](drivers/udi_cirrus/PROVENANCE.md)<br>Cirrus Logic GD5446 display (QEMU cirrus-vga) | **QEMU × 3** | QEMU display modes | — | `udi_x_display` |
 | [`udi_es1370`](drivers/udi_es1370/udiprops.txt) · [notes](drivers/udi_es1370/PROVENANCE.md)<br>Ensoniq AudioPCI ES1370 audio driver | **QEMU × 3** | QEMU playback and capture | — | `udi_x_audio` |
+| [`udi_exynos_fimd`](drivers/udi_exynos_fimd/udiprops.txt) · [notes](drivers/udi_exynos_fimd/PROVENANCE.md)<br>Samsung Exynos display controller (FIMD) | **QEMU qtest** | — | — | `udi_x_display` |
 | [`udi_gma950`](drivers/udi_gma950/udiprops.txt) · [notes](drivers/udi_gma950/PROVENANCE.md)<br>Intel GMA 950 display (945G/GM/GSE) | **Compile only** | Model display modes | 901 internal display | `udi_x_display` |
 | [`udi_hda`](drivers/udi_hda/udiprops.txt) · [notes](drivers/udi_hda/PROVENANCE.md)<br>Intel High Definition Audio driver | **QEMU × 3** | QEMU ICH6 duplex and ICH9 output | — | `udi_x_audio` |
 | [`udi_i8042`](drivers/udi_i8042/udiprops.txt) · [notes](drivers/udi_i8042/PROVENANCE.md)<br>PC keyboard controller with PS/2 keyboard and mouse | **QEMU x86-64** | Model PS/2 input | 901 keyboard | `udi_x_input` |
@@ -414,6 +415,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`escc`](tests/qtest/escc/README.md) | SS-5, LX, mac99, g3beige, q800, next-cube | `udi_z8530` |
 | [`esp`](tests/qtest/esp/README.md) | SS-5, SS-20, LX, SS-600MP, magnum, pica61, q800 | `udi_esp` |
 | [`etsec`](tests/qtest/etsec/README.md) | ppce500 | `udi_etsec` |
+| [`exynos-fimd`](tests/qtest/exynos-fimd/README.md) | smdkc210, nuri | `udi_exynos_fimd` |
 | [`exynos-uart`](tests/qtest/exynos-uart/README.md) | smdkc210, nuri | `udi_samsung_uart` |
 | [`fec`](tests/qtest/fec/README.md) | sabrelite, mcimx6ul-evk, mcimx7d-sabre, imx25-pdk, mcf5208evb | `udi_fec` |
 | [`ftgmac100`](tests/qtest/ftgmac100/README.md) | palmetto-bmc, ast2500-evb, ast2600-evb | `udi_ftgmac100` |
