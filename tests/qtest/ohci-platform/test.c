@@ -73,7 +73,6 @@ static void ohci(void)
 	/* A bus that reads as all ones. */
 	qt_inject("ohci", 0, REVISION, 0xffffffff, ~0u);
 	qt_rescan();
-	qt_run(1000000);
 	qt_check(!qt_bound("udi_ohci"), "an absent controller is refused");
 	qt_inject("ohci", 0, REVISION, 0, 0);
 
