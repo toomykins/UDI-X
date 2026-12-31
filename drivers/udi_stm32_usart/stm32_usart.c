@@ -86,7 +86,9 @@
 #define SR_RXNE		0x0020
 #define SR_TC		0x0040
 #define SR_TXE		0x0080
-#define SR_RECEIVED	0x002F	/* RXNE, ORE, NF, FE, PE: cleared by SR, then DR */
+/* What makes DR worth reading. PE may come before RXNE, and must not be cleared
+ * until then. */
+#define SR_RECEIVED	(SR_RXNE | SR_ORE)
 #define SR_RSVD_SHIFT	10	/* bits 31:10 read as zero */
 
 /* The enable bits of CR1 are where SR has the flags. */
@@ -123,6 +125,7 @@
 #define M_SR		36
 #define M_ECHO		40	/* BRR read back */
 #define M_FLOW		44	/* CR3 read back */
+#define M_TXSR		48	/* every flag seen while sending */
 #define M_TX		64	/* TXMAX bytes */
 #define M_RX		96	/* RXMAX pairs of words: SR, DR */
 #define MEMSIZE		(M_RX + 8 * RXMAX)
@@ -139,6 +142,7 @@
 #define R4	UDI_PIO_R4
 #define R5	UDI_PIO_R5
 #define R6	UDI_PIO_R6
+#define R7	UDI_PIO_R7
 #define MINUS(n)	((udi_ubit16_t)(0x10000L - (n)))
 #define MOV(rd, rs)	{ UDI_PIO_STORE + UDI_PIO_DIRECT + (rd), B4, (rs) }
 #define IMM(r, v)	{ UDI_PIO_LOAD_IMM + (r), B2, (v) }
@@ -190,10 +194,12 @@ static udi_pio_trans_t pl_list[] = {
 	STM(R4, M_RXN),
 	LDM(R5, M_TXN),
 	IMM(R4, 0),
+	IMM(R7, 0),
 	IMM(R0, M_TX),
 	LABEL(12),
 	SKIPNZ(R5), BR(13),
-	IN(R1, SR), ANDI(R1, SR_TXE),
+	/* The write to DR clears PE as well (ES0182, 2.11.2). */
+	IN(R1, SR), { UDI_PIO_OR + R7, B4, R1 }, ANDI(R1, SR_TXE),
 	SKIPNZ(R1), BR(13),
 	IMM(R3, 0),
 	{ UDI_PIO_LOAD + UDI_PIO_MEM + R0, B1, R3 },
@@ -204,6 +210,7 @@ static udi_pio_trans_t pl_list[] = {
 	BR(12),
 	LABEL(13),
 	STM(R4, M_TXDONE),
+	STM(R7, M_TXSR),
 	WRM(CR1, M_CR1),
 	{ UDI_PIO_END_IMM, B2, 0 },
 	LABEL(19),
@@ -375,6 +382,7 @@ typedef struct rdata {
 	udi_ubit8_t	ringf[RING];
 	unsigned	r_head, r_len;
 	udi_boolean_t	pend_oe, pend_sw, pend_gone, pend_lost;
+	udi_boolean_t	pend_pe;	/* the transmitter took the next byte's PE */
 	udi_boolean_t	throttled;
 	udi_x_serial_data_cb_t *rx_free[N_RX];
 	int		n_rx, n_rx_free;
@@ -858,6 +866,10 @@ received(rdata_t *rd, udi_ubit32_t sr, udi_ubit32_t dr)
 {
 	udi_ubit8_t c = (udi_ubit8_t)(dr & rd->line.mask), f = 0;
 
+	if (rd->pend_pe && (sr & SR_RXNE)) {
+		rd->pend_pe = FALSE;
+		sr |= SR_PE;
+	}
 	if (rd->child == C_BOUND && (sr & SR_RXNE)) {
 		if ((sr & SR_FE) && (dr & 0x1FF) == 0) {
 			f = UDI_X_SERIAL_RX_BREAK;
@@ -900,6 +912,8 @@ service_done(rdata_t *rd, udi_status_t st)
 	for (i = 0; i < n && i < RXMAX; i++)
 		received(rd, mword(rd, M_RX + 8 * i),
 			 mword(rd, M_RX + 8 * i + 4));
+	if (mword(rd, M_TXSR) & SR_PE)
+		rd->pend_pe = TRUE;
 	rx_flush(rd);
 }
 
@@ -979,7 +993,7 @@ immediate(rdata_t *rd, udi_x_serial_ctrl_cb_t *cb)
 	ctrl_ack(rd, cb, UDI_OK);
 	if (what & UDI_X_SERIAL_FLUSH_RX) {
 		rd->r_head = rd->r_len = 0;
-		rd->pend_oe = rd->pend_sw = FALSE;
+		rd->pend_oe = rd->pend_sw = rd->pend_pe = FALSE;
 		throttle_check(rd);
 		run(rd, E_RUN, L_RXFLUSH);
 	}
@@ -1355,6 +1369,7 @@ rx_got(udi_cb_t *gcb, udi_cb_t *new_cb)
 	rd->peer_xoff = rd->throttled = rd->x_due = FALSE;
 	rd->r_head = rd->r_len = 0;
 	rd->pend_oe = rd->pend_sw = rd->pend_gone = rd->pend_lost = FALSE;
+	rd->pend_pe = FALSE;
 	rd->st_rx = rd->st_tx = rd->st_oe = rd->st_sw = 0;
 	rd->st_pe = rd->st_fe = rd->st_brk = 0;
 	rd->child = C_BOUND;
