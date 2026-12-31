@@ -9,9 +9,10 @@
  * The interrupt handler clears the flags, and the region counts. The
  * environment hands an interrupt to the region before the completion of a
  * register access that came after it. The count relies on that order in two
- * places: an interrupt that arrives during a START belongs to the run before
- * it, and at the end of a READ only what the hardware still flags is not
- * counted yet.
+ * places. A START first stops the timer: what arrives until that has completed
+ * belongs to the run before, and what arrives later to the new one, even if
+ * the START has not completed yet. And at the end of a READ only what the
+ * hardware still flags is not counted yet.
  */
 #define UDI_VERSION		0x101
 #define UDI_PHYSIO_VERSION	0x101
@@ -64,7 +65,6 @@ typedef struct {
 	udi_ubit32_t	expired;
 	timer_run_t	run;		/* ticks 0: none yet */
 	udi_ubit32_t	seen_in, seen;	/* expired and ticks in the last READ */
-	udi_boolean_t	starting;	/* a START of it runs */
 	udi_boolean_t	stop_due;	/* it has run once */
 	udi_boolean_t	event_due;
 } unit_t;
@@ -291,7 +291,7 @@ intr_event_ind(udi_intr_event_cb_t *cb, udi_ubit8_t flags)
 	rd->n_intr++;
 	for (i = 0; i < rd->hw.timers; i++) {
 		u = &rd->unit[i];
-		if ((asked >> i & 1) == 0 || u->mode == TIMER_GIO_STOPPED || u->starting)
+		if ((asked >> i & 1) == 0 || u->mode == TIMER_GIO_STOPPED)
 			continue;
 		u->expired++;
 		if (u->mode == TIMER_GIO_ONCE) {
@@ -348,17 +348,34 @@ unit_of(udi_gio_xfer_cb_t *cb)
 	return &rd->unit[params->offset_lo];
 }
 
+/* The new run may have expired already, so this leaves its state alone. */
 static void
 started(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 {
 	udi_gio_xfer_cb_t *cb = UDI_MCB(gcb, udi_gio_xfer_cb_t);
+	unit_t *u = unit_of(cb);
+
+	(void)buf;
+	if (st != UDI_OK || result != 0) {
+		u->mode = TIMER_GIO_STOPPED;
+		u->run.ticks = 0;
+		answer(cb, UDI_STAT_HW_PROBLEM);
+		return;
+	}
+	answer(cb, UDI_OK);
+}
+
+/* The run before is over, and its interrupts have arrived. */
+static void
+start_new(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
+{
+	udi_gio_xfer_cb_t *cb = UDI_MCB(gcb, udi_gio_xfer_cb_t);
+	rdata_t *rd = ((chan_t *)gcb->context)->rdata;
 	const udi_gio_rw_params_t *params = cb->tr_params;
 	request_t *r = gcb->scratch;
 	unit_t *u = unit_of(cb);
 
 	(void)buf;
-	u->starting = FALSE;
-	u->mode = TIMER_GIO_STOPPED;
 	u->expired = 0;
 	u->run.ticks = 0;
 	u->seen_in = u->seen = 0;
@@ -368,7 +385,7 @@ started(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 	}
 	u->mode = params->offset_hi;
 	u->run = r->run;
-	answer(cb, UDI_OK);
+	udi_pio_trans(started, gcb, rd->regs[params->offset_lo], TIMER_L_START, NULL, NULL);
 }
 
 static void
@@ -454,8 +471,8 @@ run_request(rdata_t *rd, udi_gio_xfer_cb_t *cb)
 		(*rd->hw.set)(&rd->hw, &r->run, mode);
 		for (i = 0; i < TIMER_S_WORDS; i++)
 			r->word[i] = r->run.word[i];
-		rd->unit[n].starting = TRUE;
-		udi_pio_trans(started, UDI_GCB(cb), rd->regs[n], TIMER_L_START, NULL, NULL);
+		rd->unit[n].mode = TIMER_GIO_STOPPED;
+		udi_pio_trans(start_new, UDI_GCB(cb), rd->regs[n], TIMER_L_STOP, NULL, NULL);
 		return;
 	case TIMER_GIO_OP_STOP:
 		rd->unit[n].mode = TIMER_GIO_STOPPED;

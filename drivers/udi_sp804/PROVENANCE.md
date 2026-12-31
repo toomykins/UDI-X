@@ -60,5 +60,6 @@ for each, so that they can have different clients.
   different clocks, are not supported.
 * HiSilicon's 64-bit variant (`hisilicon,sp804`) has other registers and is not matched.
 * TimerBGLoad, the 16-bit mode and the test registers are not used.
-* An interrupt that arrives during a START is untested, as register accesses are over
-  at once in the test host.
+* An interrupt that arrives while a START is under way is untested, as register accesses
+  are over at once in the test host. A START stops the timer first: what arrives before
+  that has completed is dropped, and what arrives after it counts for the new run.

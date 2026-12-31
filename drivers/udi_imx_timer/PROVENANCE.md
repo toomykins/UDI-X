@@ -72,9 +72,12 @@ each, and how a client learns which timer keeps running in which sleep state.
   by 8 there. The driver does not, as QEMU's model ignores that field. If a chip needs
   the slower clock, give it `plat_clock_frequency`, as Linux's device tree does. QEMU's
   i.MX7 lacks that clock, so this choice is only tested to be refused there.
+* The first i.MX6Q silicon, revision 1.0, does not have the 3 MHz clock, according to
+  Linux. The bind should find a counter that stands still. Give it `plat_clock_frequency`.
 * The i.MX6DL and i.MX6SX need another setting for the crystal, and the i.MX1 to i.MX27
   have a different GPT. None of them is matched.
 * Capture inputs, the output pins, compare channels 2 and 3, the 32 kHz clock and the
   external clock are not used.
-* An interrupt that arrives during a START is untested, as register accesses are over
-  at once in the test host.
+* An interrupt that arrives while a START is under way is untested, as register accesses
+  are over at once in the test host. A START stops the timer first: what arrives before
+  that has completed is dropped, and what arrives after it counts for the new run.

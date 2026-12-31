@@ -494,6 +494,12 @@ static inline void timer_gone(struct qt_device *d, const char *other)
 	qt_check(timer_request(0, TIMER_GIO_OP_READ, 0, 0, w, 24) == UDI_STAT_HW_PROBLEM &&
 		 timer_start(0, 0, TIMER_GIO_ONCE, MS) == UDI_STAT_HW_PROBLEM && timer_stop(0, 0) == UDI_STAT_HW_PROBLEM &&
 		 !qt_injections_left(), "requests fail when nothing answers");
+	/* START stops the timer first and then starts it. */
+	timer_start(0, 0, TIMER_GIO_REPEAT, 100 * MS);
+	qt_inject(d->name, 0, timer_hw->status, 0xffffffff, 1);
+	qt_inject_skip(1);
+	qt_check(timer_start(0, 0, TIMER_GIO_ONCE, MS) == UDI_STAT_HW_PROBLEM && !qt_injections_left() && timer_off(0, 0) &&
+		 timer_look(0, 0).mode == TIMER_GIO_STOPPED && !timer_look(0, 0).period, "one that fails half way leaves it off");
 	qt_check(timer_start(0, 0, TIMER_GIO_ONCE, MS) == UDI_OK && !timer_events(0) && QT_WAIT(timer_events(0) == 1, 10),
 		 "and work again");
 	qt_inject(d->name, 0, timer_hw->status, 0xffffffff, ~0u);
