@@ -3,6 +3,7 @@
 """Compare what the devices got, and what they show, with the requests."""
 
 from collections import Counter
+from pathlib import Path
 import re
 
 NAMES = [f"{bar}-{kind}" for bar in ("mmio", "portio")
@@ -29,6 +30,18 @@ def expected(unit):
         if test % 3 != 1:
             seen[bar, offset, value ^ 0xFF] += 40 + 20 * unit + test
     return seen
+
+
+def eventfds(pid):
+    """The counts of a process's eventfds."""
+    counts = []
+    for info in Path(f"/proc/{pid}/fdinfo").iterdir():
+        try:
+            text = info.read_text()
+        except FileNotFoundError:                   # closed meanwhile
+            continue
+        counts += [int(n, 16) for n in re.findall(r"^eventfd-count:\s*([0-9a-f]+)$", text, re.M)]
+    return counts
 
 
 def drive(guest):
@@ -70,3 +83,12 @@ def drive(guest):
             guest.require(got == want, f"device {unit} shows {got}, not {want}")
         guest.passed(f"both devices show their test and count {step}")
         guest.answer()
+
+    guest.request("eventfd")
+    counts = eventfds(guest.vm.pid)
+    # The driver writes in pieces of 2048. QEMU's own eventfds hold 0 or 1.
+    written = [n for n in counts if n > 1]
+    guest.require(len(written) == 1 and written[0] < 100000 and written[0] % 2048 == 0,
+                  f"eventfds hold {counts}")
+    guest.passed(f"an eventfd got {written[0]} writes")
+    guest.answer()

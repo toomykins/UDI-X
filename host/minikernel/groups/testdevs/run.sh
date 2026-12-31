@@ -13,6 +13,6 @@ verify() {
   bindings giomap 2
   want "^udi_qtestdev: pci-testdev without a memory window\$" "first device"
   want "^udi_qtestdev: pci-testdev with a memory window\$" "second device"
-  count "^udi_qtestdev: unbound after 0 interrupts\$" 1 "driver unbind"
-  result 6
+  count "^udi_qtestdev: unbound after 0 interrupts\$" 2 "driver unbind"
+  result 7
 }

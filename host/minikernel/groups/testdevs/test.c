@@ -235,12 +235,35 @@ unbind(void)
 	       mk_pass("pci-testdev unbound during a request, the other one works");
 }
 
+/* A read of the device empties the eventfd of the selected test. A request that
+ * an unbind cuts short reads nothing after its writes, so that drive.py finds
+ * their number in the eventfd. */
+static int
+eventfd(void)
+{
+	static mk_u8 b[QTD_RUN_SIZE];
+	const volatile mk_u8 *reg = mk_mmio_map(card[1]->bar[0].base, 0x1000);
+	unsigned st = 0;
+
+	request(b, 5, 0, QTD_MAX_WRITES);
+	if (mk_gio_start(1, 0, QTD_OP_RUN, 0, b, QTD_RUN_SIZE) != 0)
+		return mk_fail("pci-testdev eventfd: request not sent");
+	(void)mk_udi_poll();
+	if (!mk_unbind("udi_qtestdev", MS) || !mk_gio_done(1, 0, &st, 0) ||
+	    st != UDI_STAT_TERMINATED || mk_bound("udi_qtestdev") || mk_bound("giomap") ||
+	    reg[16] != 0)
+		return mk_fail("pci-testdev eventfd: status %x, %d bound, name %x", st,
+			       mk_bound("udi_qtestdev"), reg[16]);
+	return mk_host("eventfd", 0, 0) &&
+	       mk_pass("pci-testdev unbound during writes to an eventfd");
+}
+
 static void
 test(void)
 {
 	mk_udi_report();
 	(void)(functions() && all_tests() && long_runs() && refusals() && queue() &&
-	       unbind());
+	       unbind() && eventfd());
 }
 
 MK_GROUP = { .name = "testdevs", .test = test };
