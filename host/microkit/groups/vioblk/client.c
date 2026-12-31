@@ -370,26 +370,32 @@ wrong_indexes(void)
 	return 1;
 }
 
-/* Change a request that was already checked, while it is being carried out. */
+/* Change a request that was already checked, while it is being carried out. We run only
+ * when the other PD waits for the disk. If the host is busy, QEMU's disk can be so far
+ * ahead that the request is over first. Then nothing was tested, so try again. */
 static int
 changed_later(void)
 {
-	const uint32_t count = SLOTS * BUFFER;
+	const uint32_t count = SLOTS * BUFFER, tries = 100;
 	blk_req_queue_t *q = rw.queue.req_queue;
-	volatile blk_req_t *r = &q->buffers[q->tail % BLK_QUEUE];
-	int early;
+	volatile blk_req_t *r;
+	uint32_t try;
+	int open = 0;
 
-	check(put(&rw, BLK_REQ_READ, 0, 0, count));
-	notify(&rw);
-	early = blk_queue_empty_resp(&rw.queue);
-	r->io_or_offset = rw.data_size;
-	r->block_number = 5;
-	r->count = 65535;
-	check(expect(&rw, BLK_REQ_READ, BLK_RESP_OK, count));
-	check(right(&rw, rw.data, 0, count));
-	if (!early)
-		fail("the request was over before it could be changed");
-	pd_say("client: a request changed while it was carried out, without effect\n");
+	for (try = 0; try < tries && !open; try++) {
+		r = &q->buffers[q->tail % BLK_QUEUE];
+		check(put(&rw, BLK_REQ_READ, 0, 0, count));
+		notify(&rw);
+		r->io_or_offset = rw.data_size;
+		r->block_number = 5;
+		r->count = 65535;
+		open = blk_queue_empty_resp(&rw.queue);
+		check(expect(&rw, BLK_REQ_READ, BLK_RESP_OK, count));
+		check(right(&rw, rw.data, 0, count));
+	}
+	if (!open)
+		fail("%u requests were over before they could be changed", try);
+	pd_say("client: a request changed while it was carried out, without effect (try %u)\n", try);
 	return 1;
 }
 

@@ -80,7 +80,7 @@ def run(guest):
     guest.wait_log("client", r"client: \d+ requests, up to 8 of them waiting, all as expected")
     guest.wait_log("client", r"client: \d+ bad requests refused, \d+ good ones .*")
     guest.wait_log("client", "client: 8 impossible indexes and a plug, and nothing was .*")
-    guest.wait_log("client", "client: a request changed while it was carried out, without effect")
+    guest.wait_log("client", "client: a request changed while it was carried out, without .*")
     guest.wait_log("client", "client: rubbish in the queues 200 times, .*")
     guest.wait_log("client", "client: the driver's PD works as before, .*")
     guest.wait_log("client", "client: the driver refused a write to the read-only disk, .*")
