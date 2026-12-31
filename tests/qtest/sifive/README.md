@@ -1,6 +1,7 @@
 # sifive
 
-The devices of SiFive's FU540 and FE310 on QEMU's `sifive_u` and `sifive_e`.
+The devices of SiFive's FU540 and FE310 on QEMU's `sifive_u` and `sifive_e`, and the DMA
+engine on `microchip-icicle-kit`.
 
     make check-qtest GROUP=sifive
 
