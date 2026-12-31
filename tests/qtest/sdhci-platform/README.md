@@ -23,8 +23,8 @@ controllers of ten boards:
   them are untouched.
 * A read ends by interrupt, before the driver's 10 ms poll.
 * The card clock that the registers select is above 12 and at most 50 MHz.
-  A card that is inserted later is identified at 100 to 400 kHz. `icicle` starts with
-  the PHY in an eMMC mode, which the driver must undo.
+  Cards are identified at 100 to 400 kHz. `icicle` starts with the PHY in an eMMC
+  mode, which the driver must undo.
 * An injected data CRC error gives no wrong data, and no write that is reported as done
   but not in the image file. Repeated errors are reported. A read whose completion
   stays hidden is given up and repeated.

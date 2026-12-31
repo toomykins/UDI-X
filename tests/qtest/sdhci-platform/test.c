@@ -167,13 +167,40 @@ static uint32_t card_clock(const struct slot *s)
 	return s->base_hz / (n ? 2 * n : 1);
 }
 
+/* The slowest clock of a card until it is ready is the one that it is identified
+ * with. That of the first slot is watched. */
+static uint32_t slowest;
+static bool watching;
+
+static void watch(void)
+{
+	uint32_t hz = card_clock(slot());
+
+	if (hz && hz < slowest)
+		slowest = hz;
+	/* The driver lets the clock run for more than 1 ms before the first command. */
+	if (watching)
+		qt_after(500, watch);
+}
+static void watch_start(void)
+{
+	slowest = ~0u;
+	watching = true;
+	watch();
+}
+static bool identified(void)
+{
+	watching = false;
+	return qt_check(slowest >= 100000 && slowest <= 400000, "the card is identified at %u Hz", slowest);
+}
+
 static bool ready(unsigned units)
 {
 	struct mk_block_info info;
 
 	return qt_check(qt_bound("sdhci") == units && qt_bound("sdmmc") == units &&
 			QT_WAIT(mk_block_count() == units && !mk_block_info(units - 1, &info), 5000),
-			"%u controllers, cards and clients are bound", units);
+			"%u controllers, cards and clients are bound", units) && identified();
 }
 
 /* What no controller can do: complete a command without telling. */
@@ -339,8 +366,6 @@ static void errors(void)
 static void other_card(void)
 {
 	struct mk_block_info info;
-	uint32_t hz, slowest = ~0u;
-	bool found = false;
 	int n;
 
 	/* While a read is under way. */
@@ -352,16 +377,11 @@ static void other_card(void)
 	qt_check(QT_WAIT(mk_block_info(0, &info) < 0, 2000), "the card is gone");
 	qt_qmp("{\"execute\": \"blockdev-change-medium\", \"arguments\": {\"device\": \"sd0\", "
 	       "\"filename\": \"%s\", \"format\": \"raw\"}}", qt_path("other.img"));
-	for (n = 0; n < 50000 && !found; n++) {
-		qt_run(100);
-		hz = card_clock(slot());
-		if (hz && hz < slowest)
-			slowest = hz;
-		found = !mk_block_info(0, &info);
-	}
-	if (!qt_check(found && info.blocks_lo == 32 * 2048, "a card of another size is found"))
+	watch_start();
+	if (!qt_check(QT_WAIT(!mk_block_info(0, &info), 5000) && info.blocks_lo == 32 * 2048,
+		      "a card of another size is found"))
 		return;
-	qt_check(slowest >= 100000 && slowest <= 400000, "it is identified at %u Hz", slowest);
+	identified();
 	qt_pattern(want, sizeof want, 11);
 	qt_check(reads(0, 100, want), "read it");
 	qt_check(writes(200, 9, want), "write it");
@@ -425,14 +445,16 @@ static void three(void)
 	unbind(3);
 }
 
-/* Boot code that has used an eMMC leaves its mode in the PHY. */
-static void mmc_mode(void)
+static void setup(void)
 {
-	qt_write(HRS06, 4, QT_LITTLE, 0xa5a52);
+	/* Boot code that has used an eMMC leaves its mode in the PHY. */
+	if (qt_case->devices[0] == &mpfs_sd.dev)
+		qt_write(HRS06, 4, QT_LITTLE, 0xa5a52);
+	watch_start();
 }
 
 #define BOARD(id, target, m, base, mb, ...) \
-	static const struct qt_board id = { .name = m, .qemu = target, .machine = m, .ram_base = base, .ram_size = mb * MB, __VA_ARGS__ }
+	static const struct qt_board id = { .name = m, .qemu = target, .machine = m, .ram_base = base, .ram_size = mb * MB, .setup = setup, __VA_ARGS__ }
 #define OUTPUT(p)	.intercept = { .path = p, .output = "sysbus-irq" }
 #define A7GIC		.intercept = { .path = "/machine/soc/a7mpcore/gic" }
 #define A9GIC		.intercept = { .path = "/machine/soc/a9mpcore/gic" }
@@ -447,7 +469,7 @@ BOARD(npcm750, "arm", "npcm750-evb", 0, 512, A9GIC);
 BOARD(palmetto, "arm", "palmetto-bmc", 0x40000000, 256, OUTPUT("/machine/soc/sdc"));
 BOARD(ast2500, "arm", "ast2500-evb", 0x80000000, 512, OUTPUT("/machine/soc/sdc"));
 BOARD(ast2600, "arm", "ast2600-evb", 0x80000000, 1024, A7GIC);
-BOARD(icicle, "riscv64", "microchip-icicle-kit", 0x80000000, 1537, .setup = mmc_mode,
+BOARD(icicle, "riscv64", "microchip-icicle-kit", 0x80000000, 1537,
       .intercept = { .path = "/machine/unattached/device[8]" });
 
 #define DRIVE(file, n)	"-drive", "if=sd,id=sd" n ",index=" n ",format=raw,file={dir}/" file
