@@ -5,7 +5,7 @@
 # provider (one child: the host stack's HCI layer).  ACL only: interface 1
 # (SCO, isochronous) is not driven, a DFU interface is left alone.
 #
-# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+# Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
 #
 properties_version 0x101
 message 1 UDI-X

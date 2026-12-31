@@ -34,7 +34,7 @@
  *        REMOTE_NDIS_PACKET_MSG framing both ways; the media state
  *        queried every tick.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 
 #define UN_NAME		"cdce"

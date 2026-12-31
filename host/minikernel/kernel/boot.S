@@ -8,7 +8,7 @@
  * uncached), enters long mode and calls kmain(multiboot_info).
  *
  * Copyright (c) 2026 the UDI-X port authors.
- * SPDX-License-Identifier: BSD-2-Clause
+ * SPDX-License-Identifier: BSD-3-Clause
  */
 	.set	MB_MAGIC, 0x1BADB002
 	.set	MB_FLAGS, (1 << 0) | (1 << 1) | (1 << 16)

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: BSD-3-Clause */
 /* Paz00 PWM0. Only adjust duty on an exclusively inherited active panel. */
 #define UDI_VERSION 0x101
 #define UDI_PHYSIO_VERSION 0x101

@@ -16,7 +16,7 @@
 # The other platform controllers (NXP uSDHC, Exynos 4210, Aspeed, NPCM750,
 # Cadence SD4HC of the PolarFire SoC) are in sd_compat[] of sdhci.c.
 #
-# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+# Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
 #
 properties_version 0x101
 message 1 UDI-X

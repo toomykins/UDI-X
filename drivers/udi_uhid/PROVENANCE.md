@@ -1,6 +1,6 @@
 # udi_uhid provenance
 
-Original code for this port (BSD 2-clause).  Written from:
+Original code for this port (BSD 3-clause).  Written from:
 
 - USB Device Class Definition for Human Interface Devices (HID) 1.11
   (usb.org): the boot interface subclass and protocol codes (4.2, 4.3);

@@ -34,7 +34,7 @@
  * This file is the only one that knows SCSI.  A udi_x_blk front end
  * would replace it, using the same core interface (nvme.h).
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 
 #include "nvme.h"

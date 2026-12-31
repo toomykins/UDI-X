@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause
+/* SPDX-License-Identifier: BSD-3-Clause
  * Fixed QEMU virt machine, one hart, 256 MiB of RAM, PCI bus zero.
  */
 #ifndef MK_RV64_VIRT_H

@@ -1,6 +1,6 @@
 # udi_rtc provenance
 
-Original code for this port (BSD 2-clause).  Written from:
+Original code for this port (BSD 3-clause).  Written from:
 
 - Motorola MC146818A Real-Time Clock Plus RAM datasheet: the address
   map (time, alarm, registers A-D), the update cycle and UIP (set

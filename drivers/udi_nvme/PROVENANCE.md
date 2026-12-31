@@ -10,7 +10,7 @@ ported from any other NVMe driver (OpenBSD, FreeBSD, Linux or other).
 | `nvme_scsi.c` | NVM Express SCSI Translation Reference 1.5; SPC-4 / SBC-3 for the SCSI data formats |
 | `nvme.h`, `udiprops.txt` | ours |
 
-Licence: BSD 2-clause, "Copyright (c) 2026 the UDI-X port authors."
+Licence: BSD 3-clause, "Copyright (c) 2026 the UDI-X port authors."
 
 The host-side test model was written by a
 separate agent from the NVMe specifications only, without access to this

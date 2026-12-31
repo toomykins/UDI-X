@@ -5,7 +5,7 @@
 # to its consumers, one "client slot" child per
 # consumer channel (H3_NSLOT of each).
 #
-# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+# Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
 # The clock/reset tables of the H3 and the A10 (h3ccu_tables.h,
 # a10ccu_tables.h) are ported from NetBSD (BSD 2-clause, see
 # PROVENANCE.md).

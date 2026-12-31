@@ -40,7 +40,7 @@
  * the arm dies with the unit), or in a -DSCSIMAP_WRITABLE build (QEMU
  * scratch images: every unit).
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 #define UDI_VERSION 0x101
 #define UDI_SCSI_VERSION 0x101

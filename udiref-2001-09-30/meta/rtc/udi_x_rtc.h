@@ -78,7 +78,7 @@
  *     (one event cb, allocated at bind, freed by the provider at unbind
  *      once it is back)
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 
 #ifndef _UDI_X_RTC_H

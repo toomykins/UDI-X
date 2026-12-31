@@ -16,7 +16,7 @@
 # or FAIL ... with the offending lines in build/freestanding/<arch>.log.
 # Exit status 1 if any arch fails.  A missing cross compiler is SKIP.
 #
-# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+# Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
 set -u
 R=$(cd "$(dirname "$0")/.." && pwd)
 T=$R/udiref-2001-09-30

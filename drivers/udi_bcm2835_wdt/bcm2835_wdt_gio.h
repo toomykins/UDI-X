@@ -22,7 +22,7 @@
  *   UDI_STAT_NOT_RESPONDING  the PM block reads all ones (nothing was
  *                            written)
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 #ifndef BCM2835_WDT_GIO_H
 #define BCM2835_WDT_GIO_H

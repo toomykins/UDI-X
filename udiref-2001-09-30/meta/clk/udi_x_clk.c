@@ -4,7 +4,7 @@
  * Marshalling stubs, layouts and op templates for udi_x_clk
  * (udi_x_clk.h).  Patterned on meta/input/udi_x_input.c.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause (see
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause (see
  * udi_x_clk.h for the full text).
  */
 

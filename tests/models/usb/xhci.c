@@ -211,7 +211,7 @@
  *     byte), GET_REPORT (the last report).  Interrupt IN 0x81, 8 bytes,
  *     bInterval 10 (LS / FS) or 7 (HS).
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdint.h>

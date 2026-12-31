@@ -4,7 +4,7 @@
  * Marshalling stubs, layouts and op templates for udi_x_reset
  * (udi_x_reset.h).  Patterned on meta/input/udi_x_input.c.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause (see
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause (see
  * udi_x_reset.h for the full text).
  */
 

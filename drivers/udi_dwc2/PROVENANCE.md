@@ -3,8 +3,8 @@
 | File | Origin | Licence |
 |---|---|---|
 | `dwc2_hw.h` | OpenBSD `sys/dev/usb/dwc2/dwc2_hw.h` rev 1.5 (2023/08/15), itself NetBSD's copy of the Synopsys/Linux `hw.h` | Synopsys dual licence: BSD 3-clause **or** GPL-2. Used and redistributed here **under the BSD 3-clause terms**; the header keeps its notice. One change: `struct dwc2_dma_desc` (descriptor DMA, not used) is removed because it needs `u32`/`__packed`. |
-| `dwc2.c` | Written for this tree | BSD 2-clause (UDI-X port authors) |
-| `udiprops.txt` | Written for this tree | BSD 2-clause |
+| `dwc2.c` | Written for this tree | BSD 3-clause (UDI-X port authors) |
+| `udiprops.txt` | Written for this tree | BSD 3-clause |
 
 `dwc2.c`:
 
@@ -30,7 +30,7 @@
   - isochronous transfers;
   - the FIQ.
 - **The UDI skeleton** comes from this tree's `udi_xhci` / `udi_uhci`
-  (BSD-2, same authors): the register-script interpreter (three opcodes
+  (BSD-3, same authors): the register-script interpreter (three opcodes
   added: RCLR, ENCH, HALT), bind/unbind, and the udi_usbhc provider side.
 - **No Linux code** was used.
 

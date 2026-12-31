@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: BSD-2-Clause
+# SPDX-License-Identifier: BSD-3-Clause
 set -eu
 cd "$(dirname "$0")"
 t=../../udiref-2001-09-30

@@ -11,7 +11,7 @@
  * Clock and reset numbers are the device-tree ABI of
  * include/dt-bindings/{clock,reset}/sun8i-h3-ccu.h (numbers only).
  * NetBSD's copyright and licence follow; this file's own additions are
- * Copyright (c) 2026 the UDI-X port authors under the same terms.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  *
  * Copyright (c) 2017 Jared McNeill <jmcneill@invisible.ca>
  * Copyright (c) 2017 Emmanuel Vadot <manu@freebsd.org>

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause
+/* SPDX-License-Identifier: BSD-3-Clause
  * QEMU virt PCI host bridge. Without firmware we own BAR assignment.
  */
 #include "mk.h"

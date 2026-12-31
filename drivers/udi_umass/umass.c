@@ -20,7 +20,7 @@
  * device).  The original SCSI mapper refuses writes as well unless its unit
  * is armed; this is the first of the two layers.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 
 #define UDI_VERSION 0x101

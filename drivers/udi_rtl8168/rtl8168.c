@@ -18,7 +18,7 @@
  * The register-script interpreter and the UDI skeleton come from this
  * project's drivers/udi_em (and through it drivers/udi_atl1e).
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause (see
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause (see
  * rtl8168_hw.h for the text).
  *
  * Structure

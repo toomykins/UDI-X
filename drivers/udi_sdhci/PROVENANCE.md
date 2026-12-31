@@ -2,7 +2,7 @@
 
 ## Our own code
 
-`sdhci.c`, `sdhci_reg.h` and `udiprops.txt` are new code, BSD 2-clause,
+`sdhci.c`, `sdhci_reg.h` and `udiprops.txt` are new code, BSD 3-clause,
 "Copyright (c) 2026 the UDI-X port authors."  They were written from
 public specifications:
 
@@ -20,7 +20,7 @@ public specifications:
 The UDI plumbing (bridge binding, PIO register-script engine, interrupt
 preprocessing, platform attributes) follows this repository's own
 drivers: `drivers/udi_uart16550/uart.c` and `drivers/udi_nvme/nvme.c`,
-both BSD 2-clause, same authors.
+both BSD 3-clause, same authors.
 
 ## Consulted, nothing copied
 

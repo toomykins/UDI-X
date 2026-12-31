@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: BSD-3-Clause */
 #ifndef TEGRA_GPIO_H
 #define TEGRA_GPIO_H
 #define UDI_VERSION 0x101

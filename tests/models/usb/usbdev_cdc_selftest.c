@@ -12,7 +12,7 @@
  * Prints "[cdc-selftest] PASS n/0" (checks / failures); exit 0 iff all
  * pass.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 #include "usbdev.h"
 

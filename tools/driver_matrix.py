@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: BSD-2-Clause
+# SPDX-License-Identifier: BSD-3-Clause
 """Render DRIVERS.md from the default manifests and reviewed test coverage."""
 import argparse
 import re

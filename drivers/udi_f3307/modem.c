@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: BSD-3-Clause */
 /* Ericsson F3307 USB command channels. No modem policy or unsolicited TX. */
 #define UDI_VERSION 0x101
 #define UDI_USBDI_VERSION 0x091

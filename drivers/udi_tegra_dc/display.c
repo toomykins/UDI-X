@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: BSD-3-Clause */
 #include "display.h"
 
 /* Nominal LTN101NT05 timing. This driver leaves U-Boot's DC timing alone. */

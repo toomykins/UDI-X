@@ -84,7 +84,7 @@
  * Bounds: UDI_X_VIDEO_MAX_INTERVALS intervals per mode; one frame per
  * frame cb, at most the mode's max_frame_size bytes.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 
 #ifndef _UDI_X_VIDEO_H

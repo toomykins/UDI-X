@@ -11,7 +11,7 @@
 #      matches its C struct, every cb has a stated bound.
 # Prints one line per meta and "meta-check: PASS" at the end.
 #
-# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+# Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
 set -u
 R=$(cd "$(dirname "$0")/.." && pwd)
 T=$R/udiref-2001-09-30

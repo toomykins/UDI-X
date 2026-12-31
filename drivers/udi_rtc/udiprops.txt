@@ -7,7 +7,7 @@
 # reference bridges give the PC CMOS (the same as driver/udi_cmos), so an
 # OS links one of the two.
 #
-# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+# Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
 #
 properties_version 0x101
 message 1 UDI-X

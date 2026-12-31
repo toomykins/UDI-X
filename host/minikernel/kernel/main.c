@@ -3,7 +3,7 @@
  * PCI, then the UDI environment and the device tests (test.c).
  *
  * Copyright (c) 2026 the UDI-X port authors.
- * SPDX-License-Identifier: BSD-2-Clause
+ * SPDX-License-Identifier: BSD-3-Clause
  */
 #include "mk.h"
 #include "mk_udi.h"

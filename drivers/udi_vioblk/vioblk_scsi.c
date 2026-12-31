@@ -5,7 +5,7 @@
  * disk on udi_scsi needs.  Strict ISO C90, no UDI calls beyond memory
  * helpers.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 
 #define UDI_VERSION		0x101

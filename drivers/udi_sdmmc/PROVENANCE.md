@@ -1,7 +1,7 @@
 # drivers/udi_sdmmc: provenance
 
 All files here are original work of the UDI-X port authors, under
-the BSD 2-clause licence ("Copyright (c) 2026 the UDI-X port
+the BSD 3-clause licence ("Copyright (c) 2026 the UDI-X port
 authors."). No code was ported from another project.
 
 | file | source |

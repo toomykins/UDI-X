@@ -83,7 +83,7 @@
  *     (n_ind event cbs, allocated at bind, freed by the provider at
  *      unbind once all are back)
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 
 #ifndef _UDI_X_EC_H

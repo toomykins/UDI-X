@@ -14,7 +14,7 @@
  * then an ICMP echo to it; PASS needs the ARP reply and the echo reply.
  *
  * Copyright (c) 2026 the UDI-X port authors.
- * SPDX-License-Identifier: BSD-2-Clause
+ * SPDX-License-Identifier: BSD-3-Clause
  */
 #include "mk.h"
 #include "mk_udi.h"

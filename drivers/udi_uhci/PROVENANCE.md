@@ -140,5 +140,5 @@ ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 ```
 
-The UDI port's own additions are under the same 2-clause terms:
+The UDI port's own additions are under BSD 3-clause terms:
 Copyright (c) 2026 the UDI-X port authors.

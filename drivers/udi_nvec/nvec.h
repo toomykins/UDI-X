@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: BSD-3-Clause */
 #ifndef UDI_NVEC_CORE_H
 #define UDI_NVEC_CORE_H
 

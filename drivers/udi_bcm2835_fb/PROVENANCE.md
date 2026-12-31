@@ -1,6 +1,6 @@
 # udi_bcm2835_fb provenance and status
 
-Original code for this port (BSD 2-clause, "Copyright (c) 2026 the
+Original code for this port (BSD 3-clause, "Copyright (c) 2026 the
 UDI-X port authors."). No code was copied from Linux, any BSD, the
 Raspberry Pi firmware repository, QEMU or any other driver.
 

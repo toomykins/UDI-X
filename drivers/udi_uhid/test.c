@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: BSD-3-Clause */
 /* hidmouse.h alone: layouts, refusals, and damaged and random descriptors.
  * tests/components.sh builds it with the address and undefined-behaviour
  * sanitizers. Fuzzed input is in heap blocks of the exact size for them. */

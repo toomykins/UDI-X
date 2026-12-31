@@ -3,7 +3,7 @@
 # no hardware, for tests.  It binds to a PCI identity no real device has
 # (4b58:0b10). The host must supply this synthetic identity.
 #
-# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+# Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
 #
 properties_version 0x101
 message 1 UDI-X

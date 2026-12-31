@@ -9,7 +9,7 @@
  * context, and the UDI environment needs no locks (one CPU, one thread).
  *
  * Copyright (c) 2026 the UDI-X port authors.
- * SPDX-License-Identifier: BSD-2-Clause
+ * SPDX-License-Identifier: BSD-3-Clause
  */
 #include "mk.h"
 

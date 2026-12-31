@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause
+/* SPDX-License-Identifier: BSD-3-Clause
  * QEMU virt. Hart 0 handles machine timer and external interrupts.
  */
 #include "mk.h"

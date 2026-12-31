@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: BSD-3-Clause */
 #include "packet.h"
 #define B2 UDI_PIO_2BYTE
 #define B4 UDI_PIO_4BYTE

@@ -8,7 +8,7 @@
 # identity ("PC" 0x5043, 0x0303 after the PnP id PNP0303), as the
 # reference bridges do for the PC CMOS.
 #
-# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+# Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
 #
 properties_version 0x101
 message 1 UDI-X

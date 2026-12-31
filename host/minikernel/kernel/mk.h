@@ -9,7 +9,7 @@
  * from the main loop (mk_irq_take) and unmasks the line again.
  *
  * Copyright (c) 2026 the UDI-X port authors.
- * SPDX-License-Identifier: BSD-2-Clause
+ * SPDX-License-Identifier: BSD-3-Clause
  */
 #ifndef MK_H
 #define MK_H

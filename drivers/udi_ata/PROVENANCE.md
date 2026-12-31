@@ -1,6 +1,6 @@
 # udi_ata provenance
 
-Original code for this port (BSD 2-clause, "Copyright (c) 2026 the UDI-X
+Original code for this port (BSD 3-clause, "Copyright (c) 2026 the UDI-X
 port authors").  No code was copied from any other driver: not from
 OpenBSD/NetBSD wdc(4), pciide(4) or atascsi(4), FreeBSD ata(4), or Linux
 libata.  The split between a channel engine (wdc/pciide) and a SCSI

@@ -104,7 +104,7 @@
  * Event, the debug capability, isochronous packets larger than 4 KiB a
  * service interval.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 
 #ifndef UDI_VERSION

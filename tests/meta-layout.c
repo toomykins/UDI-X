@@ -25,7 +25,7 @@
  * padding; a buffer counted as its descriptor only) and every buffer's
  * preserve triple, so a buffer that travels both ways is visible.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 
 #include <stdio.h>

@@ -69,7 +69,7 @@
  * runs the same poll, so the driver also works with polled or absent
  * interrupts.
  *
- * Copyright (c) 2026 the UDI-X port authors.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  * Portions (the controller programming listed above):
  * Copyright (c) 2014-2017 Jared McNeill <jmcneill@invisible.ca>
  * All rights reserved.

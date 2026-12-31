@@ -58,7 +58,7 @@
  * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
  * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  *
- * UDI port: Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * UDI port: Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 
 #define UN_NAME		"smsc"

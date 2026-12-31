@@ -1,6 +1,6 @@
 # udi_i8042 provenance
 
-Original code for this port (BSD 2-clause).  Written from:
+Original code for this port (BSD 3-clause).  Written from:
 
 - IBM Personal System/2 Hardware Interface Technical Reference: the
   keyboard/auxiliary device controller (status register, controller

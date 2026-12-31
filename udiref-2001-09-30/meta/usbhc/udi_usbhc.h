@@ -57,7 +57,7 @@
  * then fails (NO_DEVICE / ERROR, NOT_RESPONDING / HW_PROBLEM) until
  * the client unbinds.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 
 #ifndef _UDI_USBHC_H

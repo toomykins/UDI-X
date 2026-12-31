@@ -4,7 +4,7 @@
  * Marshalling stubs, visible layouts and op templates for udi_x_blk
  * (udi_x_blk.h).  Patterned on meta/input.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 
 #define UDI_VERSION 0x101

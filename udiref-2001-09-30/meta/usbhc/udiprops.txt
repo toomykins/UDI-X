@@ -4,7 +4,7 @@
 # Static properties for the USB Host Controller Metalanguage (udi_usbhc),
 # a project extension to UDI 1.01 (see udi_usbhc.h).
 #
-# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+# Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
 #
 
 properties_version 0x101

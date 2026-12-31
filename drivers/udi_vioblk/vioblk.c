@@ -24,7 +24,7 @@
  * those pages (or than the device's seg_max) is split into several
  * virtio requests.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 
 #define UDI_VERSION		0x101

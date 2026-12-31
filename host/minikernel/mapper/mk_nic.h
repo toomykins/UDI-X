@@ -4,7 +4,7 @@
  * Non-blocking; call from the main loop with no region active.
  *
  * Copyright (c) 2026 the UDI-X port authors.
- * SPDX-License-Identifier: BSD-2-Clause
+ * SPDX-License-Identifier: BSD-3-Clause
  */
 #ifndef MK_NIC_H
 #define MK_NIC_H

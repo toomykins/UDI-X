@@ -38,7 +38,7 @@
  * LEDs: SET_LEDS becomes EV_LED events (and a SYN_REPORT) on the status
  * queue; the ack comes when the device has taken them.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 
 #define UDI_VERSION		0x101

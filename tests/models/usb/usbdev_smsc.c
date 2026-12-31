@@ -4,7 +4,7 @@
  * controller ("smsc95xx", VID 0x0424 PID 0xec00, Raspberry Pi 1 B), the
  * test oracle for a USB Ethernet driver.  Interface: usbdev.h.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  *
  * SOURCES.  Written from the public SMSC/Microchip "LAN9512/LAN9512i"
  * databook (system CSR map, MAC CSR map, internal PHY register chapter,

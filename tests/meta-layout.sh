@@ -4,7 +4,7 @@
 # table pairs every <PFX>_<X>_CB_NUM in the header with <pfx>_<x>_cb_t
 # (the naming rule of META_CATALOGUE.md 1.11).
 #
-# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+# Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
 set -u
 R=$(cd "$(dirname "$0")/.." && pwd)
 T=$R/udiref-2001-09-30

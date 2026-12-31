@@ -5,7 +5,7 @@
  * udi_x_display (udi_x_display.h).
  * Patterned on meta/input/udi_x_input.c.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 
 #define UDI_VERSION 0x101

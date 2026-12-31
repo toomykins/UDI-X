@@ -88,7 +88,7 @@
  * No text crosses this channel: HCI packets are bytes (device names in
  * them are UTF-8 per the Core spec, the host stack's business).
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 
 #ifndef _UDI_X_BT_H

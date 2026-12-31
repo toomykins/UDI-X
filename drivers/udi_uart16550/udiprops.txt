@@ -15,7 +15,7 @@
 # a 16550: no DLAB divisor, no MSR) and the dw-apb-uart vendor variants
 # that need the busy-detect (USR) workaround before LCR writes.
 #
-# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+# Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
 #
 properties_version 0x101
 message 1 UDI-X

@@ -28,7 +28,7 @@
  *           is still there), abort every pipe, wait for every transfer
  *           and copy, CLOSE the interfaces, usbdi unbind, free all, ack.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 
 #define UN_POLL_IVL	5	/* ms between poll reads */

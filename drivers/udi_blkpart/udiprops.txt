@@ -4,7 +4,7 @@
 # one child per MBR (primary + logical) or GPT partition.
 # Written from the UEFI 2.x GPT chapter and the MBR/EBR layout.
 #
-# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+# Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
 #
 properties_version 0x101
 message 1 UDI-X

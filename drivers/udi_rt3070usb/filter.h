@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: BSD-3-Clause */
 /* Indirect CSR sequencer for the RT3070F / RF3020 receive filter.
  * BBP and RF share the busy bit position but not the R/W encoding. */
 enum filter_step {

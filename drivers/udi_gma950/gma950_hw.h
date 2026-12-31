@@ -8,7 +8,7 @@
  * inteldrm code (i915_reg.h); see PROVENANCE.md.  Names follow i915's
  * where one exists, so the two can be compared.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 #ifndef GMA950_HW_H
 #define GMA950_HW_H

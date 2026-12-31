@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: BSD-3-Clause */
 /* USB driver for the Paz00 RT3070. The default build only loads its firmware
  * and leaves the radio off; RT_STATION sends and receives. */
 #define UDI_VERSION 0x101

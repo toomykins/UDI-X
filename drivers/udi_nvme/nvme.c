@@ -66,7 +66,7 @@
  * %nvme_writes (ubit32 or boolean) is nonzero; the attribute also turns
  * writes off on QEMU.  The front end refuses writes with DATA PROTECT.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 
 #include "nvme.h"

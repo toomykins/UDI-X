@@ -11,7 +11,7 @@
 # shutdown as well as guest exit status and per-device test results.
 #
 # Copyright (c) 2026 the UDI-X port authors.
-# SPDX-License-Identifier: BSD-2-Clause
+# SPDX-License-Identifier: BSD-3-Clause
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 R=$(cd "$HERE/../.." && pwd)

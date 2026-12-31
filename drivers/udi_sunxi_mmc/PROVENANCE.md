@@ -51,7 +51,7 @@ Fetched 2026-12-15 from raw.githubusercontent.com.
 
 ## Not from upstream
 
-The UDI structure is this port's own (BSD 2-clause, the UDI-X port
+The UDI structure is this port's own (BSD 3-clause, the UDI-X port
 authors): bind/unbind, the asynchronous register-script interpreter (the
 one in drivers/udi_atl1e and drivers/udi_ehci, plus an RCLR read-and-clear
 op), the bounce pages and copy in/out, the queue and state machine, the

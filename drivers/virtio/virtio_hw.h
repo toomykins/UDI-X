@@ -5,7 +5,7 @@
  * virtqueues (2.7), and the device types this project drives.
  * Section numbers (§) refer to that specification.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 #ifndef VIRTIO_HW_H
 #define VIRTIO_HW_H

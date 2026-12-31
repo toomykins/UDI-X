@@ -1,6 +1,6 @@
 # udi_umass provenance
 
-Original code for this port (BSD 2-clause).  Written from the USB Mass
+Original code for this port (BSD 3-clause).  Written from the USB Mass
 Storage Class Bulk-Only Transport specification, revision 1.0 (usb.org):
 CBW/CSW formats (5.1, 5.2), GET MAX LUN and Bulk-Only Mass Storage Reset
 (3.1, 3.2), the host's handling of the thirteen cases and of a STALLed

@@ -140,7 +140,7 @@
  *    the real chip would normally drop them unless told to accept
  *    errored frames.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 #include <stdarg.h>
 #include <stdio.h>

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: BSD-3-Clause */
 /* Tegra20 internal RTC. No access to alarm state, interrupt mask or PMIC. */
 #define UDI_VERSION 0x101
 #define UDI_PHYSIO_VERSION 0x101

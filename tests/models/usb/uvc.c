@@ -143,7 +143,7 @@
  *     endpoint NO_EP (no response either way).
  *   - No interrupt status endpoint.  Remote wakeup is stored only.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 #include <stdint.h>
 #include <stdio.h>

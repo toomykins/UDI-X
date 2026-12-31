@@ -16,7 +16,7 @@
  * OpenBSD's dwc2_hcd.c / dwc2_hcdintr.c (same dual licence) into UDI's
  * asynchronous model; the UDI skeleton (register-script engine, bind,
  * bounce pages, the udi_usbhc provider side) is this tree's udi_xhci /
- * udi_uhci (BSD-2).  No Linux code.
+ * udi_uhci (BSD-3).  No Linux code.
  *
  * Model:
  *   - Buffer DMA mode only (GHWCFG2 OTG_ARCH "internal DMA"; slave and
@@ -64,6 +64,9 @@
  * 2. Redistributions in binary form must reproduce the above copyright
  *    notice, this list of conditions and the following disclaimer in the
  *    documentation and/or other materials provided with the distribution.
+ * 3. Neither the name of the copyright holder nor the names of its
+ *    contributors may be used to endorse or promote products derived from
+ *    this software without specific prior written permission.
  *
  * THIS SOFTWARE IS PROVIDED BY THE AUTHORS ``AS IS'' AND ANY EXPRESS OR
  * IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED

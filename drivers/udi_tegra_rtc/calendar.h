@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: BSD-3-Clause */
 static unsigned leap(unsigned y)
 {
 	return y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);

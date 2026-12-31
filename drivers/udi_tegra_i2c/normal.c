@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: BSD-3-Clause */
 /* Paz00 normal I2C controllers. One bus and one GIO child per instance. */
 #define UDI_GIO_VERSION 0x101
 #include "packet.h"

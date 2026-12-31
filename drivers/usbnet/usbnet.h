@@ -46,7 +46,7 @@
  *   chip_intr(rd, p, n)     an interrupt IN transfer.
  *   chip_tick(rd)           every UN_TICK_MS while attached.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 /*
  * Included twice: first for the UDI headers and the defaults (before

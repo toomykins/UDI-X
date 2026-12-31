@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: BSD-3-Clause */
 #define UDI_GIO_VERSION 0x101
 #include "adapter.h"
 #include "../udi_tegra_gpio/gpio.h"

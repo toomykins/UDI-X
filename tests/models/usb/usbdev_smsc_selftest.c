@@ -6,7 +6,7 @@
  *   gcc -O1 -g -Wall -Wextra -fsanitize=address,undefined \
  *       usbdev_smsc.c usbdev_smsc_selftest.c -o smsc_selftest
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 #include <stdint.h>
 #include <stdio.h>

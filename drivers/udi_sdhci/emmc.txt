@@ -1,6 +1,6 @@
 # SDMMC4 slot only. The driver validates the resource tuple before mapping.
 # Do not install this profile beside the removable Tegra20 binding.
-# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+# Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
 #
 properties_version 0x101
 message 1 UDI-X

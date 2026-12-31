@@ -1,6 +1,6 @@
 # udi_pl011 provenance
 
-Original code for this port (BSD 2-clause).  Written from:
+Original code for this port (BSD 3-clause).  Written from:
 
 - ARM PrimeCell UART (PL011) Technical Reference Manual, ARM DDI 0183
   (public): the register map (UARTDR, UARTRSR/UARTECR, UARTFR,

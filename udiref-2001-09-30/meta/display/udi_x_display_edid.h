@@ -7,7 +7,7 @@
  * time.  Written from the VESA EDID 1.3 (E-EDID A1) and DMT 1.13
  * standards.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 #ifndef _UDI_X_DISPLAY_EDID_H
 #define _UDI_X_DISPLAY_EDID_H

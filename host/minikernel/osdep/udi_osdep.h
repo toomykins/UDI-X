@@ -11,7 +11,7 @@
  * one real obligation is that _OSDEP_EVENT_WAIT runs the main loop (R3).
  *
  * Copyright (c) 2026 the UDI-X port authors.
- * SPDX-License-Identifier: BSD-2-Clause
+ * SPDX-License-Identifier: BSD-3-Clause
  */
 #ifndef _UDI_OSDEP_H
 #define _UDI_OSDEP_H

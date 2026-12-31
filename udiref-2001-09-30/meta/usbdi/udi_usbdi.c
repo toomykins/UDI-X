@@ -4,7 +4,7 @@
  * Marshalling stubs and op templates for udi_usbdi (udi_usbdi.h).
  * Patterned on the reference GIO metalanguage library (meta/gio).
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 
 #define UDI_VERSION 0x101

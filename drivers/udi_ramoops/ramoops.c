@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: BSD-3-Clause */
 /* Paz00 persistent RAM. Read-only, no erase or ECC repair. */
 #define UDI_VERSION 0x101
 #define UDI_PHYSIO_VERSION 0x101

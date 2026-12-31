@@ -4,7 +4,7 @@
  * Marshalling stubs and op templates for udi_x_rtc (udi_x_rtc.h).
  * Patterned on meta/input.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 
 #define UDI_VERSION 0x101

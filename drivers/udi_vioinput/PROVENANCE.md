@@ -1,7 +1,6 @@
 # udi_vioinput provenance
 
-Original UDI-X code. `vioinput.c` and `udiprops.txt` keep the two-clause
-notice they were written under.
+Original UDI-X code under BSD-3-Clause.
 
 The configuration selectors, the queues and the event format follow
 [VIRTIO 1.2](https://docs.oasis-open.org/virtio/virtio/v1.2/virtio-v1.2.html)

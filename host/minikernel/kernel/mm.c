@@ -8,7 +8,7 @@
  * allocation is below 4 GiB, which satisfies every 32-bit DMA engine.
  *
  * Copyright (c) 2026 the UDI-X port authors.
- * SPDX-License-Identifier: BSD-2-Clause
+ * SPDX-License-Identifier: BSD-3-Clause
  */
 #include "mk.h"
 

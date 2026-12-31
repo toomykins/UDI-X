@@ -12,7 +12,7 @@
  * page in flight; the device may fill fewer bytes than asked (§5.4.6),
  * so a transfer takes as many requests as it needs.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 
 #define UDI_VERSION		0x101

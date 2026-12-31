@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-2-Clause
+# SPDX-License-Identifier: BSD-3-Clause
 properties_version 0x101
 message 1 UDI-X
 message 2 https://github.com/toomykins/UDI-X

@@ -1,6 +1,6 @@
 # udi_xhci: provenance
 
-Original code of this project. `xhci.c` keeps the BSD 2-clause notice it came with.
+Original code of this project, BSD 3-clause.
 This file covers the platform match, the DWC_usb3 setup and the 64-bit DMA addresses.
 Comments in `xhci.c` have the sources of the rest.
 

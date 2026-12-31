@@ -5,7 +5,7 @@
     disk_image.py check IMAGE TAG [SECTORS] [ROUNDS]   verify every sector
 
 Copyright (c) 2026 the UDI-X port authors.
-SPDX-License-Identifier: BSD-2-Clause
+SPDX-License-Identifier: BSD-3-Clause
 """
 import sys
 

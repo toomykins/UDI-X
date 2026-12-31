@@ -7,7 +7,7 @@
  * node to a driver process, or a platform bus mapper that walks the
  * tree itself.  Needs only <udi.h> types; no environment calls.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause (see
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause (see
  * fdt.h for the full text).
  */
 #ifndef PLAT_DT_H

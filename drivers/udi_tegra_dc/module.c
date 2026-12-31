@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: BSD-3-Clause */
 #include "display.h"
 
 /* One child. Register set 1 must be an exclusive grant of just the

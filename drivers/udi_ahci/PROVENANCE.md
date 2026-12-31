@@ -1,6 +1,6 @@
 # udi_ahci provenance
 
-Original code for this port (BSD 2-clause, "Copyright (c) 2026 the UDI-X
+Original code for this port (BSD 3-clause, "Copyright (c) 2026 the UDI-X
 port authors").  No code was copied from any other driver: not from
 OpenBSD ahci(4) / atascsi(4), FreeBSD ahci(4), NetBSD ahcisata(4), or
 Linux libahci / libata.  The split between the AHCI transport (this

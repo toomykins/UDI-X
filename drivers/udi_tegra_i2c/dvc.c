@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: BSD-3-Clause */
 /* Paz00 DVC I2C bus, read-only TPS6586x RTC and ADT7461. */
 #define UDI_GIO_VERSION 0x101
 #define UDI_VERSION 0x101

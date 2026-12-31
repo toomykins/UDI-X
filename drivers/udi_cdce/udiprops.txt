@@ -4,7 +4,7 @@
 # (child: the NSR).  Binds to the communications interface and claims
 # the data interface (udi_usbdi INTFC_CLAIM, draft 0.9).
 #
-# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+# Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
 #
 properties_version 0x101
 message 1 UDI-X

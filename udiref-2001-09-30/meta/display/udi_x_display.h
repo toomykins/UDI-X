@@ -113,7 +113,7 @@
  * 64 KiB; edid_buf a multiple of 128 bytes, at most 32 KiB (256 blocks);
  * data_buf the rectangles' bytes.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 
 #ifndef _UDI_X_DISPLAY_H

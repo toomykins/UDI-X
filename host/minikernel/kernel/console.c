@@ -3,7 +3,7 @@
  * and the few C library functions the kernel and GCC need.
  *
  * Copyright (c) 2026 the UDI-X port authors.
- * SPDX-License-Identifier: BSD-2-Clause
+ * SPDX-License-Identifier: BSD-3-Clause
  */
 #include <stdarg.h>
 #include "mk.h"

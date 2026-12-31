@@ -8,7 +8,7 @@
 # and the R40's say only "allwinner,sun4i-a10-wdt" (MODE at 0x04, no CFG).
 # The D1 needs a key in MODE/CFG and is not listed.
 #
-# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+# Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
 #
 properties_version 0x101
 message 1 UDI-X

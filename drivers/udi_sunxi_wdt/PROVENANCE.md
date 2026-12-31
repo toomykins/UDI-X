@@ -1,6 +1,6 @@
 # drivers/udi_sunxi_wdt: provenance
 
-`sxiwdt.c` is new code (BSD 2-clause, the UDI-X port authors), written
+`sxiwdt.c` is new code (BSD 3-clause, the UDI-X port authors), written
 for UDI from the watchdog register descriptions of the Allwinner A31 and
 H3 user manuals (WDOG0_IRQ_EN/IRQ_STA/CTRL/CFG/MODE, the 0xA57 restart
 key, the interval table) and, for `allwinner,sun4i-a10-wdt`, of the A10

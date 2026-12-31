@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: BSD-3-Clause */
 #ifndef NVEC_ADAPTER_H
 #define NVEC_ADAPTER_H
 #define UDI_VERSION 0x101

@@ -3,7 +3,7 @@
  * environment (and what the osdep's two files share).
  *
  * Copyright (c) 2026 the UDI-X port authors.
- * SPDX-License-Identifier: BSD-2-Clause
+ * SPDX-License-Identifier: BSD-3-Clause
  */
 #ifndef MK_UDI_H
 #define MK_UDI_H

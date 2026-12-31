@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: BSD-2-Clause
+# SPDX-License-Identifier: BSD-3-Clause
 # Exercise the self-contained driver components without a target OS.
 set -eu
 cd "$(dirname "$0")/.."

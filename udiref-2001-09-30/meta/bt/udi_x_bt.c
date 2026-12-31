@@ -4,7 +4,7 @@
  * Marshalling stubs and op templates for udi_x_bt (udi_x_bt.h).
  * Patterned on meta/input and meta/usbdi.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 
 #define UDI_VERSION 0x101

@@ -4,7 +4,7 @@
 # by default; touches no EC port while the firmware owns the EC
 # (SCI_EN = 0).  See udi_x_ec.h.
 #
-# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+# Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
 properties_version 0x101
 message 1 UDI-X
 message 2 https://github.com/toomykins/UDI-X

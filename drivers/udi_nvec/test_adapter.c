@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: BSD-3-Clause */
 /* Deterministic UDI callbacks. PIO and GPIO completions are deliberately
  * deferred to exercise serialization and shutdown while work is pending. */
 #include <assert.h>

@@ -9,7 +9,7 @@
  * Specification 1.0.  Offsets are byte offsets; field positions are
  * given as the specification numbers them.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 #ifndef NVME_HW_H
 #define NVME_HW_H

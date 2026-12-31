@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: BSD-3-Clause */
 /* TPS6586x version 05. Report programmed selectors, never live voltages. */
 static const udi_ubit8_t rail_regs[] = {
 	0xcd, 0x10, 0x11, 0x12, 0x13, 0x14, 0x26, 0x23,

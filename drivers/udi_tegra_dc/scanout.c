@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: BSD-3-Clause */
 #include "scanout.h"
 
 #define IN(r, i) { UDI_PIO_IN + UDI_PIO_R##r, UDI_PIO_4BYTE, (i) * 4 }

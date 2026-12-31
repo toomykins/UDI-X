@@ -4,7 +4,7 @@
  * Marshalling stubs, layouts and op templates for udi_x_wdt
  * (udi_x_wdt.h).  Patterned on meta/rtc and meta/input.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause (see
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause (see
  * udi_x_wdt.h for the full text).
  */
 

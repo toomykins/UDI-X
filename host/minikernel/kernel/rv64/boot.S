@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause
+/* SPDX-License-Identifier: BSD-3-Clause
  * QEMU virt, -bios none. The reset ROM enters in M-mode with a0 = hart and
  * a1 = the device tree.
  */

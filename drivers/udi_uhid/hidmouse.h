@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: BSD-3-Clause */
 /*
  * drivers/udi_uhid/hidmouse.h -- where a mouse puts its buttons, X, Y and
  * wheel, from its report descriptor (HID 1.11 6.2.2).  The boot report has

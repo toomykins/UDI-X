@@ -11,7 +11,7 @@
  * USB 3.2 ch. 9/10, USB MSC Bulk-Only Transport 1.0, SCSI SPC/SBC,
  * HID 1.11).
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 #ifndef MODEL_XHCI_H
 #define MODEL_XHCI_H

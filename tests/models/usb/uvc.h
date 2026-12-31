@@ -10,7 +10,7 @@
  * Class 1.1 "Class Definitions for Video Devices", "Uncompressed Payload",
  * "Motion-JPEG Payload").
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 #ifndef MODEL_UVC_H
 #define MODEL_UVC_H

@@ -1,6 +1,6 @@
 # udi_uart16550 provenance
 
-Original code for this port (BSD 2-clause).  Written from:
+Original code for this port (BSD 3-clause).  Written from:
 
 - National Semiconductor PC16550D UART with FIFOs datasheet, and the
   INS8250A / NS16450 datasheets: register map and DLAB, IER, IIR

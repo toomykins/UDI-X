@@ -8,7 +8,7 @@ in `ubt.c`:
 | Upstream | NetBSD src, `sys/dev/usb/ubt.c` |
 | Version | `$NetBSD: ubt.c,v 1.67 2024/07/05 04:31:52 rin Exp $` (trunk, fetched 2026-12-14 from github.com/NetBSD/src) |
 | Licences | Copyright (c) 2006 Itronix Inc. (BSD 3-clause, Iain Hibbert); Copyright (c) 2002, 2003 The NetBSD Foundation, Inc. (BSD 2-clause, Lennart Augustsson, David Sainty) |
-| Our part | Copyright (c) 2026 the UDI-X port authors, BSD 2-clause |
+| Our part | Copyright (c) 2026 the UDI-X port authors, BSD 3-clause |
 
 What came from it:
 - endpoint discovery on interface 0: the first interrupt IN, bulk IN and

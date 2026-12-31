@@ -38,7 +38,7 @@
  *
  * The rest:
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause (see
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause (see
  * em_hw.h for the text).
  *
  * Structure

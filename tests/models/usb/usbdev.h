@@ -48,7 +48,7 @@
  * every host behaviour the real device would not accept (each logged
  * with fprintf(stderr, "[<model>] VIOLATION: ...") once at least).
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 #ifndef MODEL_USBDEV_H
 #define MODEL_USBDEV_H

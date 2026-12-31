@@ -6,7 +6,7 @@
   2026-12-15).  Device IDs from `sys/dev/usb/usbdevs` of the same commit.
 - **Licence:** BSD 2-clause (Kevin Lo 2015, 2016, 2019; Jonathon
   Fletcher 2020).  The notice is kept in `ure.c` and `urereg.h`.  The
-  UDI port's own code is BSD 2-clause, "Copyright (c) 2026 the UDI-X
+  UDI port's own code is BSD 3-clause, "Copyright (c) 2026 the UDI-X
   port authors."
 - **What was taken:** the register protocol (`ure_ctl`, `ure_read_*`,
   `ure_write_*`, `ure_ocp_reg_*`), version detection, `ure_rtl8152_init`,

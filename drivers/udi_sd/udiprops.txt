@@ -7,7 +7,7 @@
 # into an image, or give udi_sd a more specific device line (the usbms
 # host profile adds scsi_product_id so each binds its own disks).
 #
-# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+# Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
 #
 properties_version 0x101
 message 1 UDI-X

@@ -11,7 +11,7 @@
 # device tree binding of a memory-mapped channel: the command block, the
 # control register and reg-shift.  Its data register is used 16 bits wide.
 #
-# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+# Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
 #
 properties_version 0x101
 message 1 UDI-X

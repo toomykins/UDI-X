@@ -8,7 +8,7 @@
  * frame or returning an Rx CB, runs on the next main-loop pass.
  *
  * Copyright (c) 2026 the UDI-X port authors.
- * SPDX-License-Identifier: BSD-2-Clause
+ * SPDX-License-Identifier: BSD-3-Clause
  */
 #define UDI_NIC_VERSION 0x101
 #define UDI_GIO_VERSION 0x101

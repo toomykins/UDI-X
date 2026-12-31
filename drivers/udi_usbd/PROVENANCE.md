@@ -1,6 +1,6 @@
 # udi_usbd provenance
 
-Original code for this port (BSD 2-clause, as the file header says).
+Original code for this port (BSD 3-clause, as the file header says).
 
 - The enumeration order (reset, 8-byte device descriptor at address 0 for
   bMaxPacketSize0, SET_ADDRESS, full device descriptor, configuration

@@ -19,7 +19,7 @@
  *   cc -std=gnu99 -O1 -g -Wall -Wextra -fsanitize=address,undefined \
  *       -o xs xhci.c xhci_selftest.c
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdint.h>

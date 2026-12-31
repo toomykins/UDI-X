@@ -13,7 +13,7 @@
  * The rules these definitions serve are written out in META_CATALOGUE.md
  * Part 1 ("Conventions"); the short form is in the comments here.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 
 #ifndef _UDI_X_COMMON_H

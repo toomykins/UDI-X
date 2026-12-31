@@ -1,6 +1,6 @@
 # drivers/udi_bochs_display: provenance
 
-Our own code: BSD 2-clause, "Copyright (c) 2026 the UDI-X port
+Our own code: BSD 3-clause, "Copyright (c) 2026 the UDI-X port
 authors."  No code was ported.
 
 Written from public interface descriptions:

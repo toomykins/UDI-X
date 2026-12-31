@@ -16,7 +16,7 @@
  * nothing to do).  Anything else: ILLEGAL REQUEST / INVALID COMMAND
  * OPERATION CODE.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 #ifndef VIOBLK_SCSI_H
 #define VIOBLK_SCSI_H

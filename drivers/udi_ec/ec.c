@@ -61,7 +61,7 @@
  * The status register has no side effects (ACPI 12.2.1), so it is the
  * only register the interrupt preprocessing reads.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 
 #define UDI_VERSION 0x101

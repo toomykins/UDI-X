@@ -1,6 +1,6 @@
 # drivers/udi_sunxi_rtc: provenance
 
-`sxirtc.c` is new code (BSD 2-clause, the UDI-X port authors), written
+`sxirtc.c` is new code (BSD 3-clause, the UDI-X port authors), written
 for UDI from the register descriptions of the Allwinner A31 and H3 user
 manuals (RTC chapter: LOSC_CTRL, RTC_YY_MM_DD, RTC_HH_MM_SS and the
 *_ACC busy bits) and, for `allwinner,sun4i-a10-rtc`, of the A10 (User

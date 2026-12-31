@@ -1,6 +1,6 @@
 # udi_sun8i_ccu (shortname h3ccu) provenance
 
-- `h3ccu.c`: original code for this port (BSD 2-clause, UDI-X port
+- `h3ccu.c`: original code for this port (BSD 3-clause, UDI-X port
   authors), written for the udi_x_clk / udi_x_reset 0.9 drafts
   (meta/clk, meta/reset).  Rate formulas from the
   Allwinner H3 datasheet register descriptions (PLL_CPUX/PLL_PERIPH0

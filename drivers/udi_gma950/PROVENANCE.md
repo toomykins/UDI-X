@@ -1,6 +1,6 @@
 # drivers/udi_gma950: provenance
 
-Our own code: BSD 2-clause, "Copyright (c) 2026 the UDI-X port
+Our own code: BSD 3-clause, "Copyright (c) 2026 the UDI-X port
 authors."  No source file was copied whole; the mode-set sequences were
 translated from i915 (MIT, below) on 2026-12-19, when the owner lifted
 the read/copy restriction.

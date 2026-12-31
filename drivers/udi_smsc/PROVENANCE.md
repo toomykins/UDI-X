@@ -6,7 +6,7 @@
   2026-12-15).  Device IDs from `sys/dev/usb/usbdevs`.  `crc32_be` is
   OpenBSD's `ether_crc32_be` (sys/net/if_ethersubr.c, BSD).
 - **Licence:** BSD 2-clause (Ben Gray 2012, FreeBSD origin); the notice
-  is kept in `smsc.c`.  The UDI port's own code is BSD 2-clause,
+  is kept in `smsc.c`.  The UDI port's own code is BSD 3-clause,
   "Copyright (c) 2026 the UDI-X port authors."
 - **What was taken:** register access, `smsc_chip_init` (order and
   values), `smsc_setmacaddress`, `smsc_iff` and its hash,

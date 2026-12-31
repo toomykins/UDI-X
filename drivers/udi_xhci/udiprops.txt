@@ -2,7 +2,7 @@
 # xHCI (USB 3.x) host controller driver: provider of udi_usbhc (with its
 # xHCI extension, draft 0.9; udi_usbd binds as its child).
 #
-# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+# Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
 properties_version 0x101
 message 1 UDI-X
 message 2 https://github.com/toomykins/UDI-X

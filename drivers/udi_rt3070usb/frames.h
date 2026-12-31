@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: BSD-3-Clause */
 /* Single nonaggregated RT3070 MPDU records. No host endian casts. */
 #define MAX_MPDU 2352
 #define USB_ROOM 2560

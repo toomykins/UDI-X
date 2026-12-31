@@ -13,7 +13,7 @@
 # register set; untested, and their syscon/PHY setup differs),
 # allwinner,sun8i-v3s-emac.
 #
-# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+# Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
 #
 properties_version 0x101
 message 1 UDI-X

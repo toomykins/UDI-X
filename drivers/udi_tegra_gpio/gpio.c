@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: BSD-3-Clause */
 #include "gpio.h"
 
 enum { FREE, SNAPSHOT, CONFIGURE, READY, GET, SET, RESTORE, FAULT };

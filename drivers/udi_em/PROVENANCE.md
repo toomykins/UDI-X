@@ -2,11 +2,11 @@
 
 | What | Source | Licence |
 |---|---|---|
-| Register map, bits, legacy descriptors (`em_hw.h`, `em.c`) | Intel's public documentation: *PCI/PCI-X Family of Gigabit Ethernet Controllers Software Developer's Manual* (8254x), *82574 GbE Controller Datasheet*, I217/I219 datasheets; offsets and bit values cross-checked against FreeBSD `sys/dev/e1000/e1000_regs.h`, `e1000_defines.h` | facts; our text is BSD 2-clause |
+| Register map, bits, legacy descriptors (`em_hw.h`, `em.c`) | Intel's public documentation: *PCI/PCI-X Family of Gigabit Ethernet Controllers Software Developer's Manual* (8254x), *82574 GbE Controller Datasheet*, I217/I219 datasheets; offsets and bit values cross-checked against FreeBSD `sys/dev/e1000/e1000_regs.h`, `e1000_defines.h` | facts; our text is BSD 3-clause |
 | Device ID table (`em.c`, `udiprops.txt`) | FreeBSD `sys/dev/e1000/e1000_hw.h` (`E1000_DEV_ID_*`) | facts |
 | ICH/PCH bring-up sequences: software flag (`e1000_acquire_swflag_ich8lan`), reset with PHY reset and STRAP/FEXTNVM3 handling (`e1000_reset_hw_ich8lan`), ULP exit through the ME (`e1000_disable_ulp_lpt_lp`, ME path only), PHY accessibility recovery: forced SMBus, LANPHYPC toggle (`e1000_init_phy_workarounds_pchlan`, `e1000_toggle_lanphypc_pch_lpt`); multicast hash (`e1000_hash_mc_addr_generic`) | FreeBSD `sys/dev/e1000/e1000_ich8lan.c`, `e1000_mac.c` | BSD-3-Clause, Copyright (c) 2001-2020 Intel Corporation |
 | Per-family TX settings: TIPG, TXDCTL policy, TARC0 bits (82571/82572 speed mode, 82574 errata), TCTL.MULR, RFCTL.ACK_DIS (82574), "do not toggle RCTL.EN on 82574" | FreeBSD `sys/dev/e1000/if_em.c` (`em_initialize_transmit_unit`, `em_legacy_txdctl`, `em_initialize_receive_unit`), `if_em.h` | BSD-3-Clause, Intel / FreeBSD |
-| Register-script interpreter (`vm_list`), UDI bind/NIC skeleton | this project's `drivers/udi_atl1e/atl1e.c` | BSD 2-clause (ours) |
+| Register-script interpreter (`vm_list`), UDI bind/NIC skeleton | this project's `drivers/udi_atl1e/atl1e.c` | BSD 3-clause (ours) |
 
 FreeBSD tree: `https://github.com/freebsd/freebsd-src`, branch `main` at
 commit `6f20030f51e890ae2bf653ec420bb57d91e2bcaa` (fetched 2026-12-15),

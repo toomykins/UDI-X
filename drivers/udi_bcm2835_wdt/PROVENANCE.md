@@ -1,6 +1,6 @@
 # drivers/udi_bcm2835_wdt: provenance, interface choice, open decisions
 
-Our own code, BSD 2-clause, "Copyright (c) 2026 the UDI-X port
+Our own code, BSD 3-clause, "Copyright (c) 2026 the UDI-X port
 authors."  No code was copied or translated from Linux, BSD, U-Boot or
 QEMU.  The driver is written from register *facts*, listed below with
 where each one comes from.  The BCM2835 ARM Peripherals datasheet

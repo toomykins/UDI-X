@@ -3,7 +3,7 @@
  * the platform bus mapper (mapper/common/bridge/udi_bridge.c built with
  * -DBRIDGE_MAPPER_PLATFORM=1; see meta/platform/udi_x_platform.h).
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause (see
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause (see
  * fdt.h for the full text).
  */
 #ifndef UDI_PLATFORM_OSDEP_H

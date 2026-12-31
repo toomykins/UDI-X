@@ -97,7 +97,7 @@
  * names are byte strings (linux-firmware paths), country codes are the
  * two ASCII letters of ISO 3166-1 alpha-2.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 
 #ifndef _UDI_X_WLAN_H

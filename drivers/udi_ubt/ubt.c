@@ -37,7 +37,7 @@
  * client and udi_x_bt provider skeleton follows drivers/udi_uhid (this
  * project).
  *
- * Copyright (c) 2026 the UDI-X port authors.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  *
  * Portions derived from NetBSD ubt.c, which carries:
  *

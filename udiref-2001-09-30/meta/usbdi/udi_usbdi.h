@@ -54,7 +54,7 @@
  * driver can suspend yet); a class driver may quiesce on SUSPEND but
  * gets no RESUMED event.  Runtime suspend and remote wakeup: U14, open.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 
 #ifndef _UDI_USBDI_H

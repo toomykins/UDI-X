@@ -4,7 +4,7 @@
 # them).  A platform-bus child of a node the OS adds
 # with compatible "udi,resources-ready"; no registers.
 #
-# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+# Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
 #
 properties_version 0x101
 message 1 UDI-X

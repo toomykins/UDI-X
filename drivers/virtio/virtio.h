@@ -59,7 +59,7 @@
  *     reset and must free (synchronously) all it allocated; the library
  *     acks the devmgmt.
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 #ifndef VIRTIO_H
 #define VIRTIO_H

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: BSD-3-Clause */
 #ifndef RTUSB_BOOT_H
 #define RTUSB_BOOT_H
 #if defined(RT_LISTEN) && !defined(RT_STATION)

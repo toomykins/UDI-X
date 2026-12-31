@@ -8,7 +8,7 @@
  *   gcc -O1 -g -Wall -Wextra -fsanitize=address,undefined \
  *       usbdev_ure.c usbdev_ure_selftest.c -o ure_selftest
  *
- * Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+ * Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
  */
 #include <stdio.h>
 #include <stdlib.h>

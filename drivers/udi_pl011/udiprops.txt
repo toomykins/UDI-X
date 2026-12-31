@@ -12,7 +12,7 @@
 # Messages 200-299 are the driver's log strings (udi_log_write).  Every
 # argument is a udi_ubit32_t.
 #
-# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+# Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
 #
 properties_version 0x101
 message 1 UDI-X

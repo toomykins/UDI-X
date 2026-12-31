@@ -4,7 +4,7 @@
  * Entry 0 is the environment module "udi"; then metas, mappers, drivers.
  *
  * Copyright (c) 2026 the UDI-X port authors.
- * SPDX-License-Identifier: BSD-2-Clause
+ * SPDX-License-Identifier: BSD-3-Clause
  */
 #ifndef MK_MODULES_H
 #define MK_MODULES_H

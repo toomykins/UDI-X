@@ -3,7 +3,7 @@
 # Ethernet (smsc95xx), ported from OpenBSD if_smsc: a udi_usbdi client
 # (parent udi_usbd) and a udi_nic network device (child: the NSR).
 #
-# Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
+# Copyright (c) 2026 the UDI-X port authors.  BSD 3-clause.
 #
 properties_version 0x101
 message 1 UDI-X
