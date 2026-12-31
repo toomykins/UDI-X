@@ -69,6 +69,7 @@ class Peer:
 
     def flood(self):
         """Frames without end or answer. QEMU stops reading when the NIC is off."""
+        self.stop.clear()
         batch = [self.frame(k, 200) for k in range(16)]
 
         def run():
@@ -86,7 +87,7 @@ def length(k, low, step):
 
 
 def drive(guest):
-    names = list(IDS) if guest.variant in ("", "badmac") else [guest.variant]
+    names = list(IDS) if guest.variant in ("", "badmac", "mixed") else [guest.variant]
     if guest.variant == "corrupt":
         names = ["82545em"]
     peers = {name: Peer(guest, name) for name in names}
@@ -138,6 +139,11 @@ def drive(guest):
                       peer.frame(5, 2100),                                  # longer than a buffer
                       peer.frame(6, 1518),                                  # with a VLAN tag
                       peer.frame(7, 100))
+        elif verb == "each":                # of each: sees() has the same list
+            guest.answer()
+            to = [None, "52540099aabb", "01005e010203", "01005e7ffffa", "ff" * 6, None]
+            peer.send(*(peer.frame(100 + k, 100 + k, a and bytes.fromhex(a))
+                        for k, a in enumerate(to)))
         elif verb == "link":
             guest.monitor(f"set_link nic-{name} {'on' if args[0] else 'off'}")
             guest.answer()

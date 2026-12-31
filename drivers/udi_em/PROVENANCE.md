@@ -28,7 +28,8 @@ QEMU 8.2.2 on x86-64, RV64 and AArch64 guests:
 
 [`em-variants`](../../host/minikernel/groups/em-variants/README.md) compares
 all frames at the other end of the cable. It covers receive overruns, a lost
-link, a stalled transmitter, missing interrupts, an invalid MAC address and
+link, a stalled transmitter, missing interrupts, multicast and promiscuous
+filters, a requested reset, disable and enable, an invalid MAC address and
 unbind under load.
 
 Limits:
@@ -36,8 +37,12 @@ Limits:
 - No other device ID has run, and none on physical hardware.
 - Legacy descriptors, one queue, INTx only. No checksum, segmentation or
   VLAN offload, no jumbo frames, no MSI or MSI-X.
-- The multicast filter, promiscuous mode and `UDI_NIC_HW_RESET` are untested:
-  the minikernel's NIC client does not send control requests.
+- The multicast table filters by a hash, so a client can receive groups that
+  it did not ask for. Above 128 groups the driver receives all of them. The
+  MAC address cannot be changed.
+- Untested because no test reaches them: half duplex, a second client after an
+  unbind, a filter change or a disable while an enable runs, a disable while a
+  received frame is copied, and a refused bus bind or interrupt.
 - QEMU has no frames with receive errors, drops those above 1518 bytes
   itself and keeps its registers through a reset of an 8254x. The code for
   these cases is untested.

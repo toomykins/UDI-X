@@ -5,9 +5,14 @@
  * at the other end of the cables. It checks what the NICs send, and makes
  * what they receive. */
 #include <stdarg.h>
+#define UDI_VERSION	0x101
+#define UDI_NIC_VERSION	0x101
+#include <udi.h>
+#include <udi_nic.h>
 #include "group.h"
 #include "mk_udi.h"
 #include "mk_nic.h"
+#include "netctl.h"
 
 #define MS	10000UL
 #define MIN	60U
@@ -32,12 +37,13 @@ struct nic {
 	int	unit;			/* for mk_nic_*, or -1 */
 	mk_u8	mac[6];
 	unsigned sent, got;		/* for together() */
+	mk_u64	others;			/* interrupts for its neighbours alone */
 };
 
 static struct nic nics[] = {
-	{ "82544gc", 0x100c, 0, -1, { 0x52, 0x54, 0, 0x4d, 0x45, 1 }, 0, 0 },
-	{ "82545em", 0x100f, 0, -1, { 0x52, 0x54, 0, 0x4d, 0x45, 2 }, 0, 0 },
-	{ "e1000e", 0x10d3, 0, -1, { 0x52, 0x54, 0, 0x4d, 0x45, 3 }, 0, 0 }
+	{ "82544gc", 0x100c, 0, -1, { 0x52, 0x54, 0, 0x4d, 0x45, 1 }, 0, 0, 0 },
+	{ "82545em", 0x100f, 0, -1, { 0x52, 0x54, 0, 0x4d, 0x45, 2 }, 0, 0, 0 },
+	{ "e1000e", 0x10d3, 0, -1, { 0x52, 0x54, 0, 0x4d, 0x45, 3 }, 0, 0, 0 }
 };
 #define NICS	(int)(sizeof nics / sizeof nics[0])
 
@@ -254,6 +260,132 @@ filter(struct nic *n)
 	       mk_pass("%s drops other addresses and long frames, not broadcasts", n->name);
 }
 
+/* drive.py sends a frame to each of these, 100 bytes and more. */
+#define OWN		0x01
+#define STRANGER	0x02
+#define GROUP_A		0x04
+#define GROUP_B		0x08
+#define ALL		0x10
+#define LAST		0x20	/* our own address again */
+static const mk_u8 dest[6][6] = {
+	{ 0 }, { 0x52, 0x54, 0, 0x99, 0xaa, 0xbb }, { 1, 0, 0x5e, 1, 2, 3 },
+	{ 1, 0, 0x5e, 0x7f, 0xff, 0xfa }, { 255, 255, 255, 255, 255, 255 }, { 0 }
+};
+
+/* Those in want arrive, and nothing in between. */
+static int
+sees(struct nic *n, const char *what, unsigned want)
+{
+	unsigned i;
+
+	if (!ask("each %s", n->name))
+		return 0;
+	for (i = 0, want |= OWN | ALL | LAST; i < 6; i++)
+		if ((want & 1U << i) &&
+		    !check(n, what, i, receive(n, MS), DATA, dest[i][0] ? dest[i] : 0,
+			   100 + i, 100 + i))
+			return 0;
+	return 1;
+}
+
+static int
+control(struct nic *n, unsigned command, void *data, unsigned len)
+{
+	int st = netctl(n->unit, command, 0, data, len);
+
+	return st == UDI_OK ||
+	       mk_fail("%s: control request %u gives %x", n->name, command, (unsigned)st);
+}
+
+/* count groups. The last one is group A. */
+static int
+groups(struct nic *n, unsigned count)
+{
+	static mk_u8 list[129 * 6];
+	unsigned i;
+
+	for (i = 0; i < count; i++) {
+		memcpy(list + 6 * i, dest[2], 6);
+		list[6 * i + 5] = (mk_u8)(3 + count - 1 - i);
+	}
+	return control(n, UDI_NIC_ADD_MULTI, list, 6 * count);
+}
+
+/* A reset on request must keep the filter. */
+static int
+modes(struct nic *n)
+{
+	mk_u8 mac[6] = { 0 };
+
+	return control(n, UDI_NIC_GET_CURR_MAC, mac, 6) &&
+	       (memcmp(mac, n->mac, 6) == 0 || mk_fail("%s: wrong address", n->name)) &&
+	       sees(n, "without groups", 0) &&
+	       groups(n, 1) && sees(n, "with a group", GROUP_A) &&
+	       netctl(n->unit, UDI_NIC_ADD_MULTI, 9, mac, 6) != UDI_OK &&
+	       control(n, UDI_NIC_HW_RESET, 0, 0) &&
+	       echo(n, "in a reset", 1950, 900) &&	/* waits for its end */
+	       sees(n, "after a reset", GROUP_A) &&
+	       groups(n, 128) && sees(n, "with 128 groups", GROUP_A) &&
+	       groups(n, 129) && sees(n, "with 129 groups", GROUP_A | GROUP_B) &&
+	       control(n, UDI_NIC_PROMISC_ON, 0, 0) &&
+	       sees(n, "promiscuous", STRANGER | GROUP_A | GROUP_B) &&
+	       control(n, UDI_NIC_PROMISC_OFF, 0, 0) && groups(n, 0) &&
+	       sees(n, "without groups again", 0) &&
+	       control(n, UDI_NIC_ALLMULTI_ON, 0, 0) &&
+	       sees(n, "with all groups", GROUP_A | GROUP_B) &&
+	       control(n, UDI_NIC_ALLMULTI_OFF, 0, 0) &&
+	       sees(n, "at last", 0) &&
+	       mk_pass("%s filters groups, also after a reset", n->name);
+}
+
+static unsigned long heap_before;
+static int heap_is_back(void) { return mk_udi_heap_used() <= heap_before; }
+
+/* Off and on again, each time with a full ring that does not move. The driver
+ * has to give all control blocks back. */
+static int
+restart(struct nic *n)
+{
+	mk_u32 cmd = mk_pci_read(n->pci->bdf, 4, 2);
+	netinfo_t off, on;
+	unsigned k, queued;
+
+	for (k = 0; k < 5; k++) {
+		mk_pci_write(n->pci->bdf, 4, 2, cmd & ~4U);
+		/* (the control blocks may still be on their way back) */
+		queued = send_wait(n, DATA, 9000, 300) == 0;
+		while (queued && queued < 100 && send(n, DATA, 9000, 300) == 0)
+			queued++;
+		(void)mk_udi_poll();
+		if (netctl_enable(n->unit, 0) != UDI_OK ||
+		    netctl_info(n->unit, &off, 0) != UDI_OK)
+			return mk_fail("%s: disable %u did not finish", n->name, k);
+		mk_pci_write(n->pci->bdf, 4, 2, cmd);
+		if (queued < 8 || off.active)
+			return mk_fail("%s: %u frames queued, active %u", n->name, queued,
+				       off.active);
+		if (!ask("stopped %s", n->name) ||
+		    !control(n, k & 1 ? UDI_NIC_PROMISC_OFF : UDI_NIC_PROMISC_ON, 0, 0))
+			return 0;
+		if (netctl_enable(n->unit, 1) != UDI_OK || !mk_wait(link_is_up, MS))
+			return mk_fail("%s: enable %u did not finish", n->name, k);
+		if (!sees(n, "after a restart", k & 1 ? 0 : STRANGER | GROUP_A | GROUP_B))
+			return 0;
+		mk_udi_run(100);
+		if (k == 1)
+			heap_before = mk_udi_heap_used();
+		else if (k == 3 && !mk_wait(heap_is_back, 1000))
+			return mk_fail("%s restarts: heap %lu -> %lu", n->name, heap_before,
+				       mk_udi_heap_used());
+	}
+	if (netctl_info(n->unit, &on, 0) != UDI_OK || !on.active || !on.link || on.mbps != 1000)
+		return mk_fail("%s: active %u, link %u, %u Mb/s", n->name, on.active, on.link,
+			       on.mbps);
+	return control(n, UDI_NIC_PROMISC_OFF, 0, 0) && ask("silent %s", n->name) &&
+	       send_batch(n, 9100, 100, MIN, 397) && sees(n, "after the restarts", 0) &&
+	       mk_pass("%s restarts 5 times with a full ring", n->name);
+}
+
 static int
 exchange(struct nic *n)
 {
@@ -421,6 +553,25 @@ together(unsigned count, mk_u32 seed)
 	return mk_pass("%d NIC(s) on one interrupt line exchange %u frames each", units, count);
 }
 
+/* Only one NIC works at a time. The line's interrupts are its own then. */
+static int
+in_turn(void)
+{
+	mk_u64 irqs;
+	int i, j;
+
+	for (i = 0; i < NICS; i++) {
+		irqs = mk_irq_count(nics[i].pci->irq);
+		if (!exchange(&nics[i]))
+			return 0;
+		irqs = mk_irq_count(nics[i].pci->irq) - irqs;
+		for (j = 0; j < NICS; j++)
+			if (j != i)
+				nics[j].others += irqs;
+	}
+	return 1;
+}
+
 /* Take them away one by one. The others share the line and keep working. */
 static int
 one_by_one(void)
@@ -429,6 +580,10 @@ one_by_one(void)
 	mk_u8 mac[6];
 
 	for (left = NICS - 1; left >= 0; left--) {
+		/* for run.sh: the driver's own count follows */
+		i = NICS - 1 - left;
+		mk_printf("line: %lu interrupts, %lu not for %s\n",
+			  mk_irq_count(nics[i].pci->irq), nics[i].others, nics[i].name);
 		if (!mk_unbind("udi_em", MS) || mk_bound("udi_em") != left)
 			return mk_fail("unbind: %d of %d NICs left", mk_bound("udi_em"), left);
 		for (i = 0; i < NICS; i++)
@@ -462,17 +617,27 @@ test(void)
 		else if (ask("stopped 82544gc") && ask("stopped 82545em") &&
 			 ask("stopped e1000e"))
 			mk_pass("NICs with a group address are refused");
+	} else if (here == NICS && same(mk_variant(), "mixed")) {
+		/* The first and the last one have a group address. */
+		if (mk_bound("udi_em") != 1 || mk_nic_count() != 1)
+			mk_fail("%d NICs bound", mk_bound("udi_em"));
+		else
+			(void)(ask("stopped 82544gc") && ask("stopped e1000e") &&
+			       ready(&nics[1]) && exchange(&nics[1]) &&
+			       mk_unbind("udi_em", MS) && ask("stopped 82545em") &&
+			       mk_pass("one NIC works between two refused ones"));
 	} else if (here == NICS) {
 		if (nics[0].pci->irq != nics[1].pci->irq || nics[0].pci->irq != nics[2].pci->irq)
 			mk_fail("the NICs do not share an interrupt line");
 		else
 			(void)(ready(&nics[0]) && ready(&nics[1]) && ready(&nics[2]) &&
-			       together(200, 7000) && one_by_one());
+			       in_turn() && together(200, 7000) && one_by_one());
 	} else if (here == 1 && same(mk_variant(), "corrupt")) {
 		(void)(ready(n) && take(n));
 	} else if (here == 1) {
 		(void)(ready(n) && transmit(n) && take(n) && overrun(n) && filter(n) &&
-		       exchange(n) && no_interrupt(n) && unplug(n) && stall(n) && unbind(n));
+		       modes(n) && exchange(n) && no_interrupt(n) && unplug(n) && stall(n) &&
+		       restart(n) && unbind(n));
 	} else
 		mk_fail("%d of the NICs found", here);
 }
