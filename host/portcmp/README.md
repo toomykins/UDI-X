@@ -1,0 +1,116 @@
+# portcmp: compare a ported driver with its original
+
+`portcmp` compiles a driver of another system, unmodified, against a small shim
+of that system's kernel. It runs our UDI port of it in the
+[qtest host](../qtest/README.md). Both get the same scripted device. Both write
+a log of what they do to the device and what they tell their user. A difference
+between the logs is a mistake in the port, a difference that is meant, or a
+mistake in this tool.
+
+    python3 -B host/portcmp/portcmp.py udi_ure               everything
+    python3 -B host/portcmp/portcmp.py udi_ure --only "5c10 2 life"
+                                                             some scenarios
+    python3 -B host/portcmp/portcmp.py udi_ure --mutants     can it find mistakes?
+    make check-portcmp                                       all ports
+
+You need gcc with its sanitizers, gcov, binutils and Python 3 on x86-64 Linux.
+No device and no QEMU. `-j N` limits the runs at a time, 4 by default.
+
+**The originals are not in this tree.** `tests/portcmp/NAME/port.py` has their
+address, revision and SHA-256. They are looked for in `../portcmp-originals`
+beside the tree, or in `$PORTCMP_ORIGINALS`. `--fetch` downloads them. Without
+them the comparison is skipped with exit status 77. An original under the GPL
+stays outside this tree, and so does everything that is linked with it.
+
+## What a result means
+
+| Label | Meaning |
+|---|---|
+| ported | written from the original, not compared |
+| matches the original | this comparison finds no difference that is not listed |
+| matches a hardware recording | the same, against accesses recorded on a device |
+| runs on hardware | the port itself ran on the device |
+
+The first two do not say that a driver works. Both drivers can be wrong in the
+same way, and the scripted device does only what its description says. What was
+not run was not compared: the end of a run lists the lines of the original that
+no scenario reached.
+
+## What is compared
+
+For each operation of the script, in this order of the log:
+
+- every write to the device, its width, value and place in the order
+- every read, by its address. Its value comes from the script, and is compared
+  where it ends a poll
+- waits: the port waits at least as long as the original, also in a poll that
+  gives up
+- the bytes of each transfer to the device, aborts and CLEAR_HALT
+- frames, link state, addresses and error counters that the user gets to see
+- at the end, every register that was written
+
+Also every `#define` of the register header and the table of device IDs.
+
+Repeated reads of one register are one poll, whatever their number. The time at
+which something happens is not compared, only the waits.
+
+## Differences that are meant
+
+`INTENDED` in `port.py` lists them. Each has a `name`, a reason (`why`),
+optionally the scenario and operation (`where`), and patterns for a run of log
+lines of the `original`, the `ported` driver, or both.
+
+- Both patterns: both must be there, or it is a difference.
+- One pattern: what it matches is left out on that side.
+- `to`: compare this instead of what matched.
+
+An entry that applies nowhere is an error, so the list cannot go stale. Keep the
+patterns narrow. Each one hides something.
+
+## Scripts
+
+`nic.py` writes the scripts, the same for every network driver: bind, link
+changes, receive filter, sending and receiving, stop and start, unbind, unplug,
+failed transfers and registers that are late or never ready. The port says for
+which chips and speeds. All unknown registers have values from a seed, so a
+write that loses bits shows. Seed 0 is all zeros.
+
+To look at one, see `build/portcmp/NAME/runs/original/SCENARIO/script` and the
+`log` beside it. `device.h` and `usb.h` describe the lines.
+
+## Add a port
+
+    tests/portcmp/NAME/
+        port.py         the original, the chips, the device, what is meant
+        original.c      which of the shim's hooks the original uses
+        ported.c        includes the port, and says where in its tables it is
+        registers.c     turns a transfer into a register access
+
+[`udi_ure`](../../tests/portcmp/udi_ure/port.py) is the example. Then:
+
+1. Run it with an empty `INTENDED`. Look at each difference and at both source
+   lines. Correct the port, or add an entry with the reason.
+2. Look at the lines that did not run. Add a scenario, or name the function in
+   `NOT_PORTED`.
+3. Fill `MUTANTS` with mistakes that are typical for this driver and run
+   `--mutants`. It first compares an unchanged copy, which must not differ.
+
+What there is and what a port may need besides:
+
+| Part | Now | For others |
+|---|---|---|
+| `device.c`, `portcmp.py` | log, registers, script, comparison | nothing |
+| `usb.c`, `bus_usb.py`, `udi/usbdev.c` | USB | PCI: registers, interrupts and DMA memory |
+| `openbsd/` | what USB network drivers of OpenBSD use | more of its kernel, or another system |
+| `nic.py`, `*/nic.c` | network | disks, sound and others: operations and scenarios |
+
+The replay of recordings (usbmon, mmiotrace) is not written.
+
+## Limits
+
+- One thread. Races between interrupts and other work are not found, and
+  neither are missing locks.
+- The original runs as a 64-bit little-endian process, like the port.
+- A wait in front of something that `INTENDED` leaves out is not compared.
+- The PHYs of `udi_ure` have the IDs that OpenBSD's drivers look for. They are
+  not read from a device.

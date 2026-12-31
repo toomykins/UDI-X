@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# The parent of a USB driver on the scripted device: it stands for the USB bus
+# driver and has one child, one interface.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/UDI-X
+message 3 Scripted USB device
+supplier 1
+contact 2
+name 3
+shortname usbdev
+release 1 0.1
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_usbdi 0x091
+meta 1 udi_usbdi
+meta 2 udi_bridge
+child_bind_ops 1 0 1
+parent_bind_ops 2 0 2 1
+message 101 Scripted USB device
+device 101 2 bus_type string platform compatible string portcmp,usb
+module usbdev
+region 0
+source_files usbdev.c

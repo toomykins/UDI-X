@@ -1,0 +1,28 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/* Copyright (c) 2026 the UDI-X port authors. */
+
+/* The USB side of the scripted device. Each program calls it from what it has in
+ * place of a USB stack. A transfer takes no time. */
+#ifndef PC_USB_H
+#define PC_USB_H
+#include "device.h"
+
+enum pc_usb_result { PC_USB_OK, PC_USB_STALL, PC_USB_TIMEOUT, PC_USB_ERROR, PC_USB_GONE };
+
+extern int pc_usb_speed;		/* 0 low, 1 full, 2 high, 3 super */
+extern int pc_usb_gone;			/* unplugged */
+extern uint8_t pc_usb_device[18], pc_usb_config[512];
+extern unsigned pc_usb_config_size;
+
+int pc_usb_control(const uint8_t setup[8], uint8_t *data, unsigned *actual);
+int pc_usb_out(unsigned endpoint, const uint8_t *data, unsigned size);
+/* For an IN transfer of so many bytes that waits: 0 if nothing has come yet. */
+int pc_usb_in(unsigned endpoint, uint8_t *data, unsigned size, unsigned *actual, int *result);
+void pc_usb_clear_halt(unsigned endpoint);
+
+/* The driver's description. How a vendor request reaches registers: returns 0 if
+ * this request is none, and it is logged as it is. enabled: see pc_write. */
+struct pc_usb_register { int space, quiet; uint32_t address; uint64_t enabled; };
+int pc_usb_decode(const uint8_t setup[8], const uint8_t *data, struct pc_usb_register *r);
+
+#endif

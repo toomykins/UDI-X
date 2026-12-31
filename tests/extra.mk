@@ -46,3 +46,14 @@ fwfb-usb:
 
 check-fwfb-usb: fwfb-usb
 	FWFB_IMAGE=$(CURDIR)/$(fwfb_usb) MK_ONLY=fwfb sh host/minikernel/run-qemu.sh fwfb.usb
+
+# host/portcmp/README.md. Compares ports with their originals, which are not in
+# this tree: status 77 says that they are not there.
+.PHONY: check-portcmp check-portcmp-mutants
+check-portcmp:
+	@for port in $(notdir $(patsubst %/port.py,%,$(wildcard tests/portcmp/*/port.py))); do \
+		python3 -B host/portcmp/portcmp.py $$port || [ $$? = 77 ] || exit 1; done
+
+check-portcmp-mutants:
+	@for port in $(notdir $(patsubst %/port.py,%,$(wildcard tests/portcmp/*/port.py))); do \
+		python3 -B host/portcmp/portcmp.py $$port --mutants || [ $$? = 77 ] || exit 1; done
