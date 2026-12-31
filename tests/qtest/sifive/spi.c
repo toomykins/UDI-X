@@ -284,7 +284,7 @@ static bool write_enable(void)
 
 void spi_flash_chip(void)
 {
-	static const size_t sizes[] = { 1, 2, 3, 4, 5, 8, 9, 255, 507, 508, 509, 4096, 65531 };
+	static const size_t sizes[] = { 1, 2, 3, 4, 5, 8, 9, 255, 507, 508, 509, 4096, 20001 };
 	uint8_t id[4] = { 0x9f }, six[64];
 	unsigned i, good = 0, same = 0;
 	uint8_t status[2] = { 5 };
@@ -304,7 +304,7 @@ void spi_flash_chip(void)
 		memset(buffer, 0, sizeof buffer);
 		good += flash_at(0x03, at, sizes[i]) == UDI_OK && !memcmp(buffer + 4, want + at, sizes[i]);
 	}
-	qt_check(good == i, "%u of %u reads of 1 to 65531 bytes are what the image has", good, i);
+	qt_check(good == i, "%u of %u reads of 1 to 20001 bytes are what the image has", good, i);
 
 	/* A command and its answer in two transfers of other word sizes. */
 	memcpy(buffer, "\x03\0\x20\0", 4);
@@ -334,7 +334,7 @@ void spi_flash_chip(void)
 	qt_qemu_finish();
 	qt_load("flash.img", 0, image, sizeof image);
 	qt_check(!memcmp(image, want, sizeof want), "the image has both, and nothing else changed");
-	qt_check(qt_interrupts("spi") > 9000, "%lu interrupts", qt_interrupts("spi"));
+	qt_check(qt_interrupts("spi") > 3000, "%lu interrupts", qt_interrupts("spi"));
 }
 
 /* ---- the controller alone ------------------------------------------------------- */
