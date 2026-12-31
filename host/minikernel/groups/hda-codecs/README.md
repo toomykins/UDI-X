@@ -37,8 +37,9 @@ Three boots have eleven checks in the guest:
   playback buffer on a capture stream and STOP before START are refused.
 * 43 periods at 48 kHz and 40 at 44.1 kHz arrive complete and in order, with
   at least one interrupt per period, in the expected time.
-* Capture stops in mid-period and goes on, three times. Only the dropped rest
-  of the period and the codec's buffer may be missing.
+* Capture stops in mid-period and goes on, three times, and once between two
+  periods. Only the dropped rest of the period and the codec's buffer may be
+  missing, and the next buffer is marked.
 * Without buffers, capture drops whole periods, counts them, posts an event
   and marks the gap.
 * 40 periods play while capture runs, without a gap in either.

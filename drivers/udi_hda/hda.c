@@ -3763,7 +3763,8 @@ stream_advance(hda_rdata_t *rd, hda_stream_t *st)
  * controllers may go on where they were.  So START always sets up the
  * descriptor anew, and begins at the next period: this one ends here.  Its
  * buffer goes back with the frames that were played.  For capture the
- * frames are dropped and the slot is used again.
+ * frames are dropped and the slot is used again.  Even if there are none,
+ * what the codec hears until the next START is lost, so the slot is marked.
  */
 static void
 stream_halt(hda_rdata_t *rd, hda_stream_t *st)
@@ -3778,7 +3779,7 @@ stream_halt(hda_rdata_t *rd, hda_stream_t *st)
 	st->halted = TRUE;
 	pos_add(st, in);
 	if (st->dir != UDI_X_AUDIO_DIR_PLAYBACK) {
-		if (in > 0)
+		if (st->pos_hi != 0 || st->pos_lo != 0)
 			st->slot_state[st->done_slot] = SL_GAP;
 		return;
 	}

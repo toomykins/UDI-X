@@ -24,8 +24,8 @@ No QEMU code was copied.
 * Streams are stereo S16 at 44.1 or 48 kHz with one DMA page per period.
 * STOP ends the current period. A playback buffer that was partly played comes
   back with `UDI_OK` and the number of frames played. Capture drops the
-  partial period and sets `UDI_X_AUDIO_DF_DISCONT` on the next buffer. START
-  goes on with the next period. The position counts the partial period.
+  partial period and sets `UDI_X_AUDIO_DF_DISCONT` on the next one that it
+  records. START goes on with the next period. The position counts the partial period.
 * The interrupt list repeats until `INTSTS` is 0, four times at most.
 
 Open question: `udi_x_audio` says that queued data stays queued at STOP. It

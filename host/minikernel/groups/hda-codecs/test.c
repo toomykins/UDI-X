@@ -374,8 +374,9 @@ record(const char *name, unsigned rate, unsigned periods)
 		       periods * PERIOD, irqs, ms);
 }
 
-/* Stop in the middle of a period and go on, three times. Only the interrupted
- * period and what the codec had buffered may be missing. */
+/* Stop in the middle of a period and go on, three times, then once right behind
+ * the end of a period. Only the interrupted period and what the codec had
+ * buffered may be missing, and there is a gap even if no period was cut. */
 static int
 capture_pause(void)
 {
@@ -384,10 +385,11 @@ capture_pause(void)
 
 	if (!cap_open("capture pause", 48000, RING, DEPTH) || !cap_start())
 		return 0;
-	for (i = 0; i < 3; i++) {
+	for (i = 0; i < 4; i++) {
 		if (!cap_run(5 + i))
 			return 0;
-		mk_udi_run(7);		/* 336 frames into the next period */
+		if (i < 3)
+			mk_udi_run(7);	/* 336 frames into the next period */
 		if (!stream_op(MK_AUDIO_STOP, &cap.st))
 			return 0;
 		at = cap.st.position;
@@ -399,7 +401,7 @@ capture_pause(void)
 			return mk_fail("hda: a stopped stream returned a buffer");
 		/* The position counts the dropped frames too. */
 		part = at - dropped - cap.done * PERIOD;
-		if (part < 100 || part >= PERIOD)
+		if (i < 3 ? part < 100 || part >= PERIOD : part >= 100)
 			return mk_fail("hda: stopped at %lu after %u periods", at, cap.done);
 		dropped += part;
 		if (!stream_op(MK_AUDIO_START, &cap.st))
@@ -412,7 +414,7 @@ capture_pause(void)
 		if (ack.position < at + PERIOD || ack.position >= at + 2 * PERIOD)
 			return mk_fail("hda: position %lu, stopped at %lu", ack.position, at);
 	}
-	return cap_run(RING + 1) && cap_close() && mk_pass("hda capture stops and goes on 3 times");
+	return cap_run(RING + 1) && cap_close() && mk_pass("hda capture stops and goes on 4 times");
 }
 
 /* Leave a ring of four periods without buffers. The driver drops the oldest
