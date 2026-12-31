@@ -438,6 +438,25 @@ _udi_timer_arm_locked(_udi_timer_t *timer_info,
 				   (void *)timer_info->hb_gen, delay, FALSE);
 }
 
+/*
+ * LOCAL FIX: a region is about to be freed.  When several timers expire at
+ * once, a callback in one region can finish an unbind that destroys another
+ * one which still waits on the heartbeat's my_sched_q.  Take it off, or the
+ * heartbeat goes on through freed memory.
+ */
+void
+_udi_timer_forget_region(_udi_region_t *region)
+{
+	if (region->reg_alt_sched_link.next == NULL)
+		return;
+	_OSDEP_MUTEX_LOCK(&_udi_timer_info->lock);
+	if (region->reg_alt_sched_link.next != NULL) {
+		UDI_QUEUE_REMOVE(&region->reg_alt_sched_link);
+		region->reg_alt_sched_link.next = NULL;
+	}
+	_OSDEP_MUTEX_UNLOCK(&_udi_timer_info->lock);
+}
+
 STATIC void
 _udi_timer_heartbeat(void *arg)
 {
@@ -546,12 +565,18 @@ _udi_timer_heartbeat(void *arg)
 	 * callback (in _udi_do_callback) we'll move the cb back to the
 	 * appropriate global timeout list (short_q/long_q).
 	 */
-	while (!UDI_QUEUE_EMPTY(&my_sched_q)) {
+	for (;;) {
+		_OSDEP_MUTEX_LOCK(&timer_info->lock);
+		if (UDI_QUEUE_EMPTY(&my_sched_q)) {
+			_OSDEP_MUTEX_UNLOCK(&timer_info->lock);
+			break;
+		}
 		elem = UDI_DEQUEUE_HEAD(&my_sched_q);
 		region = UDI_BASE_STRUCT(elem, _udi_region_t,
 					 reg_alt_sched_link);
 
 		region->reg_alt_sched_link.next = NULL;
+		_OSDEP_MUTEX_UNLOCK(&timer_info->lock);
 		_udi_run_inactive_region(region);
 	}
 

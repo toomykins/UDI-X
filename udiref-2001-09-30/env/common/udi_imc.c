@@ -414,6 +414,7 @@ _udi_do_region_destroy(_udi_region_t *region)
 	 * path then ran) was run again, and destroyed again, from there.
 	 */
 	_OSDEP_REGION_UNSCHEDULE(region);
+	_udi_timer_forget_region(region);
 
 	/*
 	 * Deallocate region data area. 

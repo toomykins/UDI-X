@@ -761,6 +761,7 @@ void _udi_dealloc_orphan(_udi_alloc_hdr_t *alloc_hdr,
 			 const char *name);
 
 void _udi_do_region_destroy(_udi_region_t *region);
+void _udi_timer_forget_region(_udi_region_t *region);
 
 _udi_alloc_hdr_t *_udi_find_alloc_in_tracker(_udi_region_t *region,
 					     void *memblk);
