@@ -1,0 +1,6 @@
+# The format is in groups/README.md.
+archs     x86_64 rv64 arm64
+variants  single corrupt
+package   udi_ufs
+category  Storage
+history   QEMU logical units, aborts and resets
