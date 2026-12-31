@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# The GPIO controller of the i.MX family since the i.MX31, a child of the
+# platform bus (meta/platform/udi_x_platform.h: register set 0, one interrupt or
+# two). A udi_gio provider with the operations in ../common/gpio/gpio_gio.h and
+# imx_gpio_gio.h.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 i.MX GPIO driver
+supplier 1
+contact 2
+name 3
+shortname imxgpio
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_gio 0x101
+
+meta 1 udi_bridge
+meta 2 udi_gio
+
+parent_bind_ops 1 0 1 1	# platform bus: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_gio provider: one child, all pins
+
+# The device trees of the i.MX25 and all later ones have this name second.
+message 101 i.MX GPIO controller with EDGE_SEL (device tree fsl,imx35-gpio)
+device 101 1 bus_type string platform compatible string fsl,imx35-gpio
+message 102 i.MX31 GPIO controller (device tree fsl,imx31-gpio)
+device 102 1 bus_type string platform compatible string fsl,imx31-gpio
+
+module udi_imx_gpio
+region 0
+
+source_files imx_gpio.c imx_gpio_gio.h ../common/gpio/gpio_gio.h
