@@ -1,12 +1,14 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /* Copyright (c) 2026 the UDI-X port authors. */
 
-/* udi_pl011 on two boards, with the test at the other end of the line. */
+/* udi_pl011 on seven boards, with the test at the other end of the line. */
 #include <string.h>
 #define UDI_X_SERIAL_VERSION 0x091
 #include <udi.h>
 #include <udi_x_serial.h>
 #include "boards/arm-virt.h"
+#include "boards/integratorcp.h"
+#include "boards/lm3s6965evb.h"
 #include "boards/raspi0.h"
 #include "mk_serial.h"
 
@@ -184,9 +186,12 @@ static void unbind(void)
 static void run(void)
 {
 	const struct mk_serial_info *info = mk_serial_info();
+	bool luminary = qt_case->board == &lm3s6965evb;
 
 	if (!qt_check(qt_bound("pl011") == 1 && mk_serial_ready(), "the driver and its client are bound"))
 		return;
+	qt_check(reg(0xfe0) == 0x11 && reg(0xfe4) == (luminary ? 0 : 0x10) && reg(0xfe8) == (luminary ? 0x18 : 0x14),
+		 "ID registers of %s", luminary ? "a Stellaris chip" : "Arm");
 	qt_check(info->kind == UDI_X_SERIAL_KIND_UART && info->fifo == 16, "a UART with FIFOs of %u", info->fifo);
 	lines(qt_case->devices[0]->attrs[0].value);
 	data();
@@ -194,7 +199,38 @@ static void run(void)
 	unbind();
 }
 
+#define PL011(id, address, line, clock) { .name = id, .compatible = { "arm,pl011", "arm,primecell" }, \
+	.regs = { { .base = address, .size = 0x1000, .widths = 7 } }, .irqs = { QT_LINE(line) }, \
+	.attrs = { QT_U32("plat_clock_frequency", clock) } }
+static const struct qt_device integrator_uart0 = PL011("uart0", 0x16000000, 1, 14745600);
+/* The Luminary variant, with other ID registers */
+static const struct qt_device lm3s_uart0 = PL011("uart0", 0x4000c000, 5, 50000000);
+static const struct qt_device versatile_uart0 = PL011("uart0", 0x101f1000, 12, 24000000);
+static const struct qt_device vexpress_uart0 = PL011("uart0", 0x10009000, 5, 24000000);
+static const struct qt_device versal_uart0 = PL011("uart0", 0xff000000, 18, 100000000);
+
+static const struct qt_board versatilepb = {
+	.name = "versatilepb", .qemu = "arm", .machine = "versatilepb", .args = QT_LIST("-audio", "none"),
+	.intercept = { .path = "/machine/unattached/device[2]" },	/* the primary PL190 */
+};
+static const struct qt_board vexpress_a9 = {
+	.name = "vexpress-a9", .qemu = "arm", .machine = "vexpress-a9", .args = QT_LIST("-audio", "none"),
+	.intercept = { .path = "/machine/unattached/device[1]/gic" },
+};
+static const struct qt_board versal = {
+	.name = "versal", .qemu = "aarch64", .machine = "xlnx-versal-virt",
+	.intercept = { .path = "/machine/xlnx-versal/apu-gic" },
+};
+
+#define CASE(id, on, device) { .name = id, .board = &on, .devices = QT_DEVICES(&device), .links = { "line" }, \
+	.args = QT_LIST("-chardev", "socket,id=line,fd={link:line}", "-serial", "chardev:line"), .run = run }
+
 const struct qt_case qt_cases[] = {
+	CASE("integratorcp", integratorcp, integrator_uart0),
+	CASE("lm3s6965evb", lm3s6965evb, lm3s_uart0),
+	CASE("versatilepb", versatilepb, versatile_uart0),
+	CASE("vexpress-a9", vexpress_a9, vexpress_uart0),
+	CASE("versal", versal, versal_uart0),
 	{ .name = "virt", .board = &arm_virt, .devices = QT_DEVICES(&arm_virt_uart), .links = { "line" },
 	  .args = QT_LIST("-chardev", "socket,id=line,fd={link:line}", "-serial", "chardev:line"), .run = run },
 	{ .name = "raspi0", .board = &raspi0, .devices = QT_DEVICES(&raspi0_uart0), .links = { "line" },

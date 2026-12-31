@@ -54,4 +54,10 @@ queue inside one region call (better on real hardware too).
 `make check-qtest GROUP=pl011` runs this driver against the model of QEMU 8.2.2.
 In the full source, `tests/qtest/pl011/README.md` lists the checks and what the model
 leaves out. `make check-plat-pl011-arm64` runs it in a
-[guest](../../host/minikernel/groups/plat-pl011/README.md) on the `virt` board.
+[guest](../../host/minikernel/groups/plat-pl011/README.md) on the `virt` board, and the
+group [`plat-pl011-secure`](../../host/minikernel/groups/plat-pl011-secure/README.md)
+runs two of them at once.
+
+The Luminary (Stellaris) variant has PeriphID 0x01180011, found by reading the
+registers of QEMU's `lm3s6965evb`, and FIFOs of 16. The driver takes it as a
+PL011 and logs its revision as r1p1. It has no modem lines.

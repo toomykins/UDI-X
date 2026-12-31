@@ -2182,7 +2182,10 @@ bind_id_done(p_rdata_t *rd)
 		 * 32-entry FIFOs, earlier ones 16 */
 		rev = (rd->periph_id >> 20) & 0xF;
 		rd->fifo = rev >= 3 ? 32 : 16;
-		if ((rd->periph_id & 0x000FFFFFUL) != 0x41011UL ||
+		/* The UART of the Stellaris chips has 0x01180011 and FIFOs
+		 * of 16. */
+		if (((rd->periph_id & 0x000FFFFFUL) != 0x41011UL &&
+		     rd->periph_id != 0x01180011UL) ||
 		    rd->pcell_id != 0xB105F00DUL) {
 			rd->fifo = 16;
 			plog(rd, UDI_LOG_WARNING, 202, rd->periph_id,
