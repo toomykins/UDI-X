@@ -295,6 +295,14 @@ static void uarts(void)
 			qt_log("%u Hz: %u and %u instead of %u, QEMU has %lu", want[i], a.rate, b.rate, io / d, uart_hz[0]);
 	}
 	qt_check(n == i, "SET_RATE: %u of %u rates are the best there are, and QEMU's UART has them", n, i);
+	/* A rate that was reported is not above itself, though it was rounded down. */
+	for (n = 0, d = 1; d < 64; d++) {
+		b = clk(0, UDI_X_CLK_OP_ROUND_RATE, 0, io / d);
+		a = clk(0, UDI_X_CLK_OP_SET_RATE, 0, io / d);
+		n += a.status == UDI_OK && a.rate == io / d && b.rate == a.rate && reg(UART_CLK) == (DIV(d) | 3);
+	}
+	qt_check(n == 63, "SET_RATE: %u of 63 rates that the clock can have are taken as they are", n);
+	clk(0, UDI_X_CLK_OP_SET_RATE, 0, 4000000000u);
 	forget();
 	qt_check(clk(0, UDI_X_CLK_OP_SET_RATE, 0, 4000000000u).status == UDI_OK && !written(), "the same rate again changes nothing");
 	qt_check(clk(0, UDI_X_CLK_OP_SET_RATE, 0, io / 63 - 1).status == UDI_STAT_RESOURCE_UNAVAIL &&
@@ -381,6 +389,12 @@ static void devices(void)
 			    a.status == UDI_STAT_RESOURCE_UNAVAIL;
 	}
 	qt_check(n == 59, "two dividers: %u of 59 rates are the best there are", n);
+	for (n = 0, i = 1; i < 60; i++) {
+		best = F * 30 / (i * 61);
+		a = clk(0, UDI_X_CLK_OP_SET_RATE, 0, best);
+		n += a.status == UDI_OK && a.rate == best;
+	}
+	qt_check(n == 59, "%u of 59 that they can have are taken as they are", n);
 	qt_check((reg(GEM0_CLK) & ~DIV2(63, 63)) == 1, "the other bits stay");
 
 	a = clk(0, UDI_X_CLK_OP_ENABLE, 1, 0);

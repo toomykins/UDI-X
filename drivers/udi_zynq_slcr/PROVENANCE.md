@@ -48,7 +48,7 @@ drivers told. The drafts have no such notice.
 * Nothing changes at bind.
 * The registers are unlocked for each write, and locked again if they were.
 * SET_RATE keeps the source and finds the dividers for the highest rate that is not above the
-  one asked for. It is refused while another consumer holds the clock or one with the same
+  one asked for. Rates have no fraction, so the clock may be less than 1 Hz above it. It is refused while another consumer holds the clock or one with the same
   dividers, such as the other UART's.
 * A clock stops, and a line is asserted, when its last holder lets go, detaches or is gone.
 * The rate is 0, unknown, for a clock from a pin or the programmable logic.

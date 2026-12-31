@@ -348,7 +348,9 @@ dividers_for(rdata_t *rd, const clk_t *c, udi_ubit32_t hz, udi_ubit32_t *setting
 
 	if (hz == 0 || from == 0)
 		return 0;
-	by = from / hz + (from % hz != 0);
+	/* Rates are reported without their fraction. So a clock below hz + 1 is
+	 * not above hz, or asking for a reported rate would give the next lower. */
+	by = hz >= from ? 1 : from / (hz + 1) + 1;
 	for (d1 = 1; d1 <= (c->kind == K_TWO ? DIV_MAX : 1); d1++) {
 		if (by > d1 * DIV_MAX)
 			continue;

@@ -8,9 +8,11 @@ QEMU's `xilinx-zynq_slcr`.
 * `rates`: all 48 clocks after a reset and with the registers of a ZC702, a bypassed and a
   stopped PLL, and a clock from a pin. Nothing is written meanwhile.
 * `uarts`, `uarts-aarch64`: the clocks of the UARTs, which QEMU derives from the registers. Its
-  trace gives the rate after each request: gate, eight rates, all three sources, two consumers of
+  trace gives the rate after each request: gate, eight rates, all three sources, all 63 rates that
+  the divider can make, two consumers of
   one clock and of one divider, detach, the lock, and a register that does not take its value.
-* `devices`: 59 rates with two dividers, compared with a search of all pairs. The other
+* `devices`: 59 rates with two dividers, compared with a search of all pairs, and 59 that they
+  can make. The other
   kinds of gates, the clocks that must not change, ten wrong grants and requests, four
   calls at once, and an unbind that lets go of three clocks.
 * `resets`: 40 lines, of which 4 may only be read, ten wrong numbers and operations, and
