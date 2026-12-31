@@ -152,7 +152,7 @@ typedef struct {
 	udi_ubit8_t	type, seq;	/* of cmd */
 	udi_boolean_t	held;		/* answered before it was sent, says USB */
 	udi_boolean_t	late;		/* answered during A_ASKING */
-	udi_boolean_t	lost;		/* no use to wait for an answer */
+	udi_boolean_t	lost;		/* its answer will hardly come now */
 	udi_boolean_t	owed;		/* an answer to a command given up, */
 	udi_ubit8_t	owed_seq;	/* the last such one */
 	udi_boolean_t	timing, grace;	/* timer_gcb runs; for GRACE_MS */
@@ -873,7 +873,9 @@ settle(rdata_t *rd)
 {
 	if (rd->cmd != C_WAIT || rd->owner != W_NOBODY || rd->abort == A_ASKING)
 		return;
-	if (rd->lost || rd->dead)
+	/* The reader takes no other command before this one is answered or
+	 * aborted, also if the card has gone. */
+	if (rd->dead || (rd->lost && rd->type == PC_ABORT))
 		cmd_end(rd, UDI_OK, NULL, 0);
 	else if (rd->abort == A_WANTED && !rd->out_fix)
 		abort_ask(rd);

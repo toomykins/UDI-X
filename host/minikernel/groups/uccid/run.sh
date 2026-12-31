@@ -51,6 +51,7 @@ verify() {
       count "^uccid: the reader has gone\$" 1 "unplug reports" ;;
   esac
   result 14
-  # after three timeouts and at the unbind
-  count "^uccid: the reader did not abort a command\$" 4 "refused aborts"
+  # after three timeouts, at the unbind, and see bye() in drive.py
+  case $VARIANT in uhci|ohci) aborts=5 ;; *) aborts=4 ;; esac
+  count "^uccid: the reader did not abort a command\$" $aborts "refused aborts"
 }
