@@ -464,7 +464,7 @@
 #define OP_R16		8
 
 #define VM_HDR		16	/* header: pc, (unused), poll loops, unused */
-#define VM_MAXENT	72
+#define VM_MAXENT	88	/* bring-up: 20, and 2 a port */
 #define VM_MEMSIZE	(VM_HDR + 16 * VM_MAXENT)
 #define VM_POLL_LOOPS	200	/* register reads per poll round */
 
