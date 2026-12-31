@@ -157,7 +157,7 @@ int rt_station(struct rt_boot *b, unsigned op, unsigned val,
 		queue_reg(b, 0x1014, addr[4] + addr[5]*256u);
 	} else if (op == 3) {
 		queue_reg(b, 0x1104, (flags & 1) ? 0x209 : 0x214);
-		queue_reg(b, 0x1404, (flags & 2) ? 17 : 1);
+		queue_reg(b, 0x1404, (flags & 2) ? 0x13 : 3);
 		queue_reg(b, 0x1408, val);
 	} else {
 		if (op) {

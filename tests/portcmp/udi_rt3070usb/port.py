@@ -242,8 +242,6 @@ INTENDED = [
      "key": r"frame \d+ rate", "original": "0/(9|10|11)", "ported": "0/[123]"},
     {"name": "end of a transfer", "why": "The port adds 4 bytes where the original sends an empty packet.",
      "key": r"frame \d+ (after|followed by)", "original": "[4-7] bytes|an empty packet", "ported": r"8 bytes|9 bytes|1[01] bytes|-"},
-    {"name": "answers", "why": "TO FIX. The port loses bit 1 of 1404 (the policy for block acknowledgements) when it sets the preamble.",
-     "key": "REG 1404", "original": "000000[01]3", "ported": "000000[01]1"},
     {"name": "slope of the filter", "why": "The original replaces 6 bits of RF 31 and the port 7, so an unknown bit 6 stays.",
      "key": "RF (24|31)", "where": "seed 2"},
     {"name": "burst size", "why": "The original keeps the bits 4 and 5 of 0208, which reads 0 on the AC100.",
