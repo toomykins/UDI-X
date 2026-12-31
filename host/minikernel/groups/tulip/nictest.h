@@ -34,6 +34,7 @@ extern unsigned nic_batch;
 extern unsigned nic_blocks;		/* transmit control blocks of the driver */
 extern unsigned nic_mbps;		/* what the driver reports: 100 */
 extern int nic_full;			/* 1 */
+extern int nic_shared;			/* 1: both cards have one interrupt line */
 extern unsigned nic_bar;		/* config register of the BAR in use */
 /* The wire card is stopped and asks for no interrupt; else report. */
 extern int (*nic_off)(const char *what);
@@ -45,6 +46,7 @@ extern mk_u8 out[2048], in[2048];
 int	nic_with(const mk_u8 *mac);
 int	wire_up(void);			/* for mk_wait() */
 int	send_out(int nic, unsigned len);		/* out[] */
+void	make_test(unsigned seq, unsigned len);		/* a test frame in out[] */
 int	send_test(unsigned seq, unsigned len);		/* to the host */
 unsigned receive(unsigned long ms);	/* a test frame to in[]: its length, or 0 */
 unsigned number(void);			/* of that frame */

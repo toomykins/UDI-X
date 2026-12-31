@@ -43,6 +43,7 @@ frame it receives and compares every frame it sends.
 In the `corrupt` boot the host flips one bit in one frame. The guest must
 report exactly that byte.
 
-The tests that do not depend on the card are in
+The checks of the chip are in `chiptest.c`, which [`ne2k-isa`](../ne2k-isa/README.md)
+shares. The tests that do not depend on the card are in
 [`../tulip`](../tulip/README.md), as is the note about 5000 bytes that a failed
 load leaves behind. The driver's notes list what QEMU's model cannot show.

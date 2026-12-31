@@ -14,7 +14,7 @@
 
 int user = -1, wire = -1;
 unsigned nic_batch = 32, nic_blocks, nic_mbps = 100, nic_bar;
-int nic_full = 1;
+int nic_full = 1, nic_shared = 1;
 int (*nic_off)(const char *what), (*nic_gone)(void);
 mk_u8 out[2048], in[2048];
 
@@ -45,7 +45,7 @@ send_out(int nic, unsigned len)
 	return r == 0 || mk_fail("send of %u bytes: %d", len, r);
 }
 
-static void
+void
 make_test(unsigned seq, unsigned len)
 {
 	unsigned i;
@@ -263,16 +263,22 @@ found(void)
 			       mk_bound(nic_driver), mk_bound("netmap"), user, wire);
 	if (!mk_wait(both_up, MS))
 		return mk_fail("no link: user %d, wire %d", mk_nic_link(user), mk_nic_link(wire));
-	if (user_pci->irq != wire_pci->irq)
-		return mk_fail("lines %d and %d are not shared", user_pci->irq, wire_pci->irq);
+	if ((user_pci->irq == wire_pci->irq) != nic_shared)
+		return mk_fail("lines %d and %d are %sshared", user_pci->irq, wire_pci->irq,
+			       nic_shared ? "not " : "");
 	return 1;
 }
 
 int
 binding(void)
 {
-	return found() && mk_pass("two cards with their addresses and link, sharing line %d",
-				  wire_pci->irq);
+	if (!found())
+		return 0;
+	return nic_shared ?
+	       mk_pass("two cards with their addresses and link, sharing line %d",
+		       wire_pci->irq) :
+	       mk_pass("two cards with their addresses and link, on lines %d and %d",
+		       user_pci->irq, wire_pci->irq);
 }
 
 /* Every length both ways. */

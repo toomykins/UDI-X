@@ -47,7 +47,8 @@ those paths. The driver's notes list them.
 ## Files of note
 
 `nictest.c` and `wire.py` are the two halves of the tests that do not depend
-on the card. The group [`ne2k`](../ne2k/README.md) uses them, too. `nicctl.c`
+on the card. The groups [`ne2k`](../ne2k/README.md) and
+[`ne2k-isa`](../ne2k-isa/README.md) use them, too. `nicctl.c`
 replaces the ordinary network mapper in these boots. It includes that mapper's
 source unchanged and adds control requests, statistics, interface down and up,
 and driver loading.

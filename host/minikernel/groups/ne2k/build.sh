@@ -15,4 +15,4 @@ guest "$COMMON/nicctl.c" "-I$T/mapper/common/net" -Wno-sign-compare -DNICCTL_INI
   -DNSRMAP_GIO_TX_CLIENT_IDX=4 -DNSRMAP_GIO_TX_PROV_IDX=5 -DNSRMAP_NIC_META=1 -DNSRMAP_GIO_META=2 \
   -DNSRMAP_TX_REG_IDX=1 -DNSR_LINKUP_SECS=0 -DNSR_LINKUP_NSECS=0 -DTX_TIMER_REMV=1
 guest "$COMMON/nictest.c" "-I$COMMON"
-guest test.c "-I$COMMON"
+guest "test.c chiptest.c" "-I$COMMON"
