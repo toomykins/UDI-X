@@ -1,0 +1,7 @@
+# QEMU 8.2.2 has virtio-mem on x86 and Arm only.
+archs     x86_64 arm64
+variants  nodes rebind odd dead
+targets   check-virtio
+package   udi_viomem
+category  Platform, serial and time
+history   QEMU virtio-mem plug and unplug
