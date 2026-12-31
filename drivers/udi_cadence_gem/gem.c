@@ -636,6 +636,8 @@ link_step(rdata_t *rd)
 		mdio_read(rd, PHY_ANLPAR, ST_LINK);
 		return;
 	case 2:
+		if (v == 0xFFFF)		/* the PHY did not answer */
+			break;
 		rd->partner = v;
 		if (rd->phy_1000) {
 			mdio_read(rd, PHY_GBSR, ST_LINK);
@@ -644,8 +646,10 @@ link_step(rdata_t *rd)
 		v = 0;
 		/* FALLTHROUGH */
 	default:
+		if (v == 0xFFFF)
+			break;
 		common = rd->partner;
-		speed = rd->phy_1000 && v != 0xFFFF && (v & GBSR_1000FD) ?
+		speed = rd->phy_1000 && (v & GBSR_1000FD) ?
 			NWCFG_1000 | NWCFG_FD :
 			common & AN_100FD ? NWCFG_100 | NWCFG_FD :
 			common & AN_100 ? NWCFG_100 :
@@ -1095,6 +1099,8 @@ started(rdata_t *rd)
 	next(rd, ST_IDLE);
 	rd->up = rd->fresh = TRUE;
 	rd->stall = 0;
+	/* intr_event_ind() ignores what comes before `up' is set. */
+	rd->want |= WANT_LOOK;
 	if (!rd->ok) {
 		rd->want = WANT_RESTART;	/* stop it and wait */
 		rd->hold = TRUE;
