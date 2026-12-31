@@ -2044,9 +2044,14 @@ _udi_MA_enumerate_ack(udi_enumerate_cb_t *cb,
 		}
 		_OSDEP_DEV_NODE_INIT(child_driver, new_node);
 
+		/*
+		 * LOCAL FIX: the child has its own status.  It went to that
+		 * of the parent's bind, so a bus whose last child had been
+		 * refused was taken for one that failed itself, and unloaded.
+		 */
 		_udi_MA_bind(child_driver, new_node,
 			     (_udi_generic_call_t *)_udi_MA_enumerate,
-			     context, context->status);
+			     context, &context->status2);
 		return;
 
 	case UDI_ENUMERATE_LEAF:
