@@ -20,7 +20,8 @@ struct area { struct area *next; uintptr_t end; };	/* at the start of each */
 
 static struct block *free_blocks;
 static struct area *areas;
-static size_t used, most, total, short_of;
+static size_t used, most, total;
+static size_t refused, short_of;	/* the last request without memory, and what drivers wait for */
 static int alloc_waits;
 
 size_t kit_heap_used(void) { return used; }
@@ -35,6 +36,7 @@ kit_check_memory(const char *from, void *memory, size_t size, unsigned align)
 {
 	static const char here[] = "";
 	uintptr_t start = (uintptr_t)memory, end = start + size, p;
+	size_t at;
 	const struct area *a;
 	const char *what = NULL;
 
@@ -61,14 +63,18 @@ kit_check_memory(const char *from, void *memory, size_t size, unsigned align)
 			 "  Your allocator hands out memory that is in use.",
 			 from, kit_number(size), kit_address(start), what);
 	/* All pages first, then the check: this also finds memory that is there twice. */
-	for (p = start; p < end; p += 4096)
+	for (at = 0; at < size && size - at >= sizeof p; at += 4096) {
+		p = start + at;
 		*(volatile uintptr_t *)p = p ^ 0x5A5A5A5AUL;
+	}
 	cpu_fence();
-	for (p = start; p < end; p += 4096)
+	for (at = 0; at < size && size - at >= sizeof p; at += 4096) {
+		p = start + at;
 		if (*(volatile uintptr_t *)p != (p ^ 0x5A5A5A5AUL))
 			kit_stop("%s gave %s bytes at %s, but the memory at %s does not keep what the\n"
 				 "  kit writes. Is there RAM, and is it mapped to be written to?",
 				 from, kit_number(size), kit_address(start), kit_address(p));
+	}
 }
 
 static void
@@ -215,12 +221,8 @@ osdep_mem_alloc(udi_size_t size, int flags, int sleep_ok)
 	if (memory == NULL) {
 		if (sleep_ok != UDI_NOWAIT)
 			heap_full(size);
-		if (short_of == 0)
-			kit_print(KIT_SAYS "the heap is full: a driver waits for %s bytes, %s of %s in use.\n",
-				  kit_number(size), kit_number(used), kit_number(total));
-		if (size > short_of)
-			short_of = size;
-		return NULL;			/* the environment tries again: kit_alloc_work() */
+		refused = size;
+		return NULL;
 	}
 	if (!(flags & UDI_MEM_NOZERO))
 		udi_memset(memory, 0, size);
@@ -230,7 +232,20 @@ osdep_mem_alloc(udi_size_t size, int flags, int sleep_ok)
 void osdep_mem_free(void *memory) { kit_free(memory); }
 void *kit_alloc(size_t size) { return osdep_mem_alloc(size, 0, UDI_WAITOK); }
 
-void osdep_new_alloc(void) { alloc_waits = 1; }
+/* The environment has put a driver's request into its queue, mostly because there was no
+ * memory for it. Others who were refused, as kit_net_send() can be, do not wait. */
+void
+osdep_new_alloc(void)
+{
+	alloc_waits = 1;
+	if (refused > short_of) {
+		if (short_of == 0)
+			kit_print(KIT_SAYS "the heap is full: a driver waits for %s bytes, %s of %s in use.\n",
+				  kit_number(refused), kit_number(used), kit_number(total));
+		short_of = refused;
+	}
+	refused = 0;
+}
 
 /* The environment's queue of allocations. It takes a block for each and cannot wait, so
  * look first whether there is one. */
