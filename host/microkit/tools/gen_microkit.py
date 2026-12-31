@@ -3,7 +3,7 @@
 # Copyright (c) 2026 the UDI-X port authors.
 """Turn a board file into what Microkit and the protection domains (PDs) need.
 
-    gen_microkit.py BOARD.toml OUTPUT_DIRECTORY [--irq OLD=NEW]
+    gen_microkit.py BOARD.toml OUTPUT_DIRECTORY [--wrong-irq]
 
 It writes, into the output directory:
 
@@ -17,27 +17,31 @@ The board file has these entries:
 
     board           Microkit's name of the board
     logs            physical address of RAM for the logs, LOG_SIZE for each PD
-    [[pd]]          name, priority; stack and heap in bytes; timer = true for a
+    [[pd]]          name, priority; stack, heap and dma in bytes; timer = true for a
                     channel to the PD "timer"; irq for a PD that has an interrupt
-                    but no driver
+                    but no driver. The memory for dma is contiguous and uncached.
     [[pd.device]]   a device for the PD's UDI drivers: name (node@address),
                     compatible, reg, irq (number at the interrupt controller and
                     "level" or "edge") and clock in Hz
     [[shared]]      name, size and two pds: memory that both can write, and a
-                    channel between them
+                    channel between them. pds is a list, or a table that also says
+                    by which name each program knows the memory. With writer = PD
+                    only that one can write. With channel = false there is none.
+                    The programs of the PDs in the list `sized' also get its size.
 
 Microkit's tool sets variables of a PD's program to what it needs to know:
 
     pd_log_region, pd_log_size      every PD
     pd_stack, pd_heap, and _size    if the board file has them
+    pd_dma, _size, _physical        the same, and the address that devices use
     pd_dt, pd_dt_size               with devices
     pd_ch_timer                     with timer = true
     pd_NAME_irq                     a PD with irq, NAME is the PD
-    pd_NAME, pd_NAME_channel        shared memory, NAME is the memory
+    pd_NAME, _size, _channel        shared memory, NAME is the memory
 
 The tool takes no name that a program has twice, even if one is static.
 
---irq gives the PD a wrong interrupt, to see the test fail.
+--wrong-irq gives the first device the next interrupt, to see the test fail.
 """
 
 import argparse
@@ -208,6 +212,13 @@ def generate(board, output):
                 region(f"{name}_{kind}", entry[kind])
                 domain.map(f"{name}_{kind}", entry[kind], f"pd_{kind}", f"pd_{kind}_size",
                            perms="rw")
+        if "dma" in entry:
+            whole_pages(f"{name}: dma", entry["dma"])
+            region(f"{name}_dma", entry["dma"])
+            domain.map(f"{name}_dma", entry["dma"], "pd_dma", "pd_dma_size", perms="rw",
+                       cached="false")
+            # Asking for the address also makes the region contiguous.
+            domain.lines.append(tag("setvar", symbol="pd_dma_physical", region_paddr=f"{name}_dma"))
         if "irq" in entry:
             domain.interrupt(entry["irq"], "level", setvar_id=f"pd_{name}_irq")
         for device in entry.get("device", []):
@@ -246,10 +257,15 @@ def generate(board, output):
         name, size = entry["name"], entry["size"]
         whole_pages(name, size)
         region(name, size)
-        ends = [domains[pd] for pd in entry["pds"]]
-        for domain in ends:
-            domain.map(name, size, f"pd_{name}", perms="rw")
-        connect(*((domain, {"setvar_id": f"pd_{name}_channel"}) for domain in ends))
+        pds, writer, sized = entry["pds"], entry.get("writer"), entry.get("sized", [])
+        ends = [(domains[pd], f"pd_{pds[pd] if isinstance(pds, dict) else name}") for pd in pds]
+        if len(ends) != 2 or writer not in (None, *pds):
+            raise BoardError(f"{name}: it needs two pds, and its writer must be one of them")
+        for domain, symbol in ends:
+            domain.map(name, size, symbol, f"{symbol}_size" if domain.name in sized else None,
+                       perms="rw" if writer in (None, domain.name) else "r")
+        if entry.get("channel", True):
+            connect(*((domain, {"setvar_id": f"{symbol}_channel"}) for domain, symbol in ends))
 
     text = ['<?xml version="1.0" encoding="UTF-8"?>',
             "<!-- Written by host/microkit/tools/gen_microkit.py. -->", "<system>"]
@@ -270,18 +286,12 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("board", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--irq", metavar="OLD=NEW")
+    parser.add_argument("--wrong-irq", action="store_true")
     args = parser.parse_args()
     board = tomllib.loads(args.board.read_text())
-    if args.irq:
-        old, new = map(int, args.irq.split("="))
-        found = [irq for pd in board["pd"] for device in pd.get("device", [])
-                 for irq in device.get("irq", []) if irq[0] == old]
-        if not found:
-            sys.exit(f"gen_microkit: no device has interrupt {old}")
-        for irq in found:
-            irq[0] = new
     try:
+        if args.wrong_irq:
+            next(pd["device"] for pd in board["pd"] if "device" in pd)[0]["irq"][0][0] += 1
         generate(board, args.output)
     except KeyError as missing:
         sys.exit(f"gen_microkit: {args.board}: {missing} is missing")

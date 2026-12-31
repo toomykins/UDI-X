@@ -95,10 +95,39 @@ void osdep_pio_fence(void);
 #define _OSDEP_PIO_SYNC(pio, size, op)	osdep_pio_fence()
 #define _OSDEP_PIO_SYNC_OUT(pio, size, op)	osdep_pio_fence()
 
-/* DMA: not yet. env/common ignores the status of this hook, so a driver that asks
- * for DMA must stop here and not run with addresses that no device can use. */
-#define _OSDEP_DMA_PREPARE(dma, gcb)	(osdep_assert_fail("no DMA in this host", __FILE__, __LINE__), UDI_OK)
+/* DMA: ../../../udiref-2001-09-30/env/linux-vfio/lvx_dma.c, which needs this type,
+ * and dma.c. The memory is mapped uncached, so ordering is all that is left to do. */
+struct _udi_dma_handle;
+struct _udi_alloc_marshal;
+typedef struct {
+	void *mem_blk, *bounce, *list_blk, *elems;
+	udi_size_t map_off, map_len;
+	unsigned long max_bus;
+	udi_size_t align, max_elem;
+	udi_ubit32_t max_elems;
+	udi_ubit8_t format, no_partial;
+} lvx_dma_t;
+udi_status_t lvx_dma_prepare(struct _udi_dma_handle *dma);
+void lvx_dma_release(struct _udi_dma_handle *dma);
+void *lvx_dma_mem_alloc(struct _udi_dma_handle *dma, udi_size_t size, int flags);
+void lvx_dma_mem_free(struct _udi_dma_handle *dma);
+udi_boolean_t lvx_dma_buf_map(struct _udi_dma_handle *dma, struct _udi_alloc_marshal *call, int wait);
+void lvx_dma_buf_map_discard(struct _udi_alloc_marshal *call);
+void lvx_dma_buf_unmap(struct _udi_dma_handle *dma);
+void lvx_dma_scgth_free(struct _udi_dma_handle *dma);
+#define _OSDEP_DMA_T			lvx_dma_t
+#define _OSDEP_DMA_PREPARE(dma, gcb)	lvx_dma_prepare(dma)
 #define _OSDEP_DMA_PREPARE_MIGHT_BLOCK	0
+#define _OSDEP_DMA_RELEASE(dma)		lvx_dma_release(dma)
+#define _OSDEP_DMA_MEM_ALLOC(dma, size, flags)	lvx_dma_mem_alloc((dma), (size), (flags))
+#define _OSDEP_DMA_MEM_FREE(dma)	lvx_dma_mem_free(dma)
+#define _OSDEP_DMA_BUF_MAP(dma, call, wait)	lvx_dma_buf_map((dma), (call), (wait))
+#define _OSDEP_DMA_BUF_MAP_DISCARD(call)	lvx_dma_buf_map_discard(call)
+#define _OSDEP_DMA_BUF_UNMAP(dma)	lvx_dma_buf_unmap(dma)
+#define _OSDEP_DMA_SCGTH_FREE(dma)	lvx_dma_scgth_free(dma)
+#define _OSDEP_DMA_SYNC(dma, offset, size, flags)	osdep_pio_fence()
+#define _OSDEP_DMA_SCGTH_SYNC(dma)	osdep_pio_fence()
+#define _OSDEP_DMA_MEM_BARRIER(dma)	osdep_pio_fence()
 
 /* The platform bus and interrupts */
 typedef struct { int device; } osdep_bridge_child_t;

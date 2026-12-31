@@ -67,9 +67,15 @@ UDI="-DSTATIC=static -DUDI_VERSION=0x101 -I$T/pub_include"
 cc() { P=$1 N=$2 S=$3; shift 3
   object "$P" "$N" "$S" $UDI -Wno-unused "-I$HERE/osdep" "-I$R/host/minikernel/osdep" \
     "-I$T/env/common" "$@"; }
-# driver PD NAME SOURCE [FLAGS...]: strict C90, and it sees only the public headers
-driver() { P=$1 N=$2 S=$3; shift 3
-  object "$P" "drv_$N" "$S" $UDI -std=c90 -pedantic -Wextra "-Dudi_init_info=${N}_init_info" "$@"
+# driver PD NAME "SOURCES" [FLAGS...]: strict C90, and it sees only the public headers
+driver() { P=$1 N=$2 sources=$3; shift 3
+  parts=
+  for s in $sources; do
+    object "part" "${N}_$(basename "$s" .c)" "$s" $UDI -std=c90 -pedantic -Wextra \
+      "-Dudi_init_info=${N}_init_info" "$@"
+    parts="$parts $OUT/o/part+${N}_$(basename "$s" .c).o"
+  done
+  "${CROSS}ld" -r -o "$OUT/o/$P+drv_$N.o" $parts
   "${CROSS}objcopy" -G "${N}_init_info" "$OUT/o/$P+drv_$N.o"; }
 
 # environment PD MODULE...: the environment, the platform bus, and the table of
@@ -90,6 +96,11 @@ environment() { E=$1; shift
   for s in fdt plat_dt plat_fb; do cc "$E" "$s" "$BUS/$s.c" -std=c90 -pedantic $PLATFORM; done
   cc "$E" osdep "$HERE/osdep/osdep.c" -std=c90 -pedantic -Wextra
   cc "$E" physio "$HERE/osdep/physio.c" -std=c90 -pedantic -Wextra $PLATFORM
+  VFIO=$T/env/linux-vfio
+  cc "$E" dma "$HERE/osdep/dma.c" -std=c90 -pedantic -Wextra "-I$VFIO"
+  # The Linux host's allocator, with our names for what it calls
+  cc "$E" lvx_dma "$VFIO/lvx_dma.c" -std=c90 -pedantic -Wextra -Dlvx_mem_alloc=osdep_mem_alloc \
+    -Dlvx_mem_free=osdep_mem_free -Dlvx_printf=osdep_printf -Dlvx_assert_fail=osdep_assert_fail
   cc "$E" board "$OUT/${E}_board.c" -std=c90 -pedantic
   python3 -I "$R/tools/gen_sprops.py" --target mk -o "$OUT/${E}_modules.c" \
     "$R/host/minikernel/osdep/udiprops.txt:udi_meta_info" \
@@ -97,7 +108,13 @@ environment() { E=$1; shift
   cc "$E" modules "$OUT/${E}_modules.c"
   program "$E" "$LOOP"; }
 
-case $FAULT in irq) set -- --irq 33=34 ;; *) set -- ;; esac
+# twin PD OTHER: the program of PD again, with the registers and interrupts of OTHER
+twin() {
+  for f in "$OUT/o/$1+"*.o; do cp "$f" "$OUT/o/$2+${f##*+}"; done
+  cc "$2" board "$OUT/$2_board.c" -std=c90 -pedantic
+  link "$2"; }
+
+case $FAULT in irq) set -- --wrong-irq ;; *) set -- ;; esac
 python3 -I "$HERE/tools/gen_microkit.py" "$G/board.toml" "$OUT" "$@"
 . "$G/build.sh"
 "$MICROKIT_SDK/bin/microkit" "$OUT/system.xml" --search-path "$OUT" --board "$BOARD" \

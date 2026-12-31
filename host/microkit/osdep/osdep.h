@@ -33,7 +33,8 @@ unsigned osdep_unclaimed(void);		/* those that no driver wanted */
 unsigned osdep_blocked(void);		/* waits of env/common that left the CPU */
 unsigned long osdep_heap_used(void);
 
-/* osdep.c and physio.c */
+/* osdep.c, physio.c and dma.c */
 int osdep_run_isrs(void);
+void osdep_dma_init(void);
 
 #endif

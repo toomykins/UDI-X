@@ -402,6 +402,7 @@ osdep_start(void)
 	unsigned i;
 
 	heap_init();
+	osdep_dma_init();
 	UDI_QUEUE_INIT(&run_queue);
 	_udi_alloc_init();
 	_udi_MA_init();
