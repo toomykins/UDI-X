@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# The two 8237 ISA DMA controllers of a PC/AT, and those in Intel's 82374EB
+# (ESC), which reach memory above 16 MiB. A udi_gio provider with a child for
+# each channel, see i8237_gio.h and PROVENANCE.md.
+#
+# Register sets, as I/O ports:
+#	0  0x00-0x0F  channels 0 to 3
+#	1  0x80-0x8F  page registers
+#	2  0xC0-0xDF  channels 4 to 7
+#	3  0x480-0x48F  82374 only: high page registers
+#	4  0x400-0x43F  82374 only: scatter/gather
+#
+# A PC's controllers have no PCI function. The host presents them with vendor
+# "PC" (0x5043) and the number of their PnP ID, PNP0200. The host must not let
+# other drivers use the controllers' registers.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 ISA DMA controller driver
+supplier 1
+contact 2
+name 3
+shortname udi_i8237
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_gio 0x101
+
+meta 1 udi_bridge
+meta 2 udi_gio
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_gio provider
+
+message 101 PC/AT DMA controllers
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x5043 pci_device_id ubit32 0x0200
+message 102 Intel 82374EB DMA controllers
+device 102 1 bus_type string platform compatible string intel,82374
+
+module udi_i8237
+region 0
+
+source_files i8237.c i8237_gio.h
