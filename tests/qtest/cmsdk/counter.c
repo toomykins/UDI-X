@@ -125,17 +125,28 @@ void counter_run(void)
 	n += request(SSE_COUNTER_GIO_OP_READ, 0, 0, w, 20) == UDI_STAT_NOT_UNDERSTOOD;
 	n += request(SSE_COUNTER_GIO_OP_SET_SCALE, 0, 0, NULL, 0) == UDI_STAT_NOT_UNDERSTOOD;
 	n += request(SSE_COUNTER_GIO_OP_SET_SCALE, 200 * ONE, 0, NULL, 0) == UDI_STAT_NOT_UNDERSTOOD;
+	n += request(SSE_COUNTER_GIO_OP_SET_SCALE, ONE / 321, 0, NULL, 0) == UDI_STAT_NOT_UNDERSTOOD;
 	n += request(SSE_COUNTER_GIO_OP_SET_SCALE, ONE, 1, NULL, 0) == UDI_STAT_NOT_UNDERSTOOD;
 	n += request(SSE_COUNTER_GIO_OP_SET | UDI_GIO_DIR_WRITE, 0, 0, w, 4) == UDI_STAT_NOT_SUPPORTED;
 	n += request(UDI_GIO_OP_READ, 0, 0, w, 16) == UDI_STAT_NOT_SUPPORTED;
-	qt_check(n == 7 && get(SCR) == ONE, "%u wrong requests are refused", n);
+	qt_check(n == 8 && get(SCR) == ONE, "%u wrong requests are refused", n);
 
 	qt_inject("counter", 0, CR, 0xffffffff, 2);
 	qt_check(request(SSE_COUNTER_GIO_OP_READ, 0, 0, w, 16) == UDI_STAT_HW_PROBLEM &&
 		 set_scale(ONE * 2) == UDI_STAT_HW_PROBLEM && !qt_injections_left() && get(SCR) == ONE,
 		 "requests fail when nothing answers");
+	high = count_now();
+	qt_inject("counter", 0, CR, 0xffffffff, 2);
+	n = request(SSE_COUNTER_GIO_OP_SET, 1, 2, NULL, 0) == UDI_STAT_HW_PROBLEM;
+	qt_inject("counter", 0, 0, 0, 0);
+	qt_check(n && count_now() >> 32 == high >> 32 && (get(CR) & 1), "nor is the count set then");
 	qt_inject("counter", 0, SCR, ONE, 2);
 	qt_check(set_scale(ONE * 2) == UDI_STAT_HW_PROBLEM, "and when the scale does not take");
+
+	/* The slowest rate is still one that the next bind takes for a counter. */
+	n = set_scale(ONE / 319) == UDI_OK && look().hz >= 100000;
+	qt_rescan();
+	qt_check(n && qt_bound("sse_counter") == 1 && get(SCR) == ONE / 319, "the driver binds again to its slowest counter");
 	set_scale(ONE);
 
 	/* Unbind with requests waiting. */

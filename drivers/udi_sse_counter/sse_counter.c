@@ -39,7 +39,7 @@
 
 #define ONE		0x01000000UL	/* as a scale */
 #define PROBE_US	20
-#define CLOCK_MIN	100000UL	/* two ticks in that time */
+#define RATE_MIN	100000UL	/* two ticks in that time */
 
 /* ---- PIO ------------------------------------------------------------------- */
 
@@ -129,7 +129,8 @@ static const plat_dev_kind_t kind = {
 
 /* ---- state ------------------------------------------------------------------- */
 
-enum { NOTHING, IDENT, START, MOVES, READ, SCALE_READ, SCALE_WRITE, SCALE_CHECK, SET };
+enum { NOTHING, IDENT, START, MOVES, READ, SCALE_READ, SCALE_WRITE, SCALE_CHECK,
+       SET_READ, SET };
 
 typedef struct {
 	plat_dev_t	d;		/* first: plat_dev.h */
@@ -188,7 +189,6 @@ gio_children_start(void *rdata)
 	udi_gio_xfer_cb_t *cb = rd->g.req;
 	const udi_gio_rw_params_t *params = cb->tr_params;
 	udi_size_t size = cb->data_buf != NULL ? cb->data_buf->buf_size : 0;
-	mem_t *mem = rd->d.mem;
 	udi_boolean_t right;
 
 	switch (cb->op) {
@@ -205,7 +205,7 @@ gio_children_start(void *rdata)
 			return;
 		}
 		right = size == 0 && params->offset_hi == 0 &&
-			rate(rd->d.clock, params->offset_lo) != 0;
+			rate(rd->d.clock, params->offset_lo) >= RATE_MIN;
 		break;
 	default:
 		gio_children_done(&rd->g, UDI_STAT_NOT_SUPPORTED);
@@ -217,11 +217,9 @@ gio_children_start(void *rdata)
 	}
 	if (cb->op == SSE_COUNTER_GIO_OP_READ)
 		io(rd, READ, L_READ);
-	else if (cb->op == SSE_COUNTER_GIO_OP_SET) {
-		mem->lo = params->offset_lo;
-		mem->hi = params->offset_hi;
-		io(rd, SET, L_SET);
-	} else {
+	else if (cb->op == SSE_COUNTER_GIO_OP_SET)
+		io(rd, SET_READ, L_READ);
+	else {
 		rd->new_scale = params->offset_lo;
 		io(rd, SCALE_READ, L_READ);
 	}
@@ -262,6 +260,7 @@ plat_dev_done(plat_dev_t *d, udi_status_t st, udi_ubit16_t result)
 {
 	rdata_t *rd = (rdata_t *)d;
 	mem_t *mem = d->mem;
+	const udi_gio_rw_params_t *params;
 	int was = rd->doing;
 
 	rd->doing = NOTHING;
@@ -307,6 +306,14 @@ plat_dev_done(plat_dev_t *d, udi_status_t st, udi_ubit16_t result)
 			break;
 		reply(rd);
 		return;
+	case SET_READ:
+		if (st != UDI_OK || !healthy(mem))
+			break;
+		params = rd->g.req->tr_params;
+		mem->lo = params->offset_lo;
+		mem->hi = params->offset_hi;
+		io(rd, SET, L_SET);
+		return;
 	case SET:
 		if (st != UDI_OK)
 			break;
@@ -321,7 +328,7 @@ plat_dev_done(plat_dev_t *d, udi_status_t st, udi_ubit16_t result)
 const plat_dev_kind_t *
 plat_dev_kind(plat_dev_t *d)
 {
-	if (d->clock < CLOCK_MIN) {
+	if (d->clock < RATE_MIN) {
 		udi_debug_printf("sse_counter: no usable plat_clock_frequency\n");
 		return NULL;
 	}

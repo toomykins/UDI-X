@@ -22,7 +22,7 @@ The name `arm,sse-counter` is ours. No binding was found.
 ## Behaviour
 
 - The bind starts the counter if it is off, and otherwise changes nothing. It fails if the
-  count does not move.
+  count does not move within 20 us. So no scale may bring the rate below 100 kHz.
 - Unbind leaves the counter running, because the system timers and maybe the operating
   system live by it. There is no operation to stop it.
 - A new scale needs the counter to be off for a moment. The driver turns it on again

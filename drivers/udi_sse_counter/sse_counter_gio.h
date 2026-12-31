@@ -23,7 +23,7 @@
  *
  * The request is answered by udi_gio_xfer_ack, or by udi_gio_xfer_nak with
  *   UDI_STAT_NOT_UNDERSTOOD  a wrong parameter or size, or a scale that makes a
- *                            rate below 1 Hz or of 2^32 Hz and more
+ *                            rate below 100 kHz or of 2^32 Hz and more
  *   UDI_STAT_NOT_SUPPORTED   another operation, or this counter has no scale
  *   UDI_STAT_BUSY            eight requests wait already
  *   UDI_STAT_HW_PROBLEM      the counter is off, gone, or keeps its scale
