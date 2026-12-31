@@ -495,8 +495,8 @@ unplug(void)
 	       mk_pass("uccid: reader unplugged during a command, another one plugged in");
 }
 
-/* The answer comes half a second after the unbind began, and the driver should
- * wait for it and switch the card off. drive.py looks for both. */
+/* The answer comes 0.2 s after the unbind began, and the driver should wait for
+ * it and switch the card off. drive.py looks for both. */
 static int
 unbind(void)
 {
@@ -504,12 +504,13 @@ unbind(void)
 	int i;
 
 	for (i = 0; i < 4; i++) {
-		header(b[i], 0x80, i ? PLAIN : SLOW, 700, 0);
+		header(b[i], 0x80, i ? PLAIN : SILENT, 0, 0);
 		if (!send(i, b[i], 5, ROOM, 0))
 			return mk_fail("uccid: request %d not accepted", i);
 	}
-	mk_udi_run(200);
-	if (!mk_unbind("udi_uccid", MS) || !gone())
+	mk_udi_run(100);
+	if (!mk_unbind_start("udi_uccid") || !host("late 200") || !mk_wait(mk_unbind_done, MS) ||
+	    !gone())
 		return mk_fail("uccid: the unbind did not finish");
 	for (i = 0; i < 4; i++)
 		if (!refused("request at unbind", finish(i), UDI_STAT_TERMINATED))
@@ -533,8 +534,8 @@ unbind(void)
  * sleep. The next command wakes it up, and then it answers both. So give it
  * time, and start a step over after a timeout.
  */
-static int lost;			/* timeouts in this step */
-static int restarts;
+static int lost;			/* a timeout in this step */
+static int n_timeouts;			/* in all steps */
 
 /* A command whose data is in buf, and the n bytes that it announces with 61xx.
  * With n 0 it has none. */
@@ -553,7 +554,10 @@ cac(unsigned cla, unsigned ins, unsigned p12, unsigned data, unsigned n)
 		if (st == UDI_OK && got == n + 2 && buf[n] == 0x90 && buf[n + 1] == 0)
 			return 1;
 	}
-	lost += st == UDI_STAT_TIMEOUT;
+	if (st == UDI_STAT_TIMEOUT) {
+		lost = 1;
+		n_timeouts++;
+	}
 	return lost ? 0 : mk_fail("uccid: command %02x: status %x, %lu bytes: %02x %02x ...",
 				  ins, st, got, buf[0], buf[1]);
 }
@@ -624,9 +628,9 @@ step(int (*what)(void))
 			return 1;
 		if (!lost)
 			return 0;
-		restarts++;
 		/* the command that wakes it up, and time for the old one */
-		(void)command(0x80, 0xFF, 0, 0, 0, 3000);
+		if (command(0x80, 0xFF, 0, 0, 0, 3000) == UDI_STAT_TIMEOUT)
+			n_timeouts++;
 	}
 	return mk_fail("uccid: the card lost commands five times");
 }
@@ -682,8 +686,8 @@ emulated(void)
 		return;
 	}
 	mk_pass("uccid: driver unbound");
-	mk_printf("mk: %d steps repeated for commands that QEMU lost\n", restarts);
-	(void)host("closed");
+	mk_printf("mk: %d timeouts for commands that QEMU lost\n", n_timeouts);
+	(void)host("closed %d", n_timeouts);
 }
 
 static void

@@ -177,7 +177,8 @@ class Test:
         got = [c[2] << 8 | c[3] for c in self.new_commands() if c[:2] == b"\x80\x40"]
         self.guest.require(got == [1500, *range(1, int(count))], f"commands {got}")
 
-    def late(self):
+    def late(self, delay=0):
+        time.sleep(int(delay) / 1000)
         self.card.answer_late()
 
     def unplug(self):
@@ -196,8 +197,11 @@ class Test:
 
     def bye(self):
         self.card.check()
-        check_wire(self.guest, "usb.pcap", False)
-        check_wire(self.guest, "usb2.pcap", True)
+        # Three timeouts. A removal makes the model answer the command, but it
+        # forgets that at once: only xHCI has fetched the answer by then.
+        polled = self.guest.variant in ("uhci", "ohci")
+        check_wire(self.guest, "usb.pcap", False, 4 if polled else 3)
+        check_wire(self.guest, "usb2.pcap", True, 1)
 
 
 class Emulated:
@@ -246,10 +250,13 @@ class Emulated:
         self.guest.require(done.returncode == 0, f"openssl: {done.stdout}{done.stderr}")
         self.guest.passed("openssl verifies the card's signature")
 
-    def closed(self):
+    def closed(self, timeouts):
         self.guest.require((self.nss / "cert.der").read_bytes() == self.data["certificate"],
                            "the certificate is not complete")
-        check_wire(self.guest, "usb.pcap", True)
+        waits = check_wire(self.guest, "usb.pcap", True, int(timeouts))
+        # It is QEMU's fault only if the answer was late on the wire.
+        late = sum(wait > 2.5 for wait in waits)
+        self.guest.require(late >= int(timeouts), f"{timeouts} timeouts, {late} late answers")
 
 
 # ---- what went over the wire ----
@@ -259,29 +266,36 @@ KNOWN = {POWER_ON, POWER_OFF, SLOT_STATUS, 0x6C, XFR_BLOCK}
 
 
 def packets(path):
-    """(type, transfer type, endpoint, length, setup, data) from a usbmon capture"""
+    """(time, type, transfer type, endpoint, length, setup, data) from a usbmon capture"""
     data = path.read_bytes()
     at = 24
     while at < len(data):
         size = int.from_bytes(data[at + 8:at + 12], "little")
         head = data[at + 16:at + 80]
         length = int.from_bytes(head[32:36], "little")
-        yield chr(head[8]), head[9], head[10], length, head[40:48], data[at + 80:at + 16 + size]
+        when = int.from_bytes(head[16:24], "little") + int.from_bytes(head[24:28], "little") / 1e6
+        yield (when, chr(head[8]), head[9], head[10], length, head[40:48],
+               data[at + 80:at + 16 + size])
         at += 16 + size
 
 
-def check_wire(guest, name, switched_off):
-    """Each message has the next number and an exact length."""
-    out, answers, aborts = [], set(), 0
+def check_wire(guest, name, switched_off, expected_aborts):
+    """Each message has the next number and an exact length. The result is how long
+    each answer took, in seconds."""
+    out, sent, answers, aborts = [], {}, {}, 0
     message = left = 0
-    for kind, transfer, endpoint, length, setup, data in packets(guest.run / name):
-        if transfer == 2 and setup[:2] == b"\x21\x01":      # control
-            aborts += kind == "S"
+    for when, kind, transfer, endpoint, length, setup, data in packets(guest.run / name):
+        if (transfer, kind, setup[:2]) == (2, "S", b"\x21\x01"):    # control
+            # with the number that the second half of the abort would have
+            guest.require(setup == bytes([0x21, 1, 0, (out[-1][1] + 1) & 0xFF, 0, 0, 0, 0]),
+                          f"abort request {setup.hex()} after {out[-1:]}")
+            aborts += 1
         if transfer != 3:                                   # bulk
             continue
         if endpoint & 0x80:
-            if kind == "C" and length >= 10 and data[0] in (0x80, 0x81, 0x82):
-                answers.add(data[6])
+            if (kind == "C" and length >= 10 and data[0] in (0x80, 0x81, 0x82) and
+                    data[6] in sent):
+                answers.setdefault(data[6], when - sent[data[6]])
         elif kind == "S":
             if left == 0:
                 message, size, slot, seq = struct.unpack("<BIBB", data[:7])
@@ -289,6 +303,8 @@ def check_wire(guest, name, switched_off):
                 guest.require(not out or seq == (out[-1][1] + 1) & 0xFF,
                               f"message number {seq} after {out[-1:]}")
                 out.append((message, seq))
+                answers.pop(seq, None)
+                sent[seq] = when
                 left = 10 + size
             left -= length
             guest.require(left >= 0, f"message {out[-1]} is too long")
@@ -299,8 +315,9 @@ def check_wire(guest, name, switched_off):
         guest.require(kinds[-1] == POWER_OFF and not unanswered,
                       f"last message {kinds[-1]:#x}, unanswered: {unanswered}")
         guest.passed("the driver switched the card off and waited for all answers")
-    else:
-        guest.passed(f"{len(out)} messages on the wire, {aborts} requests to abort")
+    guest.require(aborts == expected_aborts, f"{aborts} of {expected_aborts} abort requests")
+    guest.passed(f"{len(out)} messages on the wire, {aborts} requests to abort")
+    return answers.values()
 
 
 # Seconds for the next request. The boot alone takes 20 on a very busy host.
