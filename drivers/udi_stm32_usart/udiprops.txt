@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# STM32 USART and UART of the F1, F2 and F4 families: a child of the platform
+# bus (meta/platform/udi_x_platform.h: register set 0, interrupt 0 and
+# plat_clock_frequency) and a udi_x_serial provider.
+#
+# The later st,stm32f7-uart and st,stm32h7-uart have other registers and are
+# not matched.
+#
+# Messages 200-299 are the driver's log strings. Every argument is a
+# udi_ubit32_t.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 STM32 USART
+supplier 1
+contact 2
+name 3
+shortname stm32usart
+release 4 0.1
+message 4 0.1
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_serial 0x091
+meta 1 udi_bridge
+meta 2 udi_x_serial
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_serial provider: one child
+message 101 STM32F1/F2/F4 USART (device tree st,stm32-uart)
+device 101 1 bus_type string platform compatible string st,stm32-uart
+message 200 stm32usart: clock %u Hz, RTS/CTS %u
+message 201 stm32usart: no USART answers (SR 0x%08X, BRR read back 0x%X)
+message 202 stm32usart: register window of %u bytes is too small (%u needed)
+message 203 stm32usart: a clock of %u Hz (plat_clock_frequency) cannot give 9600 baud
+message 204 stm32usart: register access width %u is not supported
+message 205 stm32usart: %u baud asked, divisor %u gives %u
+message 206 stm32usart: the registers read as all ones or fail; the device has gone away
+message 207 stm32usart: interrupt attach failed (status %u); polling every %u ms
+module udi_stm32_usart
+region 0
+source_files stm32_usart.c
