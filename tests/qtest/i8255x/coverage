@@ -1,0 +1,3 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    pc sun4u g3beige
+package   udi_i8255x

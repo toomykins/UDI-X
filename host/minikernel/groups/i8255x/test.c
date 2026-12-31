@@ -245,6 +245,8 @@ filter(const char *what, unsigned want)
 			if (f[14] == mk_pattern(seed + k, 0) && f[15] == mk_pattern(seed + k, 1) &&
 			    f[16] == mk_pattern(seed + k, 2))
 				break;
+		if (k == 7)
+			return mk_fail("filter, %s: a frame that was not sent", what);
 		got |= 1U << k;
 	} while (k != 6);
 	got &= 0x3F;
@@ -323,14 +325,15 @@ static int
 overflow(void)
 {
 	nicctl_info_t a, b;
-	unsigned k, seen;
+	unsigned k, i, seen;
 
 	if (!nicctl_info(0, &a) || !mk_host("flood 2000 100 1000", 0, 0))
 		return 0;
 	mk_udi_run(1500);			/* two dumps of the counters */
 	for (k = 0; got_frame(); k++) {
-		if (got_length != 1000 || f[14] != mk_pattern(2000 + k, 0) ||
-		    f[999] != mk_pattern(2000 + k, 985))
+		for (i = HDR; i < 1000 && f[i] == mk_pattern(2000 + k, i - HDR); i++)
+			;
+		if (got_length != 1000 || i != 1000)
 			return mk_fail("overflow: frame %u is not the next one", k);
 		mk_udi_run(5);
 	}
