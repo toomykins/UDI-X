@@ -1,14 +1,14 @@
 # UDI-X driver coverage
 
-This tree has **190 driver packages** and 16 additional property files.
-The public suite runs code from **181 packages**. The scope ranges from
+This tree has **192 driver packages** and 16 additional property files.
+The public suite runs code from **183 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
 | Public suite | Packages |
 |---|---:|
 | QEMU on three architectures | 62 |
-| QEMU on x86-64 only | 18 |
+| QEMU on x86-64 only | 20 |
 | QEMU on other architectures | 9 |
 | QEMU device model without a guest CPU (qtest) | 82 |
 | Guest software fixture on three architectures | 1 |
@@ -33,7 +33,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  117 packages. QEMU means an emulated device. Model means a synthetic
+  119 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -186,6 +186,8 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_gma950`](drivers/udi_gma950/udiprops.txt) · [notes](drivers/udi_gma950/PROVENANCE.md)<br>Intel GMA 950 display (945G/GM/GSE) | **Compile only** | Model display modes | 901 internal display | `udi_x_display` |
 | [`udi_hda`](drivers/udi_hda/udiprops.txt) · [notes](drivers/udi_hda/PROVENANCE.md)<br>Intel High Definition Audio driver | **QEMU × 3** | QEMU ICH6 duplex and ICH9 output | — | `udi_x_audio` |
 | [`udi_i8042`](drivers/udi_i8042/udiprops.txt) · [notes](drivers/udi_i8042/PROVENANCE.md)<br>PC keyboard controller with PS/2 keyboard and mouse | **QEMU x86-64** | Model PS/2 input | 901 keyboard | `udi_x_input` |
+| [`udi_opl2`](drivers/udi_opl2/udiprops.txt) · [notes](drivers/udi_opl2/PROVENANCE.md)<br>Yamaha YM3812 (OPL2) driver | **QEMU x86-64** | QEMU notes in a WAV file | — | — |
+| [`udi_pcspk`](drivers/udi_pcspk/udiprops.txt) · [notes](drivers/udi_pcspk/PROVENANCE.md)<br>PC speaker driver | **QEMU x86-64** | QEMU tones in a WAV file | — | — |
 | [`udi_pl050`](drivers/udi_pl050/udiprops.txt) · [notes](drivers/udi_pl050/PROVENANCE.md)<br>ARM PrimeCell PS/2 port (PL050) with keyboard or mouse | **QEMU qtest** | — | — | `udi_x_input` |
 | [`udi_pl11x`](drivers/udi_pl11x/udiprops.txt) · [notes](drivers/udi_pl11x/PROVENANCE.md)<br>Arm PrimeCell colour LCD controller (PL110, PL111) | **QEMU qtest** | — | — | `udi_x_display` |
 | [`udi_qxl`](drivers/udi_qxl/udiprops.txt) · [notes](drivers/udi_qxl/PROVENANCE.md)<br>QXL paravirtual display driver | **QEMU x86-64** | QEMU display modes | — | `udi_x_display` |
@@ -316,6 +318,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`ac97`](host/minikernel/groups/ac97/README.md) | x86-64, RV64, AArch64 | `udi_ac97` |
 | [`acpi-erst`](host/minikernel/groups/acpi-erst/README.md) | x86-64, RV64, AArch64 | `udi_erst` |
 | [`acpi-erst-busy`](host/minikernel/groups/acpi-erst-busy/README.md) | x86-64, RV64, AArch64 | `udi_erst` |
+| [`adlib`](host/minikernel/groups/adlib/README.md) | x86-64 | `udi_opl2` |
 | [`ahci-cf`](host/minikernel/groups/ahci-cf/README.md) | x86-64, RV64, AArch64 | `udi_ahci` |
 | [`applesmc`](host/minikernel/groups/applesmc/README.md) | x86-64 | `udi_applesmc` |
 | [`ata-pci`](host/minikernel/groups/ata-pci/README.md) | x86-64 | `udi_ata` |
@@ -356,6 +359,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`parport`](host/minikernel/groups/parport/README.md) | x86-64 | `udi_parport` |
 | [`pc-testdev`](host/minikernel/groups/pc-testdev/README.md) | x86-64 | `udi_qtestdev` |
 | [`pcnet`](host/minikernel/groups/pcnet/README.md) | x86-64, RV64, AArch64 | `udi_pcnet` |
+| [`pcspk`](host/minikernel/groups/pcspk/README.md) | x86-64 | `udi_pcspk` |
 | [`pl031`](host/minikernel/groups/pl031/README.md) | AArch64 | `udi_pl031` |
 | [`pl061`](host/minikernel/groups/pl061/README.md) | AArch64 | `udi_pl061` |
 | [`plat-ns16550`](host/minikernel/groups/plat-ns16550/README.md) | RV64 | `udi_uart16550` |
