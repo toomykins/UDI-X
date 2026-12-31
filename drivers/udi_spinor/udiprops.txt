@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# Serial NOR flash and two EEPROMs on an SPI controller: a client of
+# ../common/spi/spi_gio.h and spi_flash_gio.h that offers one udi_x_blk
+# (0.91 draft) block device.
+# See PROVENANCE.md.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 SPI NOR flash (udi_x_blk provider)
+supplier 1
+contact 2
+name 3
+shortname spinor
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_gio 0x101
+requires udi_x_blk 0x091
+
+meta 1 udi_gio
+meta 2 udi_x_blk
+
+parent_bind_ops 1 0 1 1	# udi_gio client: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_blk provider: one child
+
+message 101 SPI NOR flash
+message 102 Atmel AT25128 SPI EEPROM
+message 103 Atmel AT25256 SPI EEPROM
+device 101 1 gio_type string spi compatible string jedec,spi-nor
+device 102 1 gio_type string spi compatible string atmel,at25128
+device 103 1 gio_type string spi compatible string atmel,at25256
+
+module spinor
+region 0
+
+source_files spinor.c chips.c spinor.h ../common/spi/spi_gio.h ../common/spi/spi_flash_gio.h
