@@ -316,10 +316,14 @@ udi_pio_trans_t	ne2k_pio_irqack[] = {
 	PIO_IN_RI1(R1, NE2K_REG_CNTR0),
 	PIO_IN_RI1(R1, NE2K_REG_CNTR1),
 	PIO_IN_RI1(R1, NE2K_REG_CNTR2),
-	{UDI_PIO_CSKIP|UDI_PIO_R6, UDI_PIO_1BYTE, UDI_PIO_NZ},
-	{UDI_PIO_END, UDI_PIO_2BYTE, UDI_PIO_R0},
-	// - From label 2: IMR = 0 until label 0 comes
+	// - IMR = 0. From label 2 it stays so until label 0 comes
 	PIO_MOV_RI1(R1, 0),
+	PIO_OUT_RI1(R1, NE2K_REG_IMR),
+	{UDI_PIO_CSKIP|UDI_PIO_R6, UDI_PIO_1BYTE, UDI_PIO_Z},
+	{UDI_PIO_END, UDI_PIO_2BYTE, UDI_PIO_R0},
+	// - [UDI port fix 21] ISA interrupts are edges. A reason that came since
+	// ISR was read kept the line active. Now it goes low and rises again.
+	PIO_MOV_RI1(R1, NE2K_IRQS),
 	PIO_OUT_RI1(R1, NE2K_REG_IMR),
 	{UDI_PIO_END, UDI_PIO_2BYTE, UDI_PIO_R0},
 	// 2: This takes the last event CB
