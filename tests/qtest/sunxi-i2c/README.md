@@ -16,10 +16,10 @@ and `bpim2u` one of the A31's kind (`allwinner.i2c-sun6i`).
   is read. An I/O expander refuses a byte. Of twelve requests at once the driver
   serves those that it has room for. Wrong requests never reach the bus.
 * **Errors**, with both generations: injected status values, a STOP that takes
-  12 ms and one that does not end, a transfer
-  without interrupts, which gives up after 50 ms, and unbinding with one request on
-  the bus and two in the queue. A controller that does not keep its divider is
-  refused, and works when it is bound again.
+  12 ms and one that does not end, a transfer without interrupts, which gives up
+  after 50 ms, and unbinding with one request on the bus and two in the queue. A
+  controller that does not keep its divider is refused, and works when it is
+  bound again.
 * **AXP209 and AXP221**, the power management chips of the Cubieboard and the
   Banana Pi. The test has a small I2C master of its own, which it uses while the
   driver is idle. A voltage set by the driver is read with it, and 64 voltages

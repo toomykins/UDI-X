@@ -80,5 +80,7 @@ not 48h), and does not clear the soft reset bit by itself.
 * A slave that holds SDA low is not clocked free. All requests time out then.
 * Arbitration loss and bus errors are only tested by injected status values. After
   a lost arbitration nothing is retried.
+* Not tested: a platform bus that refuses the bind, and an interrupt that comes
+  just as the timer expires.
 * No 10-bit addresses, slave mode, or PEC, and no use of the offload engine or
   FIFO that some relatives have.
