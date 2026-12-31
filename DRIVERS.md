@@ -1,13 +1,13 @@
 # UDI-X driver coverage
 
-This tree has **89 driver packages** and 12 additional property files.
-The public suite runs code from **79 packages**. The scope ranges from
+This tree has **90 driver packages** and 12 additional property files.
+The public suite runs code from **80 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
 | Public suite | Packages |
 |---|---:|
-| QEMU on three architectures | 36 |
+| QEMU on three architectures | 37 |
 | QEMU on x86-64 only | 5 |
 | QEMU on other architectures | 3 |
 | QEMU device model without a guest CPU (qtest) | 25 |
@@ -33,7 +33,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  71 packages. QEMU means an emulated device. Model means a synthetic
+  72 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -150,6 +150,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_ac97`](drivers/udi_ac97/udiprops.txt) · [notes](drivers/udi_ac97/PROVENANCE.md)<br>Intel 82801AA AC'97 audio driver | **QEMU × 3** | QEMU playback and capture | — | `udi_x_audio` |
 | [`udi_bcm2835_fb`](drivers/udi_bcm2835_fb/udiprops.txt) · [notes](drivers/udi_bcm2835_fb/PROVENANCE.md)<br>Raspberry Pi VideoCore framebuffer (BCM2835 mailbox) | **QEMU qtest** | QEMU Raspberry Pi framebuffer | — | `udi_x_display` |
 | [`udi_bochs_display`](drivers/udi_bochs_display/udiprops.txt) · [notes](drivers/udi_bochs_display/PROVENANCE.md)<br>Bochs DISPI display (QEMU bochs-display, std VGA) | **QEMU × 3** | QEMU display modes | — | `udi_x_display` |
+| [`udi_es1370`](drivers/udi_es1370/udiprops.txt) · [notes](drivers/udi_es1370/PROVENANCE.md)<br>Ensoniq AudioPCI ES1370 audio driver | **QEMU × 3** | QEMU playback and capture | — | `udi_x_audio` |
 | [`udi_gma950`](drivers/udi_gma950/udiprops.txt) · [notes](drivers/udi_gma950/PROVENANCE.md)<br>Intel GMA 950 display (945G/GM/GSE) | **Compile only** | Model display modes | 901 internal display | `udi_x_display` |
 | [`udi_hda`](drivers/udi_hda/udiprops.txt) · [notes](drivers/udi_hda/PROVENANCE.md)<br>Intel High Definition Audio driver | **QEMU × 3** | QEMU ICH6 duplex and ICH9 output | — | `udi_x_audio` |
 | [`udi_i8042`](drivers/udi_i8042/udiprops.txt) · [notes](drivers/udi_i8042/PROVENANCE.md)<br>PC keyboard controller with PS/2 keyboard and mouse | **QEMU x86-64** | Model PS/2 input | 901 keyboard | `udi_x_input` |
@@ -220,6 +221,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`bochs-vga`](host/minikernel/groups/bochs-vga/README.md) | x86-64, RV64, AArch64 | `udi_bochs_display` |
 | [`edu`](host/minikernel/groups/edu/README.md) | x86-64, RV64, AArch64 | `udi_edu` |
 | [`ehci`](host/minikernel/groups/ehci/README.md) | x86-64, RV64, AArch64 | `udi_ehci`, `udi_uhci` |
+| [`es1370`](host/minikernel/groups/es1370/README.md) | x86-64, RV64, AArch64 | `udi_es1370` |
 | [`esp`](host/minikernel/groups/esp/README.md) | x86-64, RV64, AArch64 | `udi_esp` |
 | [`hda-codecs`](host/minikernel/groups/hda-codecs/README.md) | x86-64, RV64, AArch64 | `udi_hda` |
 | [`ich9-tco`](host/minikernel/groups/ich9-tco/README.md) | x86-64 | `udi_itco` |
