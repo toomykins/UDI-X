@@ -543,7 +543,7 @@ static void unbind(void)
 		for (i = 0; i < MK_GIO_SLOTS; i++)
 			mk_gio_start(n, i, UDI_GIO_OP_READ, 0, b[n][i], 64);
 	qt_run(100);
-	qt_after(1500000, recovers);
+	qt_after(3200000, recovers);	/* the driver would give up after 4 s */
 	start = qt_now();
 	qt_unbind("zynqmp_dma");
 	for (n = 0, good = 0, busy = 0; n < count; n++)
@@ -554,7 +554,7 @@ static void unbind(void)
 			}
 	qt_check(good == (unsigned)count * (1 + ZDMA_GIO_QUEUE) && busy == (unsigned)count * (MK_GIO_SLOTS - 1 - ZDMA_GIO_QUEUE),
 		 "unbind ends %u requests, and %u had been too many", good, busy);
-	qt_check(qt_now() - start > 1500000000 && qt_now() - start < 3100000000ull, "it waits %u ms for the channel that is busy",
+	qt_check(qt_now() - start > 3200000000ull && qt_now() - start < 4100000000ull, "it waits %u ms for the channel that is busy",
 		 (unsigned)((qt_now() - start) / 1000000));
 	/* No interrupt has masked them here, so it is the unbind that does. */
 	qt_check(quiet(count), "and leaves all interrupts masked and cleared");
@@ -664,7 +664,9 @@ static const struct qt_device blind = {
 	.name = "blind", .compatible = { "xlnx,zynqmp-dma-1.0" }, .irqs = { QT_LINE(127) },
 	.regs = { { .base = 0xfd530000, .size = 0x1000 } },
 };
+/* One begins below the end of the addresses, and one behind it. */
 static const struct qt_device far = DEVICE("far", 0xfd540000, 128, 0x1fffffffff000, SMALL);
+static const struct qt_device farther = DEVICE("farther", 0xfd550000, 129, 0x2000000000000, SMALL);
 
 #define ZCU102(size_) { \
 	.name = "xlnx-zcu102", .qemu = "aarch64", .machine = "xlnx-zcu102", .args = QT_LIST("-audio", "none"), \
@@ -689,7 +691,7 @@ const struct qt_case qt_cases[] = {
 	{ .name = "errors", .board = &zcu102, .devices = QT_DEVICES(&adma[0]), .run = errors, .max_step_us = 10000 },
 	{ .name = "unbind", .board = &zcu102, .devices = QT_DEVICES(&adma[1], &adma[6]), .run = unbind, .max_step_us = 10000 },
 	{ .name = "versal-unbind", .board = &versal_virt, .devices = QT_DEVICES(&versal[2], &versal[5]), .run = unbind, .max_step_us = 10000 },
-	{ .name = "choice", .board = &zcu102, .devices = QT_DEVICES(&adma[3], &cut, &deaf, &blind, &far), .run = choice },
+	{ .name = "choice", .board = &zcu102, .devices = QT_DEVICES(&adma[3], &cut, &deaf, &blind, &far, &farther), .run = choice },
 	{ .name = "suspend", .board = &zcu102, .devices = QT_DEVICES(&adma[2]), .run = suspend, .max_step_us = 10000 },
 	{0}
 };
