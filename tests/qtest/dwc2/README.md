@@ -21,10 +21,15 @@ the image file, the far end of the network link and the events it sends to QEMU.
 * Interrupts end each part of a read. The driver's own look every 100 ms would
   take far longer.
 * A bad block of the disk is reported. So are, by injection into the channel's
-  status, endless transaction errors. A single transaction error, stall, babble, bus error
-  or halt without a reason never gives wrong data, and the next read works.
+  registers, endless transaction errors and impossible sizes. After a single transaction
+  error, stall, babble, bus error or halt without a reason the data is right, whether it
+  hits the command or, except for the last, the data of a long read. Mostly
+  `udi_umass` and `udi_sd` repeat the read. The next read works.
 * A completion that the driver does not learn of ends in a timeout after 5 s,
   and the read is repeated.
+* A channel that never reports its halt is given up 100 ms after the driver asked for
+  it. A bus error ends a transfer without waiting for the timeout, although the channel
+  goes on. Both without an interrupt.
 * Disk, network and keyboard work at the same time behind the hub. The disk is
   unplugged and plugged in again there and on the root port, where the first control
   transfer meets a transaction error. At last the hub goes with all devices.

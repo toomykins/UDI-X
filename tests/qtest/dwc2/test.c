@@ -203,11 +203,39 @@ static void bad_transfer(const char *what, uint32_t hcint, unsigned count)
 	left = qt_injections_left();
 	qt_inject("usb", 0, 0, 0, 0);
 	if (count == 1)
-		qt_check(!left && (n < 0 || (n == 8 && !memcmp(got, want + 16 * BLOCK, 8 * BLOCK))),
-			 "%s gives no wrong data (%d)", what, n);
+		qt_check(!left && n == 8 && !memcmp(got, want + 16 * BLOCK, 8 * BLOCK),
+			 "%s is recovered from (%d)", what, n);
 	else
 		qt_check(left < count - 1 && n < 0, "%s are reported (%d)", what, n);
 	qt_check(reads(0, 128, want), "the next read works");
+}
+
+/* The same for one transfer in the middle of a long read. At first the
+ * driver gets no interrupts and takes 100 ms for each of the 18, so there is
+ * time to choose. */
+static uint32_t late_hcint;
+static bool late_done;
+
+static void late(void)
+{
+	qt_inject("usb", 0, HCINT(0), HALTED | late_hcint, 1);
+	late_done = true;
+	qt_hold_interrupts(false);
+}
+
+static void bad_data(const char *what, uint32_t hcint)
+{
+	int n;
+
+	late_hcint = hcint;
+	late_done = false;
+	qt_hold_interrupts(true);
+	qt_after(350000, late);
+	memset(got, 0xee, sizeof got);
+	n = mk_block_read(unit(), 0, 128, got);
+	qt_check(late_done && !qt_injections_left() && n == 128 && !memcmp(got, want, 128 * BLOCK),
+		 "%s amid the data is recovered from (%d)", what, n);
+	qt_inject("usb", 0, 0, 0, 0);
 }
 
 static void errors(void)
@@ -223,6 +251,17 @@ static void errors(void)
 	bad_transfer("a bus error", AHBERR, 1);
 	bad_transfer("a halt without a reason", 0, 1);
 	bad_transfer("transaction errors without end", XACTERR, ~0u);
+	bad_data("a transaction error", XACTERR);
+	bad_data("a stall", STALL);
+	bad_data("babble", BABBLE);
+	bad_data("a bus error", AHBERR);
+
+	/* More left of a transfer than it had */
+	qt_inject("usb", 0, HCTSIZ(0), 0xffffffff, ~0u);
+	n = mk_block_read(unit(), 16, 8, got);
+	qt_inject("usb", 0, 0, 0, 0);
+	qt_check(n < 0, "sizes that cannot be are reported (%d)", n);
+	qt_check(reads(0, 128, want), "the next read works");
 
 	/* Plug it in again. This time the first control transfer fails once. */
 	qt_qmp("{\"execute\": \"device_del\", \"arguments\": {\"id\": \"disk\"}}");
@@ -371,6 +410,7 @@ static void hub(void)
 		 "the hub is unplugged with everything on it");
 	qt_check(!(reg(HPRT0) & 1), "the port is empty");
 	qt_unbind("udi_dwc2");
+	at_rest();
 }
 
 /* ---- a controller that does not work ------------------------------------------------------ */
@@ -407,15 +447,38 @@ static void refused(void)
 	qt_unbind("udi_dwc2");
 	qt_inject("usb", 0, 0, 0, 0);
 	qt_hold_interrupts(false);
+	at_rest();
 }
 
 /* ---- no interrupt ------------------------------------------------------------------------- */
+
+/* A channel does not report its halt, not even after the driver asked for it,
+ * until show_ms have passed. The read has to end in this time. */
+static void never_halts(const char *what, uint32_t hcint, unsigned show_ms, unsigned from_ms, unsigned to_ms)
+{
+	uint64_t start = qt_now();
+	unsigned ms;
+	int n;
+
+	qt_inject("usb", 0, HCINT(0), hcint, ~0u);
+	hidden = true;
+	qt_after(show_ms * 1000, show);
+	n = mk_block_read(unit(), 0, 8, got);
+	ms = (unsigned)((qt_now() - start) / 1000000);
+	qt_check(n < 0 || (n == 8 && !memcmp(got, want, 8 * BLOCK)), "%s: no wrong data (%d) after %u ms", what, n, ms);
+	qt_check(ms >= from_ms && ms < to_ms, "it took from %u to %u ms", from_ms, to_ms);
+	QT_WAIT(!hidden, 10000);
+	qt_check(reads(0, 128, want), "the next read works");
+}
 
 static void without_interrupt(void)
 {
 	if (!disk_ready(1))
 		return;
 	disk_data();
+	never_halts("a channel that never halts", 0, 5500, 5000, 6000);
+	/* This the driver learns at once, so it does not wait for the timeout. */
+	never_halts("a bus error, and a channel that never halts", AHBERR, 5000, 100, 4000);
 	qt_check(!qt_interrupts(NULL), "and no interrupt");
 	qt_unbind("udi_dwc2");
 	at_rest();

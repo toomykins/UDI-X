@@ -54,10 +54,17 @@ bulk, control and interrupt transfers, a hub, hot-plug, injected transfer
 errors, timeouts, polled operation, refused controllers, a controller that
 disappears, and unbind.
 
+Limits: a bulk endpoint keeps its host channel while the device answers NAK.
+With 8 channels, as on the Raspberry Pi, eight waiting bulk IN transfers (one per
+USB network adapter) leave none for the other endpoints until one ends.
+
 Not tested here:
 
 - split transactions (a low- or full-speed device behind a high-speed hub)
   and low speed, which QEMU does not have;
+- the check of the data toggle, resets, FIFOs and power, which the model
+  leaves out;
+- register scripts that fail, which the test host does not produce;
 - the RK3328 and any other real hardware.
 
 A transfer that a disk holds back inside QEMU for longer than the class
