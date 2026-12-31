@@ -50,12 +50,16 @@ else
   stick 11 eb.0 6
   DEV="$DEV -device usb-kbd,bus=ea.0,port=2 -device usb-mouse,bus=eb.0,port=3"
 fi
+[ "$VARIANT" != badimage ] || GUEST_FAILS=1
 
 prepare() {
   for t in $DISKS; do
     disk $t 1024
     keep "$RUN/disk$t.img"
   done
+  # One wrong byte on disk 11: the guest has to notice.
+  [ "$VARIANT" != badimage ] ||
+    printf '!' | dd of="$RUN/disk11.img" bs=1 seek=$((777 * 512 + 300)) conv=notrunc 2>/dev/null
 }
 
 verify() {
@@ -74,6 +78,11 @@ verify() {
   fi
   bindings udi_ehci 2
   bindings umass 2
+  if [ "$VARIANT" = badimage ]; then
+    result 2
+    want "^FAIL: disk 11: sector 777, byte 300 " "report of the wrong byte"
+    return
+  fi
   count "^usbd: port [0-9]: high speed device 46f4:0001 " 3 "high-speed disks"
   count "^usbd: port [0-9]: high speed device 0627:0001 " 2 "high-speed keyboard and mouse"
   result 9

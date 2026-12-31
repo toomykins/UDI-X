@@ -4,7 +4,7 @@ EHCI controllers through [`udi_ehci`](../../../../drivers/udi_ehci/PROVENANCE.md
 without and with UHCI companions, on x86-64, RV64 and AArch64. The checks of
 the USB devices are those of [`uhci`](../uhci/README.md).
 
-`make check-ehci` boots twice. The plain boot has QEMU's `usb-ehci` and an
+`make check-ehci` boots three times. The plain boot has QEMU's `usb-ehci` and an
 `ich9-usb-ehci2`, both without companions, and high-speed devices only. Its 9
 checks are:
 
@@ -35,6 +35,6 @@ SeaBIOS has already used the controllers. There are 17 checks:
   The companions go on in both cases.
 * The companions are unbound and stopped.
 
-There is no variant that must fail. With one byte of a disk image changed, and
-with the interrupt detach removed from the driver, the group failed as it
-should.
+The `badimage` boot shows that the comparison can fail. One byte of a disk is
+wrong and the guest must report exactly that byte. With the interrupt detach
+removed from the driver the group failed as well.

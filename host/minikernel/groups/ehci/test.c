@@ -280,7 +280,7 @@ chipset(void)
 static void
 test(void)
 {
-	if (*mk_variant())
+	if (*mk_variant() == 'i')		/* not badimage */
 		chipset();
 	else
 		alone();
