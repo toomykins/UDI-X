@@ -1,0 +1,6 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    ast2600-evb orangepi-pc
+package   udi_pca954x
+category  Platform, serial and time
+package   udi_pca95xx
+category  Platform, serial and time
