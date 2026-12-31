@@ -3,9 +3,7 @@
 
 /* What the management agent does and group.h does not offer. */
 #include <udi_env.h>
-#include <udi_std_sprops.h>
-#include "mk.h"
-#include "mk_modules.h"
+#include "group.h"
 #include "agent.h"
 
 /* env/common declares it in no header. */
@@ -48,12 +46,5 @@ agent_unload(const char *driver)
 unsigned
 agent_load(const char *driver)
 {
-	const mk_module_t *m = mk_modules;
-	_OSDEP_DRIVER_T props;
-
-	while (udi_strcmp(m->name, driver) != 0)
-		m++;
-	props.sprops = udi_std_sprops_parse((char *)m->sprops, (int)m->sprops_len, NULL);
-	return _udi_MA_install_driver(_udi_MA_driver_load(m->name, (udi_init_t *)m->info,
-							  props));
+	return mk_load(driver);
 }
