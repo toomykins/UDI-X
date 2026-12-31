@@ -51,6 +51,10 @@ test and to explain its results.
   then lose power, which `udi_sdmmc` sees as a card that does not answer.
 * **A read must leave the FIFO empty.** Words that are left show that it began with
   old ones, and it fails instead of returning shifted data.
+* **CMD23 is not offered.** Linux sends it before reads only and does not say why, and RISC OS
+  has a change titled "Suppress use of CMD23 for multi-block SD transfers on SDHOST
+  controller" (HAL_BCM2835, merge request 26; only its title was seen). So `udi_sdmmc`
+  ends every transfer of several blocks with CMD12, as Linux does for writes.
 * Block sizes must be multiples of 4 bytes. The FIFO has no smaller unit.
 
 ## Tests
@@ -73,6 +77,6 @@ moves all data at once. So these parts have not been shown to work:
   only sees that the driver writes the registers as intended when it is shown them.
 * Real CRC errors and timeouts, the timeout register, the clock divider, and 4 data
   lines at 50 MHz. The model ignores all four.
-* CMD23 before a write. Linux uses CMD12 instead and does not say why.
+* Counted transfers after a CMD23 that the client sends by itself.
 * MMC and eMMC cards, and cards with one data line.
 * Big-endian CPUs. The FIFO's words are turned into bytes explicitly.

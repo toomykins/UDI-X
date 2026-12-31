@@ -3,8 +3,8 @@
 
 /*
  * udi_bcm2835_sdhost alone, with the test as the card driver. This reaches what
- * udi_sdmmc does not do: CMD23, blocks of other sizes, requests to refuse, a full
- * queue, and an unbind with commands under way.
+ * udi_sdmmc does not do: counted transfers, blocks of other sizes, requests to refuse,
+ * a full queue, and an unbind with commands under way.
  */
 #include <string.h>
 #include <udi.h>
@@ -46,7 +46,7 @@ static unsigned data(unsigned opcode, uint32_t arg, unsigned direction, void *bu
 		     unsigned flags)
 {
 	c = (struct qt_mmc_command){ .opcode = opcode, .arg = arg, .resp_type = UDI_X_MMC_RSP_R1, .data = direction,
-				     .data_flags = flags, .sbc_arg = blocks, .buf = buf, .size = blocks * blksz,
+				     .data_flags = flags, .buf = buf, .size = blocks * blksz,
 				     .blksz = blksz, .blocks = blocks };
 	return qt_mmc_run(&c);
 }
@@ -100,6 +100,7 @@ static bool bound(void)
 	return qt_check(qt_bound("bcmsdhost") == 1 && info != NULL, "the slot is bound") &&
 	       qt_check(info->max_blocks == 128 && info->max_blk_len == BLOCK && info->max_req == 4 &&
 			info->f_min == 122011 && info->f_max == 50000000 && info->ocr_avail == 0x300000 &&
+			!(info->caps & UDI_X_MMC_CAP_SET_COUNT) &&
 			!(info->state & UDI_X_MMC_ST_POWERED),
 			"limits: %u x %u bytes, %u to %u Hz", info->max_blocks, info->max_blk_len, info->f_min,
 			info->f_max);
@@ -120,7 +121,9 @@ static void commands(void)
 	qt_check(data(18, 0, READ, got, 128, BLOCK, UDI_X_MMC_DATA_F_STOP) == UDI_OK && c.blocks_done == 128 &&
 		 !memcmp(got, want, 128 * BLOCK) && STATE(c.stop_resp) == 5 && card_state() == TRAN,
 		 "CMD18 with CMD12 reads 128");
-	qt_check(data(18, 7 * BLOCK, READ, got, 20, BLOCK, UDI_X_MMC_DATA_F_SET_COUNT) == UDI_OK && !c.stop_resp &&
+	/* The driver does not send CMD23 itself. As a command of its own it works. */
+	qt_check(command(23, 20, UDI_X_MMC_RSP_R1) == UDI_OK &&
+		 data(18, 7 * BLOCK, READ, got, 20, BLOCK, 0) == UDI_OK && !c.stop_resp &&
 		 !memcmp(got, want + 7 * BLOCK, 20 * BLOCK) && card_state() == TRAN,
 		 "CMD23 and CMD18 read 20, and the card ends by itself");
 	/* Smaller blocks: the image from the same address, one after the other. */
@@ -135,8 +138,8 @@ static void commands(void)
 
 	qt_pattern(want, sizeof want, 2);
 	qt_check(data(24, 1 << 20, WRITE, want, 1, BLOCK, 0) == UDI_OK && c.blocks_done == 1, "CMD24 writes a block");
-	qt_check(data(25, (1 << 20) + BLOCK, WRITE, want + BLOCK, 50, BLOCK, UDI_X_MMC_DATA_F_SET_COUNT) == UDI_OK &&
-		 !c.stop_resp && card_state() == TRAN, "CMD23 and CMD25 write 50");
+	qt_check(command(23, 50, UDI_X_MMC_RSP_R1) == UDI_OK &&
+		 data(25, (1 << 20) + BLOCK, WRITE, want + BLOCK, 50, BLOCK, 0) == UDI_OK && !c.stop_resp && card_state() == TRAN, "CMD23 and CMD25 write 50");
 	qt_check(data(25, (1 << 20) + 51 * BLOCK, WRITE, want + 51 * BLOCK, 128, BLOCK, UDI_X_MMC_DATA_F_STOP) ==
 		 UDI_OK && STATE(c.stop_resp) == 6 && card_state() == TRAN, "CMD25 with CMD12 writes 128");
 	qt_qemu_finish();
@@ -187,6 +190,9 @@ static void refusals(void)
 	refused("a block of 516 bytes", (struct qt_mmc_command){ .opcode = 17, R1, .data = READ, .blksz = 516, .blocks = 1 },
 		UDI_STAT_NOT_UNDERSTOOD);
 	refused("a block of 6 bytes", (struct qt_mmc_command){ .opcode = 17, R1, .data = READ, .blksz = 6, .blocks = 1 },
+		UDI_STAT_NOT_SUPPORTED);
+	refused("a transfer to be counted with CMD23", (struct qt_mmc_command){ .opcode = 18, R1, .data = READ,
+		.data_flags = UDI_X_MMC_DATA_F_SET_COUNT, .sbc_arg = 2, .blksz = 512, .blocks = 2 },
 		UDI_STAT_NOT_SUPPORTED);
 	refused("a write with too little data", (struct qt_mmc_command){ .opcode = 24, R1, .data = WRITE, .blksz = 512,
 		.blocks = 1, .size = 508 }, UDI_STAT_NOT_UNDERSTOOD);
@@ -299,10 +305,10 @@ static void registers(void)
 		 "the data interrupt is enabled for 4 lines (0x%x), and its handler disables it (0x%x)", v[0], v[1]);
 	qt_check(written(SDH_TOUT, v, 64) == 1 && v[0] >= 5000000 && v[0] < 5100000, "200 ms are %u card clocks", v[0]);
 
-	/* The end of a counted write: the machine waits for another block. */
+	/* The end of a write of several blocks: the machine waits for another one. */
 	trace_skip();
 	qt_inject("sdhost", 0, SDH_EDM, thresholds | SDH_FSM_WRITESTART1, ~0u);
-	qt_check(data(25, 1 << 20, WRITE, want, 2, BLOCK, UDI_X_MMC_DATA_F_SET_COUNT) == UDI_OK && c.blocks_done == 2,
+	qt_check(data(25, 1 << 20, WRITE, want, 2, BLOCK, UDI_X_MMC_DATA_F_STOP) == UDI_OK && c.blocks_done == 2,
 		 "a write that ends in WRITESTART1");
 	qt_inject("sdhost", 0, SDH_EDM, 0, 0);
 	qt_check(wrote(SDH_EDM, thresholds | SDH_FSM_WRITESTART1 | SDH_EDM_FORCE_DATA), "is led out of it");

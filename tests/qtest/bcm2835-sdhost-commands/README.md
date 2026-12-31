@@ -8,8 +8,8 @@
 
 * The card is initialized. The answers have the right layout, among them the 128 bits
   of the card's identity. The end of busy comes by interrupt.
-* Reads and writes with CMD12, with CMD23 and of a single block equal the image file,
-  as do blocks of 4, 64 and 508 bytes. CMD12's answer is returned.
+* Reads and writes with CMD12, after a separate CMD23 and of a single block equal the
+  image file, as do blocks of 4, 64 and 508 bytes. CMD12's answer is returned.
 * Malformed and unsupported requests get the status that `udi_x_mmc.h` names, and
   nothing reaches the command register. The clock is rounded down.
 * An unknown command times out. The next one works.
@@ -22,7 +22,7 @@
   FIFO thresholds, clock divider, bus width, timeout, and the enabled interrupts. It lets
   registers return what a real controller would, to see that the interrupt handler
   disables the data interrupt, that the driver waits for the end of a slow write, and
-  that it leads the controller out of the state in which a counted write ends.
+  that it leads the controller out of the state in which a write of several blocks ends.
 
 `make check-qtest-faults GROUP=bcm2835-sdhost-commands` changes one bit on the card,
 changes one of what was written, leaves the card on the other controller, withholds

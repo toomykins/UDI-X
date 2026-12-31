@@ -308,9 +308,8 @@ typedef struct {
 enum { C_NONE, C_BOUND, C_UNBINDING };
 
 /* commands of one cmd_req */
-#define SUB_SBC		0
-#define SUB_MAIN	1
-#define SUB_STOP	2
+#define SUB_MAIN	0
+#define SUB_STOP	1
 
 /* phases of the engine */
 enum {
@@ -771,8 +770,10 @@ cmd_check(sh_rdata_t *rd, udi_x_mmc_cmd_cb_t *cb)
 		    (cb->data_buf == NULL || cb->data_buf->buf_size !=
 		     (udi_size_t)cb->blocks * cb->blksz))
 			return UDI_STAT_NOT_UNDERSTOOD;
-		/* the FIFO takes whole words */
-		if (cb->blksz % 4 != 0)
+		/* The FIFO takes whole words. CMD23 is not offered, see
+		 * PROVENANCE.md. */
+		if (cb->blksz % 4 != 0 ||
+		    (cb->data_flags & UDI_X_MMC_DATA_F_SET_COUNT))
 			return UDI_STAT_NOT_SUPPORTED;
 	}
 	return UDI_OK;
@@ -810,8 +811,6 @@ c_start(sh_rdata_t *rd)
 	if (cb->data == UDI_X_MMC_DATA_NONE)
 		return TRUE;
 	rd->xbytes = cb->blocks * cb->blksz;
-	if (cb->data_flags & UDI_X_MMC_DATA_F_SET_COUNT)
-		rd->sub = SUB_SBC;
 	if (cb->data == UDI_X_MMC_DATA_WRITE) {
 		for (i = 0; (udi_ubit32_t)i * SH_CHUNK < rd->xbytes; i++) {
 			udi_buf_read(cb->data_buf, (udi_size_t)i * SH_CHUNK,
@@ -846,12 +845,6 @@ c_issue(sh_rdata_t *rd)
 	rd->look = rd->looked_again = FALSE;
 	rd->n_tick = 0;
 	switch (rd->sub) {
-	case SUB_SBC:
-		cmd = 23;
-		arg = cb->sbc_arg;
-		rsp = UDI_X_MMC_RSP_R1;
-		ms = 1000;
-		break;
 	case SUB_STOP:
 		/* after a read the card is not busy */
 		cmd = 12;
@@ -1067,7 +1060,7 @@ c_eval(sh_rdata_t *rd)
 			for (k = 0; k < 4; k++)
 				rd->resp[k] = s_val(rd,
 					(udi_ubit16_t)(rd->pi_resp + k));
-		} else if (rd->sub == SUB_STOP) {
+		} else {
 			rd->stop_resp = s_val(rd, rd->pi_resp);
 		}
 	}
@@ -1087,11 +1080,8 @@ c_eval(sh_rdata_t *rd)
 				return;
 			}
 			rd->ph = PH_C_CLEAN;
-			if (rd->sub == SUB_SBC) {
-				rd->sub = SUB_MAIN;
-				rd->ph = PH_C_ISSUE;
-			} else if (has_data(rd) &&
-				   (cb->data_flags & UDI_X_MMC_DATA_F_STOP)) {
+			if (has_data(rd) &&
+			    (cb->data_flags & UDI_X_MMC_DATA_F_STOP)) {
 				rd->sub = SUB_STOP;
 				rd->ph = PH_C_ISSUE;
 			}
@@ -1416,8 +1406,7 @@ fill_info(sh_rdata_t *rd, udi_x_mmc_info_cb_t *cb)
 	cb->state = slot_state(rd);
 	cb->reserved = cb->reserved2 = 0;
 	cb->caps = UDI_X_MMC_CAP_4BIT | UDI_X_MMC_CAP_SD_HS |
-		UDI_X_MMC_CAP_MMC_HS | UDI_X_MMC_CAP_SET_COUNT |
-		UDI_X_MMC_CAP_BUSY_DETECT;
+		UDI_X_MMC_CAP_MMC_HS | UDI_X_MMC_CAP_BUSY_DETECT;
 	cb->ocr_avail = SH_OCR;
 	cb->f_min = f_min(rd);
 	cb->f_max = f_max(rd);
