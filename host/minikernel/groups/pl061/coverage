@@ -1,0 +1,7 @@
+# Read by the Makefile, build.sh, run-group.sh, tools/driver_matrix.py and
+# tools/export_source.py. The format is in groups/README.md.
+archs     arm64
+variants  secure
+package   udi_pl061
+category  Platform, serial and time
+history   QEMU PL061 pins, edges and power switch
