@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# drivers/udi_imx_uart/udiprops.txt -- UART of the Freescale/NXP i.MX
+# processors: a child of the platform bus (register set 0 = the node's first
+# `reg' entry, interrupt 0 = its first `interrupts' entry, the "per" clock's
+# rate from plat_clock_frequency) and a udi_x_serial provider.
+#
+# Matched by the device-tree compatible of the chips it was tested for, at any
+# position of the node's list. The i.MX7D and i.MX6UL nodes also name
+# "fsl,imx6q-uart". The i.MX1 ("fsl,imx1-uart") has another register layout.
+#
+# Messages 200-299 are the driver's log strings (udi_log_write). Every
+# argument is a udi_ubit32_t.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Freescale/NXP i.MX UART
+supplier 1
+contact 2
+name 3
+shortname imxuart
+release 4 0.1
+message 4 0.1
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_serial 0x091
+meta 1 udi_bridge
+meta 2 udi_x_serial
+parent_bind_ops 1 0 1 6	# bridge: region 0, ops 1, bind cb 6
+child_bind_ops 2 0 2	# udi_x_serial provider: one child
+message 101 i.MX6 UART, also in the i.MX7D and i.MX6UL (device tree fsl,imx6q-uart)
+device 101 1 bus_type string platform compatible string fsl,imx6q-uart
+message 102 i.MX31 UART (device tree fsl,imx31-uart)
+device 102 1 bus_type string platform compatible string fsl,imx31-uart
+message 103 i.MX25 UART (device tree fsl,imx25-uart)
+device 103 1 bus_type string platform compatible string fsl,imx25-uart
+message 200 imxuart: i.MX UART, %u-entry FIFOs, clock %u Hz
+message 203 imxuart: no i.MX UART answers (UCR2 0x%08X, USR2 0x%08X, UFCR read back 0x%X, UBMR 0x%X)
+message 204 imxuart: register window of %u bytes is too small (%u needed)
+message 205 imxuart: no UART clock (plat_clock_frequency) in the device tree
+message 206 imxuart: %u baud: clock / %u x %u / %u / 16 gives %u baud
+message 207 imxuart: %u baud cannot be made from a %u Hz clock
+message 208 imxuart: the UART's status reads as nonsense; it has gone away
+message 209 imxuart: interrupt attach failed (status %u); polling every %u ms
+message 210 imxuart: register access width %u is not supported (the UART needs 32-bit accesses)
+module udi_imx_uart
+region 0
+source_files imx_uart.c
