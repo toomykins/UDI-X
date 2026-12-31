@@ -22,7 +22,8 @@ images must be unchanged afterwards.
   the tray unlocked.
 
 `empty` starts without a disc, on `q35` for x86-64. It counts the change
-events, and checks that the lock is renewed when the host forces a disc out.
+events, and checks that the lock is renewed when the host forces a disc out. It
+unbinds the tray's client during a LOCK, and then the idle drive.
 
 `usb` puts the drive on `usb-bot` behind `qemu-xhci`. The disc changes, then the
 drive is unplugged while eight reads are outstanding.

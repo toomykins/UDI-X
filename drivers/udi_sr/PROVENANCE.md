@@ -36,4 +36,5 @@ AArch64 `virt`) and on `usb-bot` behind `qemu-xhci`. The test is
 [host/minikernel/groups/sr](../../host/minikernel/groups/sr/README.md).
 
 Not tested: real drives, the wait for a disc to spin up, command timeouts, bus
-resets, a tray button, other host adapters.
+resets, a tray button, other host adapters. The USB drive is unplugged with
+reads outstanding. An idle one may unbind without the GONE event.
