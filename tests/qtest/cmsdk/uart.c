@@ -255,6 +255,18 @@ static void registers(void)
 	stuck(false);
 	qt_check(answer(0, 1000) == UDI_OK && REG(DIV) == (unsigned)((double)hz / 115200 + 0.5), "and no longer");
 
+	/* At the lowest rate two characters take longer than half a second. */
+	line.baud = hz / 0xfffff + 1;
+	qt_check(set_line(line) == UDI_OK, "%lu baud", mk_serial_reply(0)->baud);
+	div = REG(DIV);
+	line.baud = 115200;
+	stuck(true);
+	mk_serial_set_line(0, &line);
+	qt_run(20000000000ull / (hz / div) / 1000);
+	qt_check(div > 0xf0000 && REG(DIV) == div, "SET_LINE waits for two slow characters");
+	stuck(false);
+	qt_check(answer(0, 1000) == UDI_OK && REG(DIV) == (unsigned)((double)hz / 115200 + 0.5), "and then goes on");
+
 	stuck(true);
 	line.baud = 57600;
 	mk_serial_set_line(0, &line);

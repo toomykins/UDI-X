@@ -68,7 +68,8 @@
 #define RXMAX	64	/* bytes taken per service */
 #define TXMAX	32	/* bytes offered per service */
 #define TICK_MS	20
-#define LINE_WAIT	25	/* ticks that SET_LINE waits for the last byte */
+#define LINE_WAIT	500	/* ms that SET_LINE waits for the last two bytes,
+				   besides what they take */
 #define CHAR_BITS	12	/* a character, and two more to be sure */
 
 /* ---- the hardware -------------------------------------------------------- */
@@ -546,7 +547,7 @@ run_line(rdata_t *rd, unsigned clear)
 {
 	int rx = rd->tx_first, tx = !rd->combined && !rx;	/* their interrupts */
 
-	/* 12 bits last 12 * div / clk seconds, a second at most */
+	/* 12 bits last 12 * div / clk seconds, 82 at most */
 	rd->char_us = CHAR_BITS * rd->div / (rd->clk / 1000 + 1) * 1000 + 1000;
 	/* without a handler the line has to stay low */
 	put(rd, M_CTRL, CTRL_TX | CTRL_RX |
@@ -859,8 +860,9 @@ ctrl_step(rdata_t *rd)
 			}
 			return;
 		case K_SETTLE:
-			/* let the last byte go out at the old rate */
-			if (!rd->tx_idle && !waited(rd, LINE_WAIT * TICK_MS))
+			/* let the last bytes go out at the old rate */
+			if (!rd->tx_idle && !waited(rd, LINE_WAIT +
+						    2 * rd->char_us / 1000))
 				return;
 			rd->k = K_LAST;
 			run_line(rd, rd->child == C_BINDING);
