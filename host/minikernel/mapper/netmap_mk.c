@@ -39,7 +39,9 @@ STATIC udi_ubit32_t osnsr_mac_addr_size(udi_ubit8_t);
 STATIC void osnsr_final_cleanup(udi_mgmt_cb_t *);
 #define osnsr_tx_rdy(x)
 
+#ifndef MAX_NICS
 #define MAX_NICS	8
+#endif
 static nsrmap_region_data_t *mk_nics[MAX_NICS];
 static int mk_nnics;
 
