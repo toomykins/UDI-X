@@ -1937,11 +1937,15 @@ rx_kick(em_rdata_t *rd)
 		rd->rx_cb_gen = rd->rx_gen;
 		{
 			udi_ubit8_t *p = rx_buf_va(rd, i);
+			int k = 0;
 
+			while (k < 6 && p[k] == rd->mac[k])
+				k++;
 			rd->rx_cb_match = (p[0] & p[1] & p[2] & p[3] & p[4] &
 					   p[5]) == 0xFF ? UDI_NIC_RX_BROADCAST :
 					  (p[0] & 1) ? UDI_NIC_RX_HASH :
-					  UDI_NIC_RX_EXACT;
+					  k == 6 ? UDI_NIC_RX_EXACT :
+					  UDI_NIC_RX_UNKNOWN;	/* promiscuous */
 			/* may call back before it returns */
 			udi_buf_write(rx_buf_done, UDI_GCB(cb), p, len,
 				      cb->rx_buf, 0, cb->rx_buf != NULL ?
