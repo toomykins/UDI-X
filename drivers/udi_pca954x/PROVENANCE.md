@@ -21,8 +21,11 @@ No Linux or QEMU code was copied.
   channel, also when the request failed. That is three transfers for one. The bus is held for
   all three with `I2C_SLAVE_HOLD`, so slaves with the same address behind different channels
   or multiplexers never meet.
-* A disconnect that fails is tried three times. Then the channel stays connected until the
-  next request, and the kernel log says so.
+* A disconnect that fails is tried three times, with the bus still held. Then the channel
+  stays connected until the next request, and the kernel log says so. Meanwhile it can
+  disturb slaves with the same address behind other multiplexers.
+* A slave must not have the same address as one above the multiplexer. No driver can tell
+  them apart, and this one does not look for the mistake.
 * If the multiplexer does not answer, its client gets `UDI_STAT_HW_PROBLEM`, not
   `UDI_STAT_NOT_RESPONDING`, which is for its slave.
 * A client cannot reach the address of the multiplexer itself.
@@ -38,5 +41,4 @@ No Linux or QEMU code was copied.
 ## Limits
 
 * Never run on hardware.
-* The three tries of a disconnect are not tested.
 * The reset pin, and the interrupts of the PCA9544 and its kind, are not supported.

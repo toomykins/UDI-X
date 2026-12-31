@@ -33,6 +33,8 @@
  *   ends with this child's first transfer without the flag, which it must
  *   send soon, or when it unbinds. While it lasts the child may use every
  *   address. This is for bus multiplexers, behind which addresses can repeat.
+ * - I2C_SLAVE_HOLD_FAILED keeps the bus in the same way, but only if the
+ *   transfer fails. So the last one of a hold can be repeated.
  *
  * THE DESCRIPTION. I2C cannot say who is there. The firmware's tables can, and
  * have the slaves below their controller. The host passes them on as sibling
@@ -61,6 +63,8 @@
 #define I2C_SLAVE_TYPE	"i2c_slave"	/* the gio_type attribute */
 #define I2C_SLAVE_MAX	16		/* entries for a controller */
 
-#define I2C_SLAVE_HOLD	0x00100000UL	/* in offset_lo */
+/* in offset_lo */
+#define I2C_SLAVE_HOLD	0x00100000UL
+#define I2C_SLAVE_HOLD_FAILED 0x00200000UL
 
 #endif

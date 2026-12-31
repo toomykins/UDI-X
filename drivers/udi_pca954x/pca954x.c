@@ -10,7 +10,7 @@
  * the bus above, as if there were no multiplexer. So for each request the
  * driver connects the channel, passes the request on and disconnects it. The
  * bus is held meanwhile, for otherwise another slave with the same address
- * could be on it, behind a second multiplexer or above this one.
+ * could be on it, behind a second multiplexer.
  */
 
 #define UDI_VERSION		0x101
@@ -159,8 +159,9 @@ i2c_client_done(i2c_client_t *c, udi_status_t st)
 			return;
 		}
 	}
-	/* Without the flag this also ends the hold, even if it fails. */
-	channels(rd, OFF, 0, 0);
+	/* This ends the hold when it succeeds, or at the last try. As long as
+	 * the channel is connected nobody else should use the bus. */
+	channels(rd, OFF, 0, rd->tries + 1 < OFF_TRIES ? I2C_SLAVE_HOLD_FAILED : 0);
 }
 
 /* ---- management -------------------------------------------------------------------- */

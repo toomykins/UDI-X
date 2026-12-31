@@ -18,6 +18,7 @@
 #include "../common/gio/gio_children.h"
 
 #define OPS_SLAVE	2
+#define HOLDS		(I2C_SLAVE_HOLD | I2C_SLAVE_HOLD_FAILED)
 #define ATTRS		(5 + I2C_SLAVE_MAX)	/* of a child, at most */
 
 /* An entry of the description, "<compatible>@<place>" and options. The place
@@ -253,10 +254,11 @@ gio_children_start(void *rdata)
 		gio_children_done(&rd->g, UDI_STAT_NOT_UNDERSTOOD);
 		return;
 	}
-	rd->g.only = params->offset_lo & I2C_SLAVE_HOLD ? rd->g.from : GIO_CHILDREN_ANY;
+	/* I2C_SLAVE_HOLD_FAILED holds until i2c_client_done() knows better. */
+	rd->g.only = params->offset_lo & HOLDS ? rd->g.from : GIO_CHILDREN_ANY;
 	buf = cb->data_buf;
 	cb->data_buf = NULL;
-	i2c_client_forward(&rd->c, params->offset_lo & ~I2C_SLAVE_HOLD,
+	i2c_client_forward(&rd->c, params->offset_lo & ~HOLDS,
 			   params->offset_hi, buf);
 }
 
@@ -264,7 +266,10 @@ void
 i2c_client_done(i2c_client_t *c, udi_status_t st)
 {
 	rdata_t *rd = (rdata_t *)c;
+	udi_gio_rw_params_t *params = rd->g.req->tr_params;
 
+	if (st == UDI_OK && !(params->offset_lo & I2C_SLAVE_HOLD))
+		rd->g.only = GIO_CHILDREN_ANY;
 	rd->g.req->data_buf = c->buf;
 	c->buf = NULL;
 	gio_children_done(&rd->g, st);
