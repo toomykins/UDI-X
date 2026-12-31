@@ -28,7 +28,8 @@ tested on real hardware.
 - Ten of the 19 packages that were compile only now run in one of the two. Nine
   are left.
 - Add an experiment, the [Microkit host](host/microkit/README.md). It runs `udi_pl011`
-  on seL4 in QEMU, isolated from its client. `make check-microkit` needs the Microkit SDK.
+  and `udi_vioblk` on seL4 in QEMU, isolated from their clients. Disks are offered through
+  the block queue of sDDF. `make check-microkit` needs the Microkit SDK.
 
 ### Draft interfaces
 

@@ -283,8 +283,8 @@ The [Linux userspace host](udiref-2001-09-30/env/linux-vfio/) provides
 a second example. Its [mock suite](tests/linux-vfio/run-mock.sh) replaces
 the hardware with NIC models. The [qtest host](host/qtest/osdep/) is a third,
 with platform devices of either byte order. The [Microkit host](host/microkit/README.md)
-runs a driver in an isolated process on seL4, and gives the environment's blocking
-waits [a stack of their own](host/microkit/osdep/loop.c). It has no DMA yet.
+runs each driver in an isolated process on seL4, and gives the environment's blocking
+waits [a stack of their own](host/microkit/osdep/loop.c). It has only been tried in QEMU.
 
 A real board also needs ownership of clocks, reset, pins, memory ranges
 and interrupts. Read the relevant [package notes](DRIVERS.md) before

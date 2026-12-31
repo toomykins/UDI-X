@@ -85,8 +85,8 @@ to two minutes.
 * `host/minikernel/` is the guest kernel with its tests, and `host/qtest/` the host
   process, with its tests in `tests/qtest/`. A Linux host for real NICs is in
   `udiref-2001-09-30/env/linux-vfio/`.
-* `host/microkit/` is an [experiment](host/microkit/README.md) that runs one driver on
-  seL4 in QEMU. It needs an SDK that is not included.
+* `host/microkit/` is an [experiment](host/microkit/README.md) that runs two drivers
+  on seL4 in QEMU. It needs an SDK that is not included.
 * `third_party/acess2/` has a driver from [Acess2](third_party/acess2/PROVENANCE.md)
   under [its own terms](third_party/acess2/COPYING), and `third_party/sddf/` three
   headers from [sDDF](third_party/sddf/PROVENANCE.md) for the Microkit host.
