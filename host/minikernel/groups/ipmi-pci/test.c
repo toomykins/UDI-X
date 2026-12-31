@@ -396,6 +396,32 @@ disturbed(int u)
 	return guid(u) && mk_pass("%s recovers from a foreign transfer", names[u]);
 }
 
+/* With I/O decoding off, every register reads as all ones: each flag is set and
+ * a response of 255 bytes waits. Nothing of that may be believed. */
+static int
+vanished(int u)
+{
+	mk_u32 cmd = mk_pci_read(dev[u]->bdf, 4, 2);
+	unsigned before = mk_gio_events(u, 0), st, st2;
+	mk_u64 t = mk_ticks;
+
+	mk_pci_write(dev[u]->bdf, 4, 2, cmd & ~1U);
+	if (mk_inb(port(u, 1)) != 0xFF)
+		return mk_fail("%s still has registers", names[u]);
+	st = transfer(u, NETFN_APP, GET_GUID, 0, 0, IPMI_MAX_RESPONSE, 300);
+	t = mk_ticks - t;
+	st2 = transfer(u, NETFN_APP, GET_GUID, 0, 0, IPMI_MAX_RESPONSE, 0);
+	mk_pci_write(dev[u]->bdf, 4, 2, cmd);
+	if (st != UDI_STAT_TIMEOUT || st2 != UDI_STAT_HW_PROBLEM || t < 270 || t > 1000)
+		return mk_fail("%s without registers: status %x after %lu ms, then %x",
+			       names[u], st, t, st2);
+	if (mk_gio_events(u, 0) != before)
+		return mk_fail("%s without registers: %u attentions", names[u],
+			       mk_gio_events(u, 0) - before);
+	mk_udi_run(200);
+	return guid(u) && mk_pass("%s registers went away and came back", names[u]);
+}
+
 /* Get BMC Global Enables without the driver. The simulator answers at once. */
 static int
 raw_enables(int u)
@@ -461,7 +487,7 @@ simulator(int u)
 {
 	(void)(guid(u) && mk_pass("%s GUID as given to QEMU", names[u]) && fru(u) &&
 	       message(u) && watchdog(u) && (polled || (refusals(u) && queue(u) &&
-	       no_interrupt(u) && disturbed(u))));
+	       no_interrupt(u) && disturbed(u) && vanished(u))));
 }
 
 /* ---- with drive.py as the BMC ---------------------------------------------------------- */

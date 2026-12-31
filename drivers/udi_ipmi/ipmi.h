@@ -51,14 +51,16 @@
 #define M_WORD		64	/* index of that word */
 #define M_WORDS		65
 
-/* Entry points that every protocol has. All return the status, except
- * L_QUIET. */
+/* Entry points that every protocol has, but for L_RECEIVE. All return the
+ * status, except L_QUIET. */
 #define L_INIT		1	/* idle interface: reset what is ours, without
 				 * interrupts where the device can */
 #define L_LOOK		2
 #define L_ARM		3	/* interrupts on */
 #define L_QUIET		4	/* and off */
-#define L_OWN		5	/* its own ones from here */
+#define L_RECEIVE	5	/* a whole response. The engine does not look
+				 * again by itself after it */
+#define L_OWN		6	/* those that send something, from here */
 
 /* An interrupt list has label 0 for arming and 1 to 3 for the interrupt. It
  * returns the status, or sets UDI_INTR_UNCLAIMED. */

@@ -199,6 +199,7 @@ io_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 	rdata_t *rd = gcb->context;
 	ipmi_state_t *s = &rd->s;
 	udi_index_t label = rd->io_label;
+	udi_boolean_t gone;
 
 	(void)buf;
 	rd->io_busy = FALSE;
@@ -206,16 +207,22 @@ io_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 		run(rd);
 		return;
 	}
-	if (st != UDI_OK)
-		result = 0xFF;		/* as if the device were gone */
+	gone = st != UDI_OK || (*s->proto->absent)(result);
 	if (label == L_INIT && !rd->running && rd->probes == 0) {
-		if ((*s->proto->absent)(result)) {
+		if (gone) {
 			udi_debug_printf("udi_ipmi: %s: no device\n", s->proto->name);
 			rd->probes = PROBES;
 			probed(rd);
 			return;
 		}
 		send_probe(rd);
+		return;
+	}
+	if (gone) {
+		/* Every flag would be set. Leave it to the time limit. */
+		if (label == L_LOOK)
+			rd->by_timer = FALSE;
+		run(rd);
 		return;
 	}
 	/* If only the timer has made it look and there is work, an interrupt was
@@ -601,7 +608,7 @@ intr_event_ind(udi_intr_event_cb_t *cb, udi_ubit8_t flags)
 	(void)flags;
 	rd->n_intr++;
 	udi_intr_event_rdy(cb);
-	if (rd->quiet)
+	if (rd->quiet || (*rd->s.proto->absent)(status))
 		return;
 	(*rd->s.proto->event)(&rd->s, status);
 	rd->look = TRUE;

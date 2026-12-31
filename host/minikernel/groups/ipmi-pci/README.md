@@ -16,7 +16,7 @@ not start with two BMCs of the same kind.
 | `polled` | KCS without an interrupt line | BT, refuses interrupts | pc |
 | `badfru` | KCS, with one bit of the FRU image changed | none | q35 |
 
-With the simulator, eleven checks:
+With the simulator, twelve checks:
 
 * The GUID, and in the log the maker and product, are those from QEMU's
   command line.
@@ -36,6 +36,9 @@ With the simulator, eleven checks:
 * The test writes to the registers behind the driver's back: a started
   transfer and an illegal command for KCS, a foreign request for BT. The next
   request succeeds.
+* With I/O decoding off, all registers read as ones. The request times out, the
+  next one is refused, no attention is reported, and after decoding is back
+  requests succeed.
 * Unbind returns three requests. The test then asks the BMC through the bare
   registers whether its enables are as before.
 

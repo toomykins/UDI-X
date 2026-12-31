@@ -48,6 +48,8 @@ Open questions:
   reset. Without an interrupt line, or if the BMC refuses, the driver polls.
 * It looks for the attention flag once a second as well, because a BMC may
   set it without an interrupt.
+* Registers that read as all ones are not believed. The request times out, and
+  the driver goes on when the device is back.
 * A request that fails is never repeated, as the BMC may have acted on it. The
   driver then aborts the transfer (KCS) or waits until the BMC is ready (BT).
   After a second without success it fails the waiting requests and refuses new
@@ -79,8 +81,7 @@ programs do not have these devices. See the
   hardware.
 * SMIC (programming interface 0) and SSIF are not supported, nor IDs other
   than QEMU's. Other boards may space their registers differently.
-* Untested: a device that is missing (all ones), a KCS response that never
-  ends, an interface that is still not idle after two restarts, and a failing
+* Untested: a KCS response that never ends, an interface that is still not idle after two restarts, and a failing
   register access.
 * If no BMC answers at bind, the driver refuses the device. This was seen in
   a manual run, but it is no permanent test, as the minikernel stops when a

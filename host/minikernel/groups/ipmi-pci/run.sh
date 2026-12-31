@@ -59,7 +59,7 @@ verify() {
     count "^udi_ipmi: (kcs|bt): unbound after 0 interrupts\$" 2 "unbinds"
     ;;
   *)
-    result 17
+    result 18
     want "^PASS: $SIM FRU .* [1-9][0-9]* interrupts" "interrupts with the simulator"
     want "^PASS: $OUTSIDE messages .* [1-9][0-9]* interrupts" "interrupts with drive.py"
     count "^udi_ipmi: (kcs|bt): unbound after [1-9][0-9]* interrupts\$" 2 "unbinds"

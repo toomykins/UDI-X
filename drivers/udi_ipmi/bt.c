@@ -30,8 +30,6 @@
 enum { START = IPMI_START, WAIT };
 
 #define L_SEND		(L_OWN + 0)	/* M_WORD bytes at 0 */
-#define L_RECEIVE	(L_OWN + 1)	/* length to M_WORD, the rest to 0.
-					 * Returns the status */
 
 #define FIFO(op) \
 	IMM(R2, B_FIFO), IMM(R3, 0), \
@@ -66,7 +64,7 @@ static udi_pio_trans_t reg_list[] = {
 	GETWORD(R7), FIFO(UDI_PIO_REP_OUT_IND),
 	PUT1(B_CTRL, H2B_ATN),
 	ENDI(0),
-	LABEL(L_RECEIVE),
+	LABEL(L_RECEIVE),		/* length to M_WORD, the rest to 0 */
 	PUT1(B_CTRL, H_BUSY),
 	PUT1(B_CTRL, B2H_ATN),
 	PUT1(B_CTRL, CLR_RD),
@@ -126,7 +124,8 @@ send(ipmi_state_t *s)
 	s->want = L_SEND;
 }
 
-static void
+/* FALSE if it was not the response to the current request. */
+static udi_boolean_t
 received(ipmi_state_t *s)
 {
 	const udi_ubit8_t *b = (const udi_ubit8_t *)s->mem;
@@ -135,7 +134,7 @@ received(ipmi_state_t *s)
 	if (s->mode != IPMI_ACTIVE || s->phase != WAIT ||
 	    (len >= 2 && b[1] != s->seq)) {
 		udi_debug_printf("udi_ipmi: bt: late response dropped\n");
-		return;
+		return FALSE;
 	}
 	s->rsp_len = 0;
 	if (len >= 2) {
@@ -144,6 +143,7 @@ received(ipmi_state_t *s)
 		s->rsp_len = (udi_ubit16_t)(len - 1);
 	}
 	ipmi_finish(s);
+	return TRUE;
 }
 
 static void
@@ -153,8 +153,10 @@ done(ipmi_state_t *s, udi_index_t label, udi_ubit16_t result)
 		return;
 	event(s, result);
 	if (label == L_RECEIVE) {
-		received(s);
-		return;
+		/* One response at a time: a device that never clears the flag
+		 * has to wait for the timer. */
+		if (received(s) || (result & B2H_ATN))
+			return;
 	}
 	if (result & B2H_ATN)
 		s->want = L_RECEIVE;
