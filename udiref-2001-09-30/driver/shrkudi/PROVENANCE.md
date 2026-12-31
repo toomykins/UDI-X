@@ -70,4 +70,6 @@ does not reach, or that only show later.
 - `UDI_NIC_BAD_RXPKT` is not supported, and no checksum is offloaded.
 - Suspend and resume use the paths of reset and disable, but no test asks
   for them.
+- A client that leaves or disables before its enable is answered is handled
+  by the control engine, but the network mapper here never does that.
 - These changes have not run on a real card.
