@@ -104,7 +104,7 @@ def selection(full):
             if (name.startswith((GROUPS + "/", *(f"{d}/" for d in QTEST))) and
                     "__pycache__" not in path.parts or
                     path.suffix in (".h", ".c", ".S") or
-                    path.name in ("PROVENANCE.md", "udiprops.txt", "kernel.ld") or
+                    path.name in ("PROVENANCE.md", "udiprops.txt", "kernel.ld", "efi.ld") or
                     path.suffix == ".txt" and
                     name.startswith(("drivers/", "host/minikernel/mapper/")) or
                     name == "drivers/udi_ehci/TEGRA.md"):
