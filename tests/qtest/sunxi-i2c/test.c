@@ -389,33 +389,44 @@ static void eeprom_h3(void)
 
 /* ---- errors, injected or caused by the test -------------------------------------- */
 
-static void errors(void)
+static void errors(const struct chip *c)
 {
 	static const struct { unsigned stat, status; const char *what; } bad[] = {
 		{ 0x38, UDI_STAT_ABORTED, "a lost arbitration" }, { 0x00, UDI_STAT_HW_PROBLEM, "a bus error" },
 		{ 0x28, UDI_STAT_HW_PROBLEM, "a status out of turn" }, { 0xff, UDI_STAT_HW_PROBLEM, "an unknown status" },
 	};
 	static struct xfer x[3];
-	int unit = unit_of("r_twi");
+	int unit = unit_of(c->name);
 	uint64_t since;
 	unsigned i, status;
 
 	for (i = 0; i < 4; i++) {
-		qt_inject("r_twi", 0, STAT, bad[i].stat, 1);
+		qt_inject(c->name, 0, STAT, bad[i].stat, 1);
 		status = transfer(unit, ROM, "\0", 2, 16)->status;
 		qt_check(status == bad[i].status && !qt_injections_left(), "%s gives status %u", bad[i].what, status);
 		qt_check(rom_reads(unit, 0x20 * i, 300), "the next transfer is good");
 	}
 
-	/* STOP does not end. The interrupt handler reads this register too, and
-	 * sees the two bits that it wants. */
-	qt_inject("r_twi", 0, CNTR, 0xd8, 1000);
+	/* A slave holds the clock before the STOP. The interrupt handler reads
+	 * this register too, three times in each of the four steps, and sees
+	 * the two bits that it wants. The next 21 reads take 0.1 ms and the
+	 * last 12 come one in a ms. */
+	qt_inject(c->name, 0, CNTR, 0xd8, 12 + 21 + 12);
 	since = qt_now();
 	status = transfer(unit, ROM, "\0", 2, 0)->status;
 	since = (qt_now() - since) / 1000000;
-	qt_check(status == UDI_STAT_TIMEOUT && since < 10, "an endless STOP gives status %u after %u ms", status,
-		 (unsigned)since);
-	qt_inject("r_twi", 0, CNTR, 0, 0);
+	qt_check(status == UDI_OK && !qt_injections_left() && since >= 12 && since <= 30,
+		 "a STOP that takes %u ms is waited for", (unsigned)since);
+	qt_check(rom_reads(unit, 0, 300), "the next transfer is good");
+
+	/* It does not end. */
+	qt_inject(c->name, 0, CNTR, 0xd8, 1000);
+	since = qt_now();
+	status = transfer(unit, ROM, "\0", 2, 0)->status;
+	since = (qt_now() - since) / 1000000;
+	qt_check(status == UDI_STAT_TIMEOUT && since >= 50 && since <= 110, "an endless STOP gives status %u after %u ms",
+		 status, (unsigned)since);
+	qt_inject(c->name, 0, CNTR, 0, 0);
 	qt_check(rom_reads(unit, 0, 300), "the next transfer is good");
 
 	/* As when a slave holds the clock. */
@@ -427,7 +438,7 @@ static void errors(void)
 		 (unsigned)since);
 	qt_hold_interrupts(false);
 	qt_run(5000);
-	qt_check(rom_reads(unit, 0x123, 300) && qt_read(R_TWI + CCR, 4, QT_LITTLE) == 0x59, "the next transfer is good");
+	qt_check(rom_reads(unit, 0x123, 300) && qt_read(c->base + CCR, 4, QT_LITTLE) == 0x59, "the next transfer is good");
 
 	/* Unbind with one on the bus and two in the queue. */
 	qt_hold_interrupts(true);
@@ -445,10 +456,10 @@ static void errors(void)
 	qt_check(!qt_unbound(), "the driver still waits for the bus");
 	qt_check(QT_WAIT(qt_unbound(), 200), "but not for ever");
 	qt_hold_interrupts(false);
-	qt_check(qt_read(R_TWI + CNTR, 4, QT_LITTLE) == 0, "the controller is switched off");
+	qt_check(qt_read(c->base + CNTR, 4, QT_LITTLE) == 0, "the controller is switched off");
 
 	/* A gated clock: registers do not keep what is written. */
-	qt_inject("r_twi", 0, CCR, 0, 1);
+	qt_inject(c->name, 0, CCR, 0, 1);
 	qt_rescan();
 	qt_check(!qt_injections_left() && mk_gio_units() == 0, "a controller without clock is refused");
 	qt_rescan();
@@ -456,6 +467,9 @@ static void errors(void)
 		 "bound again, it works");
 	qt_unbind("mv64xxx_i2c");
 }
+
+static void errors_h3(void) { errors(&h3); }
+static void errors_a10(void) { errors(&a10); }
 
 /* ---- the power management chips ----------------------------------------------------- */
 
@@ -609,8 +623,10 @@ const struct qt_case qt_cases[] = {
 	  .run = eeprom_a10, .args = QT_LIST(ROM_ARGS) },
 	{ .name = "eeprom-r40", .board = &r40_board, .devices = QT_DEVICES(&r40_twi0), .prepare = prepare_rom,
 	  .run = eeprom_r40, .args = QT_LIST(ROM_ARGS) },
-	{ .name = "errors", .board = &orangepi_pc, .devices = QT_DEVICES(&h3_r_twi), .prepare = prepare_rom,
-	  .run = errors, .args = QT_LIST(ROM_ARGS) },
+	{ .name = "errors-h3", .board = &orangepi_pc, .devices = QT_DEVICES(&h3_r_twi), .prepare = prepare_rom,
+	  .run = errors_h3, .args = QT_LIST(ROM_ARGS) },
+	{ .name = "errors-a10", .board = &a10_board, .devices = QT_DEVICES(&a10_twi0), .prepare = prepare_rom,
+	  .run = errors_a10, .args = QT_LIST(ROM_ARGS) },
 	{ .name = "axp209", .board = &a10_board, .devices = QT_DEVICES(&a10_twi0), .run = axp209 },
 	{ .name = "axp221", .board = &r40_board, .devices = QT_DEVICES(&r40_twi0), .run = axp221 },
 	{ .name = "chip-a10", .board = &a10_board, .devices = QT_DEVICES(&a10_edge), .run = chip_a10, TRACE },

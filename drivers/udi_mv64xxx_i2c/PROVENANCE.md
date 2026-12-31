@@ -44,8 +44,8 @@ Open questions:
   400 kHz.
 * Each step on the bus (START, address, byte) raises an interrupt. The
   preprocessing takes the status and masks the interrupt, and the region makes
-  the next step. There is no polling, except for the end of a STOP, for at most
-  0.1 ms.
+  the next step. The end of a STOP raises none and is polled: for 0.1 ms, and then,
+  as a slave may hold the clock before it, once in a millisecond for 50 to 100 ms.
 * A step without an interrupt for 50 to 100 ms ends the transfer with
   `UDI_STAT_TIMEOUT` and resets the controller. So do a bus error or an
   unexpected status, with `UDI_STAT_HW_PROBLEM`.

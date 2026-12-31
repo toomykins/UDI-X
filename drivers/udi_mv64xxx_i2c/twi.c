@@ -85,6 +85,7 @@
  */
 #define PERIOD_MS	50
 #define SETTLE_MS	1
+#define STOP_POLLS	50	/* one in a ms, while a slave holds the clock */
 
 #define BUS_HZ		100000UL	/* standard mode, unless told otherwise */
 #define BUS_HZ_MAX	400000UL	/* fast mode, the most the chips can do */
@@ -142,6 +143,7 @@
 #define L_RECEIVE	4	/* take the byte that has come */
 #define L_STOP		5	/* end the transfer */
 #define L_OFF		6
+#define L_STOPPED	7	/* has it ended? */
 
 static udi_pio_trans_t reg_list[] = {
 	LABEL(L_RESET),
@@ -179,6 +181,7 @@ static udi_pio_trans_t reg_list[] = {
 	PUT(R_CNTR, M_CNTR),
 	/* A STOP takes a bit time, unless a slave stretches the clock. */
 	UNTIL_CLEAR(R_CNTR, CNTR_STOP, 5, 20, 14),
+	LABEL(L_STOPPED),
 	GET(M_CNTR, R_CNTR),
 	ENDI(0),
 
@@ -231,7 +234,7 @@ typedef struct {
 enum { IO_NONE, IO_BIND_RESET, IO_PROBE, IO_GO, IO_RECEIVE, IO_STOP, IO_LET_GO,
        IO_RESET, IO_OFF };
 /* what the controller is doing */
-enum { HW_IDLE, HW_RUN, HW_SETTLE };
+enum { HW_IDLE, HW_RUN, HW_STOP, HW_SETTLE };
 /* what the next interrupt should report */
 enum { P_NOTHING, P_START, P_RESTART, P_ADDR_WR, P_TX, P_ADDR_RD, P_RX };
 
@@ -265,6 +268,7 @@ typedef struct {
 	udi_ubit8_t	stat;
 	udi_boolean_t	progress;	/* in this period */
 	udi_boolean_t	expired;
+	udi_ubit8_t	polls;		/* for the end of a STOP */
 
 	udi_boolean_t	child_bound;
 	udi_gio_xfer_cb_t *cur;
@@ -400,6 +404,7 @@ finish(rdata_t *rd, udi_status_t st)
 		return;
 	}
 	rd->mem->w[M_CNTR] |= CNTR_STOP;
+	rd->polls = 0;
 	io(rd, IO_STOP, L_STOP);
 }
 
@@ -560,6 +565,10 @@ expired(udi_cb_t *gcb)
 		transfer_over(rd);
 		return;
 	}
+	if (rd->hw == HW_STOP) {
+		io(rd, IO_STOP, L_STOPPED);
+		return;
+	}
 	if (rd->progress) {
 		rd->progress = FALSE;
 		start_timer(rd, PERIOD_MS);
@@ -595,6 +604,13 @@ io_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 		return;
 	case IO_STOP:
 		if (rd->mem->w[M_CNTR] & CNTR_STOP) {
+			/* A slave may still work on the last byte. */
+			if (rd->polls < STOP_POLLS) {
+				rd->polls++;
+				rd->hw = HW_STOP;
+				start_timer(rd, 1);
+				return;
+			}
 			udi_debug_printf("udi_mv64xxx_i2c: STOP does not end\n");
 			reset(rd, rd->result == UDI_OK ? UDI_STAT_TIMEOUT : rd->result);
 			return;
