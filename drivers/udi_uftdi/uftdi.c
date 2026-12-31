@@ -553,7 +553,7 @@ tx_start(ft_rdata_t *rd)
 	udi_boolean_t xoff;
 
 	if (rd->child != C_BOUND || rd->dead || rd->out != T_IDLE ||
-	    rd->out_fix || rd->flushing || rd->breaking)
+	    rd->out_fix || rd->flushing || rd->breaking || rd->k == K_BREAK_ON)
 		return;
 	xoff = rd->throttled && (rd->line.flow & UDI_X_SERIAL_FLOW_XON_IN);
 	rd->out_fc = xoff != rd->told_xoff;
@@ -1059,7 +1059,8 @@ cur_answer(ft_rdata_t *rd, udi_status_t st)
 			return;
 		}
 		modem_inputs(rd, rd->status[0]);
-		if (!(rd->status[1] & LS_TEMT)) {
+		/* an XOFF may have gone out since the request */
+		if (!(rd->status[1] & LS_TEMT) || rd->out != T_IDLE) {
 			rd->polling = TRUE;
 			start_timer(poll_expired, rd->poll_gcb, FT_POLL_MS);
 		} else if (rd->k == K_DRAIN) {
