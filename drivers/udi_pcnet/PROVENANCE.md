@@ -19,10 +19,10 @@ The code is original. Facts about the hardware come from
 | `lance.h`, `lance.c` | Initialization block, descriptor rings, frame buffers and hash filter in the two layouts of the LANCE family |
 | `pcnet.c` | PCnet registers, interrupts, link state, recovery and `udi_nic` |
 
-`lance.c` knows no registers and no UDI channels, so a driver for an Am7990
-LANCE can use it with its 16-bit layout. A big-endian host of a LANCE, such as
-a SPARCstation, sees the bytes of each 16-bit word exchanged. That is not
-implemented. Nor has the core run on a LANCE.
+`lance.c` knows no registers and no UDI channels.
+[`udi_lance`](../udi_lance/PROVENANCE.md), the driver for the LANCE of SPARCstations,
+uses it with a third layout: the 16-bit one with the bytes of each word
+exchanged.
 
 ## Behaviour
 

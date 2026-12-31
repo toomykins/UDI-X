@@ -9,8 +9,9 @@
  *
  * Two layouts exist. The LANCE's has 16-bit words and 24-bit addresses, and
  * is also software style 0 of a PCnet. Software style 2 has 32-bit addresses.
- * Both are little-endian here. A big-endian LANCE host sees the same 16-bit
- * words with the bytes exchanged. That is not implemented.
+ * Both are little-endian. A big-endian host of a LANCE, such as a SPARCstation,
+ * sees the first one's 16-bit words with their bytes exchanged. Frames are not
+ * affected: the chip exchanges their bytes if BSWP is set in CSR3.
  */
 #ifndef LANCE_H
 #define LANCE_H
@@ -36,16 +37,17 @@
 #define LANCE_TX_LCAR	0x0800
 #define LANCE_TX_RTRY	0x0400
 
-/* where the two layouts differ: byte offsets in a descriptor */
+/* where the layouts differ: byte offsets in a descriptor, before swapping */
 typedef struct {
 	udi_ubit8_t	size;
 	udi_ubit8_t	flags;		/* OWN, ERR ... STP, ENP */
 	udi_ubit8_t	count;		/* received length */
 	udi_ubit8_t	errors;		/* transmit errors */
 	udi_ubit8_t	addr_bits;
+	udi_ubit8_t	swap;		/* 1: big-endian 16-bit words */
 } lance_layout_t;
 
-extern const lance_layout_t lance_16bit, lance_32bit;
+extern const lance_layout_t lance_16bit, lance_16bit_be, lance_32bit;
 
 typedef struct {
 	udi_ubit8_t	*va;
@@ -71,8 +73,9 @@ typedef struct {
  * while the chip is stopped. */
 void lance_rebuild(lance_ring_t *r, const udi_ubit8_t *mac,
 		   const udi_ubit8_t *filter, udi_ubit16_t mode);
-/* Are all pages in the reach of the layout's addresses? A PCnet takes the
- * upper 8 bits of 24-bit addresses from the init block's. */
+/* Are all pages in the reach of the layout's addresses? The upper 8 bits of
+ * 24-bit addresses are the same for all: those of the init block's address in a
+ * PCnet, a register beside a LANCE. */
 udi_boolean_t lance_reachable(const lance_ring_t *r);
 
 int lance_rx(lance_ring_t *r, udi_ubit8_t **frame, udi_ubit16_t *len);
@@ -83,6 +86,8 @@ void lance_rx_next(lance_ring_t *r);
 /* Copy len bytes of buf to the ring, which must not be full, and hand them to
  * the chip. The number of the slot. */
 udi_ubit8_t lance_tx(lance_ring_t *r, udi_buf_t *buf, udi_size_t len);
+/* The same for a frame of the driver's own. */
+udi_ubit8_t lance_tx_bytes(lance_ring_t *r, const udi_ubit8_t *frame, udi_size_t len);
 /* Take the oldest frame from the ring. FALSE if there is none, or if the chip
  * has not finished it and force is not set. errors is 0 if it was sent. */
 udi_boolean_t lance_tx_done(lance_ring_t *r, udi_boolean_t force,
