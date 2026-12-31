@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **227 driver packages** and 17 additional property files.
-The public suite runs code from **218 packages**. The scope ranges from
+This tree has **228 driver packages** and 17 additional property files.
+The public suite runs code from **219 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 62 |
 | QEMU on x86-64 only | 24 |
 | QEMU on other architectures | 11 |
-| QEMU device model without a guest CPU (qtest) | 111 |
+| QEMU device model without a guest CPU (qtest) | 112 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -158,6 +158,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_vionet`](drivers/udi_vionet/udiprops.txt)<br>virtio network device driver | **QEMU × 3** | QEMU ARP and ICMP | — | — |
 | [`udi_vmxnet3`](drivers/udi_vmxnet3/udiprops.txt) · [notes](drivers/udi_vmxnet3/PROVENANCE.md)<br>VMware vmxnet3 network driver | **QEMU × 3** | QEMU frames both ways, filters, link, resets | — | — |
 | [`udi_xgmac`](drivers/udi_xgmac/udiprops.txt) · [notes](drivers/udi_xgmac/PROVENANCE.md)<br>Calxeda XGMAC Ethernet driver | **QEMU qtest** | — | — | — |
+| [`udi_xlnx_can`](drivers/udi_xlnx_can/udiprops.txt) · [notes](drivers/udi_xlnx_can/PROVENANCE.md)<br>Xilinx CAN and CAN FD controller driver | **QEMU qtest** | — | — | — |
 
 ## USB bus and peripherals
 
@@ -584,6 +585,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`xtfpga`](tests/qtest/xtfpga/README.md) | kc705, kc705-nommu, lx60, lx200, ml605 | `udi_xtfpga` |
 | [`zynq-spi`](tests/qtest/zynq-spi/README.md) | xilinx-zynq-a9, xlnx-zcu102, xlnx-versal-virt | `udi_zynq_qspi` |
 | [`zynq-spi-nor`](tests/qtest/zynq-spi-nor/README.md) | xilinx-zynq-a9, xlnx-zcu102, xlnx-versal-virt | `udi_spinor` |
+| [`zynqmp-can`](tests/qtest/zynqmp-can/README.md) | xlnx-zcu102, xlnx-versal-virt | `udi_xlnx_can` |
 | [`zynqmp-dma`](tests/qtest/zynqmp-dma/README.md) | xlnx-zcu102, xlnx-versal-virt | `udi_zynqmp_dma` |
 | [`zynqmp-rtc`](tests/qtest/zynqmp-rtc/README.md) | xlnx-zcu102, xlnx-versal-virt | `udi_zynqmp_rtc` |
 
