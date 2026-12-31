@@ -44,7 +44,6 @@ out. Never tested on real hardware.
 * No card detect and no write protect: those are signals of the board. A slot
   always claims to hold a card, and a card that is changed is not noticed.
 * Programmed I/O only, no DMA. Commands of up to 64 blocks.
-
 * No high speed, 1.8 V, CMD23 or SDIO.
 * The output voltage field of the power register stays 0. Its meaning depends on
   the board.
@@ -55,7 +54,5 @@ out. Never tested on real hardware.
 
 * Real bus timing, and with it whether the driver is fast enough.
 * MMC cards. QEMU 8.2.2 has none for this controller.
-* The wait for the end of the data after the last word of a write. QEMU reports
-  it together with that word.
 * The index of the command in a response is not compared. QEMU leaves the register
   at 0. A wrong CRC is noticed.

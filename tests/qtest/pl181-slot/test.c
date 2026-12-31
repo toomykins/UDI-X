@@ -206,6 +206,21 @@ static bool late(unsigned opcode, uint32_t arg, unsigned data, unsigned blksz)
 		qt_interrupts(NULL) - interrupts == 2 && qt_now() - start < 5000000;
 }
 
+/* QEMU reports the end of the data with the last word. So hide the end: the
+ * FIFO looks ready for each look that a transfer of so many steps takes, and
+ * for the one of the region after it. The driver has to wait for DATAEND. */
+#define TX_HALF_EMPTY	0x4000u
+#define RX_AVAILABLE	0x200000u
+static bool late_end(unsigned opcode, uint32_t arg, unsigned data, unsigned blksz, unsigned steps)
+{
+	uint64_t start = qt_now();
+	unsigned long interrupts = qt_interrupts(NULL);
+
+	qt_inject("mmc0", 0, STATUS, RESPONSE | (data == READ ? RX_AVAILABLE : TX_HALF_EMPTY), 2 + steps + 1 + 1);
+	return !transfer(opcode, arg, data, blksz, 1) && !qt_injections_left() &&
+		qt_interrupts(NULL) - interrupts == 2 && qt_now() - start < 5000000;
+}
+
 static void data(void)
 {
 	static const unsigned sizes[] = { 1, 2, 4, 8, 16, 32, 64, 128, 256, 512 };
@@ -232,10 +247,16 @@ static void data(void)
 	qt_check(qt_interrupts(NULL) - interrupts >= 3, "%lu interrupts", qt_interrupts(NULL) - interrupts);
 	qt_check(late(17, 0, READ, BLOCK) && !memcmp(got, want, BLOCK), "data that comes late");
 	qt_check(!command(16, R1, 8) && late(17, 0, READ, 8) && !memcmp(got, want, 8), "less than half a FIFO, late");
+	qt_check(late_end(17, 0, READ, 8, 2) && !memcmp(got, want, 8), "a read whose end comes after its last word");
 	qt_check(!command(16, R1, BLOCK) && late(24, 2 << 20, WRITE, BLOCK), "a FIFO that takes data late");
 	qt_qemu_finish();
 	qt_load("card.img", 2 << 20, got, BLOCK);
 	qt_check(!memcmp(got, want, BLOCK) && card_state() == TRAN, "the image file has that block");
+	qt_pattern(want, sizeof want, 8);
+	qt_check(late_end(24, 3 << 20, WRITE, BLOCK, BLOCK / 32), "a write whose end comes after its last word");
+	qt_qemu_finish();
+	qt_load("card.img", 3 << 20, got, BLOCK);
+	qt_check(!memcmp(got, want, BLOCK), "the image file has it");
 	qt_pattern(want, sizeof want, 7);
 	qt_check(!transfer(25, 1 << 20, WRITE, BLOCK, MAX) && last.blocks_done == MAX, "64 blocks written");
 	qt_check((last.stop_resp >> 9 & 15) == 6 && card_state() == TRAN, "CMD12 found the card receiving");
@@ -341,6 +362,8 @@ static void unbind(void)
 	qt_rescan();
 	qt_check(qt_mmc_info() && select_card() && !command(16, R1, BLOCK) && !transfer(18, 0, READ, BLOCK, MAX) &&
 		 !memcmp(got, want, MAX * BLOCK), "bound again, it reads the card");
+	qt_unbind("mmcmap");
+	qt_check(qt_bound("pl181") == 1 && !reg(POWER) && !reg(CLOCK), "the slot goes off with its client alone");
 }
 
 static void run(void)
@@ -358,8 +381,131 @@ static void run(void)
 	unbind();
 }
 
+/* ---- a slow clock --------------------------------------------------------------- */
+
+/* The slowest MCLK that the driver takes. Its lowest card clock is slow enough
+ * for the 74 clocks that a card needs to take longer than the supply. */
+static const struct qt_device mmc0_slow = {
+	.name = "mmc0", .compatible = { "arm,pl180", "arm,primecell" },
+	.regs = { { .base = 0x10005000, .size = 0x1000, .widths = 4 } }, .irqs = { QT_LINE(22), QT_LINE(1) },
+	.attrs = { QT_U32("plat_clock_frequency", 2000000) },
+};
+
+static void run_slow(void)
+{
+	const struct qt_mmc_info *info = qt_mmc_info();
+	uint64_t start = qt_now();
+	uint32_t set;
+
+	if (!qt_check(info && info->f_min == 3907 && info->f_max == 1000000, "the driver offers 3907 Hz to 1 MHz"))
+		return;
+	qt_check(qt_mmc_bus(1, 20, 1, 3907, &set) == UDI_OK && set == 3906 && (reg(CLOCK) & 0xff) == 255 &&
+		 qt_now() - start >= 10000000 + 74 * 256000ull, "%u Hz, and 74 clocks within %u us", set,
+		 (unsigned)((qt_now() - start) / 1000));
+	qt_check(!command(0, NONE, 0) && !command(8, R7, 0x1aa) && last.resp[0] == 0x1aa, "the card answers");
+}
+
+/* ---- an interrupt line shared with others ------------------------------------------ */
+
+/* Both controllers on one line. The host asks for the state of the line before
+ * it calls each handler, mmc0's first. So the second question comes right after
+ * mmc0's handler, before its region has run. */
+static unsigned foreign, line_calls, left_on, foreign_calls, foreign_off;
+static bool line, line_ours;
+
+static bool line_mmc0(void)
+{
+	line_ours = reg(STATUS) & reg(MASK0);
+	line = line_ours || foreign;
+	return line;
+}
+
+static bool line_mmc1(void)
+{
+	bool masked = !reg(MASK0);
+
+	if (line && line_ours) {
+		line_calls++;
+		left_on += !masked;
+	} else if (line) {
+		foreign--;
+		foreign_calls++;
+		foreign_off += masked;
+	}
+	return line;
+}
+
+#define SHARED(n, id, address, asserted) { \
+	.name = (n), .compatible = { (id), "arm,primecell" }, \
+	.regs = { { .base = (address), .size = 0x1000, .widths = 4 } }, .irqs = { QT_ASSERTED(asserted) }, \
+	.attrs = { QT_U32("plat_clock_frequency", 24000000) } }
+static const struct qt_device shared0 = SHARED("mmc0", "arm,pl180", 0x10005000, line_mmc0);
+static const struct qt_device shared1 = SHARED("mmc1", "arm,pl181", 0x1000b000, line_mmc1);
+
+static void foreign_now(void) { foreign = 3; }
+
+static void run_shared(void)
+{
+	unsigned long before, refused;
+
+	if (!qt_check(qt_bound("pl181") == 2 && qt_mmc_info(), "both controllers are bound"))
+		return;
+	qt_pattern(want, sizeof want, 1);
+	if (!qt_check(select_card() && !command(16, R1, BLOCK), "the card is selected"))
+		return;
+	before = qt_interrupts("mmc0");
+	qt_unclaimed();
+	line_calls = left_on = 0;
+	qt_check(!transfer(18, 0, READ, BLOCK, MAX) && !memcmp(got, want, MAX * BLOCK), "it reads 64 blocks");
+	refused = qt_unclaimed();
+	qt_check(line_calls >= 2 && qt_interrupts("mmc0") - before == line_calls && !left_on,
+		 "%u interrupts, all masked by the handler", line_calls);
+	qt_check(refused == line_calls && !qt_interrupts("mmc1"), "the idle controller refused them all");
+
+	/* One block of two comes. The driver waits for the other with its
+	 * interrupts on, and another device interrupts. */
+	last = (struct qt_mmc_command){ .opcode = 17, .resp_type = R1, .data = READ, .blksz = BLOCK, .blocks = 2,
+					.timeout_ms = 50, .buf = got, .size = 2 * BLOCK };
+	before = qt_interrupts("mmc0");
+	line_calls = 0;
+	qt_after(15000, foreign_now);
+	qt_check(qt_mmc_run(&last) == UDI_X_MMC_STAT_DATA_TIMEOUT && foreign_calls == 3 && !foreign_off &&
+		 qt_interrupts("mmc0") - before == line_calls,
+		 "a waiting controller refuses %u interrupts of others and keeps its own on", foreign_calls);
+	refused = qt_unclaimed();
+	qt_check(refused == line_calls + 2 * 3, "%lu refusals", refused);
+	qt_check(!transfer(17, BLOCK, READ, BLOCK, 1) && !memcmp(got, want + BLOCK, BLOCK), "the next read works");
+	qt_unclaimed();
+}
+
+/* ---- devices that are not taken ------------------------------------------------------ */
+
+#define ODD(n, length, ...) { \
+	.name = (n), .compatible = { "arm,pl180", "arm,primecell" }, \
+	.regs = { { .base = 0x10005000, .size = (length), .widths = 4 } }, .irqs = { QT_LINE(22) }, \
+	.attrs = { __VA_ARGS__ } }
+static const struct qt_device no_clock = ODD("no-clock", 0x1000, {0});
+static const struct qt_device slow_clock = ODD("slow-clock", 0x1000, QT_U32("plat_clock_frequency", 1999999));
+/* its lowest card clock is above the 400 kHz of identification */
+static const struct qt_device fast_clock = ODD("fast-clock", 0x1000, QT_U32("plat_clock_frequency", 204800001));
+static const struct qt_device short_regs = ODD("short-regs", 0xfe0, QT_U32("plat_clock_frequency", 24000000));
+
+/* The host checks afterwards that a failed bind leaves nothing behind. */
+static void run_odd(void)
+{
+	qt_check(!qt_bound("pl181") && !qt_mmc_info(),
+		 "no clock rate, 1999999 Hz, 204800001 Hz and short registers are refused");
+	qt_check(!reg(POWER) && !reg(CLOCK) && !reg(MASK0), "the controller was not touched");
+}
+
 const struct qt_case qt_cases[] = {
 	{ .name = "slot", .board = &versatilepb, .devices = QT_DEVICES(&mmc0), .run = run, .prepare = prepare,
 	  .args = QT_LIST("-drive", "if=sd,format=raw,file={dir}/card.img") },
+	{ .name = "slow", .board = &versatilepb, .devices = QT_DEVICES(&mmc0_slow), .run = run_slow, .prepare = prepare,
+	  .args = QT_LIST("-drive", "if=sd,format=raw,file={dir}/card.img") },
+	{ .name = "shared", .board = &versatilepb, .devices = QT_DEVICES(&shared0, &shared1), .run = run_shared,
+	  .prepare = prepare, .args = QT_LIST("-drive", "if=sd,format=raw,file={dir}/card.img") },
+	{ .name = "odd", .board = &versatilepb, .run = run_odd,
+	  .devices = QT_DEVICES(&no_clock, &slow_clock, &fast_clock, &short_regs) },
 	{0}
 };
