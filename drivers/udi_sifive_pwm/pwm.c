@@ -480,6 +480,7 @@ gio_bind_req(udi_gio_bind_cb_t *cb)
 		return;
 	}
 	rd->child_bound = TRUE;
+	rd->repeating = FALSE;		/* a wave there may be is not this client's */
 	udi_gio_bind_ack(cb, OUTPUTS, 0, UDI_OK);
 }
 
