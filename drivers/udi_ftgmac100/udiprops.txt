@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# Ethernet MAC of the Aspeed AST2400, AST2500 and AST2600 (Faraday FTGMAC100)
+# on the platform bus. Register set 0 is the MAC, interrupt 0 its interrupt.
+# On the AST2600, register set 1 is the MDIO controller (aspeed,ast2600-mdio)
+# of the MAC's PHY. See PROVENANCE.md.
+#
+# Not matched: "faraday,ftgmac100" alone. Other builds of the MAC mark the end
+# of a descriptor ring in another way.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Aspeed FTGMAC100 Ethernet driver
+supplier 1
+contact 2
+name 3
+shortname ftgmac100
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_nic 0x101
+
+meta 1 udi_bridge
+meta 2 udi_nic
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# NIC control (Tx and Rx are spawned from it)
+
+message 101 Aspeed AST2400 Ethernet
+message 102 Aspeed AST2500 Ethernet
+message 103 Aspeed AST2600 Ethernet
+device 101 1 bus_type string platform compatible string aspeed,ast2400-mac
+device 102 1 bus_type string platform compatible string aspeed,ast2500-mac
+device 103 1 bus_type string platform compatible string aspeed,ast2600-mac
+
+module ftgmac100
+region 0
+
+source_files ftgmac100.c ftgmac100_hw.h
