@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    versatilepb versatileab integratorcp mainstone realview-eb realview-eb-mpcore verdex
+package   udi_smc91x
+  category Networking and radio
