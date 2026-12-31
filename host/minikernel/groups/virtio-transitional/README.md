@@ -11,6 +11,7 @@ drivers are `udi_vioblk`, `udi_vionet`, `udi_viorng`, `udi_vioscsi` and
 | `non-transitional` | `virtio-*-pci-non-transitional` | 1af4:1040 + type, revision 1, no I/O BAR |
 | `legacy-only` | `virtio-*-pci,disable-modern=on` | 1af4:1000 to 1005, no modern interface |
 | `corrupt` | as the plain boot | as the plain boot |
+| `faults` | as the plain boot | as the plain boot |
 
 The devices are on the root bus. [`virtio-pcie`](../virtio-pcie/README.md)
 puts them behind bridges.
@@ -44,11 +45,23 @@ puts them behind bridges.
   device whose source is dry for an hour, network with eight frames under
   way, console while sending. QEMU then shows all devices as reset.
 
-## The other two
+## The other three
 
 * `legacy-only`: the transport library has no legacy PCI interface. Each
-  driver refuses its device three times, the status that QEMU reports for
+  driver refuses its device eleven times, the status that QEMU reports for
   the device does not change, and no memory is lost.
 * `corrupt`: one wrong bit each in both images, the entropy source and the
   console stream, and a network without the gateway. The guest must report
   exactly these five failures.
+* `faults`: seven times each driver is checked, given work, unloaded while
+  that is under way and loaded again. The heap in use must not grow by more
+  than 2 KiB in all. Then the test writes to the driver's queue behind its
+  back, so that QEMU
+  - answers a request the driver never sent. The driver finds an unknown
+    number in the used ring;
+  - finds a descriptor that does not exist, and stops with
+    `DEVICE_NEEDS_RESET`.
+
+  Each time the driver must fail the requests it still has (the network
+  driver reports a lost link) and must work again after a reload. Both images
+  are unchanged.

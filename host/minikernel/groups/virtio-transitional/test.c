@@ -45,7 +45,19 @@ static const struct {
 	{ "vioscsi", 8, 0x1004 }, { "vioserial", 3, 0x1003 }
 };
 static const mk_pci_dev_t *pci[DEVICES];
-static int transitional, legacy_only, corrupt;
+static int transitional, legacy_only, corrupt, faults;
+
+/* The heap in use differs a little between equal states, because a block may
+ * keep a tail that is too small to split off: by some 50 bytes after refusals
+ * and 650 after reloads. A leak shows because it happens in every round. */
+#define REFUSALS	10
+#define RELOADS		6
+
+static int
+grown(unsigned long heap, unsigned long slack)
+{
+	return mk_udi_heap_used() > heap + slack;
+}
 
 static int
 is(const char *a, const char *b)
@@ -270,7 +282,7 @@ blk_write(void)
 static int
 blk_errors(void)
 {
-	mk_u32 sense;
+	mk_u32 sense = 0;
 	int k, r;
 
 	for (k = 0; k < 2; k++) {
@@ -464,6 +476,8 @@ receive(unsigned seq, unsigned len)
 }
 
 static int link_up(void) { return mk_nic_link(0) == 1; }
+/* The client may hear of the link before it has the driver's control blocks. */
+static int arp_sent(void) { return send_arp() == 0; }
 static int got_arp(void) { return (void)receive(0, 0), have_gateway; }
 
 static int
@@ -476,7 +490,7 @@ net(void)
 
 	if (!mk_wait(link_up, MS) || mk_nic_mac(0, m) != 0 || memcmp(m, mac, 6) != 0)
 		return mk_fail("net: no link, or the wrong MAC address");
-	if (send_arp() != 0 || !mk_wait(got_arp, 3000))
+	if (!mk_wait(arp_sent, MS) || !mk_wait(got_arp, 3000))
 		return mk_fail("net: no ARP reply from 10.0.2.2");
 	for (k = 0; k < sizeof size / sizeof size[0]; k++) {
 		if (send_echo(1 + k, size[k]) != 0)
@@ -494,6 +508,7 @@ net(void)
 /* Both directions at once, SERIAL_BYTES each. The streams go on in the next
  * exchange. */
 static mk_u32 sent, received, target;
+static unsigned serial_failed;		/* requests that had to fail */
 
 static int
 serial_begin(void)
@@ -518,26 +533,30 @@ serial_step(void)
 		if (part[i] != mk_pattern(SERIAL_IN, received))
 			return mk_fail("serial: byte %u is %02x, not %02x", received, part[i],
 				       mk_pattern(SERIAL_IN, received));
-	if (mk_serial_tx()->failed || received > target)
+	if (mk_serial_tx()->failed != serial_failed || received > target)
 		return mk_fail("serial: %u failures to send, %u bytes received",
 			       mk_serial_tx()->failed, received);
 	return sent == target && received == target && !mk_serial_tx()->waiting ? 1 : -1;
 }
 
 static int
-serial(void)
+serial_run(void)
 {
 	mk_u64 end;
 	int r;
 
-	if (!mk_wait(mk_serial_ready, MS))
-		return mk_fail("serial: no client bound");
-	if (!serial_begin())
-		return 0;
 	for (end = mk_ticks + MS; (r = serial_step()) < 0; mk_udi_run(1))
 		if (mk_ticks > end)
 			return mk_fail("serial: timeout after %u bytes out, %u in", sent, received);
-	return r && mk_pass("serial: %u bytes each way", target);
+	return r;
+}
+
+static int
+serial(void)
+{
+	if (!mk_wait(mk_serial_ready, MS))
+		return mk_fail("serial: no client bound");
+	return serial_begin() && serial_run() && mk_pass("serial: %u bytes each way", target);
 }
 
 /* ---- all of them ------------------------------------------------------- */
@@ -700,8 +719,8 @@ unbind_serial(void)
 
 /* ---- the boots ----------------------------------------------------------- */
 
-/* A driver that refuses its device cannot be installed, which would stop the
- * kernel. In the legacy-only boot the test installs the drivers instead. */
+/* In the legacy-only boot the test installs the drivers itself, to see the
+ * status and to do it more than once. */
 static char skip[48];
 
 static void
@@ -740,7 +759,7 @@ install(const char *name)
 	return UDI_STAT_NOT_UNDERSTOOD;
 }
 
-/* Three rounds, to see that a refused bind gives everything back. */
+/* Several rounds, to see that a refused bind gives everything back. */
 static int
 refused(void)
 {
@@ -750,7 +769,7 @@ refused(void)
 
 	if (!mk_host("before", 0, 0))
 		return 0;
-	for (round = 0; round < 3; round++) {
+	for (round = 0; round <= REFUSALS; round++) {
 		if (round == 1)
 			heap = mk_udi_heap_used();
 		for (k = 0; k < DEVICES; k++) {
@@ -762,11 +781,304 @@ refused(void)
 		}
 		mk_udi_run(100);
 	}
-	if (mk_udi_heap_used() != heap)
+	if (grown(heap, 256))
 		return mk_fail("refusals leak: heap %lu -> %lu", heap, mk_udi_heap_used());
 	if (smap_units() || mk_nic_count() || mk_rng_ready() || mk_serial_ready())
 		return mk_fail("a client is bound to a legacy-only device");
 	return mk_host("after", 0, 0) && mk_pass("legacy-only devices are refused and left alone");
+}
+
+/* ---- broken devices ------------------------------------------------------ */
+
+/* As mk_udi_start() and the end of the kernel would do it: unbind the driver,
+ * whatever it is doing, forget it, and load it again. */
+static int
+reload(int k)
+{
+	udi_status_t st;
+
+	_udi_MA_destroy_driver_by_name(device[k].driver);
+	st = install(device[k].driver);
+	return (st == UDI_OK && mk_bound(device[k].driver) == 1) ||
+	       mk_fail("%s: status %u, %d bound after a reload", device[k].driver, (unsigned)st,
+		       mk_bound(device[k].driver));
+}
+
+/* The device does its work, checked as far as the content is predictable. */
+static int
+works(int k)
+{
+	struct mk_rng_result r;
+	mk_u64 end;
+
+	switch (k) {
+	case BLK:
+	case SCSI:
+		return (mk_wait(find_disks, MS) || mk_fail("a disk is missing")) &&
+		       read_ok(k == BLK ? &blk : &scsi, 7, 3, 0);
+	case RNG:
+		if (!mk_wait(mk_rng_ready, MS) || !rng_start(5000))
+			return mk_fail("rng: no client");
+		for (end = mk_ticks + MS; !mk_rng_done(&r); mk_udi_run(1))
+			if (mk_ticks > end)
+				return mk_fail("rng: read timed out");
+		return (r.ok && r.size == 5000) || mk_fail("rng: status %u, %lu bytes", r.status, r.size);
+	case NET:
+		have_gateway = 0;
+		if (!mk_wait(link_up, MS))
+			return mk_fail("net: link %d", mk_nic_link(0));
+		if (!mk_wait(arp_sent, MS) || !mk_wait(got_arp, 3000))
+			return mk_fail("net: ARP request not sent, or no reply");
+		if (send_echo(300, 1000) != 0)
+			return mk_fail("net: echo not sent");
+		for (end = mk_ticks + MS; !receive(300, 1000); mk_udi_run(1))
+			if (mk_ticks > end)
+				return mk_fail("net: no echo");
+		return 1;
+	default:
+		if (!mk_wait(mk_serial_ready, MS))
+			return mk_fail("serial: no client");
+		serial_failed = mk_serial_tx()->failed;
+		if (!serial_begin())
+			return 0;
+		return serial_run();
+	}
+}
+
+/* Give the device work that it cannot finish at once (the disks have a limit
+ * per second, the source of entropy one per period), or at least some work. */
+static int
+occupy(int k)
+{
+	struct disk *d = k == BLK ? &blk : &scsi;
+	struct mk_rng_result r;
+	mk_u8 part[256];
+	int i;
+
+	switch (k) {
+	case BLK:
+	case SCSI:
+		for (i = 0; i < 6; i++)
+			if (!read_ok(d, (mk_u32)i, 1, 0))
+				return 0;
+		if (start(d, 0, 64) != 0)
+			return mk_fail("%s: read refused", d->name);
+		break;
+	case RNG:
+		if (!rng_start(12000))
+			return mk_fail("rng: read refused");
+		break;
+	case NET:
+		for (i = 0; i < 8; i++)
+			if (send_echo(200 + (unsigned)i, 1472) != 0)
+				return mk_fail("net: frame %d not sent", i);
+		break;
+	default:
+		memset(part, 0, sizeof part);
+		if (mk_serial_write(part, sizeof part) != sizeof part)
+			return mk_fail("serial: bytes refused");
+	}
+	(void)mk_udi_poll();
+	return (k != RNG || !mk_rng_done(&r)) || mk_fail("rng: the read did not wait");
+}
+
+/* The work of occupy() is over. 1 if well, 0 if not, -1 not over yet. */
+static int
+outcome(int k)
+{
+	static struct mk_rng_result r;
+	struct disk *d = k == BLK ? &blk : &scsi;
+	mk_u32 sense;
+	int rc;
+
+	switch (k) {
+	case BLK:
+	case SCSI:
+		rc = smap_poll((smap_u32)d->unit, &sense);
+		return rc == -7 ? -1 : rc == (int)d->count;
+	case RNG:
+		return mk_rng_done(&r) ? r.ok : -1;
+	case NET:
+		return mk_nic_link(0) == 1 ? -1 : 0;
+	default:
+		return mk_serial_tx()->waiting ? -1 : mk_serial_tx()->failed == serial_failed;
+	}
+}
+
+/* The driver was unloaded while it worked: a disk finishes its read first, a
+ * read of entropy is terminated. The test's clients keep the results. */
+static int
+settled(int k)
+{
+	struct mk_rng_result r;
+	int rc;
+
+	if (k == RNG)
+		return (mk_rng_done(&r) && !r.ok && r.status == UDI_STAT_TERMINATED) ||
+		       mk_fail("rng: the read was not terminated");
+	if (k != BLK && k != SCSI)
+		return 1;
+	rc = outcome(k);
+	return (rc == 1 && wrong(k == BLK ? &blk : &scsi, 0) < 0) ||
+	       mk_fail("%s: outcome %d of the read at the unbind", device[k].driver, rc);
+}
+
+static int
+await(int k)
+{
+	mk_u64 end = mk_ticks + MS;
+	int r;
+
+	while ((r = outcome(k)) < 0 && mk_ticks < end)
+		mk_udi_run(1);
+	return r;
+}
+
+/* The registers and the ring of the driver's queue, seen from its back. The
+ * offsets are those of VIRTIO 1.2, sections 2.7 and 4.1.4. */
+struct ring {
+	volatile mk_u8 *common;
+	volatile mk_u16 *notify, *avail;	/* avail: flags, idx, ring[] */
+	mk_u8 *desc;
+	mk_u16 queue, size;
+};
+
+static volatile mk_u8 *
+structure(const mk_pci_dev_t *p, mk_u8 type, mk_u32 *multiplier)
+{
+	mk_u8 at = (mk_u8)mk_pci_read(p->bdf, 0x34, 1);
+	mk_u32 offset, bar;
+	int n;
+
+	for (n = 0; at >= 0x40 && n < 48; n++, at = (mk_u8)mk_pci_read(p->bdf, at + 1U, 1)) {
+		if (mk_pci_read(p->bdf, at, 1) != 9 || mk_pci_read(p->bdf, at + 3U, 1) != type)
+			continue;
+		bar = mk_pci_read(p->bdf, at + 4U, 1);
+		offset = mk_pci_read(p->bdf, at + 8U, 4);
+		*multiplier = type == 2 ? mk_pci_read(p->bdf, at + 16U, 4) : 0;
+		return bar > 5 ? 0 : mk_mmio_map(p->bar[bar].base + offset, 4096);
+	}
+	return 0;
+}
+
+static int
+ring_get(int k, struct ring *q)
+{
+	/* the queue that the driver sends its requests to */
+	static const mk_u16 queue[DEVICES] = { 0, 1, 0, 2, 1 };
+	volatile mk_u8 *notify;
+	mk_u32 mult;
+
+	q->common = structure(pci[k], 1, &mult);
+	notify = structure(pci[k], 2, &mult);
+	if (!q->common || !notify)
+		return mk_fail("%s: no virtio registers", device[k].driver);
+	q->queue = queue[k];
+	*(volatile mk_u16 *)(q->common + 22) = q->queue;
+	q->size = *(volatile mk_u16 *)(q->common + 24);
+	q->notify = (volatile mk_u16 *)(notify + *(volatile mk_u16 *)(q->common + 30) * mult);
+	q->desc = (mk_u8 *)(mk_uptr)*(volatile mk_u32 *)(q->common + 32);
+	q->avail = (volatile mk_u16 *)(mk_uptr)*(volatile mk_u32 *)(q->common + 40);
+	return (q->size && q->desc && q->avail) || mk_fail("%s: no queue", device[k].driver);
+}
+
+enum { STRAY, INVALID, FAULTS };
+
+/* STRAY: the device is made to answer a request that the driver did not send,
+ * a copy of its last one under another number. INVALID: it finds the number
+ * of a descriptor that does not exist and stops with DEVICE_NEEDS_RESET.
+ * QEMU takes a request for entropy off the ring only when it has bytes, so
+ * there the driver's own entry is replaced. */
+static void
+inject(int k, int fault, const struct ring *q)
+{
+	mk_u16 idx = q->avail[1], last = (mk_u16)((idx - 1) % q->size), id = 0xFFFF;
+
+	if (fault == STRAY) {
+		id = (mk_u16)(q->size - 1);
+		memcpy(q->desc + 16 * id, q->desc + 16 * q->avail[2 + last], 16);
+	}
+	if (k == RNG || fault == INVALID)
+		q->avail[2 + last] = id;
+	if (k != RNG) {
+		q->avail[2 + idx % q->size] = id;
+		__sync_synchronize();
+		q->avail[1] = (mk_u16)(idx + 1);
+	}
+	__sync_synchronize();
+	*q->notify = q->queue;
+}
+
+/* One device breaks while its driver waits for it. */
+static int
+fault(int k, int what)
+{
+	struct ring q = { 0 };
+	mk_u8 status, want = what == INVALID ? 0x4F : 0x0F;
+	mk_u64 end;
+	int r;
+
+	serial_failed = mk_serial_tx()->failed;
+	if (!ring_get(k, &q) || !occupy(k))
+		return 0;
+	inject(k, what, &q);
+	r = await(k);
+	/* The disk's own answer comes before the stray one, and the bytes for
+	 * the console may be out. What follows cannot be answered any more. */
+	if (r > 0 && what == STRAY && (k == BLK || k == SCSI)) {
+		if (start(k == BLK ? &blk : &scsi, 0, 1) != 0)
+			return mk_fail("%s: read refused", device[k].driver);
+		r = await(k);
+	}
+	for (end = mk_ticks + MS; k == SERIAL && r > 0 && mk_ticks < end; r = await(k)) {
+		mk_udi_run(20);
+		(void)mk_serial_write("x", 1);
+	}
+	if (r != 0)
+		return mk_fail("%s, fault %d: outcome %d of a request to a broken device",
+			       device[k].driver, what, r);
+	status = q.common[20];
+	return status == want ||
+	       mk_fail("%s, fault %d: device status %02x", device[k].driver, what, status);
+}
+
+static void
+broken_devices(void)
+{
+	static const char *const name[FAULTS] = {
+		"an answer to no request", "DEVICE_NEEDS_RESET"
+	};
+	unsigned long heap = 0;
+	int k, n;
+
+	for (n = 0; n <= RELOADS; n++) {
+		for (k = 0; k < DEVICES; k++)
+			if (!works(k) || !occupy(k) || !reload(k) || !settled(k))
+				return;
+		mk_udi_run(100);
+		mk_printf("mk: UDI heap %lu bytes\n", mk_udi_heap_used());
+		if (n == 0)
+			heap = mk_udi_heap_used();
+	}
+	if (grown(heap, 2048)) {
+		mk_fail("reloads leak: heap %lu -> %lu", heap, mk_udi_heap_used());
+		return;
+	}
+	mk_pass("each driver unbound with work under way and bound again %d times", n);
+	for (n = 0; n < FAULTS; n++) {
+		for (k = 0; k < DEVICES; k++)
+			if (!works(k) || !fault(k, n) || !reload(k) || !works(k))
+				return;
+		mk_pass("%s: five drivers fail their requests, a reload repairs it", name[n]);
+	}
+	for (k = 0; k < DEVICES; k++)		/* the state of the first loop */
+		if (!reload(k))
+			return;
+	mk_udi_run(100);
+	if (grown(heap, 2048))
+		mk_fail("faults leak: heap %lu -> %lu", heap, mk_udi_heap_used());
+	else
+		mk_pass("no memory lost");
 }
 
 static void
@@ -774,6 +1086,7 @@ test(void)
 {
 	legacy_only = is(mk_variant(), "legacy-only");
 	corrupt = is(mk_variant(), "corrupt");
+	faults = is(mk_variant(), "faults");
 #ifdef VIRTIO_PCIE
 	transitional = is(mk_variant(), "conventional");
 #else
@@ -790,6 +1103,10 @@ test(void)
 	}
 	if (blk.unit < 0 || scsi.unit < 0) {
 		mk_fail("a disk is missing");
+		return;
+	}
+	if (faults) {
+		broken_devices();
 		return;
 	}
 	if (corrupt) {			/* each must notice on its own */

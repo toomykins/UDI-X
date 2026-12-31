@@ -5,6 +5,7 @@
 NAMES = ["virtio-blk", "virtio-net", "virtio-rng", "virtio-scsi", "virtio-serial"]
 SERIAL_BYTES = 8192        # as in test.c, like the seeds below
 SERIAL_OUT, SERIAL_IN = 21, 22
+FAULT_EXCHANGES = 7 + 2 * 2    # broken_devices() in test.c
 
 
 def devices(guest):
@@ -31,6 +32,17 @@ class Console:
     def __init__(self, guest):
         self.guest, self.at = guest, 0
         self.sock = guest.connect("port")
+        self.timeout = self.sock.gettimeout()
+
+    def drain(self):
+        """Drop what the guest sent while it was not checked."""
+        self.sock.setblocking(False)
+        try:
+            while self.sock.recv(65536):
+                pass
+        except BlockingIOError:
+            pass
+        self.sock.settimeout(self.timeout)
 
     def exchange(self):
         guest, start = self.guest, self.at
@@ -64,6 +76,14 @@ def drive(guest):
         return
 
     console = Console(guest)
+    if guest.variant == "faults":
+        # The guest works each console once per round and round each fault.
+        for _ in range(FAULT_EXCHANGES):
+            guest.request("serial")
+            console.drain()
+            guest.answer()
+            console.exchange()
+        return
     if guest.variant != "corrupt":
         guest.request("running")
         for name, device in devices(guest).items():

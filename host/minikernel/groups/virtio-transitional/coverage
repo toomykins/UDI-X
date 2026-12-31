@@ -1,6 +1,6 @@
 # The format is in groups/README.md.
 archs     x86_64 rv64 arm64
-variants  non-transitional legacy-only corrupt
+variants  non-transitional legacy-only corrupt faults
 targets   check-virtio
 package   udi_vioblk
 package   udi_vionet

@@ -29,6 +29,15 @@ verify() {
       want "^FAIL: scsi: .* bad block 2000\$" "report of the bad sector on virtio-scsi"
       want "^FAIL: rng: byte 5000 " "report of the wrong entropy byte"
       want "^FAIL: net: no ARP reply" "report of the missing gateway" ;;
+    faults)
+      result 5
+      for d in vioblk vionet viorng vioscsi vioserial; do
+        want "^$d: queue [0-9]+: device returned bad id [0-9]+\$" "$d noticing a stray answer"
+        want "^$d: device needs a reset \(status 0x4f\)\$" "$d noticing DEVICE_NEEDS_RESET"
+      done
+      unchanged "$RUN/disk9.img"
+      python3 -I "$HERE/disk_image.py" make "$RUN/disk1.img.orig" 1 $BLK
+      unchanged "$RUN/disk1.img" ;;
     *)
       result 16
       verify_all ;;

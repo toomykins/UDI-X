@@ -39,5 +39,9 @@ have the [older groups](../../host/minikernel/README.md).
   `UDI_STAT_TERMINATED` when its client unbinds. If another client binds
   before the device is reset, its reads wait for the old request to finish.
   That second bind is untested.
-* Untested on PCI: device removal, `DEVICE_NEEDS_RESET` and devices that
-  break the queue rules.
+* A device that sets `DEVICE_NEEDS_RESET` or breaks the queue rules is not
+  reset by its driver. The three drivers above, `udi_vioscsi` and
+  `udi_vioserial` fail what they have and all that follows until they are
+  bound again.
+* Untested on PCI: device removal. Tested with one kind of queue error only:
+  a used entry for a request that was never sent.

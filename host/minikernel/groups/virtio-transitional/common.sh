@@ -40,9 +40,12 @@ devices() {
   [ "$VARIANT" != corrupt ] || net=,net=10.0.9.0/24	# nobody has the gateway's address
   DEV="$DEV -netdev user,id=net$net"
   DEV="$DEV -device $(property 1 net),netdev=net,mac=52:54:00:55:44:31,romfile="
-  # After 40000 bytes the source is dry for an hour.
+  # After 40000 bytes the source is dry for an hour. With the faults it gives
+  # a page every 0.3 s.
+  limit=max-bytes=40000,period=3600000
+  [ "$VARIANT" != faults ] || limit=max-bytes=4096,period=300
   DEV="$DEV -object rng-random,id=source,filename=$RUN/source.bin"
-  DEV="$DEV -device $(property 2 rng),rng=source,max-bytes=40000,period=3600000"
+  DEV="$DEV -device $(property 2 rng),rng=source,$limit"
   DEV="$DEV -device $(property 3 scsi),id=scsi"
   DEV="$DEV -drive if=none,id=sd,format=raw,file=$RUN/disk9.img,readonly=on"
   DEV="$DEV,throttling.iops-total=40"
@@ -55,7 +58,10 @@ devices() {
 prepare() {
   disk 1 $BLK
   disk 9 $SCSI
-  pattern 77 65536 > "$RUN/source.bin"
+  # QEMU 8.2 hangs when it reads the end of this file.
+  bytes=65536
+  [ "$VARIANT" != faults ] || bytes=524288
+  pattern 77 $bytes > "$RUN/source.bin"
   if [ "$VARIANT" = corrupt ]; then
     damage "$RUN/disk1.img" $((1000 * 512 + 300))
     damage "$RUN/disk9.img" $((2000 * 512 + 511))
