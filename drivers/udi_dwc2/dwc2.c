@@ -1670,7 +1670,9 @@ stop_start(dw_rdata_t *rd)
 	rd->want_stop = FALSE;
 	rd->job = J_STOP;
 	s_begin(e);
-	W32(e, GAHBCFG, 0);
+	/* still in DMA mode: without it software has to take the halts out
+	 * of the receive FIFO, and nobody does */
+	W32(e, GAHBCFG, DW_AHBCFG);
 	W32(e, GINTMSK, 0);
 	for (ci = 0; ci < rd->nch; ci++)
 		HALT(e, HCCHAR(ci));
@@ -1678,6 +1680,7 @@ stop_start(dw_rdata_t *rd)
 	for (ci = 0; ci < rd->nch; ci++)
 		park(e, ci);
 	WAIT(e, 2);
+	W32(e, GAHBCFG, 0);
 	RMW(e, HPRT0, ~(udi_ubit32_t)(DW_HPRT_W1C | HPRT0_PWR), 0);
 	W32(e, GINTSTS, 0xFFFFFFFFUL);
 	for (ci = 0; ci < rd->nch; ci++)
