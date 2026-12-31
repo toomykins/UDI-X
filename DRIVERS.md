@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **82 driver packages** and 11 additional property files.
-The public suite runs code from **72 packages**. The scope ranges from
+This tree has **83 driver packages** and 11 additional property files.
+The public suite runs code from **73 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 33 |
 | QEMU on x86-64 only | 5 |
 | QEMU on other architectures | 1 |
-| QEMU device model without a guest CPU (qtest) | 23 |
+| QEMU device model without a guest CPU (qtest) | 24 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -152,6 +152,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_hda`](drivers/udi_hda/udiprops.txt) · [notes](drivers/udi_hda/PROVENANCE.md)<br>Intel High Definition Audio driver | **QEMU × 3** | QEMU ICH6 duplex and ICH9 output | — | `udi_x_audio` |
 | [`udi_i8042`](drivers/udi_i8042/udiprops.txt) · [notes](drivers/udi_i8042/PROVENANCE.md)<br>PC keyboard controller with PS/2 keyboard and mouse | **QEMU x86-64** | Model PS/2 input | 901 keyboard | `udi_x_input` |
 | [`udi_pl050`](drivers/udi_pl050/udiprops.txt) · [notes](drivers/udi_pl050/PROVENANCE.md)<br>ARM PrimeCell PS/2 port (PL050) with keyboard or mouse | **QEMU qtest** | — | — | `udi_x_input` |
+| [`udi_pl11x`](drivers/udi_pl11x/udiprops.txt) · [notes](drivers/udi_pl11x/PROVENANCE.md)<br>Arm PrimeCell colour LCD controller (PL110, PL111) | **QEMU qtest** | — | — | `udi_x_display` |
 | [`udi_viogpu`](drivers/udi_viogpu/udiprops.txt) · [notes](drivers/udi_viogpu/PROVENANCE.md)<br>virtio GPU 2D display driver | **QEMU × 3** | — | — | `udi_x_display` |
 | [`udi_vioinput`](drivers/udi_vioinput/udiprops.txt)<br>virtio input device driver | **QEMU × 3** | QEMU keyboard, mouse and tablet | — | `udi_x_input` |
 
@@ -254,6 +255,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`pl011`](tests/qtest/pl011/README.md) | virt, raspi0 | `udi_pl011` |
 | [`pl022`](tests/qtest/pl022/README.md) | lm3s6965evb, highbank | `udi_pl022` |
 | [`pl050`](tests/qtest/pl050/README.md) | versatilepb, vexpress-a9 | `udi_pl050` |
+| [`pl11x`](tests/qtest/pl11x/README.md) | versatilepb, integratorcp, vexpress-a9 | `udi_pl11x` |
 | [`pl181`](tests/qtest/pl181/README.md) | versatilepb, vexpress-a9 | `udi_pl181` |
 | [`pl181-slot`](tests/qtest/pl181-slot/README.md) | versatilepb | `udi_pl181` |
 | [`sdhci-platform`](tests/qtest/sdhci-platform/README.md) | raspi2b, sabrelite, mcimx6ul-evk, mcimx7d-sabre, smdkc210, npcm750-evb, palmetto-bmc, ast2500-evb, ast2600-evb, microchip-icicle-kit | `udi_sdhci` |
