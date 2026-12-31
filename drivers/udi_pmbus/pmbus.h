@@ -137,8 +137,10 @@ struct pmbus {
 	} restore[2 * PMBUS_FANS];
 	udi_ubit8_t	n_restore;
 	udi_ubit8_t	fans_saved;	/* a bit for each page */
+	udi_ubit8_t	fans_speed;	/* likewise: the firmware had set
+					 * FAN_CONFIG_SPEED */
 
-	udi_ubit16_t	config;		/* chips.c, during bind */
+	udi_ubit16_t	config;		/* chips.c, during bind. Then: of a fan */
 };
 
 /* Send a command and read or write n bytes of data. */

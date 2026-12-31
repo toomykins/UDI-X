@@ -43,7 +43,8 @@
 #define PMBUS_GIO_OP_FAN	((UDI_GIO_OP_CUSTOM + 19) | UDI_GIO_DIR_READ)
 #define PMBUS_GIO_OP_SET_FAN	((UDI_GIO_OP_CUSTOM + 20) | UDI_GIO_DIR_WRITE)
 
-#define PMBUS_FAN_AUTO		0	/* the chip decides. The value is 0 */
+#define PMBUS_FAN_AUTO		0	/* the chip decides, with the firmware's
+					 * table. The value is 0 */
 #define PMBUS_FAN_DUTY		1	/* 0 to 10000, in 0.01 % */
 #define PMBUS_FAN_SPEED		2	/* revolutions per minute, up to 32767 */
 

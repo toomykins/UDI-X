@@ -360,9 +360,19 @@ clear_paged(pmbus_t *h)
 #define DUTY_MAX	10000		/* above is the same */
 
 static void
+fan_config_checked(pmbus_t *h)
+{
+	done(h, ((h->data[0] ^ h->config) & (FAN_CONFIG_ENABLED | FAN_CONFIG_SPEED)) == 0 ?
+		UDI_OK : UDI_STAT_HW_PROBLEM);
+}
+
+static void
 fan_checked(pmbus_t *h)
 {
-	set_checked(h);
+	if (pmbus_word(h) != h->raw)
+		done(h, UDI_STAT_HW_PROBLEM);
+	else
+		pmbus_get(h, PMBUS_FAN_CONFIG_1_2, 1, fan_config_checked);
 }
 
 static void
@@ -396,13 +406,19 @@ got_fan_command(pmbus_t *h)
 	}
 	if ((h->fans_saved & 1U << h->page) == 0) {
 		h->fans_saved = (udi_ubit8_t)(h->fans_saved | 1U << h->page);
+		if (config & FAN_CONFIG_SPEED)
+			h->fans_speed = (udi_ubit8_t)(h->fans_speed | 1U << h->page);
 		pmbus_restore(h, h->page, PMBUS_FAN_COMMAND_1, 2, command);
 		pmbus_restore(h, h->page, PMBUS_FAN_CONFIG_1_2, 1, config);
 	}
 	h->raw = h->mode == PMBUS_FAN_AUTO ? 0xFFFF : (udi_ubit16_t)h->value;
 	config &= ~(unsigned)FAN_CONFIG_SPEED;
-	if (h->mode == PMBUS_FAN_SPEED)
+	/* In automatic mode this bit says what the firmware's table of
+	 * temperatures has, duties or speeds. So it must be the firmware's. */
+	if (h->mode == PMBUS_FAN_SPEED ||
+	    (h->mode == PMBUS_FAN_AUTO && (h->fans_speed & 1U << h->page) != 0))
 		config |= FAN_CONFIG_SPEED;
+	h->config = (udi_ubit16_t)config;
 	pmbus_put_value(h, PMBUS_FAN_CONFIG_1_2, 1, config, fan_configured);
 }
 
