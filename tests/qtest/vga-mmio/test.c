@@ -296,6 +296,26 @@ static void colours(void)
 	expect_screen("ramps of colour");
 }
 
+/* What a monitor would get. QEMU does not look at most of this. A PC's 400 line
+ * modes have 449 lines of 800 dots of 25.175 MHz, and tell the monitor their
+ * height by a negative horizontal and a positive vertical sync. */
+static void timing(void)
+{
+	unsigned c[25], i, high, misc = vga_in(0x3cc), sync, back;
+
+	for (i = 0; i < 25; i++)
+		c[i] = vga_reg(0x3d4, i);
+	high = c[7];
+	sync = c[0x10] | (high & 4) << 6 | (high & 0x80) << 2;
+	back = c[0x15] | (high & 8) << 5 | (c[9] & 0x20) << 4;
+	qt_check((c[1] + 1) * 8 == 2 * W && (c[0] + 5) * 8 == 800 && c[1] < c[2] && c[2] <= c[4] && c[4] < c[0] &&
+		 (c[0x12] | (high & 2) << 7 | (high & 0x40) << 3) + 1 == 2 * H &&
+		 (c[6] | (high & 1) << 8 | (high & 0x20) << 4) + 2 == 449 &&
+		 back >= 2 * H - 1 && back < sync && sync < 447 && (c[9] & 0x1f) == 1 &&
+		 (misc & 0xcf) == 0x43 && vga_reg(0x3c4, 0) == 3,
+		 "the timing is that of 400 lines at 70 Hz, and the sequencer runs");
+}
+
 static void draw(unsigned fmt, unsigned seed)
 {
 	static const udi_x_display_rect_t rects[4] = {
@@ -306,6 +326,7 @@ static void draw(unsigned fmt, unsigned seed)
 	qt_check(set_mode(W, H, fmt, 0, &pitch) == UDI_OK && pitch == W * bytes(), "%u bits: %u bytes a line",
 		 8 * bytes(), pitch);
 	expect_screen("a new mode is black");
+	timing();
 	qt_check(flush(1, &whole, seed) == UDI_OK, "a whole screen");
 	if (qt_fault("changed-colour")) {
 		vga_out(0x3c8, 0x92);		/* takes effect with the third byte */
