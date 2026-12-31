@@ -173,7 +173,7 @@ typedef void sn_done_t(sn_rdata_t *rd, udi_status_t st);
 struct sn_rdata {
 	vio_dev_t	v;		/* first: the library's */
 
-	udi_ubit8_t	cfg[12];
+	udi_ubit8_t	cfg[VSND_CFG_LEN];
 	udi_ubit32_t	n_stream, n_jack_cfg, n_chmap;	/* to be asked for */
 	udi_ubit32_t	n_alloc;	/* of st[] */
 	vio_page_t	ctl;
@@ -1927,6 +1927,11 @@ st_path(udi_cb_t *gcb, udi_buf_path_t path)
 
 	rd->buf_path = path;
 	rd->have_path = TRUE;
+	if (rd->v.cap[VIRTIO_PCI_CAP_DEVICE_CFG].len < VSND_CFG_LEN) {
+		udi_debug_printf("viosnd: no sound configuration\n");
+		vio_start_done(&rd->v, UDI_STAT_NOT_SUPPORTED);
+		return;
+	}
 	if (rd->v.vq[VSND_VQ_CONTROL].size < 2 ||
 	    rd->v.vq[VSND_VQ_TX].size < SN_SEGS * SN_MIN_PERIODS ||
 	    rd->v.vq[VSND_VQ_RX].size < SN_SEGS * SN_MIN_PERIODS ||

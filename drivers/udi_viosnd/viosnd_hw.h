@@ -21,6 +21,7 @@
 /* device configuration (§5.14.4) */
 #define VSND_CFG_JACKS		0	/* le32, then le32 streams */
 #define VSND_CFG_CHMAPS		8	/* le32 */
+#define VSND_CFG_LEN		12
 
 /* requests (§5.14.6): le32 code first */
 #define VSND_R_JACK_INFO	0x0001
