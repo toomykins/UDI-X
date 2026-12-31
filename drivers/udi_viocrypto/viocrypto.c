@@ -113,6 +113,8 @@
 #define VC_NDATA	(VIOCRYPTO_MAX_DATA / VIO_PAGE)	/* pages each way */
 #define VC_NPAGE	(1 + 2 * VC_NDATA)
 #define VC_STATUS_OFF	2048		/* the answer, in the header's page */
+#define VC_DATA_DESC	(2 + 2 * VC_NDATA)	/* descriptors for a CRYPT */
+#define VC_CTL_DESC	2			/* and for a session request */
 #define VC_MAX_KEY	32
 
 #define VC_TICK		500		/* ms */
@@ -331,7 +333,7 @@ add_pages(vio_seg_t *seg, const vio_page_t *pg, udi_ubit32_t n, udi_ubit8_t in)
 static void
 crypt_start(vc_rdata_t *rd, vc_slot_t *s, udi_gio_xfer_cb_t *cb)
 {
-	vio_seg_t seg[2 + 2 * VC_NDATA];
+	vio_seg_t seg[VC_DATA_DESC];
 	udi_ubit8_t *h = PAGE(s->pg[0]);
 	udi_ubit32_t at, n;
 	int k;
@@ -369,7 +371,7 @@ crypt_start(vc_rdata_t *rd, vc_slot_t *s, udi_gio_xfer_cb_t *cb)
 	seg[k].len = 1;
 	seg[k].dev_writes = 1;
 	if (!vio_vq_add(&rd->v.vq[VC_VQ_DATA], seg, k + 1, s))
-		udi_assert(0);		/* room for every slot: vio_driver */
+		udi_assert(0);		/* room for every slot: vc_start */
 	rd->n_crypt++;
 	start_clock(rd);
 	vio_vq_publish(&rd->v, &rd->v.vq[VC_VQ_DATA]);
@@ -438,7 +440,7 @@ crypt_done(vc_rdata_t *rd, vc_slot_t *s, udi_ubit32_t n)
 static void
 ctl_send(vc_rdata_t *rd, udi_ubit32_t key_len, udi_ubit32_t answer_len)
 {
-	vio_seg_t seg[2];
+	vio_seg_t seg[VC_CTL_DESC];
 
 	udi_memset(PAGE(rd->ctl.pg) + VC_STATUS_OFF, VC_ST_NONE, VC_A_SIZE);
 	seg[0].bus = rd->ctl.pg.bus;
@@ -449,8 +451,8 @@ ctl_send(vc_rdata_t *rd, udi_ubit32_t key_len, udi_ubit32_t answer_len)
 	seg[1].dev_writes = 1;
 	rd->ctl.state = RQ_DEVICE;
 	rd->ctl.ticks = 0;
-	if (!vio_vq_add(&rd->v.vq[VC_VQ_CTL], seg, 2, &rd->ctl))
-		udi_assert(0);			/* one at a time: room */
+	if (!vio_vq_add(&rd->v.vq[VC_VQ_CTL], seg, VC_CTL_DESC, &rd->ctl))
+		udi_assert(0);			/* one at a time: vc_start */
 	start_clock(rd);
 	vio_vq_publish(&rd->v, &rd->v.vq[VC_VQ_CTL]);
 }
@@ -912,6 +914,19 @@ vc_cfg_got(vio_dev_t *v, udi_status_t st)
 static void
 vc_start(vio_dev_t *v)
 {
+	/* The device decides how large the queues and its configuration are. */
+	if (v->vq[VC_VQ_DATA].size < VC_NSLOT * VC_DATA_DESC ||
+	    v->vq[VC_VQ_CTL].size < VC_CTL_DESC ||
+	    v->devcfg == UDI_NULL_PIO_HANDLE ||
+	    v->cap[VIRTIO_PCI_CAP_DEVICE_CFG].len < VC_CFG_SIZE) {
+		udi_debug_printf("udi_viocrypto: queues of %u and %u entries, "
+				 "%u bytes of configuration: too small\n",
+				 (unsigned)v->vq[VC_VQ_DATA].size,
+				 (unsigned)v->vq[VC_VQ_CTL].size,
+				 (unsigned)v->cap[VIRTIO_PCI_CAP_DEVICE_CFG].len);
+		vio_start_done(v, UDI_STAT_NOT_SUPPORTED);
+		return;
+	}
 	if (!vio_cfg_xfer(v, 0, NULL, 0, 0, VC_CFG_STEP, RD(v)->cfg, vc_cfg_got))
 		vio_start_done(v, UDI_STAT_HW_PROBLEM);
 }
@@ -948,7 +963,7 @@ vc_release(vio_dev_t *v)
 const vio_driver_t vio_driver = {
 	VIRTIO_ID_CRYPTO, "udi_viocrypto",
 	(1UL << VIRTIO_F_EVENT_IDX), 0,
-	VC_NVQ, { 64, 8, 0 },		/* VC_NSLOT chains of 2 + 2 * VC_NDATA */
+	VC_NVQ, { 64, 8, 0 },		/* VC_NSLOT * VC_DATA_DESC, VC_CTL_DESC */
 	VC_OPS_INTR, VC_CB_INTR_ATTACH, VC_CB_INTR_EVENT, VC_CB_INTR_DETACH,
 	VC_CB_GCB,
 	vc_start, NULL, vc_queue_intr, vc_config_changed, vc_release
