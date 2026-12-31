@@ -117,13 +117,33 @@ mk_pages_free_count(void)
 }
 
 #ifdef MK_VIRT
+#ifdef __aarch64__
+extern mk_u64 _l1[];		/* one entry for each GiB */
+#endif
+
 void *
 mk_mmio_map(mk_u64 pa, mk_u64 len)
 {
 	/* Devices are below RAM, and always mapped. */
-	if (pa >= VIRT_RAM || len > VIRT_RAM - pa)
-		return 0;
-	return (void *)pa;
+	if (pa < VIRT_RAM && len <= VIRT_RAM - pa)
+		return (void *)pa;
+#ifdef __aarch64__
+	/* So is RAM, for a table that the firmware left there. */
+	if (pa >= VIRT_RAM && pa < VIRT_RAM_END && len <= VIRT_RAM_END - pa)
+		return (void *)pa;
+	/* QEMU puts memory devices such as NVDIMMs from 2 GiB up. boot.S leaves
+	 * the upper half of the 4 GiB address space empty: map whole GiB there,
+	 * with the attributes that it uses for devices. */
+	if (pa >= 0x80000000UL && pa < 0x100000000UL && len <= 0x100000000UL - pa) {
+		mk_u64 a;
+
+		for (a = pa & ~0x3FFFFFFFUL; a < pa + len; a += 0x40000000UL)
+			_l1[a >> 30] = a | 0x0060000000000401UL;
+		__asm__ __volatile__("dsb ishst; isb" ::: "memory");
+		return (void *)pa;
+	}
+#endif
+	return 0;
 }
 #else
 /*
