@@ -219,10 +219,11 @@ keyboard controller and the clock. A driver needs a `device` line with
 
 The kernel refuses ports that it uses, an IRQ that a PCI function has, and
 whatever another entry has. Memory has to be in 0xA0000 to 0xFFFFF or, like
-that of a chip set or the ISA VGA, from 0xE0000000 up and in no PCI BAR. On a board without PCI, which is
-`microvm`, that is from 0xC0000000 up. Look at the `pci` lines of the log for
-free IRQs. QEMU's devices of the machine itself, such as the keyboard
-controller, are in the kernel's own table (`mk_pc_devices` in `kernel/pci.c`).
+that of a chip set or the ISA VGA, from 0xE0000000 up and in no PCI BAR. On a
+board without PCI, such as `microvm`, that is from 0xC0000000 up. Look at the
+`pci` lines of the log for free IRQs. QEMU's devices of the machine itself,
+such as the keyboard controller, are in the kernel's own table (`mk_pc_devices`
+in `kernel/pci.c`).
 
 ### ISA DMA
 
