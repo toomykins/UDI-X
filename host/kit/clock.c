@@ -156,6 +156,10 @@ counts_per_ms(void)
 		start = cpu_counter();
 		cpu_out8(0x42, PIT_10_MS & 0xFF);
 		cpu_out8(0x42, PIT_10_MS >> 8);
+		/* It has 10 ms to go. If the bit is set already, there is no such timer, and the
+		 * port reads as all ones. Or we were held up for so long: then try again. */
+		if (cpu_in8(0x61) & 0x20)
+			continue;
 		do {
 			now = cpu_counter();
 			if (now - start > MANY_CYCLES)

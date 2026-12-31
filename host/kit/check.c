@@ -186,7 +186,8 @@ stage_3(void)
 
 /* ---- 4: PCI ---- */
 
-/* Registers that may be read without any effect: the device says so with a bit. */
+/* Registers that may be read without any effect: the device says so with a bit. A graphics
+ * card often has its own above 4 GiB, where host_map() may well refuse: that is no mistake. */
 static void
 try_map(void)
 {
@@ -197,7 +198,7 @@ try_map(void)
 	for (d = kit_devices; d != NULL && found == NULL; d = d->next)
 		for (i = 0; i < 6 && found == NULL; i++)
 			if (kit_is_pci(d) && d->reg[i].size >= 4 && d->reg[i].base != 0 &&
-			    d->reg[i].prefetchable) {
+			    d->reg[i].base >> 32 == 0 && d->reg[i].prefetchable) {
 				found = d;
 				reg = i;
 			}

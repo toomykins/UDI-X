@@ -403,6 +403,7 @@ words of each message. More text follows, with the numbers.
 | `the heap is full` | Give `kit_start()` more, or write `host_more_memory()` |
 | `the heap is damaged at` | Something in your kernel wrote past the end of its memory |
 | `the clock stands still` | You count timer interrupts, but interrupts are off. Use `kit_cpu_clock_us()` |
+| `kit_cpu_clock_us() does not work here` | The CPU has no counter, or the PC has no 8254 timer to measure it with. Read another timer in `host_time_us()` |
 | `Its unit is wrong` | `host_time_us()` counts milliseconds or ticks, not microseconds |
 | `host_time_us() went back from` | The value has 32 bits and began again at 0. Use `uint64_t` |
 | `was called while` another call `was still running` | Two threads, or a call from an interrupt handler or a `host_*` function |

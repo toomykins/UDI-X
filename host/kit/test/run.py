@@ -107,6 +107,8 @@ MISTAKES = [
     Case("clock_goes_back", "host_time_us() went back a little", "KIT 2 PASS", define=checked(2), status=GOOD),
     Case("no_counter", "STOP: kit_cpu_clock_us() does not work here", use=[], define=checked(2),
          qemu=["-cpu", "qemu64,-tsc"], bits=(32,)),	# every x86-64 has one
+    Case("no_timer", "STOP: kit_cpu_clock_us() does not work here", "could not be measured", use=[],
+         define=checked(2), qemu=["-M", "pc,pit=off"]),
     # memory for the start
     Case("memory_null", "STOP: kit_start() got no memory (NULL)"),
     Case("memory_small", "STOP: kit_start() got only 4096 bytes"),
@@ -307,6 +309,10 @@ REPLACED = [
     Case("pci_own", "KIT 4 PASS", define=checked(4), status=GOOD, look=look_at_calls),
     Case("ecam", "PCI 00:00.0 (8086:29c0)", "PCI 00:1f.2 (8086:2922)", "KIT 4 PASS", define=checked(4), status=GOOD,
          qemu=["-M", "q35"]),
+    # A device whose memory is above 4 GiB comes first, and a kernel need not map that.
+    Case("map_high", "PCI 00:01.0 (1af4:1110)", "KIT 4: host_map() for PCI 00:02.0", "KIT 4 PASS", use=[],
+         define=checked(4), status=GOOD, qemu=["-M", "q35", "-object", "memory-backend-ram,id=big,size=4G",
+                                               "-device", "ivshmem-plain,memdev=big,addr=1"]),
     Case("interrupts", "KIT 3 PASS", define=["CHECK=3", "WITH_PORT"], drivers=[PORT], status=GOOD,
          look=look_at_interrupts),
     Case("stack", "KIT 4 PASS", define=["CHECK=4", "WITH_PORT"], drivers=[PORT, "udi_em"], use=["stack", "dma"],
