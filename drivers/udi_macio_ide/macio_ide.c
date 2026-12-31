@@ -884,7 +884,10 @@ atapi_step(mide_t *m, udi_status_t st, udi_ubit16_t rc)
 	}
 	reason = get(m, M_OCNT);
 	m->run = (get(m, M_OLBAM) & 0xff) | (get(m, M_OLBAH) & 0xff) << 8;
-	if ((reason & IR_COD) || m->run == 0) {
+	/* Data the wrong way would end in the client's outgoing buffer, or
+	 * send its incoming one.  Without a buffer it goes nowhere. */
+	if ((reason & IR_COD) || m->run == 0 ||
+	    c->dir == (reason & IR_IO ? SAT_DIR_OUT : SAT_DIR_IN)) {
 		udi_debug_printf("%s: ATAPI phase error (reason 0x%02x, %u "
 				 "bytes)\n", tag(c->drv), (unsigned)reason,
 				 (unsigned)m->run);
