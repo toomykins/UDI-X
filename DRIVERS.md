@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **213 driver packages** and 17 additional property files.
-The public suite runs code from **204 packages**. The scope ranges from
+This tree has **214 driver packages** and 17 additional property files.
+The public suite runs code from **205 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 62 |
 | QEMU on x86-64 only | 22 |
 | QEMU on other architectures | 11 |
-| QEMU device model without a guest CPU (qtest) | 99 |
+| QEMU device model without a guest CPU (qtest) | 100 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -33,7 +33,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  127 packages. QEMU means an emulated device. Model means a synthetic
+  128 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -288,6 +288,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_sifive_spi`](drivers/udi_sifive_spi/udiprops.txt) · [notes](drivers/udi_sifive_spi/PROVENANCE.md)<br>SiFive SPI controller driver | **QEMU qtest** | — | — | — |
 | [`udi_sifive_uart`](drivers/udi_sifive_uart/udiprops.txt) · [notes](drivers/udi_sifive_uart/PROVENANCE.md)<br>SiFive UART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_sifive_wdt`](drivers/udi_sifive_wdt/udiprops.txt) · [notes](drivers/udi_sifive_wdt/PROVENANCE.md)<br>SiFive watchdog driver | **QEMU qtest** | — | — | `udi_x_wdt` |
+| [`udi_smmuv3`](drivers/udi_smmuv3/udiprops.txt) · [notes](drivers/udi_smmuv3/PROVENANCE.md)<br>Arm SMMUv3 driver | **QEMU qtest** | QEMU address translation | — | — |
 | [`udi_sp804`](drivers/udi_sp804/udiprops.txt) · [notes](drivers/udi_sp804/PROVENANCE.md)<br>Arm SP804 timer driver | **QEMU qtest** | — | — | — |
 | [`udi_ssif`](drivers/udi_ssif/udiprops.txt) · [notes](drivers/udi_ssif/PROVENANCE.md)<br>IPMI SMBus system interface driver | **QEMU x86-64** | — | — | — |
 | [`udi_stm32_periph`](drivers/udi_stm32_periph/udiprops.txt) · [notes](drivers/udi_stm32_periph/PROVENANCE.md)<br>STM32 SPI, ADC, timer and external interrupt driver | **QEMU qtest** | QEMU STM32F2 and F4 SPI flash, ADC, timers and external interrupts | — | — |
@@ -525,6 +526,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`sii9022`](tests/qtest/sii9022/README.md) | vexpress-a9, versatilepb | `udi_sii9022` |
 | [`sm501`](tests/qtest/sm501/README.md) | r2d, sam460ex, g3beige | `udi_sm501`, `udi_uart16550` |
 | [`smc91c111`](tests/qtest/smc91c111/README.md) | versatilepb, versatileab, integratorcp, mainstone, realview-eb, realview-eb-mpcore, verdex | `udi_smc91x` |
+| [`smmuv3`](tests/qtest/smmuv3/README.md) | virt, sbsa-ref | `udi_smmuv3` |
 | [`sp804`](tests/qtest/sp804/README.md) | versatilepb, vexpress-a9, highbank | `udi_sp804` |
 | [`spi-nor`](tests/qtest/spi-nor/README.md) | ast2600-evb, sabrelite | `udi_spinor` |
 | [`spi-sd`](tests/qtest/spi-sd/README.md) | lm3s6965evb, sifive_u | `udi_spisd` |
