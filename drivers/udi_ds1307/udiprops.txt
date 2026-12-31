@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# Real-time clocks on an I2C bus, children of udi_i2cbus
+# (../common/i2c/i2c_slave.h): DS1307, DS1338 and M41T80. A udi_x_rtc provider
+# without alarm. Their many relatives differ in details and are not listed. See
+# PROVENANCE.md.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 I2C real-time clock driver (DS1307, DS1338, M41T80)
+supplier 1
+contact 2
+name 3
+shortname ds1307
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_gio 0x101
+requires udi_x_rtc 0x091
+
+meta 1 udi_gio
+meta 2 udi_x_rtc
+
+parent_bind_ops 1 0 1 1	# the I2C device: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_rtc provider: one child
+
+message 101 Dallas DS1307 real-time clock
+message 102 Dallas DS1338 real-time clock
+message 103 ST M41T80 real-time clock
+device 101 1 gio_type string i2c_slave compatible string dallas,ds1307
+device 102 1 gio_type string i2c_slave compatible string dallas,ds1338
+device 103 1 gio_type string i2c_slave compatible string st,m41t80
+
+module udi_ds1307
+region 0
+
+source_files ds1307.c ../common/i2c/i2c_client.c ../common/i2c/i2c_client.h ../common/i2c/i2c_gio.h ../common/i2c/i2c_slave.h
