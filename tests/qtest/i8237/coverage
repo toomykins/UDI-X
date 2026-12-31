@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    40p clipper
+package   udi_i8237
+category  Platform, serial and time
