@@ -85,11 +85,12 @@
 #define U_OPS_SER	2
 #define U_OPS_IRQ	3
 
-#define U_CB_GCB	1
+#define U_CB_BIND	1	/* named by parent_bind_ops */
 #define U_CB_RX		2
 #define U_CB_INTR	3
 #define U_CB_INTR_EVENT	4
 #define U_CB_DETACH	5
+#define U_CB_GCB	6
 
 #define U_REGSET	UDI_PCI_BAR_0
 #define U_MAXPORTS	4	/* on one card */
@@ -2583,6 +2584,7 @@ static udi_ops_init_t u_ops_init_list[] = {
 };
 
 static udi_cb_init_t u_cb_init_list[] = {
+	{ U_CB_BIND, U_META_BUS, UDI_BUS_BIND_CB_NUM, 0, 0, NULL },
 	{ U_CB_GCB, 0, 0, 0, 0, NULL },
 	{ U_CB_RX, U_META_SER, UDI_X_SERIAL_DATA_CB_NUM, 0, 0, NULL },
 	{ U_CB_INTR, U_META_BUS, UDI_BUS_INTR_ATTACH_CB_NUM, 0, 0, NULL },
