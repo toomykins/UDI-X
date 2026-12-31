@@ -7,6 +7,22 @@
 #define PIO_OUT_RI1(reg, ofs)	PIO_op_RI(OUT, reg, 1, ofs)
 #define PIO_IN_RI1(reg, ofs)	PIO_op_RI(IN, reg, 1, ofs)
 
+// [UDI port fix 17] Station address and group filter (page 1), from movable
+// memory: RCR, PAR0-5, MAR0-7. cmd is 1 (stop) or 2 (start)
+#define PIO_NE2K_FILTER(cmd) \
+	PIO_MOV_RI1(R0, 0x60|(cmd)), \
+	PIO_OUT_RI1(R0, NE2K_REG_CMD), \
+	PIO_MOV_RI1(R0, NE2K_CFG_PAR), \
+	PIO_MOV_RI1(R1, NE2K_REG_PAR0), \
+	PIO_MOV_RI1(R2, 6), \
+	{UDI_PIO_REP_OUT_IND, UDI_PIO_1BYTE, \
+		UDI_PIO_REP_ARGS(UDI_PIO_MEM, UDI_PIO_R0, 1, UDI_PIO_R1, 1, UDI_PIO_R2)}, \
+	PIO_MOV_RI1(R0, NE2K_CFG_MAR), \
+	PIO_MOV_RI1(R1, NE2K_REG_MAR0), \
+	PIO_MOV_RI1(R2, 8), \
+	{UDI_PIO_REP_OUT_IND, UDI_PIO_1BYTE, \
+		UDI_PIO_REP_ARGS(UDI_PIO_MEM, UDI_PIO_R0, 1, UDI_PIO_R1, 1, UDI_PIO_R2)}
+
 //
 // Ne2000 reset operation (reads MAC address too)
 // 
@@ -84,40 +100,67 @@ udi_pio_trans_t	ne2k_pio_reset[] = {
 };
 //
 // Enable the card
+// [UDI port fix 17] Rewritten to start a card in any state
 //
 udi_pio_trans_t	ne2k_pio_enable[] = {
-	// - Setup
+	// CMD = 0x21 [Page0, NoDMA, Stop]
+	PIO_MOV_RI1(R0, 0x21),
+	PIO_OUT_RI1(R0, NE2K_REG_CMD),
 	// PSTART = First RX page [Receive area start]
 	PIO_MOV_RI1(R0, NE2K_RX_FIRST_PG),
 	PIO_OUT_RI1(R0, NE2K_REG_PSTART),
-	// BNRY = Last RX page - 1 [???]
-	PIO_MOV_RI1(R0, NE2K_RX_LAST_PG-1),
+	// BNRY = Last RX page, one before CURR: empty
+	PIO_MOV_RI1(R0, NE2K_RX_LAST_PG),
 	PIO_OUT_RI1(R0, NE2K_REG_BNRY),
 	// PSTOP = Last RX page + 1  [UDI port fix 9: was Last RX page, so the
 	// chip wrapped one page before ne2k_pio_rx does]
 	PIO_MOV_RI1(R0, NE2K_RX_LAST_PG+1),
 	PIO_OUT_RI1(R0, NE2K_REG_PSTOP),
-	// CMD = 0x22 [NoDMA, Start]
+	// ISR = 0xFF [ACK all]
+	PIO_MOV_RI1(R0, 0xFF),
+	PIO_OUT_RI1(R0, NE2K_REG_ISR),
+	PIO_NE2K_FILTER(1),
+	// CURR = First RX page
+	PIO_MOV_RI1(R0, NE2K_RX_FIRST_PG),
+	PIO_OUT_RI1(R0, NE2K_REG_CURR),
+	// CMD = 0x22 [Page0, NoDMA, Start]
+	PIO_MOV_RI1(R0, 0x21),
+	PIO_OUT_RI1(R0, NE2K_REG_CMD),
 	PIO_MOV_RI1(R0, 0x22),
 	PIO_OUT_RI1(R0, NE2K_REG_CMD),
-	// RCR = 0x0F [Wrap, Promisc]
-	PIO_MOV_RI1(R0, 0x0F),
-	PIO_OUT_RI1(R0, NE2K_REG_RCR),
 	// TCR = 0x00 [Normal]
 	PIO_MOV_RI1(R0, 0x00),
 	PIO_OUT_RI1(R0, NE2K_REG_TCR),
-	// TPSR = 0x40 [TX Start]
-	PIO_MOV_RI1(R0, 0x40),
-	PIO_OUT_RI1(R0, NE2K_REG_TPSR),
+	// RCR
+	PIO_MOV_RI1(R0, NE2K_CFG_RCR),
+	{UDI_PIO_LOAD|UDI_PIO_MEM|UDI_PIO_R0, UDI_PIO_1BYTE, UDI_PIO_R1},
+	PIO_OUT_RI1(R1, NE2K_REG_RCR),
+	// The reset cleared IMR, and the dispatcher does not know
+	PIO_MOV_RI1(R0, NE2K_IRQS),
+	PIO_OUT_RI1(R0, NE2K_REG_IMR),
 	// End
 	{UDI_PIO_END_IMM, UDI_PIO_2BYTE, 0}
 };
 //
+// [UDI port fix 17] Change the filter while the card runs
+//
+udi_pio_trans_t	ne2k_pio_filter[] = {
+	PIO_NE2K_FILTER(2),
+	PIO_MOV_RI1(R0, 0x22),
+	PIO_OUT_RI1(R0, NE2K_REG_CMD),
+	PIO_MOV_RI1(R0, NE2K_CFG_RCR),
+	{UDI_PIO_LOAD|UDI_PIO_MEM|UDI_PIO_R0, UDI_PIO_1BYTE, UDI_PIO_R1},
+	PIO_OUT_RI1(R1, NE2K_REG_RCR),
+	{UDI_PIO_END_IMM, UDI_PIO_2BYTE, 0}
+};
+//
+//
 // Read a packet
 // - Expects an output buffer
 //
-// [UDI port fix 10] Result: 0 = ring empty (CURR == next page), 1 = bad
-// frame skipped, else the header's byte count.  The original read one
+// [UDI port fix 10] Result: 0 = ring empty (CURR == next page), 1 = frame
+// of a bad length skipped, 2 = the header makes no sense, else the header's
+// byte count.  The original read one
 // frame per call with no empty check and no header check, and set BNRY to
 // the last page it read rather than one before the next frame.
 udi_pio_trans_t ne2k_pio_rx[] = {
@@ -152,11 +195,30 @@ udi_pio_trans_t ne2k_pio_rx[] = {
 	{UDI_PIO_IN|UDI_PIO_DIRECT|UDI_PIO_R6, UDI_PIO_2BYTE, NE2K_REG_MEM},	// Status,NextPacketPage
 	{UDI_PIO_IN|UDI_PIO_DIRECT|UDI_PIO_R5, UDI_PIO_2BYTE, NE2K_REG_MEM},	// Length (bytes)
 	{UDI_PIO_STORE|UDI_PIO_DIRECT|UDI_PIO_R4, UDI_PIO_2BYTE, UDI_PIO_R5},	// save length until return
-	// [fix 10] Skip the frame unless RSR.PRX and 4+14 <= count <= 4+1518
+	// [UDI port fix 16] The chip stores only good frames, and the next page
+	// lies in the ring and is not this one. Otherwise the place in the ring
+	// is lost.
 	{UDI_PIO_STORE|UDI_PIO_DIRECT|UDI_PIO_R0, UDI_PIO_2BYTE, UDI_PIO_R6},
 	{UDI_PIO_AND_IMM|UDI_PIO_R0, UDI_PIO_1BYTE, 0x01},
 	{UDI_PIO_CSKIP|UDI_PIO_R0, UDI_PIO_1BYTE, UDI_PIO_NZ},
-	{UDI_PIO_BRANCH, 0, 4},	// 4: skip
+	{UDI_PIO_END_IMM, UDI_PIO_2BYTE, 2},
+	{UDI_PIO_STORE|UDI_PIO_DIRECT|UDI_PIO_R0, UDI_PIO_2BYTE, UDI_PIO_R6},
+	{UDI_PIO_SHIFT_RIGHT|UDI_PIO_DIRECT|UDI_PIO_R0, UDI_PIO_2BYTE, 8},
+	{UDI_PIO_STORE|UDI_PIO_DIRECT|UDI_PIO_R1, UDI_PIO_2BYTE, UDI_PIO_R0},
+	{UDI_PIO_SUB|UDI_PIO_R1, UDI_PIO_1BYTE, UDI_PIO_R7},
+	{UDI_PIO_CSKIP|UDI_PIO_R1, UDI_PIO_1BYTE, UDI_PIO_NZ},
+	{UDI_PIO_END_IMM, UDI_PIO_2BYTE, 2},
+	{UDI_PIO_STORE|UDI_PIO_DIRECT|UDI_PIO_R1, UDI_PIO_2BYTE, UDI_PIO_R0},
+	{UDI_PIO_ADD_IMM|UDI_PIO_R1, UDI_PIO_2BYTE, (udi_ubit16_t)-NE2K_RX_FIRST_PG},
+	{UDI_PIO_CSKIP|UDI_PIO_R1, UDI_PIO_2BYTE, UDI_PIO_NNEG},
+	{UDI_PIO_END_IMM, UDI_PIO_2BYTE, 2},
+	{UDI_PIO_ADD_IMM|UDI_PIO_R0, UDI_PIO_2BYTE, (udi_ubit16_t)-(NE2K_RX_LAST_PG+1)},
+	{UDI_PIO_CSKIP|UDI_PIO_R0, UDI_PIO_2BYTE, UDI_PIO_NEG},
+	{UDI_PIO_END_IMM, UDI_PIO_2BYTE, 2},
+	// [fix 10] Skip the frame unless 4+14 <= count <= 4+1518
+	// [UDI port fix 16] as unsigned numbers: 0x8000 and more is too long
+	{UDI_PIO_CSKIP|UDI_PIO_R5, UDI_PIO_2BYTE, UDI_PIO_NNEG},
+	{UDI_PIO_BRANCH, 0, 4},
 	{UDI_PIO_STORE|UDI_PIO_DIRECT|UDI_PIO_R0, UDI_PIO_2BYTE, UDI_PIO_R5},
 	{UDI_PIO_ADD_IMM|UDI_PIO_R0, UDI_PIO_2BYTE, (udi_ubit16_t)-(4+14)},
 	{UDI_PIO_CSKIP|UDI_PIO_R0, UDI_PIO_2BYTE, UDI_PIO_NNEG},
@@ -232,7 +294,6 @@ udi_pio_trans_t ne2k_pio_rx[] = {
 // that came while the dispatcher had too few event CBs. An interrupt of
 // another device on the line was answered with UDI_INTR_NO_EVENT, which
 // claims it. Labels 2 and 3 did nothing, so the line stayed active.
-#define NE2K_IRQS	0x3F	// all but RDC (polled) and RST (not an interrupt)
 udi_pio_trans_t	ne2k_pio_irqack[] = {
 	// 0: Enable interrupts, then look for those that wait already
 	PIO_MOV_RI1(R0, NE2K_IRQS),
@@ -350,6 +411,7 @@ struct {
 	[NE2K_PIO_ENABLE] = {ne2k_pio_enable, ARRAY_SIZEOF(ne2k_pio_enable), 0},
 	[NE2K_PIO_RX]     = {ne2k_pio_rx, ARRAY_SIZEOF(ne2k_pio_rx), 0},
 	[NE2K_PIO_IRQACK] = {ne2k_pio_irqack, ARRAY_SIZEOF(ne2k_pio_irqack), 0},
+	[NE2K_PIO_FILTER] = {ne2k_pio_filter, ARRAY_SIZEOF(ne2k_pio_filter), 0},
 	[NE2K_PIO_TX]     = {ne2k_pio_tx, ARRAY_SIZEOF(ne2k_pio_tx), 0},
 };
 const int NE2K_NUM_PIO_OPS = ARRAY_SIZEOF(ne2k_pio_ops);

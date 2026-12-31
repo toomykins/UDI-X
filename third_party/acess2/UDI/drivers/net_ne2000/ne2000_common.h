@@ -28,9 +28,29 @@ enum {
 	NE2K_PIO_ENABLE,
 	NE2K_PIO_RX,
 	NE2K_PIO_IRQACK,
+	NE2K_PIO_FILTER,	// [UDI port fix 17]
 	NE2K_PIO_TX,
 	N_NE2K_PIO
 };
+
+/* [UDI port fix 17] offsets in pio_mem_cfg */
+#define NE2K_CFG_RCR	0
+#define NE2K_CFG_PAR	1
+#define NE2K_CFG_MAR	7
+#define NE2K_CFG_SIZE	15
+
+/* [UDI port fix 17] what the control engine does now, and what it shall do */
+enum {
+	NE2K_OP_IDLE,
+	NE2K_OP_DISABLE,
+	NE2K_OP_ENABLE,
+	NE2K_OP_CTRL,
+	NE2K_OP_RESET,
+	NE2K_OP_SUSPEND,
+	NE2K_OP_REMOVE
+};
+#define NE2K_WANT_DISABLE	0x01
+#define NE2K_WANT_RESET		0x02
 
 typedef struct
 {
@@ -55,21 +75,53 @@ typedef struct
 	udi_nic_rx_cb_t	*rx_next_cb;
 	udi_nic_rx_cb_t	*rx_last_cb;
 	udi_ubit8_t	rx_next_page;
-	/* [UDI port fix 10] one ring read in flight; rx_more: a frame came in
-	 * meanwhile; rx_wait: frames wait in the ring for an Rx CB */
-	udi_boolean_t	rx_busy, rx_more, rx_wait;
+	/* [UDI port fix 10] one ring read in flight; rx_more: there may be
+	 * frames in the ring; rx_loop: ne2k_rx_run is at work */
+	udi_boolean_t	rx_busy, rx_more, rx_loop;
+	udi_ubit16_t	rx_skipped;	/* bad lengths in a row */
 	
-	udi_ubit8_t	macaddr[6];
+	udi_ubit8_t	macaddr[6];	/* from the PROM */
 
 	/* [UDI port fix 1] udi_pio_trans mem_ptr must be movable memory (core
 	 * spec 5.2.1), not region data or a buffer's fields */
 	udi_ubit8_t	*pio_mem_mac;	/* reset: the PROM's MAC lands here */
 	udi_ubit8_t	*pio_mem_rx;	/* rx: next RX page, owned by PIO */
 	udi_ubit16_t	*pio_mem_tx;	/* tx: frame length */
+	udi_ubit8_t	*pio_mem_cfg;	/* enable, filter: see NE2K_CFG_SIZE */
 
 	/* [UDI port fix 5] Tx CBs for the NSR, chained; posted at enable */
 	udi_nic_tx_cb_t	*tx_cbs;
 	udi_index_t	n_tx_cbs;
+
+	/* [UDI port fix 15] frames that wait, and the one in the chip */
+	udi_nic_tx_cb_t	*tx_next_cb;
+	udi_nic_tx_cb_t	*tx_cur;
+	udi_boolean_t	tx_pio;		/* a service call has tx_cur's CB */
+	udi_boolean_t	tx_sent;	/* the chip has finished it */
+	udi_boolean_t	tx_loop;	/* ne2k_tx_run is at work */
+	udi_ubit8_t	tx_age;		/* seconds that it has been there */
+
+	/* [UDI port fix 17] control engine, see ne2k_ctl_run */
+	udi_boolean_t	up;		/* the NSR has enabled it */
+	udi_boolean_t	running;	/* the chip is started */
+	udi_boolean_t	suspended;
+	udi_boolean_t	stop_wait;	/* for rx_busy and tx_pio */
+	udi_ubit8_t	op, want;
+	udi_cb_t	*ctl_cb, *tick_cb;
+	udi_channel_t	ctrl_channel;
+	udi_nic_cb_t	*enable_cb, *unbind_cb;
+	udi_nic_ctrl_cb_t	*ctrl_cbs;	/* linked through scratch */
+	udi_mgmt_cb_t	*mgmt_cb;
+	udi_boolean_t	removing;	/* it is UDI_DMGMT_UNBIND */
+	udi_bus_bind_cb_t	*bus_bind_cb;
+	udi_boolean_t	bus_bound, intr_attached;
+	udi_ubit8_t	curaddr[6];	/* the address in use */
+	udi_ubit8_t	hash[8];	/* groups, as in MAR0-7 */
+	udi_boolean_t	any_group, all_groups, promisc;
+	struct {
+		udi_ubit32_t	tx_packets, tx_errors, tx_discards;
+		udi_ubit32_t	rx_packets, rx_errors, rx_overrun;
+	} stats;
 } ne2k_rdata_t;
 
 // === MACROS ===
@@ -128,7 +180,6 @@ extern udi_channel_spawn_call_t	ne2k_nd_ctrl_bind__rx_chan_ok;
 extern udi_cb_alloc_call_t	ne2k_nd_ctrl_bind__tx_cb;
 extern udi_nd_unbind_req_op_t	ne2k_nd_ctrl_unbind_req;
 extern udi_nd_enable_req_op_t	ne2k_nd_ctrl_enable_req;
-extern udi_pio_trans_call_t	ne2k_nd_ctrl_enable_req__trans_done;
 extern udi_cb_alloc_call_t	ne2k_nd_ctrl_enable_req__status_cb;
 extern udi_nd_disable_req_op_t	ne2k_nd_ctrl_disable_req;
 extern udi_nd_ctrl_req_op_t	ne2k_nd_ctrl_ctrl_req;
@@ -144,7 +195,17 @@ extern udi_nd_rx_rdy_op_t	ne2k_nd_rx_rx_rdy;
 extern udi_channel_event_ind_op_t	ne2k_bus_irq_channel_event_ind;
 extern udi_intr_event_ind_op_t	ne2k_bus_irq_intr_event_ind;
 
-extern void	ne2k_intr__rx_ok(udi_cb_t *gcb);
+extern udi_cb_alloc_call_t	ne2k_bus_dev_bind__engine_cb;
+extern udi_mem_alloc_call_t	ne2k_bus_dev_bind__mem_cfg;
+
+extern void	ne2k_rx_kick(ne2k_rdata_t *rdata);
+extern void	ne2k_rx_run(ne2k_rdata_t *rdata);
+extern void	ne2k_tx_run(ne2k_rdata_t *rdata);
+extern void	ne2k_tx_done(ne2k_rdata_t *rdata, udi_boolean_t ok);
+extern void	ne2k_tx_return(ne2k_rdata_t *rdata, udi_nic_tx_cb_t *cb);
+extern void	ne2k_ctl_run(ne2k_rdata_t *rdata);
+extern void	ne2k_reset_wanted(ne2k_rdata_t *rdata, const char *why);
+extern void	ne2k_stop_try(ne2k_rdata_t *rdata);
 
 #endif
 

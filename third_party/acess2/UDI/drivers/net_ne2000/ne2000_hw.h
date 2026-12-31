@@ -57,6 +57,22 @@ enum eNe2k_Regs
 // Page 1
 #define NE2K_REG_CURR	7
 
+#define NE2K_REG_PAR0	1	//!< station address, six registers
+#define NE2K_REG_MAR0	8	//!< multicast hash, eight registers
+
+// Interrupts (ISR, IMR)
+#define NE2K_IRQ_PRX	0x01	//!< frame received
+#define NE2K_IRQ_PTX	0x02	//!< frame sent
+#define NE2K_IRQ_RXE	0x04	//!< frame with an error
+#define NE2K_IRQ_TXE	0x08	//!< sending given up
+#define NE2K_IRQ_OVW	0x10	//!< ring overflow, the receiver stands still
+#define NE2K_IRQ_CNT	0x20	//!< an error counter is half full
+#define NE2K_IRQS	0x3F	//!< all but RDC (polled) and RST (not an interrupt)
+// Receive configuration
+#define NE2K_RCR_BROADCAST	0x04
+#define NE2K_RCR_MULTICAST	0x08	//!< groups that match the hash
+#define NE2K_RCR_PROMISC	0x10	//!< all stations, not all groups
+
 // Any page
 #define NE2K_REG_MEM	0x10
 #define NE2K_REG_RESET	0x1F

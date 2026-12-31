@@ -24,7 +24,7 @@ b79b97680aee05e22b64e8e9f1f73d99058001da180cabc444b75c625328a512  UDI/drivers/ne
 1. **Movable memory for udi_pio_trans mem_ptr** (ne2000_common.h, ne2000_core.c, ne2000_rx.c, ne2000_tx.c; marked `[UDI port fix 1]`).
    - Bug: udi_pio_trans got &rdata->macaddr, &rdata->rx_next_page and &tx_buf->buf_size as mem_ptr. Core spec 5.2.1 requires movable memory (udi_mem_alloc with UDI_MEM_MOVABLE), and the Tx case also read a udi_size_t as 2 bytes, so it was little-endian only.
    - Symptom on the QEMU model: The environment's PIO alignment assert (udi_piotrans.c:517) fired at bind.
-   - Change: Three movable blocks (MAC, next Rx page, Tx length) are allocated in bind; the MAC is copied out after the reset and its block freed.
+   - Change: Three movable blocks (MAC, next Rx page, Tx length) are allocated in bind; the MAC is copied out after the reset. Change 17 keeps its block, as each reset needs it.
 
 2. **Answer every enumeration level** (ne2000_core.c; marked `[UDI port fix 2]`).
    - Bug: udi_enumerate_req fell to udi_assert for UDI_ENUMERATE_NEW, DIRECTED and RELEASE, which the management agent sends after DONE.
@@ -91,6 +91,26 @@ b79b97680aee05e22b64e8e9f1f73d99058001da180cabc444b75c625328a512  UDI/drivers/ne
    - Symptom on the QEMU model: A card that is not there got bound, with the address ff:ff:ff:ff:ff:ff.
    - Change: Each failure answers UDI_CHANNEL_BOUND with UDI_STAT_CANNOT_BIND. An address that no station can have counts as one.
 
+15. **Send one frame after the other** (ne2000_tx.c, ne2000_core.c, ne2000_common.h; marked `[UDI port fix 15]`).
+   - Bug: Each frame was written into the chip at once, also over one that the chip was still sending. Only the first CB of a chain was used. Frames shorter than 60 bytes went out as they were, longer ones than the chip's buffer were not refused, and a CB without a buffer was a NULL access.
+   - Symptom on the QEMU model: Short frames arrive with their short length. QEMU sends within the write of CMD.TXP, so the rest does not show.
+   - Change: Frames wait until PTX or TXE reports the end of the one before. Short frames are padded with zeros. Other lengths than 14 to 1514 are dropped and counted. The buffer is freed when the frame has been sent.
+
+16. **Distrust the receive header** (ne2000_pio.h, ne2000_rx.c; marked `[UDI port fix 16]`).
+   - Bug: The next page came from the header unchecked. A value outside the ring, or the frame's own page, left the driver reading the wrong place, or the same place for ever. A count from 0x8000 passed the length check as a negative number. rx_valid and addr_match were not set. Each frame in the ring cost a level of nested callbacks.
+   - Symptom on the QEMU model: none, as its headers are right.
+   - Change: Such a header, or 64 frames of a bad length in a row, resets the card. Frames of a bad length are counted. A loop replaces the nesting.
+
+17. **Control requests, disable and reset** (all files; marked `[UDI port fix 17]`).
+   - Bug: udi_nd_ctrl_req, udi_nd_info_req and udi_nd_disable_req were empty functions: the NSR waited for ever. RCR = 0x0F, which the comment calls promiscuous, stored frames with errors and runts instead, and the group filter was left as it was. PAR0-5 were never written, so a real chip has no station address. An overflow of the ring left the receiver stopped. Nothing noticed a transmitter that stands still.
+   - Symptom on the QEMU model: No answer to control requests. No multicast frame arrives, or any, by chance.
+   - Change: All requests of the metalanguage but UDI_NIC_BAD_RXPKT work. They run one after the other. The driver resets the card after an overflow and if a frame has not been sent for two to three seconds, and then sends what waits. Frames that were in the card are lost, while a stop, read and restart of the chip could keep them. A timer looks at the ring once per second, in case an interrupt got lost.
+
+18. **Unbind** (ne2000_core.c, ne2000_rx.c, ne2000_tx.c, ne2000_common.h; marked `[UDI port fix 18]`).
+   - Bug: The unbind, device management and final cleanup requests and all channel events were empty functions.
+   - Symptom on the QEMU model: The driver cannot be unloaded: the management agent waits for ever.
+   - Change: An NSR can leave and return. UDI_DMGMT_UNBIND stops the card, detaches the interrupt, unbinds from the bus and frees everything, also after a bind that failed.
+
 ## Outside the driver
 
 Bugs in our tree that this driver exposed, fixed there (not in these
@@ -107,17 +127,26 @@ files):
   in flight can still hit "Tx region busy!" and be dropped. The fix
   serialises state changes only.
 
-## Known bugs not fixed
+## Tests
 
-QEMU's `ne2k_pci` cannot show these, so they were left alone:
-- No wait for Tx completion; PTX/TXE interrupts are acked and ignored.
-  QEMU transmits synchronously inside the CMD.TXP write. On a real chip
-  the next frame overwrites the single Tx page mid-send.
-- No ring-overflow (ISR.OVW) recovery.
-- PAR0-5 are never written. Unicast receive works on QEMU only because
-  QEMU matches the PROM.
-- Short frames are not padded to 60 bytes.
-- `udi_debug_printf` is given `%i`, which is not a UDI format.
+`make mock` runs the driver in a Linux process against a port of QEMU's
+NE2000 model (`tests/models/ne2k.c`).
+`make check-group GROUP=ne2k` runs it in a guest against QEMU's `ne2k_pci`:
+see `host/minikernel/groups/ne2k/README.md`.
 
-The host mock tested 200 frames using a port of QEMU's NE2000 model
-(see `tests/models/ne2k.c`).
+Facts about the chip for changes 12 to 18 come from the register section of
+Realtek's RTL8019AS data sheet, the ISA sibling of the RTL8029, and from the
+behaviour of QEMU's `hw/net/ne2000.c`. No code was taken from QEMU or Linux.
+
+## Known gaps
+
+QEMU's `ne2k_pci` cannot show these:
+- The reset after a ring overflow (ISR.OVW). QEMU drops frames silently when
+  the ring is full. `UDI_NIC_HW_RESET` and the other faults take the same path.
+- TXE and RXE, the error counters and collisions. The model has no errors.
+- Address matching with PAR0-5. The model compares with the PROM, so the test
+  only reads the registers back.
+- Link state. The driver reports a link at 10 Mbit/s half duplex when enabled
+  and does not read the chip's configuration registers.
+
+The driver has not run on a real card.

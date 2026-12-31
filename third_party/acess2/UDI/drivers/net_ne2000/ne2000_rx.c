@@ -19,8 +19,17 @@ udi_pio_trans_call_t	ne2k_rx__complete;
 // === CODE ===
 void ne2k_nd_rx_channel_event_ind(udi_channel_event_cb_t *cb)
 {
+	// [UDI port fix 18]
+	ne2k_rdata_t	*rdata = UDI_GCB(cb)->context;
+	udi_channel_t	channel = UDI_GCB(cb)->channel;
+	udi_ubit8_t	event = cb->event;
+
+	udi_channel_event_complete(cb, UDI_OK);
+	if( event == UDI_CHANNEL_CLOSED ) {
+		rdata->rx_channel = UDI_NULL_CHANNEL;
+		udi_channel_close(channel);
+	}
 }
-static void ne2k_rx_kick(ne2k_rdata_t *rdata);	// [UDI port fix 10]
 
 void ne2k_nd_rx_rx_rdy(udi_nic_rx_cb_t *cb)
 {
@@ -40,45 +49,39 @@ void ne2k_nd_rx_rx_rdy(udi_nic_rx_cb_t *cb)
 		rdata->rx_last_cb = rdata->rx_last_cb->chain;
 	}
 	// [UDI port fix 10] frames left in the ring for want of a CB
-	if( rdata->rx_wait ) {
-		rdata->rx_wait = FALSE;
-		ne2k_rx_kick(rdata);
-	}
-	
+	ne2k_rx_run(rdata);
 }
-// [UDI port fix 10] Called for every PRX interrupt, and again until the ring
-// is empty: the original read one frame per interrupt, so a second frame
-// already in the ring waited for the next one, and a frame that came with
-// no Rx CB free was never read (the ring filled and the chip stopped).
-void ne2k_intr__rx_ok(udi_cb_t *gcb)
+// [UDI port fix 10] Called for every PRX interrupt: the original read one
+// frame per interrupt, so a second frame already in the ring waited for the
+// next one, and a frame that came with no Rx CB free was never read (the ring
+// filled and the chip stopped).
+void ne2k_rx_kick(ne2k_rdata_t *rdata)
 {
-	ne2k_rx_kick(gcb->context);
+	rdata->rx_more = TRUE;
+	ne2k_rx_run(rdata);
 }
-static void ne2k_rx_kick(ne2k_rdata_t *rdata)
+// Read until the ring is empty. With no CB the frames stay there until rx_rdy
+// brings one (the chip drops what does not fit).
+// [UDI port fix 16] A loop: the callbacks may come before the service calls
+// return, and then leave the next frame to it. Otherwise a full ring would
+// need a deep stack.
+void ne2k_rx_run(ne2k_rdata_t *rdata)
 {
-	if( rdata->rx_busy )
-	{
-		rdata->rx_more = TRUE;
-	}
-	else if( rdata->rx_next_cb )
+	if( rdata->rx_loop )
+		return ;
+	rdata->rx_loop = TRUE;
+	while( rdata->running && rdata->rx_more && !rdata->rx_busy && rdata->rx_next_cb )
 	{
 		udi_nic_rx_cb_t	*rx_cb = rdata->rx_next_cb;
 		rdata->rx_next_cb = rx_cb->chain;
 		rx_cb->chain = NULL;
 		rdata->rx_busy = TRUE;
 		rdata->rx_more = FALSE;
-		udi_debug_printf("ne2k_intr__rx_ok: Initialising buffer\n");
 		// [UDI port fix 8] the PIO list copies whole 256-byte pages (252 bytes
 		// of the first): a 1514-byte frame fills 1532 bytes, so 1520 overran
 		udi_buf_write(ne2k_rx__buf_allocated, UDI_GCB(rx_cb), NULL, 1536, rx_cb->rx_buf, 0, rx_cb->rx_buf ? rx_cb->rx_buf->buf_size : 0, UDI_NULL_BUF_PATH);
 	}
-	else
-	{
-		// No CB: leave the frames in the ring until rx_rdy brings one
-		// (the chip drops what does not fit)
-		udi_debug_printf("ne2k_intr__rx_ok: no free rx cbs, frames wait\n");
-		rdata->rx_wait = TRUE;
-	}
+	rdata->rx_loop = FALSE;
 }
 
 void ne2k_rx__buf_allocated(udi_cb_t *gcb, udi_buf_t *new_buf)
@@ -86,7 +89,6 @@ void ne2k_rx__buf_allocated(udi_cb_t *gcb, udi_buf_t *new_buf)
 	ne2k_rdata_t	*rdata = gcb->context;
 	udi_nic_rx_cb_t	*rx_cb = UDI_MCB(gcb, udi_nic_rx_cb_t);
 	
-	udi_debug_printf("ne2k_rx__buf_allocated: Buffer ready, cb=%p\n", rx_cb);
 	// [UDI port fix 7] the callback's buffer replaces the one passed in
 	rx_cb->rx_buf = new_buf;
 	udi_pio_trans(ne2k_rx__complete, gcb,
@@ -97,25 +99,51 @@ void ne2k_rx__complete(udi_cb_t *gcb, udi_buf_t *new_buf, udi_status_t status, u
 {
 	ne2k_rdata_t	*rdata = gcb->context;
 	udi_nic_rx_cb_t	*rx_cb = UDI_MCB(gcb, udi_nic_rx_cb_t);
+	udi_ubit8_t	dest[6];
+
 	rx_cb->rx_buf = new_buf;	// [UDI port fix 7]
 	rdata->rx_busy = FALSE;
+	if( status == UDI_OK && result > 2 )
+	{
+		// [UDI port fix 8] the chip's count includes its 4-byte receive header
+		rx_cb->rx_buf->buf_size = result - 4;
+		rx_cb->rx_status = 0;
+		// [UDI port fix 16] the rest of the CB is for the driver to set, too
+		rx_cb->rx_valid = 0;
+		udi_buf_read(rx_cb->rx_buf, 0, 6, dest);
+		rx_cb->addr_match = udi_memcmp(dest, rdata->curaddr, 6) == 0 ?
+			UDI_NIC_RX_EXACT : UDI_NIC_RX_UNKNOWN;
+		rdata->rx_skipped = 0;
+		rdata->rx_more = TRUE;	// [UDI port fix 10] until the ring is empty
+		if( rdata->up ) {
+			rdata->stats.rx_packets ++;
+			udi_nsr_rx_ind( rx_cb );	// rx_cb (and gcb) now belong to the NSR
+			rx_cb = NULL;
+		}
+	}
 	// [UDI port fix 10] 0: ring empty, 1: bad frame skipped; either way the
 	// CB goes back to the head of the free list
-	if( status != UDI_OK || result <= 1 )
+	if( rx_cb )
 	{
 		rx_cb->chain = rdata->rx_next_cb;
 		if( !rdata->rx_next_cb )
 			rdata->rx_last_cb = rx_cb;
 		rdata->rx_next_cb = rx_cb;
-		if( status == UDI_OK && (result == 1 || rdata->rx_more) )
-			ne2k_rx_kick(rdata);
-		return;
 	}
-	// [UDI port fix 8] the chip's count includes its 4-byte receive header
-	rx_cb->rx_buf->buf_size = result - 4;
-	rx_cb->rx_status = 0;
-	udi_nsr_rx_ind( rx_cb );	// rx_cb (and gcb) now belong to the NSR
-	ne2k_rx_kick(rdata);	// [UDI port fix 10] until the ring is empty
+	if( status == UDI_OK && result == 1 )
+	{
+		rdata->stats.rx_errors ++;
+		rdata->rx_more = TRUE;
+	}
+	// [UDI port fix 16] The ring has 64 pages, so it cannot hold more frames
+	if( status != UDI_OK || result == 2 || (result == 1 && ++rdata->rx_skipped > 64) )
+	{
+		rdata->rx_skipped = 0;
+		if( rdata->running ) {
+			rdata->stats.rx_errors ++;
+			ne2k_reset_wanted(rdata, "bad receive header");
+		}
+	}
+	ne2k_stop_try(rdata);
+	ne2k_rx_run(rdata);
 }
-
-
