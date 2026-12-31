@@ -1,0 +1,137 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/* Copyright (c) 2026 the UDI-X port authors. */
+
+/*
+ * Interrupts, or the lack of them. A handler here is the bus mapper's: it runs the driver's
+ * own short register list, which reads the device's status and answers whether the device
+ * wanted something. As PCI interrupts are shared, that must be harmless if it did not. So
+ * without interrupts the kit asks every device in every round.
+ */
+#include "kit.h"
+#include "udi_bridgeP.h"
+
+#define HANDLERS	32
+static struct {
+	const struct kit_known *device;		/* NULL: free */
+	int (*handler)(void *);
+	void *context;
+	unsigned irq;
+	int polled;
+	volatile unsigned char came;		/* kit_irq() writes this at any time */
+} handlers[HANDLERS];
+
+static int
+count(int polled_only)
+{
+	int i, n = 0;
+
+	for (i = 0; i < HANDLERS; i++)
+		n += handlers[i].device != NULL && (handlers[i].polled || !polled_only);
+	return n;
+}
+
+int kit_attached(void) { return count(0); }
+int kit_polled(void) { return count(1); }
+
+/* Another handler before `end' that waits for the same interrupt */
+static int
+shared(int slot, int end)
+{
+	int i;
+
+	for (i = 0; i < end; i++)
+		if (i != slot && handlers[i].device != NULL && !handlers[i].polled &&
+		    handlers[i].irq == handlers[slot].irq)
+			return 1;
+	return 0;
+}
+
+/* Bit 10 of the command register keeps a PCI device from pulling its interrupt line. A
+ * kernel without a handler for it must not be disturbed. */
+static void
+let_through(int slot)
+{
+	const struct kit_known *d = handlers[slot].device;
+	int level = kit_is_pci(d);
+
+	handlers[slot].polled = handlers[slot].irq == 0 || !host_irq_on(handlers[slot].irq, level);
+	if (level)
+		kit_pci_set(d, handlers[slot].polled ? 0x400 : 0, handlers[slot].polled ? 0 : 0x400);
+}
+
+udi_status_t
+osdep_register_isr(int (*handler)(void *), udi_cb_t *gcb, void *context, void *child, void *attachment)
+{
+	const struct kit_known *d = ((osdep_bridge_child_t *)child)->device;
+	udi_index_t which = UDI_MCB(gcb, udi_intr_attach_cb_t)->interrupt_idx;
+	int i;
+
+	/* The first interrupt can be unknown, as the device is polled then. */
+	if (which >= 4 || (which > 0 && d->irq[which] == 0))
+		return UDI_STAT_RESOURCE_UNAVAIL;
+	for (i = 0; i < HANDLERS && handlers[i].device != NULL; i++)
+		;
+	if (i == HANDLERS)
+		kit_stop("more than %u interrupts are in use at once", (udi_ubit32_t)HANDLERS);
+	handlers[i].handler = handler;
+	handlers[i].context = context;
+	handlers[i].irq = d->irq[which];
+	handlers[i].came = 0;
+	handlers[i].polled = 1;
+	handlers[i].device = d;
+	((osdep_intr_t *)attachment)->slot = i;
+	let_through(i);
+	return UDI_OK;
+}
+
+udi_status_t
+osdep_unregister_isr(int (*handler)(void *), udi_cb_t *gcb, void *context, void *child, void *attachment)
+{
+	int slot = ((osdep_intr_t *)attachment)->slot;
+
+	(void)handler;
+	(void)gcb;
+	(void)context;
+	(void)child;
+	if (!handlers[slot].polled && !shared(slot, HANDLERS))
+		host_irq_off(handlers[slot].irq);
+	handlers[slot].device = NULL;
+	return UDI_OK;
+}
+
+void *osdep_isr_context(void *slot) { return handlers[*(int *)slot].context; }
+
+int
+kit_run_interrupts(void)
+{
+	unsigned char ran[HANDLERS];
+	int i, did = 0;
+
+	for (i = 0; i < HANDLERS; i++) {
+		int slot = i;
+
+		ran[i] = 0;
+		if (handlers[i].device == NULL || !(handlers[i].polled || handlers[i].came))
+			continue;
+		ran[i] = !handlers[i].polled;
+		handlers[i].came = 0;
+		if (!(handlers[i].handler(&slot) & UDI_INTR_UNCLAIMED))
+			did = 1;
+	}
+	/* All handlers of an interrupt have looked. Now it may come again. */
+	for (i = 0; i < HANDLERS; i++)
+		if (ran[i] && handlers[i].device != NULL && !shared(i, i))
+			(void)host_irq_on(handlers[i].irq, kit_is_pci(handlers[i].device));
+	return did;
+}
+
+/* The only function that may run at any time, and it touches nothing else. */
+void
+kit_irq(unsigned irq)
+{
+	int i;
+
+	for (i = 0; i < HANDLERS; i++)
+		if (handlers[i].device != NULL && handlers[i].irq == irq)
+			handlers[i].came = 1;
+}
