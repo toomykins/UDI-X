@@ -1,0 +1,3 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    raspi0 raspi1ap raspi2b raspi3b raspi3ap
+package   udi_dwc2
