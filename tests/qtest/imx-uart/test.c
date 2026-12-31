@@ -29,6 +29,7 @@
 #define UCR3_DSR	0x400
 #define USR1_IDLE	0x2040	/* RTS_B not asserted, nothing received */
 #define USR2_IDLE	0x4008	/* all sent, nothing received */
+#define USR2_RDR	0x1
 #define UTS_TXFULL	0x10
 
 #define NONE	UDI_X_SERIAL_PARITY_NONE
@@ -382,6 +383,21 @@ static void flow(void)
 	qt_check(sends("one") && !qt_receive(qt_case->links[0], (char[1]){ 0 }, 1, 100), "nothing is sent");
 	inject(USR1, 0, 0);
 	qt_check(arrives("one"), "until CTS is back");
+
+	/* Characters that come in just before the unbind stay in the FIFO. The
+	 * driver has just polled, and does so again in 20 ms. */
+	qt_hold_interrupts(true);
+	inject(UTS, 0, 1);
+	QT_WAIT(!qt_injections_left(), 25);
+	qt_send(qt_case->links[0], "old", 3);
+	n = QT_WAIT(reg(USR2) & USR2_RDR, 5);
+	qt_check(n && !mk_serial_unbind() && QT_WAIT(!mk_serial_ready() && !(reg(UCR2) & UCR2_RXEN), 5) &&
+		 (reg(USR2) & USR2_RDR), "the client unbinds with input in the FIFO");
+	qt_hold_interrupts(false);
+	qt_check(!mk_serial_bind() && QT_WAIT(mk_serial_ready(), 100) && take(back, 1, 50) == 0 &&
+		 !(reg(USR2) & USR2_RDR), "the next one does not get it");
+	qt_send(qt_case->links[0], "new", 3);
+	qt_check(take(back, 3, 1000) == 3 && !memcmp(back, "new", 3), "but it gets what comes later");
 
 	/* The counters restart with a new binding. */
 	qt_check(!mk_serial_unbind() && QT_WAIT(!mk_serial_ready() && !(reg(UCR2) & (UCR2_RXEN | UCR2_CTS)), 100) &&

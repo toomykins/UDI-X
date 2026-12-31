@@ -1871,7 +1871,9 @@ rx_got(udi_cb_t *gcb, udi_cb_t *new_cb)
 	/* the slowest: divided by 7, and one clock in 65536 */
 	b->min_baud = rd->clk / (16UL * 7) / BRM_MAX + 1;
 	udi_x_serial_bind_ack(b, UDI_OK);
-	rd->pending |= P_LINE;
+	/* what the last client left in the receive FIFO is not for this one */
+	rd->drop_rx = TRUE;
+	rd->pending |= P_LINE | P_FLUSH;
 	eng_kick(rd);
 	rd->svc_due = TRUE;	/* pick up the modem lines */
 	eng_kick(rd);
