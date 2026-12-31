@@ -1720,7 +1720,6 @@ got_attach(udi_cb_t *gcb, udi_cb_t *new_cb)
 	a->interrupt_idx = 0;
 	a->min_event_pend = EVENT_CBS;
 	a->preprocessing_handle = rd->intr_regs;
-	rd->intr_regs = UDI_NULL_PIO_HANDLE;
 	udi_intr_attach_req(a);
 }
 
@@ -1762,9 +1761,12 @@ intr_attach_ack(udi_intr_attach_cb_t *cb, udi_status_t st)
 
 	udi_cb_free(UDI_GCB(cb));
 	if (st != UDI_OK) {
+		/* the handle is still ours, and unbind frees it */
+		udi_channel_close(rd->intr_channel);
 		bind_fail(rd, "no interrupt", st);
 		return;
 	}
+	rd->intr_regs = UDI_NULL_PIO_HANDLE;	/* the bridge's now */
 	rd->intr_attached = TRUE;
 	udi_cb_alloc(got_event_cb, rd->bus_gcb, CB_INTR_EVENT, rd->intr_channel);
 }
