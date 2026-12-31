@@ -13,8 +13,9 @@ models, its descriptor handling).  No Linux code was used.
 The R40's GMAC was added after comparing section 8.11 of the R40 User Manual
 V1.0 with the register list here: the offsets are the same. Its boards have an
 external gigabit PHY. The driver knows 10 and 100 Mbit/s only, so it withdraws
-the PHY's offer of 1000 (clause 22 register 9). QEMU's PHY is a 10/100 one, so
-that write is untested, as is all of the R40 on hardware.
+the PHY's offer of 1000 (clause 22 register 9). QEMU's PHY is a 10/100 one: the
+test pretends that it is not and sees the write in QEMU's trace. No R40 hardware
+has run the driver.
 
 ## Public test
 

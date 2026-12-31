@@ -15,6 +15,8 @@ other end of the wire. It uses the common NIC checks in
   order, and the next ones pass.
 * Unbind with frames waiting in both directions stops the receiver and the
   transmitter.
+* On `bpim2u`, a PHY that claims to do 1000 Mbit/s (replaced in the driver's reads)
+  is told not to offer it before it negotiates. The driver does 10 and 100.
 
 `make check-qtest-faults GROUP=sun8i-emac` changes a bit on the wire in each direction,
 and withholds the interrupts. Each run must fail.
