@@ -28,5 +28,11 @@ struct pc_usb_register { int space, quiet; uint32_t address; uint64_t enabled; u
 int pc_usb_decode(const uint8_t setup[8], const uint8_t *data, struct pc_usb_register *r);
 /* Optional: the device has got an OUT transfer. */
 void pc_usb_sent(unsigned endpoint, const uint8_t *data, unsigned size) __attribute__((weak));
+/* Optional, for a wireless adapter: what became of the oldest frame that it got and that nobody has asked about.
+ * 's' sent without a wish for an answer, 'a' acknowledged, 'r' the same at a lower rate, 'f' not acknowledged. */
+int pc_usb_fate(void) __attribute__((weak));
+/* Optional, for a wireless adapter: the rate of the frame in an IN transfer, in 500 kbit/s. The last one is kept. */
+unsigned pc_usb_rate(const uint8_t *data, unsigned size) __attribute__((weak));
+extern unsigned pc_usb_last_rate;
 
 #endif

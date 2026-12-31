@@ -133,6 +133,8 @@ static void drop(unsigned i)
 	memmove(&items[i], &items[i + 1], (n_items - i) * sizeof items[0]);
 }
 
+unsigned pc_usb_last_rate;
+
 int pc_usb_in(unsigned endpoint, uint8_t *data, unsigned size, unsigned timeout, unsigned *actual, int *result)
 {
 	unsigned i;
@@ -154,6 +156,8 @@ int pc_usb_in(unsigned endpoint, uint8_t *data, unsigned size, unsigned timeout,
 	if (!*result) {
 		*actual = items[i].size < size ? items[i].size : size;
 		memcpy(data, items[i].data, *actual);
+		if (pc_usb_rate)
+			pc_usb_last_rate = pc_usb_rate(data, *actual);
 	}
 	drop(i);
 	return 1;

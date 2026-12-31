@@ -77,7 +77,9 @@ finds no wrong order and no missing wait.
 
 `wlan.py` writes the scripts for wireless stations whose MAC layer is in
 software. net80211 is not there: the script gives both drivers its states and
-complete 802.11 frames.
+complete 802.11 frames. If the model of the adapter has `pc_usb_fate` and
+`pc_usb_rate`, what the driver says about each frame sent and received is
+checked against them.
 
 ## Differences that are meant
 

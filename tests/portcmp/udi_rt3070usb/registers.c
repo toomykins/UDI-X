@@ -20,6 +20,8 @@
 enum { BUSY = 1 << 17, FIFO = 16 };
 static uint32_t reports[FIFO];
 static unsigned n_reports;
+static char fates[64];
+static unsigned fates_in, fates_out;
 
 static uint32_t get(int space, unsigned at)
 {
@@ -140,6 +142,15 @@ void pc_device_access(int space, uint32_t address, unsigned n, enum pc_when when
 	}
 }
 
+unsigned pc_usb_rate(const uint8_t *data, unsigned size)
+{
+	static const uint8_t cck[] = { 2, 4, 11, 22 }, ofdm[] = { 12, 18, 24, 36, 48, 72, 96, 108 };
+
+	return size < 12 ? 0 : data[11] >> 6 ? ofdm[data[10] & 7] : cck[data[10] & 3];
+}
+
+int pc_usb_fate(void) { return fates_out == fates_in ? 0 : fates[fates_out++ % 64]; }
+
 /* A frame goes out: what 1718 and the counters say about it. */
 void pc_usb_sent(unsigned endpoint, const uint8_t *data, unsigned size)
 {
@@ -148,7 +159,10 @@ void pc_usb_sent(unsigned endpoint, const uint8_t *data, unsigned size)
 	uint32_t word;
 
 	(void)endpoint;
-	if (size < 20 || !(data[8] & 1))
+	if (size < 20)
+		return;
+	fates[fates_in++ % 64] = !(data[8] & 1) ? 's' : fate == 1 ? 'f' : fate == 2 && data[6] & 127 ? 'r' : 'a';
+	if (!(data[8] & 1))
 		return;				/* nobody acknowledges it */
 	number = data[11] >> 4;
 	acked = fate != 1;

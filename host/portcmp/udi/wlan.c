@@ -10,12 +10,13 @@
 #define UDI_X_WLAN_VERSION 0x091
 #include <udi_x_wlan.h>
 #include "qtest.h"
-#include "device.h"
+#include "usb.h"
 #include "bus.h"
 #include "wlanctl.h"
 
 static bool attached;
-static unsigned lost_out;		/* frames that were not sent, since the last look */
+static unsigned tuned;
+static unsigned lost_out, unknown_out;	/* frames that were not sent or whose fate is not known, since the last look */
 
 static void run(uint64_t ns)
 {
@@ -34,14 +35,30 @@ static void run(uint64_t ns)
 void wl_received(const unsigned char *frame, unsigned n, unsigned rate, int dbm, unsigned frequency)
 {
 	pc_log("# %u at %d dBm on %u MHz", rate, dbm, frequency);
+	if (frequency != tuned)
+		pc_log("UP a frame on %u MHz while tuned to %u", frequency, tuned);
+	if (pc_usb_rate && rate != pc_usb_last_rate)
+		pc_log("UP a frame at the wrong rate %u, it was %u", rate, pc_usb_last_rate);
 	pc_log_bytes("UP rx", frame, n, "");
 }
 
 void wl_sent(unsigned long status, unsigned outcome, unsigned retries)
 {
+	int fate;
+
 	pc_log("# sent: status %#lx, outcome %u, retries %u", status, outcome, retries);
-	if (status || outcome == UDI_X_WLAN_TXS_DROPPED)
+	if (status || outcome == UDI_X_WLAN_TXS_DROPPED) {
 		lost_out++;
+		return;
+	}
+	if (!pc_usb_fate)
+		return;
+	fate = pc_usb_fate();
+	if (outcome == UDI_X_WLAN_TXS_UNKNOWN)
+		unknown_out++;
+	else if (fate != (outcome == UDI_X_WLAN_TXS_SENT ? 's' : outcome == UDI_X_WLAN_TXS_FAILED ? 'f' :
+			  outcome == UDI_X_WLAN_TXS_ACKED ? retries ? 'r' : 'a' : 0))
+		pc_log("UP the wrong outcome %u with %u repeats, it was %c", outcome, retries, fate);
 }
 
 void wl_event(unsigned event, unsigned flags)
@@ -123,7 +140,8 @@ static int operation(int n, char **word)
 		request(UDI_X_WLAN_CTRL_RADIO, 0, word[0][0] == 'u', 0, NULL);
 	} else if (!strcmp(word[0], "channel") && n == 2) {
 		channel = atoi(word[1]);
-		request(UDI_X_WLAN_CTRL_SET_CHANNEL, 0, 0, channel == 14 ? 2484 : 2407 + 5 * (unsigned)channel, NULL);
+		tuned = channel == 14 ? 2484 : 2407 + 5 * (unsigned)channel;
+		request(UDI_X_WLAN_CTRL_SET_CHANNEL, 0, 0, tuned, NULL);
 	} else if (!strcmp(word[0], "join") && n == 6) {
 		join(word);
 	} else if (!strcmp(word[0], "key") && n == 4) {
@@ -143,7 +161,9 @@ static void state(void)
 {
 	if (lost_out)
 		pc_log("UP errors 0 in %u out", lost_out);
-	lost_out = 0;
+	if (unknown_out)
+		pc_log("UP the outcome of %u is not known", unknown_out);
+	lost_out = unknown_out = 0;
 }
 
 static void run_script(void)

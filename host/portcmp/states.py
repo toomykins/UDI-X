@@ -133,6 +133,10 @@ def side_facts(section, port, writers):
         facts[f"frame {number} result"] = " ".join(words[3:]) or "ok", event
         for name, value in port.sent(int(words[1], 16), bytes.fromhex(words[2])).items():
             facts[f"frame {number} {name}"] = str(value), event
+        # The adapter takes the next transfer for more of the same when this one has whole packets only.
+        packet = next(e[2] for e in port.endpoints(port.SPEED) if e[0] == int(words[1], 16))
+        if len(words[2]) // 2 % packet == 0 and f"frame {number} followed by" not in facts:
+            facts[f"frame {number} end"] = "missing", event
     if commands:
         facts["commands"] = ", ".join(commands), None
     if pipes:

@@ -13,7 +13,8 @@ Operations of the script beside those of README.md:
     key pair|group ID HEX           CCMP, for a driver with ciphers in hardware
     tx RATE HEX                     an 802.11 frame, data at this rate in units of 500 kbit/s
 
-The port's description supplies the device: usb_ids, endpoints, device, firmware, received, AIR, LATE."""
+The port's description supplies the device: usb_ids, endpoints, device, firmware, received, AIR, LATE,
+REPORT (the read of a sent frame's outcome, if there is one)."""
 import random
 import struct
 
@@ -166,6 +167,15 @@ def scenarios(port):
             s.add(f"fail {endpoint:02x} {number} stall")
         s.add(f"in {s.bulk_in:02x} stall -")
         yield f"send and receive stall {number}", s.tx().tx(61).tx(62).tx(63).arrives(from_network(s.rng, 60)).add("detach")
+    # More failures than any driver takes in a row, with a good transfer after each.
+    s = Script(port, 0).joined()
+    for number in range(40):
+        s.add(f"in {s.bulk_in:02x} stall -", "run 50").arrives(from_network(s.rng, 60, number))
+    yield "receive fails now and then", s.add("detach")
+    s = Script(port, 0).joined()
+    for number in range(20):
+        s.add(*(f"fail {endpoint:02x} 0 stall" for endpoint in s.bulk_out)).tx().add("taken").tx(61)
+    yield "send fails now and then", s.add("detach")
     # A driver may give up at some time, but then a new start has to help.
     for name in ("receive", "send"):
         s = Script(port, 0).joined().add("note uncompared")
@@ -179,6 +189,19 @@ def scenarios(port):
     for name, access in port.LATER_READS.items():
         s = Script(port, 0).joined().add(f"failreg {access} 0 timeout").tx().add("run 1500").tx(61)
         yield f"control {name}", s.arrives(from_network(s.rng, 60)).tx(62).mark("after").add("detach")
+    if hasattr(port, "REPORT"):			# after some without a report the outcomes have to be right again
+        s = Script(port, 0).joined()
+        for _ in range(3):
+            s.add(f"failreg {port.REPORT} 0 timeout").tx().add("run 1500")
+        for _ in range(20):
+            s.tx()
+        s.add("taken", "channel 6", f"join {NETWORK.hex()} 1 100 1 1", *port.AIR["silent"]).tx().tx().tx().tx()
+        yield "reports again", s.add("detach")
+    # A frame of more than one USB packet that ended in the middle.
+    for result in ("timeout", "error", "stall"):
+        s = Script(port, 0).joined().add(*(f"fail {endpoint:02x} 0 {result}" for endpoint in s.bulk_out)).tx(700)
+        s.add("note uncompared", "taken", "down", "up", "note compared", "channel 6", f"join {NETWORK.hex()} 1 100 1 1")
+        yield f"long frame {result}", s.mark("after").tx(700).add("detach")
     yield "unplug", Script(port, 0).joined().tx().add("unplug", "run 1500")
     yield "detach while down", Script(port, 0).ready().add("down", "detach")
     yield "two networks", Script(port, 0).joined().tx().add("channel 11", f"join {NETWORK.hex()} 2 200 0 0").mark(
