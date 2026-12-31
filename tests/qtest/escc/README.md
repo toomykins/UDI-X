@@ -46,8 +46,9 @@ rate, presses another key, moves the mouse one step more, sets another LED, does
 not suspend, and withholds the interrupts. Each run must fail.
 
 Limits of the model: characters take no time, the transmitter is never full, and
-there are no FIFOs, second clock input, parity errors, modem inputs or end of a break. These states
-are injected into the registers, except that the end of a break is
-untested. The `serials` client replaces `serial`, which serves one port.
-Not covered are a failed interrupt attach and a client that closes its channel
+there are no FIFOs, second clock input, parity errors, modem inputs or end of a
+break. These states are injected into the registers, except for the clock input,
+of which only the register is checked, and the end of a break, which is untested. The `serials` client replaces `serial`, which serves one port.
+Not covered are a failed interrupt attach, which was only tried by hand (the
+driver polls, and its unbind is clean), and a client that closes its channel
 without an unbind.
