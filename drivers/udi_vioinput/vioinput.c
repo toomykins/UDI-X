@@ -661,18 +661,25 @@ flush(vi_rdata_t *rd)
 
 /* ---- LEDs: the status queue ----------------------------------------------- */
 
+/* answer SET_LEDS; the buffers may still be with the device (st_out) */
+static void
+ctrl_done(vi_rdata_t *rd, udi_status_t st)
+{
+	udi_x_input_ctrl_cb_t *c = rd->ctrl;
+
+	if (c == NULL)
+		return;
+	rd->ctrl = NULL;
+	udi_x_input_ctrl_ack(c, st);
+}
+
 static void
 st_collect(vi_rdata_t *rd)
 {
-	udi_x_input_ctrl_cb_t *c;
-
 	while (vio_vq_used(&rd->v, &rd->v.vq[VI_Q_STATUS], NULL) != NULL)
 		rd->st_out--;
-	if (rd->st_out == 0 && (c = rd->ctrl) != NULL) {
-		rd->ctrl = NULL;
-		udi_x_input_ctrl_ack(c, UDI_OK);
-		child_unbind_try(rd);
-	}
+	if (rd->st_out == 0)
+		ctrl_done(rd, UDI_OK);
 }
 
 static void
@@ -782,7 +789,8 @@ vi_in_bind_req(udi_x_input_bind_cb_t *cb)
 	ev_got(rd->v.d_gcb, NULL);	/* (its context is the region's) */
 }
 
-/* the client's unbind completes when every event cb is back */
+/* the client's unbind completes when every event cb is back (vi_in_unbind_req
+ * has answered SET_LEDS) */
 static void
 child_unbind_try(vi_rdata_t *rd)
 {
@@ -790,7 +798,7 @@ child_unbind_try(vi_rdata_t *rd)
 	udi_mgmt_cb_t *m;
 
 	if (rd->child != C_UNBINDING || cb == NULL ||
-	    rd->n_ev_free < rd->n_ev || rd->ctrl != NULL)
+	    rd->n_ev_free < rd->n_ev)
 		return;
 	rd->child_bind = NULL;
 	while (rd->n_ev_free > 0)
@@ -817,6 +825,7 @@ vi_in_unbind_req(udi_x_input_bind_cb_t *cb)
 	udi_debug_printf("vioinput: input client unbinds\n");
 	rd->child = C_UNBINDING;
 	rd->child_bind = cb;
+	ctrl_done(rd, UDI_STAT_TERMINATED);	/* the device may never */
 	child_unbind_try(rd);
 }
 
@@ -875,6 +884,8 @@ vi_queue_intr(vio_dev_t *v)
 
 	ev_collect(rd);
 	st_collect(rd);
+	if (v->broken)
+		ctrl_done(rd, UDI_STAT_NOT_RESPONDING);
 }
 
 static void
@@ -882,6 +893,8 @@ vi_config_changed(vio_dev_t *v)
 {
 	vi_rdata_t *rd = RD(v);
 
+	if (v->gone || v->broken)
+		ctrl_done(rd, UDI_STAT_NOT_RESPONDING);
 	if (v->gone)
 		send_gone(rd);
 }
