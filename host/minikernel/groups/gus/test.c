@@ -203,7 +203,8 @@ test(void)
 		mk_fail("gus: no driver");
 	else if (mk_variant()[0] == 'm')
 		(void)(pcm_function(&gus) && levels() && pcm_play(&gus, &plain[0], 1) &&
-		       pcm_play(&gus, &plain[1], 1) && unbind());
+		       pcm_play(&gus, &plain[1], 1) && pcm_rebind(&gus, &plain[1]) &&
+		       unbind());
 	else if (mk_variant()[0])		/* the DMA channel is wrong */
 		wrong_channel();
 	else

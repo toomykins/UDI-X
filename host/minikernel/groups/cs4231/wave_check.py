@@ -114,8 +114,9 @@ def plain(w):
 def moved(w):
     w.silence()
     w.exact("S16 stereo", 30001, noise, 1)
-    w.silence()
-    w.exact("U8 stereo", 15001, noise8, 3)
+    for _ in range(3):              # twice with the driver loaded again
+        w.silence()
+        w.exact("U8 stereo", 15001, noise8, 3)
 
 
 run(Codec, {"plain": plain, "moved": moved}, *sys.argv[1:])

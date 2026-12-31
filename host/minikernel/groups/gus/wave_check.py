@@ -112,8 +112,9 @@ def plain(w):
 def moved(w):
     w.silence()
     w.play("S16 stereo", 30001, noise, 1, vol=(FULL, volume(0)))
-    w.silence()
-    w.play("U8 stereo", 15001, noise8, 3)
+    for _ in range(3):              # twice with the driver loaded again
+        w.silence()
+        w.play("U8 stereo", 15001, noise8, 3)
 
 
 run(Card, {"plain": plain, "moved": moved}, *sys.argv[1:])

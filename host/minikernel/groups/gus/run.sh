@@ -41,7 +41,7 @@ verify() {
       want "^udi_gus: UltraSound, IRQ 5, DMA 1\$" "report of the card"
       wave moved || fail "the WAV file is not what the guest played"
       reject "^udi_gus: (the|bad|no|bind)" "trouble report"
-      result 5 ;;
+      result 10 ;;
     *)
       want "^isa 5043:4746 reg0 io 240\+10 reg1 io 340\+8 irq 7 dma 3\$" "declaration of the card"
       want "^udi_gus: UltraSound, IRQ 7, DMA 3\$" "report of the card"

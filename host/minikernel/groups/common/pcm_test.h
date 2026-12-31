@@ -61,6 +61,9 @@ int pcm_silent(const pcm_card_t *c, struct mk_audio_stream *st, unsigned format,
 int pcm_op(const pcm_card_t *c, enum mk_audio_stream_op op, struct mk_audio_stream *st);
 enum mk_audio_status pcm_finish(int queued);
 int pcm_unbind(const pcm_card_t *c);
+/* Unload the driver and load it again, twice. Each time it plays the segment, and
+ * the second time takes no more memory than the first. */
+int pcm_rebind(const pcm_card_t *c, const pcm_segment_t *s);
 int pcm_no_leak(const pcm_card_t *c, unsigned long heap);
 
 /* QEMU shows the mask of the first 8237 at 0x09. Channels 0 to 3. */

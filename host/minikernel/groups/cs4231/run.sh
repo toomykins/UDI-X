@@ -44,7 +44,7 @@ verify() {
       want "^udi_cs4231: CS4231A, version a0, IRQ 7, DMA 1\$" "report of the card"
       wave moved || fail "the WAV file is not what the guest played"
       reject "^udi_cs4231: (the|bad|no|bind)" "trouble report"
-      result 6 ;;
+      result 11 ;;
     *)
       want "^isa 5043:b007 reg0 io 534\+4 irq 9 dma 3\$" "declaration of the card"
       want "^udi_cs4231: CS4231A, version a0, IRQ 9, DMA 3\$" "report of the card"

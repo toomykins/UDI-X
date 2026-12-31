@@ -2,6 +2,7 @@
 /* Copyright (c) 2026 the UDI-X port authors. */
 
 /* See pcm_test.h. It started as the test of udi_sb16. */
+#include <udi_env.h>
 #include "group.h"
 #include "mk_udi.h"
 #include "pcm_test.h"
@@ -628,6 +629,30 @@ pcm_unbind(const pcm_card_t *c)
 			       "heap %lu -> %lu", c->name, i, n, running, c->running(), heap,
 			       mk_udi_heap_used());
 	return mk_pass("%s unbound while it played, %u buffers terminated", c->name, n);
+}
+
+int
+pcm_rebind(const pcm_card_t *c, const pcm_segment_t *s)
+{
+	unsigned long heap[2];
+	unsigned st;
+	int k;
+
+	for (k = 0; k < 2; k++) {
+		_udi_MA_destroy_driver_by_name(c->driver);
+		if (mk_bound(c->driver) || mk_bound("audiomap") || c->running())
+			return mk_fail("%s: unloaded, but %d bound", c->name, mk_bound(c->driver));
+		st = mk_load(c->driver);
+		if (st != 0 || mk_bound(c->driver) != 1 || mk_bound("audiomap") != 1)
+			return mk_fail("%s: loaded again: status %x, %d bound", c->name, st,
+				       mk_bound(c->driver));
+		if (!pcm_function(c) || !pcm_set(c, PCM_MUTE, 0, 0, 0, 0) || !pcm_play(c, s, 1))
+			return 0;
+		heap[k] = mk_udi_heap_used();
+	}
+	return heap[0] == heap[1] ?
+	       mk_pass("%s was loaded again twice, without a leak", c->name) :
+	       mk_fail("%s: loaded again: heap %lu -> %lu", c->name, heap[0], heap[1]);
 }
 
 int

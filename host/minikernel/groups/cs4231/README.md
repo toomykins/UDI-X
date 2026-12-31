@@ -46,6 +46,6 @@ The other boots:
 
 | Variant | |
 |---|---|
-| `moved` | Port 0xE84, line 7, channel 1, with ACPI. The driver learns them from the bus. Also an interrupt whose edge is taken from the 8259: the codec would never send another one, so the driver has to acknowledge it |
+| `moved` | Port 0xE84, line 7, channel 1, with ACPI. The driver learns them from the bus. Also an interrupt whose edge is taken from the 8259: the codec would never send another one, so the driver has to acknowledge it. The driver is also unloaded and loaded again twice, plays each time, and must not leave memory behind |
 | `wrongdma` | The codec uses channel 1, but channel 3 is declared. The stream must fail with a report, and close the channel |
 | `absent` | No codec. The driver must not bind |

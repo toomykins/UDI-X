@@ -205,7 +205,8 @@ test(void)
 		mk_fail("cs4231: no driver");
 	else if (mk_variant()[0] == 'm')
 		(void)(pcm_function(&cs) && registers() && pcm_play(&cs, &plain[0], 1) &&
-		       pcm_play(&cs, &plain[1], 1) && pcm_lost_interrupt(&cs) && unbind());
+		       pcm_play(&cs, &plain[1], 1) && pcm_lost_interrupt(&cs) &&
+		       pcm_rebind(&cs, &plain[1]) && unbind());
 	else if (mk_variant()[0])		/* the DMA channel is wrong */
 		wrong_channel();
 	else

@@ -43,6 +43,6 @@ The other boots:
 
 | Variant | |
 |---|---|
-| `moved` | Port 0x260, line 5, channel 1. The driver learns them from the bus |
+| `moved` | Port 0x260, line 5, channel 1. The driver learns them from the bus. It is also unloaded and loaded again twice, plays each time, and must not leave memory behind |
 | `wrongdma` | The card uses channel 1, but channel 3 is declared. The stream must not start, with a report, and the channel must be closed |
 | `absent` | No card. The driver must not bind |
