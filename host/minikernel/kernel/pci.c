@@ -32,7 +32,8 @@ extended(mk_u32 bdf, mk_u32 off)
 	buses = 256U >> (bar >> 1 & 3);
 	if (!(bar & 1) || off >= 4096 || bdf >> 8 >= buses)
 		return 0;
-	return (mk_uptr)mk_mmio_map((bar & 0xF0000000U) + ((mk_u64)bdf << 12) + off, 4);
+	bar &= ~((buses << 20) - 1);
+	return (mk_uptr)mk_mmio_map(bar + ((mk_u64)bdf << 12) + off, 4);
 }
 
 static void
