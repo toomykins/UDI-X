@@ -89,7 +89,8 @@ typedef struct {
 	int		ti, ip;		/* table, op */
 	int		sub;		/* sub-step of a multi-request op */
 	udi_ubit16_t	tmp;
-	udi_boolean_t	linked;
+	udi_ubit16_t	link;		/* PLA_PHYSTATUS (URE_LINK_BITS) that
+					   the MAC is set up for, 0: none */
 } un_chip_t;
 
 #define UN_HAVE_CHIP
@@ -144,6 +145,9 @@ enum {
 #define END			{ O_END, 0, 0, 0, 0, 0, 0 }
 
 #define URE_POLL_MS	1000	/* URE_TIMEOUT x 1 ms */
+#define URE_LINK_BITS	(URE_PHYSTATUS_LINK | URE_PHYSTATUS_FDX | \
+			 URE_PHYSTATUS_10MBPS | URE_PHYSTATUS_100MBPS | \
+			 URE_PHYSTATUS_1000MBPS)
 
 /* ure_reset (not 8156/8157/8159) */
 #define OPS_RESET \
@@ -342,7 +346,8 @@ static const ure_op_t ure_8153_nic_reset[] = {
 	END
 };
 
-/* ure_ifmedia_init, then ure_iff and the PHY's autonegotiation */
+/* ure_ifmedia_init: at the start and again after each link change, which
+   resets the media settings of the MAC (ure_miibus_statchg) */
 static const ure_op_t ure_media_init[] = {
 	OP(O_W1, P, URE_PLA_CRWECR, URE_CRWECR_CONFIG, 0, 0, 0),
 	OP(O_FN, 0, 0, F_MAC, 0, 0, 0),
@@ -358,8 +363,12 @@ static const ure_op_t ure_media_init[] = {
 	OP(O_W1, U, URE_USB_UPT_RXDMA_OWN, URE_OWN_UPDATE | URE_OWN_CLEAR,
 	   0, W_8153B, 0),
 	OP(O_CLR2, P, URE_PLA_MISC_1, URE_RXDY_GATED_EN, 0, 0, 0),
+	END
+};
+
+/* ure_iff and the PHY (mii_attach / rgephy: autonegotiate) */
+static const ure_op_t ure_filter_phy[] = {
 	OP(O_FN, 0, 0, F_IFF, 0, 0, 0),
-	/* the PHY (mii_attach / rgephy: autonegotiate) */
 	OP(O_OCPW, 0, URE_OCP_BASE_MII + 4 * 2, 0x01e1, 0, W_8152, 0),
 	OP(O_OCPW, 0, URE_OCP_BASE_MII + 4 * 2, 0x0de1, 0, W_8153 | W_8153B,
 	   0),
@@ -878,10 +887,10 @@ chip_seq(un_rdata_t *rd)
 		/* ure_init: ure_stop, nic_reset, ifmedia_init, iff, PHY */
 		if (rd->s_pc == 0) {
 			rd->s_pc = 1;
-			c->linked = FALSE;
+			c->link = 0;
 			ure_start_tabs(rd, ure_stop_ops, (c->w & W_8152) ?
 				       ure_8152_nic_reset : ure_8153_nic_reset,
-				       ure_media_init, NULL);
+				       ure_media_init, ure_filter_phy);
 			return;
 		}
 		ure_run(rd);
@@ -889,7 +898,7 @@ chip_seq(un_rdata_t *rd)
 	case UN_SEQ_DOWN:
 		if (rd->s_pc == 0) {
 			rd->s_pc = 1;
-			c->linked = FALSE;
+			c->link = 0;
 			un_link(rd, FALSE, 0, FALSE);
 			ure_start_tabs(rd, ure_stop_ops, NULL, NULL, NULL);
 			return;
@@ -905,7 +914,7 @@ chip_seq(un_rdata_t *rd)
 		ure_run(rd);
 		return;
 	case UN_SEQ_LINK:
-		/* ure_link_state */
+		/* ure_tick_task and ure_miibus_statchg */
 		if (rd->s_pc == 0) {
 			if (!rd->enabled) {
 				un_seq_end(rd, UDI_OK);
@@ -922,17 +931,19 @@ chip_seq(un_rdata_t *rd)
 			un_link(rd, up, up ? ((st & URE_PHYSTATUS_1000MBPS) ?
 				1000 : (st & URE_PHYSTATUS_100MBPS) ? 100 : 10) :
 				0, (st & URE_PHYSTATUS_FDX) != 0);
-			if (up && !c->linked) {
-				c->linked = TRUE;
+			st = up ? st & URE_LINK_BITS : 0;
+			if (st != 0 && st != c->link) {
+				c->link = (udi_ubit16_t)st;
 				rd->s_pc = 2;
-				un_rmw(rd, P, URE_PLA_CR, 1, 0,
-				       URE_CR_RE | URE_CR_TE);
+				ure_start_tabs(rd, ure_media_init, NULL, NULL,
+					       NULL);
 				return;
 			}
-			if (!up)
-				c->linked = FALSE;
+			c->link = (udi_ubit16_t)st;
+			un_seq_end(rd, UDI_OK);
+			return;
 		}
-		un_seq_end(rd, UDI_OK);
+		ure_run(rd);
 		return;
 	default:
 		un_seq_end(rd, UDI_OK);
@@ -993,7 +1004,7 @@ chip_intr(un_rdata_t *rd, const udi_ubit8_t *p, udi_size_t n)
 {
 	/* INTR_LINK (bit 2): the link now; poll it only on a change */
 	if (n >= 2 && (((p[0] & 0x04) != 0) != (rd->link_up != 0) ||
-		       !rd->c.linked))
+		       rd->c.link == 0))
 		un_seq_req(rd, UN_SEQ_LINK);
 }
 
