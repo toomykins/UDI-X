@@ -200,12 +200,13 @@ mk_pci_find(mk_u32 bdf)
 
 #ifdef __x86_64__
 /* Ports that the kernel itself uses. Channel 2 of the timer and the speaker
- * gate at 0x61 are free, and so are the 8237 registers. */
+ * gate at 0x61 are free, and so are the 8237 registers and fw_cfg at 0x510,
+ * which the kernel reads before UDI starts and in mk_option(). */
 static const struct { mk_u16 first, last; } own_ports[] = {
 	{ 0x20, 0x21 }, { 0x40, 0x40 }, { 0xA0, 0xA1 },	/* 8259, timer, 8259 */
 	{ 0xF4, 0xF4 },					/* isa-debug-exit */
 	{ 0x3F8, 0x3FF }, { 0x4D0, 0x4D1 },		/* console, ELCR */
-	{ 0x510, 0x51B }, { 0xCF8, 0xCFF },		/* fw_cfg, PCI */
+	{ 0xCF8, 0xCFF },				/* PCI */
 };
 
 static void

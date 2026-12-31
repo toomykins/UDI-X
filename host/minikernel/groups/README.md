@@ -385,7 +385,9 @@ returns, the guest has 60 seconds to finish.
   assigns them.
 * DMA buffers anywhere in 256 MiB of RAM. Address limits and boundaries in
   the DMA constraints are honoured. One CPU.
-* fw_cfg on all three, which is how the launcher names the group.
+* fw_cfg on all three, which is how the launcher names the group. A group may
+  give the device to a driver, as [`fwcfg`](fwcfg/README.md) does.
+  `mk_option()` still uses it then, so call that only while the driver is idle.
 * On x86-64, devices with fixed ports, ISA memory, IRQs and ISA DMA.
 * On RV64 and AArch64, the devices in the device tree, with interrupts and
   DMA. The boards are `virt` only. For all others, the full source has a

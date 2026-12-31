@@ -41,11 +41,13 @@ mk_plat_by_compatible(const char *compatible, int n)
 	return 0;
 }
 
+/* fw_cfg is not in the list: the kernel reads it before UDI starts, and
+ * later only in mk_option(). */
 static void
 check_free(const char *name, mk_u64 base, mk_u64 size)
 {
 	static const struct { mk_u64 base, size; } own[] = {
-		VIRT_OWN, { VIRT_FW_CFG, 0x1000 }, { VIRT_ECAM, 0x1000000 }
+		VIRT_OWN, { VIRT_ECAM, 0x1000000 }
 	};
 	unsigned i;
 
