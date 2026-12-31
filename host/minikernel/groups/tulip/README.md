@@ -28,7 +28,8 @@ frame it receives and compares every frame it sends.
   the card and returns all 48 transmit blocks.
 * `UDI_NIC_HW_RESET` with frames queued. The link has the PHY's speed.
 * Interface down and up six times without a leak, once without a pause.
-* The driver is unloaded and loaded three times. The heap returns to the byte.
+* The driver is unloaded and loaded six times. A leak of one block per load
+  would fail.
 * One card's registers are moved away. Its bind is refused within two
   seconds, in three loads. Then both cards work again.
 * Unbind under load in both directions. The card is stopped and raises no

@@ -10,6 +10,10 @@
 
 #define FROM_US	0x8000U
 #define FAILED_BIND	5000UL	/* see README.md */
+/* The heap counts whole blocks, with an end that is too small to be split off, so
+ * the same allocations can differ by some 32 bytes. What leaks costs at least 64
+ * bytes each time, and the tests that allow this much repeat four times. */
+#define HEAP_SLACK	128UL
 #define DUPLEX	608U		/* a multiple of every nic_batch */
 
 int user = -1, wire = -1;
@@ -403,7 +407,7 @@ down_and_up(void)
 		if (k == 1)
 			heap = mk_udi_heap_used();
 	}
-	if (mk_udi_heap_used() > heap)
+	if (mk_udi_heap_used() > heap + HEAP_SLACK)
 		return mk_fail("down and up: heap %lu -> %lu", heap, mk_udi_heap_used());
 	return mk_pass("wire: interface down and up six times, nothing leaked");
 }
@@ -421,23 +425,22 @@ unloaded(void)
 int
 reload(void)
 {
-	unsigned long heap = 0, now;
+	unsigned long heap = 0;
 	int k, st;
 
-	for (k = 0; k < 3; k++) {
+	for (k = 0; k < 6; k++) {
 		if (!unloaded())
 			return 0;
-		now = mk_udi_heap_used();
 		if (k == 1)
-			heap = now;
-		else if (k > 1 && now != heap)
-			return mk_fail("reload: heap %lu -> %lu", heap, now);
+			heap = mk_udi_heap_used();
+		else if (k == 5 && mk_udi_heap_used() > heap + HEAP_SLACK)
+			return mk_fail("reload: heap %lu -> %lu", heap, mk_udi_heap_used());
 		if ((st = net_load(nic_driver)) != UDI_OK)
 			return mk_fail("reload: status %x", st);
 		if (!found() || !exchange("reload") || !ping(500, 0x70))
 			return 0;
 	}
-	return mk_pass("both: driver unloaded and loaded three times, nothing leaked");
+	return mk_pass("both: driver unloaded and loaded six times, nothing leaked");
 }
 
 /* With its registers moved away, the card reads as all ones, or as zeros in

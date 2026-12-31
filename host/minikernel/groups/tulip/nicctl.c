@@ -10,7 +10,8 @@
  * the groups that build it. NICCTL_INIT is the name of its init structure,
  * which differs per group, as all groups share one image.
  */
-#define udi_init_info	plain_netmap_init_info
+/* not *_init_info, which the build makes visible to the other groups */
+#define udi_init_info	plain_netmap_init
 #include "../../mapper/netmap_mk.c"
 #undef udi_init_info
 #include "udi_std_sprops.h"
