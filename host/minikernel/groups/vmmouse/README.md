@@ -32,8 +32,9 @@ the guest and one on the host:
 * The PS/2 mouse has moved exactly one step for each of the 800 or so packets, and
   its interrupts arrived. The driver under test has none. It polls.
 * Unbind waits for eight events that the client has while five packets are in
-  the device. Then the memory is free, QEMU has no absolute pointer, and
-  relative motion arrives through the PS/2 mouse.
+  the device. Then less memory is in use than before (what is left is not
+  counted), QEMU has no absolute pointer, and relative motion arrives through
+  the PS/2 mouse.
 
 The `pc` boot repeats this on the default machine, which has the port without
 an option. In the `none` boot the port is declared but the machine has none,

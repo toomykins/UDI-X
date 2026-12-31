@@ -72,6 +72,10 @@ Open questions for a review:
 * If QEMU's queue overflows, the release of a button can be lost. The device
   has no command for the present state, so the button stays down until the next
   packet, which repeats all of them.
-* Untested: a failing trans list, a device that never starts again, KVM.
+* No test in the tree covers a bridge that refuses the bind, or a device that
+  does not start at bind, for a client, or again after an error. Each was seen
+  once, forced by a temporary change in the driver: it refuses the bind, or
+  tries again after half a second.
+* Untested: a failing trans list, a second bind of the driver or its client, KVM.
 * Of `vmport` itself only the version command is used. Its other commands
   (memory size, UUID, clock rates) are not for a pointer.
