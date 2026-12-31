@@ -199,7 +199,9 @@ static int lost(udi_usbdi_xfer_cb_t *x, udi_status_t st)
 }
 
 /* As run_rxeof and run_txeof of if_run.c: clear a stall and go on. Without a
- * limit it would try for ever, so then the client starts the radio again. */
+ * limit it would try for ever, so then the client starts the radio again.
+ * Other errors are cleared too, as udi_usbdi.h asks: when a handshake was lost
+ * the data toggles of the two ends can differ, and then a packet is dropped. */
 static void failed(struct radio *r, const char *what, udi_usbdi_xfer_cb_t *x,
                    udi_status_t st)
 {
@@ -215,10 +217,8 @@ static void failed(struct radio *r, const char *what, udi_usbdi_xfer_cb_t *x,
 #endif
 	udi_debug_printf("rt3070: %s failed, going on: status %d usb %d bytes %d\n",
 	                 what, (int)st, (int)x->result, (int)x->actual);
-	if (x->result == UDI_USB_STALL) {
-		r->halted |= in ? 1 : 2;
-		heal(r);
-	}
+	r->halted |= in ? 1 : 2;
+	heal(r);
 }
 #endif
 
@@ -274,6 +274,8 @@ static void got_bulk(struct radio *r, udi_usbdi_xfer_cb_t *x, udi_status_t st)
 		r->fault = 1;
 #else
 		failed(r, "receiving", x, st);
+	else if (r->aborting && x->result && !lost(x, st))
+		r->halted |= 1;		/* it failed before the abort came */
 #endif
 	if (x->data_buf)
 		udi_buf_free(x->data_buf);
@@ -505,6 +507,11 @@ static void change(struct radio *r)
 		r->online = 0;
 		r->switching = 1;
 		drive(r,rt_restart(r->b));
+		return;
+	}
+	if (r->halted) {
+		r->postponed = 1;
+		heal(r);
 		return;
 	}
 #endif
