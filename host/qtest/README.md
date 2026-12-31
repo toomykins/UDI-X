@@ -182,6 +182,7 @@ Tests use the drivers through the clients of the minikernel, with the API in
 | `rtc` | `mk_rtc.h` | A clock, with or without alarm |
 | `rng` | `mk_rng.h` | `gio_type` "entropy" |
 | `wdt` | `qt_wdt.h` | A `udi_x_wdt` watchdog |
+| `mk_wdt` | `mk_wdt.h` | Up to four of them, with several requests at once, suspend and resume |
 | `clk` | `qt_clk.h` | A clock and reset controller |
 | `mmc` | `qt_mmc.h` | An SD/MMC slot, for single commands |
 | `gio TYPE...` | `mk_gio.h` | Any `udi_gio` child |
