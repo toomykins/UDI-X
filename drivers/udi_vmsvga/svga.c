@@ -401,6 +401,8 @@ idle(rdata_t *rd)
  * copy of the picture if the screen had the same size before. What was drawn
  * until then would never show. So look, now and then, whether the device has
  * read the UPDATE that program() left in the FIFO, and send another one.
+ * An empty FIFO says so too. The read offset alone could have gone round to
+ * where it was.
  */
 static void
 settle_due(udi_cb_t *gcb)
@@ -443,7 +445,9 @@ settle_posted(rdata_t *rd, udi_status_t st)
 static void
 settle_looked(rdata_t *rd, udi_status_t st)
 {
-	if (st == UDI_OK && s_val(rd, 0) == rd->settle_stop) {
+	udi_ubit32_t stop = s_val(rd, 0);
+
+	if (st == UDI_OK && stop == rd->settle_stop && stop != rd->next) {
 		settle_wait(rd);
 		idle(rd);
 		return;
