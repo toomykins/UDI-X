@@ -13,9 +13,9 @@ test sees every register write in QEMU's own trace.
   writes exactly the expected words in order. The PLL stays on while anybody holds
   it or the SD/MMC clock, who also keeps others from changing it. The clocks of CPUs and memory
   cannot be changed. Detaching, and unbinding with two requests under way, let go of all.
-* `errors`: malformed grants, a PLL that locks late or never, both for a new rate and when it
-  is turned on, registers that are not there, too few registers, and references of 33 Hz and
-  25 MHz.
+* `errors`: malformed grants, a PLL that locks late or never, also at a second try, both for a
+  new rate and when it is turned on, registers that are not there, too few registers, and
+  references of 33 Hz and 25 MHz.
 * `power`, `power-midway`: reset and off give the QMP events `RESET` with `guest-reset` and
   `SHUTDOWN` with `guest-shutdown`, one each. After a second the driver withdraws the
   request. Also malformed requests, a second one while one is open, and unbinds before and

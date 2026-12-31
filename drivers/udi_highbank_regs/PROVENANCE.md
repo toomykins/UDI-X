@@ -45,7 +45,8 @@ Open questions:
   somebody holds either. The others belong to CPUs and memory: they can be held, which
   has no effect, and not changed.
 * A new factor for the PLL takes bypass, reset, and up to 10 ms for the lock. If it does
-  not lock, the output stays the reference and the request fails.
+  not lock, the output stays the reference and the request fails. The next request
+  waits for the lock again.
 * Nothing is written before a consumer asks for it.
 * A power request writes one word. If the machine still runs after a second, the
   driver withdraws it with the word that Linux defines for this, and answers with
@@ -66,6 +67,8 @@ Open questions:
 * The PLLs have an input divider (bits 12:8) that Linux defines and does not use in its
   rates. Nor does this driver.
 * Suspend, the per-CPU power registers and the other registers of the block are not
-  driven.
+  driven. Among these are the ones at 0x00 to 0x20 with which Linux makes the DMA of
+  the Ethernet, SATA, SD/MMC and PL330 controllers coherent (`arch/arm/mach-highbank/highbank.c`).
+  Whoever sets up the platform has to write them.
 * Not tested: more than four requests of one consumer at a time, a consumer that dies
   without a detach, and a register access that fails.

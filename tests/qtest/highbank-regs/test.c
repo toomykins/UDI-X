@@ -341,6 +341,10 @@ static void errors(void)
 		 (unsigned)((qt_now() - begin) / 1000000));
 	qt_check(WROTE(EMMCPLL, 0x04120123, 0x04120127, 0x05f40127, 0x05f40123) &&
 		 answers(ask(0, GET, HB_CLK_EMMCPLL, 0), UDI_OK, 1, 33333000), "its output stays the reference");
+	/* The factors are right now, but that does not make it lock. */
+	qt_inject("sregs", 0, EMMCPLL, 0x05f40123, 12);
+	qt_check(answers(ask(0, SET, HB_CLK_EMMCPLL, 200000000), UDI_STAT_HW_PROBLEM, 0, 0) && !qt_injections_left() &&
+		 WROTE(EMMCPLL, 0x05f40123, 0x05f40127, 0x05f40127, 0x05f40123), "a second try waits for the lock, too");
 	qt_check(answers(ask(0, SET, HB_CLK_EMMCPLL, 200000000), UDI_OK, 1, 199998000) && WROTE(EMMCPLL, 0x05f40123, 0x05f40123, 0x05f40121),
 		 "until the next try");
 
@@ -352,6 +356,9 @@ static void errors(void)
 	qt_inject_also("sregs", 0, EMMCPLL, 0x05f40120, 11);
 	qt_check(answers(ask(0, ON, HB_CLK_EMMC, 0), UDI_STAT_HW_PROBLEM, 0, 0) && WROTE(EMMCPLL, 0x05f40120),
 		 "it is not used without a lock");
+	qt_inject("sregs", 0, EMMCPLL, 0x05f40120, 12);
+	qt_check(answers(ask(0, ON, HB_CLK_EMMC, 0), UDI_STAT_HW_PROBLEM, 0, 0) && !qt_injections_left() && NOTHING(),
+		 "nor at a second try");
 	qt_check(answers(ask(0, OFF, HB_CLK_EMMC, 0), UDI_OK, 0, 99999000) && NOTHING(), "and not held");
 	qt_unbind("highbank_regs");
 

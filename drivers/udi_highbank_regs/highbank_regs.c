@@ -286,14 +286,14 @@ plan_pll_on(rdata_t *rd)
 	udi_ubit32_t v = rd->reg[S_EMMCPLL] & ~PLL_LOCKED;
 
 	rd->target = R_EMMCPLL;
+	if ((v & (PLL_RESET | PLL_ENABLE)) == PLL_ENABLE)
+		return;
 	if (v & PLL_RESET) {
 		v &= ~PLL_RESET;
 		add_word(rd, v);
-		add_lock(rd);
-		add_word(rd, v | PLL_ENABLE);
-	} else if (!(v & PLL_ENABLE)) {
-		add_word(rd, v | PLL_ENABLE);
 	}
+	add_lock(rd);		/* also without a reset: the last try may have failed */
+	add_word(rd, v | PLL_ENABLE);
 }
 
 /* After a hold was dropped. */
@@ -322,9 +322,11 @@ plan_pll_rate(rdata_t *rd, udi_ubit32_t bits)
 		add_word(rd, v);
 		return;
 	}
-	/* The output is the reference until all is over. */
+	/* The output is the reference until all is over. A PLL that has not
+	 * locked, perhaps at the last try, starts again. */
 	add_word(rd, old | PLL_BYPASS);
-	if ((v & PLL_F) != (old & PLL_F)) {
+	if ((v & PLL_F) != (old & PLL_F) ||
+	    (rd->reg[S_EMMCPLL] & PLL_LOCKED) != PLL_LOCKED) {
 		add_word(rd, old | PLL_BYPASS | PLL_RESET);
 		add_word(rd, v | PLL_BYPASS | PLL_RESET);
 		add_word(rd, v | PLL_BYPASS);
