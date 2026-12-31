@@ -310,6 +310,13 @@ static bool wrote(unsigned offset, uint32_t value)
 	return false;
 }
 
+/* The model reads the address registers as 0. */
+static void firmware_address(void)
+{
+	inject(MAC_A1, 0x525401, 1);
+	qt_inject_also("emac", 0, MAC_A0, 0x123499, 1);
+}
+
 static void registers(void)
 {
 	uint8_t data[6] = { 0x02, 0x11, 0x22, 0x33, 0x44, 0x55 };
@@ -343,6 +350,14 @@ static void registers(void)
 	qt_check(wrote(MAC_A1, 0x021122) && wrote(MAC_A0, 0x334455), "is written");
 	qt_unbind(DRIVER);
 	qt_check(wrote(MAC_A1, 0x525400) && wrote(MAC_A0, 0x123456), "and the first one at unbind");
+	check_off();
+
+	bind_emac.attrs[0] = (struct qt_attr)QT_U32("sun4i_emac_phy_addr", 2);
+	bind_emac.attrs[1] = (struct qt_attr){ 0 };
+	firmware_address();
+	qt_rescan();
+	qt_check(!qt_bound(DRIVER) && !qt_injections_left(), "without a PHY the driver does not bind");
+	qt_check(wrote(MAC_A1, 0x525401) && wrote(MAC_A0, 0x123499), "but firmware's address is back");
 	check_off();
 }
 
@@ -599,16 +614,10 @@ static void binding(void)
 	inject(MAC_A1, 0xffffff, 1);
 	qt_rescan();
 	qt_check(!qt_injections_left() && !qt_bound(DRIVER), "all ones is none, either");
-	/* One register at a time can have another value. */
-	inject(MAC_A1, 0x525401, 1);
+	firmware_address();
 	qt_rescan();
 	qt_check(qt_bound(DRIVER) && QT_WAIT(mk_nic_count() > 0 && !mk_nic_mac(0, got), 20000) &&
-		 !memcmp(got, "\x52\x54\x01\0\0", 6), "bytes 0 to 2 of the address that firmware has set");
-	qt_unbind(DRIVER);
-	inject(MAC_A0, 0x123499, 1);
-	qt_rescan();
-	qt_check(qt_bound(DRIVER) && QT_WAIT(mk_nic_count() > 0 && !mk_nic_mac(0, got), 20000) &&
-		 !memcmp(got, "\0\0\0\x12\x34\x99", 6), "and bytes 3 to 5");
+		 !memcmp(got, "\x52\x54\x01\x12\x34\x99", 6), "the address that firmware has set");
 	qt_unbind(DRIVER);
 	bind_emac.attrs[0] = mac;
 
@@ -638,7 +647,7 @@ const struct qt_case qt_cases[] = {
 	CASE("bpim2u", bpim2u, emac, ethernet, ",model=emac") },
 	CASE("control", cubieboard, emac, control) },
 	CASE("link", cubieboard, emac, link_changes) },
-	CASE("registers", cubieboard, emac, registers, "", "-trace", "memory_region_ops_write"),
+	CASE("registers", cubieboard, bind_emac, registers, "", "-trace", "memory_region_ops_write"),
 	  .guest_errors = "they are the trace of writes to registers, which written() reads" },
 	CASE("recovery", cubieboard, emac, recovery) },
 	CASE("frames", cubieboard, emac, frames) },

@@ -1334,6 +1334,15 @@ scanned(rdata_t *rd)
 	udi_ubit8_t at = rd->at_bmsr;
 	int i;
 
+	/* First, as an unbind writes it back, also after a bind that fails. */
+	if (!rd->have_mac)		/* firmware may have set it */
+		for (i = 0; i < 3; i++) {
+			m[i] = (udi_ubit8_t)(high >> (16 - 8 * i));
+			m[i + 3] = (udi_ubit8_t)(low >> (16 - 8 * i));
+		}
+	for (i = 0; i < 6; i++)
+		any |= m[i];
+	rd->known = !(m[0] & 1) && any != 0;
 	if (!rd->ok) {
 		bind_fail(rd, "the management port does not answer", UDI_STAT_NOT_RESPONDING);
 		return;
@@ -1347,18 +1356,10 @@ scanned(rdata_t *rd)
 		bind_fail(rd, "no PHY", UDI_STAT_NOT_RESPONDING);
 		return;
 	}
-	if (!rd->have_mac)		/* firmware may have set it */
-		for (i = 0; i < 3; i++) {
-			m[i] = (udi_ubit8_t)(high >> (16 - 8 * i));
-			m[i + 3] = (udi_ubit8_t)(low >> (16 - 8 * i));
-		}
-	for (i = 0; i < 6; i++)
-		any |= m[i];
-	if ((m[0] & 1) || any == 0) {
+	if (!rd->known) {
 		bind_fail(rd, "no station address", UDI_STAT_HW_PROBLEM);
 		return;
 	}
-	rd->known = TRUE;
 	udi_memcpy(rd->mac, m, 6);
 	udi_debug_printf("udi_sun4i_emac: MAC %02x:%02x:%02x:%02x:%02x:%02x, PHY %u\n",
 			 m[0], m[1], m[2], m[3], m[4], m[5], (unsigned)rd->phy);
