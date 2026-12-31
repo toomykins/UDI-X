@@ -115,11 +115,12 @@ static void check_stopped(const struct qt_device *d, const uint8_t *mac)
 
 /* What the model complains about: the AST2600 needs register TM (0x58), which
  * the model does not have. And QEMU offers frames that have waited all at once,
- * so that some of a flood find no free descriptor and are lost. */
-static void check_complaints(bool flood)
+ * so that some of a flood find no free descriptor and are lost. Of frames that
+ * are too long it reports each. */
+static void check_complaints(bool flood, unsigned too_long)
 {
 	char line[256];
-	unsigned tm = 0, lost = 0, other = 0;
+	unsigned tm = 0, lost = 0, cut = 0, other = 0;
 	FILE *f = fopen(qt_path("guest-errors.log"), "r");
 
 	if (f == NULL)
@@ -129,12 +130,14 @@ static void check_complaints(bool flood)
 			tm++;
 		else if (!strcmp(line, "ftgmac100_receive: Unexpected packet\n"))
 			lost++;
+		else if (!strncmp(line, "ftgmac100_receive: frame too big : ", 35))
+			cut++;
 		else if (strncmp(line, "aspeed_timer_", 13))	/* the board, before the test */
 			other++;
 	fclose(f);
-	qt_check(!other && !tm == !qt_case->devices[0]->regs[1].size && (flood || !lost),
-		 "the model complains %u times about TM, %u times about a flood and %u times about anything else", tm,
-		 lost, other);
+	qt_check(!other && !tm == !qt_case->devices[0]->regs[1].size && (flood || !lost) && cut == too_long,
+		 "the model complains %u times about TM, %u about a flood, %u about the length and %u about anything else",
+		 tm, lost, cut, other);
 }
 
 /* ---- each MAC with the common checks ------------------------------------- */
@@ -177,7 +180,7 @@ static void ethernet(void)
 	nic_flood(wire, mac, 0);
 	nic_unbind("ftgmac100", wire, mac);
 	check_stopped(d, mac);
-	check_complaints(true);
+	check_complaints(true, 0);
 }
 
 /* All four at once: a frame leaves where it was sent and nowhere else. */
@@ -221,7 +224,7 @@ static void four(void)
 	qt_unbind("ftgmac100");
 	for (n = 0; n < 4; n++)
 		check_stopped(qt_case->devices[n], mac_of(n));
-	check_complaints(false);
+	check_complaints(false, 0);
 }
 
 /* ---- the client's requests ----------------------------------------------- */
@@ -387,7 +390,7 @@ static void link_state(void)
 	qt_check(nic_in(mac, 500, 3, 0) && nic_out("wire1", mac, 500, 4), "frames pass");
 	qt_unbind("ftgmac100");
 	if (ast2600)
-		check_complaints(false);
+		check_complaints(false, 0);
 }
 
 /* ---- errors -------------------------------------------------------------- */
@@ -477,6 +480,7 @@ static void too_long(void)
 	qt_check(nic_in(mac, NIC_MAX, 2, 0), "only the frame of 1514 bytes arrives");
 	qt_check(info_of(0).rx_errors == 3, "three errors");
 	qt_unbind("ftgmac100");
+	check_complaints(false, 3);
 }
 
 static void recovery(void)
@@ -627,7 +631,7 @@ static void refused(void)
 	qt_check(start(mac) && (reg(d, FT_TPAFCR) & FT_TPAFCR_FIFOS) == (5u << 27 | 3u << 24), "all of the FIFO memory is used");
 	rebind(mac);
 	if (ast2600)
-		check_complaints(false);
+		check_complaints(false, 0);
 }
 
 /* ---- the cases ----------------------------------------------------------- */

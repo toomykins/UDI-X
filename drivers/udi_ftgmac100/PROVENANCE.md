@@ -33,8 +33,11 @@ better solution.
 
 ## Behaviour
 
-* Frames of up to 1514 bytes, and 1518 with a VLAN tag, are copied. There are 32
-  descriptors each way. The hardware's checksums are not used.
+* Frames are copied. It sends up to 1514 bytes and receives up to 1514, or 1518
+  with a VLAN tag. There are 32 descriptors each way. The hardware's checksums
+  are not used.
+* The MAC marks some short frames with a VLAN tag as runts, according to Linux.
+  The driver ignores the mark from 64 bytes on.
 * The driver finds the PHY by its ID, offers all speeds and no pause frames, and
   polls the link every 500 ms. A new speed resets the MAC, which may lose
   frames.
@@ -42,6 +45,7 @@ better solution.
   groups may pass, too. With more than 64 addresses all groups pass.
 * A DMA error, or a transmitter that makes no progress for three seconds with a
   link, resets the MAC. Frames on the ring are lost and counted as discarded.
+* Each client starts with no filters set and the firmware's address.
 * The MAC is reset and off after unbind and has the firmware's address again.
 
 ## Tests
@@ -55,6 +59,8 @@ better solution.
 * Not run on hardware. In particular the distance of 64 bytes between
   descriptors, the burst and FIFO settings and register TM have no effect in
   QEMU, and DMA there is always coherent.
+* Not reached by the test: a new client on a driver that stays bound, and a DMA
+  error in the moment between starting the MAC and using its rings.
 * Not matched: the MAC in other chips (`faraday,ftgmac100` alone), which mark the
   end of a ring in another way, and NC-SI, where no PHY is present.
 * RGMII delays, pin multiplexing and clocks are left to the firmware. On the

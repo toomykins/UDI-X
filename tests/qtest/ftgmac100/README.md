@@ -18,13 +18,14 @@ MACs of three Aspeed boards. The test is at the other end of each wire.
   requests that make no sense, reset, disable and enable.
 * `link`, `link-mdio`: QEMU takes the link down and up. A frame waits
   meanwhile. Injected PHY registers then show 10 and 100 Mbit/s.
-* `damage`: receive descriptors with wrong lengths, flags and errors.
-  `too-long`: frames of 1515 bytes and more.
+* `damage`: receive descriptors with wrong lengths, flags and errors, and a
+  mark for a runt that is none. `too-long`: frames of 1515 bytes and more.
 * `recovery`: a shared interrupt line, a receive overrun, DMA errors, a
   transmitter that stands still, a reset that takes too long.
 * `refused`, `refused-mdio`: no station address, no PHY, an MDIO bus that hangs, a
   MAC that does not reset, an AST2600 without its MDIO controller. The driver
-  binds again afterwards.
+  binds again afterwards, also with a slow MDIO controller and with FIFO sizes
+  that the model does not report.
 
 `make check-qtest-faults GROUP=ftgmac100` changes a frame on the wire in each
 direction, drops the interrupts, asks for another group, leaves a descriptor
