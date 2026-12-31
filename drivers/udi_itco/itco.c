@@ -440,7 +440,9 @@ power_done(rdata_t *rd, udi_boolean_t ok)
 
 	if (rd->rearm)
 		ok = ok && running(rd) == (rd->power_op == UDI_DMGMT_RESUME);
-	if (rd->power_op == UDI_DMGMT_RESUME)
+	/* After a failed suspend the watchdog may still run, so the client has
+	 * to be able to ping it. */
+	if (rd->power_op == UDI_DMGMT_RESUME || !ok)
 		rd->suspended = rd->rearm = FALSE;
 	rd->power = NULL;
 	udi_devmgmt_ack(cb, 0, ok ? UDI_OK : UDI_STAT_HW_PROBLEM);

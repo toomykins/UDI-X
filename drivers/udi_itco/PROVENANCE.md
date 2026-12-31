@@ -77,3 +77,6 @@ architecture in QEMU has this chip.
 * If firmware handles the timer's SMI (TCO_EN), it may reload the timer so
   that it never expires. The driver logs this and does not change TCO_EN.
   This case is untested.
+* If SUSPEND cannot stop the watchdog, it fails and the driver goes on
+  answering pings. No regular test reaches this, only a run with a changed
+  driver did.
