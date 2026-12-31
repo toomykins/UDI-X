@@ -3,7 +3,8 @@
 
 /*
  * An example of an adapter: a small UDI module that uses a driver of another class, here a
- * clock, and one simple function for the kernel. Copy it to begin your own.
+ * clock, and one simple function for the kernel. Copy it to begin your own. For a class that
+ * sends by itself, as a keyboard does, copy ../keys instead.
  *
  * The driver and this module talk through control blocks. A request goes to the driver with
  * one, and the driver gives it back with the answer, in time_ack(). This module has one, so
@@ -175,12 +176,14 @@ cleanup(udi_mgmt_cb_t *cb)
 
 static udi_mgmt_ops_t mgmt = { usage, enumerate, management, cleanup };
 static udi_x_rtc_client_ops_t client = { channel_event, bind_ack, unbind_ack, time_ack, event_ind };
-static udi_ubit8_t flags[5];
+/* At least one for each function in either table. 0: nothing special. */
+static udi_ubit8_t flags[(sizeof mgmt + sizeof client) / sizeof client.channel_event_ind_op];
 static udi_primary_init_t primary = { &mgmt, flags, 0, 0, sizeof(struct region), 0, 0 };
 static udi_ops_init_t ops[] = {
 	{ OPS, META, UDI_X_RTC_CLIENT_OPS_NUM, 0, (udi_ops_vector_t *)&client, flags },
 	{ 0 }
 };
+/* Only the control blocks that this module makes itself. The driver makes those of events. */
 static udi_cb_init_t cbs[] = {
 	{ CB_BIND, META, UDI_X_RTC_BIND_CB_NUM, 0, 0, NULL },
 	{ CB_TIME, META, UDI_X_RTC_TIME_CB_NUM, 0, 0, NULL },
