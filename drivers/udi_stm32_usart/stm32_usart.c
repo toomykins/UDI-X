@@ -60,6 +60,7 @@
 #define N_EVENT		4	/* interrupt event cbs */
 #define TXQ		32	/* tx_reqs queued */
 #define CTRLQ		8	/* ctrl_reqs queued */
+#define XQ		8	/* characters of SEND_XCHAR queued */
 #define ABORTQ		16	/* op_aborts waiting for their timer */
 #define RING		1024	/* receive buffer */
 #define HIGH		(RING * 3 / 4)
@@ -376,10 +377,13 @@ typedef struct rdata {
 	udi_x_serial_data_cb_t *txq[TXQ];
 	int		tx_head, tx_len;
 	unsigned	tx_off;		/* bytes of the first one sent */
-	unsigned	b_prio, b_q;	/* what the batch in mem consists of */
-	udi_ubit8_t	b_xchar;	/* the first byte of it, if b_prio */
-	udi_boolean_t	x_due;		/* xchar goes ahead of the queue */
+	/* what the batch in mem consists of: b_xchar, then b_x and b_q bytes */
+	unsigned	b_prio, b_x, b_q;
+	udi_ubit8_t	b_xchar;	/* if b_prio */
+	udi_boolean_t	x_due;		/* our XON or XOFF goes out first, */
 	udi_ubit8_t	xchar;
+	udi_ubit8_t	xq[XQ];		/* then SEND_XCHAR's, then the queue */
+	unsigned	x_len;
 	udi_boolean_t	peer_xoff;	/* the far end said XOFF */
 	udi_boolean_t	tx_wait;	/* a batch was offered: the interrupt or
 					   the tick starts the next */
@@ -609,6 +613,14 @@ rx_held(rdata_t *rd)
 	return rd->throttled && (rd->line.flow & UDI_X_SERIAL_FLOW_RTS_CTS);
 }
 
+/* May the characters go out that pass the queue, and are there any? */
+static udi_boolean_t
+prio_ready(rdata_t *rd)
+{
+	return (rd->x_due || rd->x_len > 0) && rd->child == C_BOUND &&
+		rd->k != K_LINE_DRAIN;
+}
+
 /* May queued data go out now? */
 static udi_boolean_t
 tx_allowed(rdata_t *rd)
@@ -640,11 +652,15 @@ service(rdata_t *rd)
 	int i;
 
 	rd->svc_due = FALSE;
-	rd->b_prio = rd->b_q = 0;
-	if (rd->x_due && rd->child == C_BOUND && rd->k != K_LINE_DRAIN) {
-		m[n++] = rd->b_xchar = rd->xchar;
-		rd->b_prio = 1;
-		rd->x_due = FALSE;
+	rd->b_prio = rd->b_x = rd->b_q = 0;
+	if (prio_ready(rd)) {
+		if (rd->x_due) {
+			m[n++] = rd->b_xchar = rd->xchar;
+			rd->b_prio = 1;
+			rd->x_due = FALSE;
+		}
+		while (rd->b_x < rd->x_len)
+			m[n++] = rd->xq[rd->b_x++];
 	}
 	if (tx_allowed(rd)) {
 		for (i = 0; i < rd->tx_len && n < TXMAX; i++) {
@@ -731,9 +747,9 @@ tx_pop(rdata_t *rd)
 static void
 tx_sent(rdata_t *rd, unsigned n)
 {
-	unsigned left;
+	unsigned left, i, x;
 
-	if (rd->b_prio || rd->b_q > 0)
+	if (rd->b_prio || rd->b_x > 0 || rd->b_q > 0)
 		rd->tx_wait = TRUE;	/* TXEIE is set */
 	if (n > 0)
 		rd->tx_busy = TRUE;
@@ -743,9 +759,16 @@ tx_sent(rdata_t *rd, unsigned n)
 		rd->xchar = rd->b_xchar;	/* and no later one */
 		rd->x_due = TRUE;
 	}
+	x = n < rd->b_x ? n : rd->b_x;
+	n -= x;
+	if (x > 0) {
+		rd->x_len -= x;
+		for (i = 0; i < rd->x_len; i++)
+			rd->xq[i] = rd->xq[i + x];
+	}
 	if (n > rd->b_q)
 		n = rd->b_q;
-	rd->b_prio = rd->b_q = 0;
+	rd->b_prio = rd->b_x = rd->b_q = 0;
 	rd->st_tx += n;
 	/* requests without data end here as well */
 	while (rd->tx_len > 0) {
@@ -988,8 +1011,11 @@ immediate(rdata_t *rd, udi_x_serial_ctrl_cb_t *cb)
 	udi_ubit32_t what = cb->arg;
 
 	if (cb->op == UDI_X_SERIAL_CTRL_SEND_XCHAR) {
-		rd->xchar = (udi_ubit8_t)(what & rd->line.mask);
-		rd->x_due = TRUE;
+		if (rd->x_len == XQ) {
+			ctrl_ack(rd, cb, UDI_STAT_BUSY);
+			return;
+		}
+		rd->xq[rd->x_len++] = (udi_ubit8_t)(what & rd->line.mask);
 		ctrl_ack(rd, cb, UDI_OK);
 		return;
 	}
@@ -1054,7 +1080,8 @@ ctrl_next(rdata_t *rd)
 			cur_ack(rd, UDI_OK);
 			continue;
 		case K_DRAIN:
-			if (rd->tx_len == 0 && !rd->x_due && !rd->tx_busy &&
+			if (rd->tx_len == 0 && !rd->x_due &&
+			    rd->x_len == 0 && !rd->tx_busy &&
 			    rd->eng != E_SERVICE) {
 				cur_ack(rd, UDI_OK);
 				continue;
@@ -1101,6 +1128,7 @@ unbind_cut(rdata_t *rd)
 		cur_ack(rd, UDI_STAT_TERMINATED);
 	ctrl_fail_all(rd, &rd->ctrlq, UDI_STAT_TERMINATED);
 	rd->x_due = FALSE;
+	rd->x_len = 0;
 }
 
 static void
@@ -1169,8 +1197,7 @@ eng_kick(rdata_t *rd)
 		 * call, so this would otherwise send the whole queue in one
 		 * go, or spin while the transmitter is full.
 		 */
-		if (rd->svc_due || (!rd->tx_wait && ((rd->x_due && rd->child == C_BOUND &&
-		    rd->k != K_LINE_DRAIN) ||
+		if (rd->svc_due || (!rd->tx_wait && (prio_ready(rd) ||
 		    (rd->tx_len > 0 && tx_allowed(rd))))) {
 			service(rd);
 			return;
@@ -1288,8 +1315,9 @@ child_closed(rdata_t *rd)
 	abort_stop(rd);
 	while (rd->tx_len > 0)
 		udi_cb_free(UDI_GCB(tx_pop(rd)));
-	rd->b_q = 0;
+	rd->b_x = rd->b_q = 0;
 	rd->x_due = FALSE;
+	rd->x_len = 0;
 	free_ctrls(&rd->immq);
 	free_ctrls(&rd->ctrlq);
 	if (rd->cur != NULL)
@@ -1378,6 +1406,7 @@ rx_got(udi_cb_t *gcb, udi_cb_t *new_cb)
 	(void)line_check(rd, &line);	/* the bind made sure of the clock */
 	rd->line = rd->next;
 	rd->peer_xoff = rd->throttled = rd->x_due = FALSE;
+	rd->x_len = 0;
 	rd->r_head = rd->r_len = 0;
 	rd->pend_oe = rd->pend_sw = rd->pend_gone = rd->pend_lost = FALSE;
 	rd->pend_pe = FALSE;
