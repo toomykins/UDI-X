@@ -269,6 +269,7 @@ all_up(void)
 
 static int a_up(void) { return mk_nic_link(a.nic) == 1; }
 static int a_down(void) { return mk_nic_link(a.nic) == 0; }
+static int c_up(void) { return mk_nic_link(c.nic) == 1; }
 static int b_down(void) { return mk_nic_link(b.nic) == 0; }
 
 /* ---- the gateway ------------------------------------------------------------- */
@@ -784,32 +785,52 @@ unbind_deaf(void)
 	       mk_pass("rocker unbound without registers, memory kept");
 }
 
-/* Load the driver while the registers of the first switch are elsewhere. The
- * environment tries the bind twice, and it keeps the region of a driver whose
- * bind fails in the callback of a request: 2.3 KiB each time. A page or the
- * script on top of that would be a leak of the driver. */
-#define TWO_REGIONS	4800
+/* Load the driver while the registers of one or both switches are elsewhere. */
+static int
+load_deaf(int both)
+{
+	const mk_pci_dev_t *other = mk_pci_by_id(0x1B36, 0x0006, 1);
+	mk_u32 bar = mk_pci_read(dev->bdf, 0x10, 4), bar2 = mk_pci_read(other->bdf, 0x10, 4);
+	int st;
+
+	mk_pci_write(dev->bdf, 0x10, 4, bar + 0x100000);
+	if (both)
+		mk_pci_write(other->bdf, 0x10, 4, bar2 + 0x100000);
+	st = netctl_load("udi_rocker");
+	mk_udi_run(20);
+	mk_pci_write(dev->bdf, 0x10, 4, bar);
+	mk_pci_write(other->bdf, 0x10, 4, bar2);
+	return st;
+}
 
 static int
 load_again(void)
 {
-	mk_u32 bar = mk_pci_read(dev->bdf, 0x10, 4);
 	unsigned long heap, now;
 	int k, st;
 
+	netctl_unload("udi_rocker");
+	mk_udi_run(20);
+	heap = mk_udi_heap_used();
 	for (k = 0; k < 3; k++) {
-		netctl_unload("udi_rocker");
-		mk_udi_run(20);
-		heap = mk_udi_heap_used();
-		mk_pci_write(dev->bdf, 0x10, 4, bar + 0x100000);
-		st = netctl_load("udi_rocker");
-		mk_udi_run(20);
-		mk_pci_write(dev->bdf, 0x10, 4, bar);
+		st = load_deaf(1);
 		now = mk_udi_heap_used();
-		if (st != UDI_STAT_CANNOT_BIND || mk_bound("udi_rocker") || now > heap + TWO_REGIONS)
+		if (st != UDI_STAT_CANNOT_BIND || mk_bound("udi_rocker") || now > heap)
 			return mk_fail("rocker without registers: status %x, %d bound, heap "
 				       "%lu -> %lu", st, mk_bound("udi_rocker"), heap, now);
 	}
+	/* Only the first one is refused. */
+	st = load_deaf(0);
+	if (st != UDI_OK || mk_bound("udi_rocker") != 1 || !find_nic(&c) ||
+	    !mk_wait(c_up, MS) || !ping("load", &c, 670))
+		return mk_fail("rocker without one switch: status %x, %d bound", st,
+			       mk_bound("udi_rocker"));
+	mk_udi_run(20);			/* the mapper returns the last frame */
+	netctl_unload("udi_rocker");
+	mk_udi_run(20);
+	now = mk_udi_heap_used();
+	if (now > heap)
+		return mk_fail("rocker unload: heap %lu -> %lu", heap, now);
 	st = netctl_load("udi_rocker");
 	if (st != UDI_OK || mk_bound("udi_rocker") != 2 || mk_bound("netmap") != 4)
 		return mk_fail("rocker load: status %x, %d bound", st, mk_bound("udi_rocker"));

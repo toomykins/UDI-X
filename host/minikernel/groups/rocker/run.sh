@@ -71,5 +71,5 @@ verify() {
   count "^udi_rocker: the switch does not answer\$" $absent "report of the absent switch"
   count "^udi_rocker: reset\$" 4 "resets"
   count "^udi_rocker: no reset, DMA memory lost\$" 1 "unbind without a reset"
-  count "^udi_rocker: bind failed: not a Rocker switch\$" 6 "refusals of an absent switch"
+  count "^udi_rocker: bind failed: not a Rocker switch\$" 7 "refusals of an absent switch"
 }

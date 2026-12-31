@@ -27,7 +27,7 @@ them, and asks QEMU for the state of the ports and the number of table entries.
 | Disable | One port off and on, the other goes on |
 | Reset | By request |
 | Faults | A transmit ring taken away, the switch reset behind the driver's back, registers out of reach for some seconds. All ports work again each time |
-| Load | The driver refuses a switch whose registers are elsewhere, then loads and works |
+| Load | The driver refuses one or both switches while their registers are elsewhere, gives all memory back, then loads and works |
 | Unbind | With five frames waiting. The rings and tables are empty, the memory is free, and the other switch works |
 | Unbind without registers | The switch goes on, so the driver keeps the memory that it writes to |
 
