@@ -84,10 +84,12 @@
 #define M_ARG		0	/* in: pointer, EEPROM bits or MDI command */
 #define M_CMD		1	/* in: SCB command */
 #define M_BUSY		2	/* in: not while one of these status bits is set */
-#define M_COUNT		3	/* in: polls, or EEPROM bits */
+#define M_COUNT		3	/* in: polls for M_BUSY, or EEPROM bits */
 #define M_RESULT	4	/* out */
 #define M_STATUS	5	/* out: SCB status word */
 #define M_WORDS		6
+
+#define ACCEPT_POLLS	1000	/* 2 us each, for the previous SCB command */
 
 /* results */
 #define RES_OK		0
@@ -151,26 +153,28 @@ static udi_pio_trans_t reg_list[] = {
 	ENDI(RES_OK),
 
 	/* SCB command M_CMD with pointer M_ARG, once the previous one is
-	 * accepted and the bits of M_BUSY are off. */
+	 * accepted and the bits of M_BUSY are off. The first takes a moment
+	 * whatever the command, so it has a limit of its own. */
 	LABEL(L_COMMAND),
-	GETW(R5, M_COUNT),
-	GETW(R3, M_BUSY),
+	IMM(R5, ACCEPT_POLLS),
 	LABEL(10),
 	IMM(R0, 0), IN(R0, B1, SCB_CMD),
-	SKIPZ(R0), BR(11),
-	STATUS(R1), AND(R1, R3),
-	SKIPNZ(R1), BR(12),
-	LABEL(11),
-	DEC(R5), SKIPNZ(R5), BR(13),
+	SKIPNZ(R0), BR(11),
+	DEC(R5), SKIPNZ(R5), ENDI(RES_TIMEOUT),
 	DELAY(2), BR(10),
+	LABEL(11),
+	GETW(R5, M_COUNT),
+	GETW(R3, M_BUSY),
 	LABEL(12),
+	STATUS(R1), AND(R1, R3),
+	SKIPNZ(R1), BR(13),
+	DEC(R5), SKIPNZ(R5), ENDI(RES_BUSY),
+	DELAY(2), BR(12),
+	LABEL(13),
 	GETW(R1, M_ARG), OUT(R1, B4, SCB_POINTER),
 	GETW(R1, M_CMD), OUT(R1, B1, SCB_CMD),
 	STATUS(R1),
 	ENDI(RES_OK),
-	LABEL(13),
-	SKIPZ(R0), ENDI(RES_TIMEOUT),
-	ENDI(RES_BUSY),
 
 	LABEL(L_UNMASK),
 	IMM(R0, 0), OUT(R0, B1, SCB_MASK),
