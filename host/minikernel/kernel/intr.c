@@ -178,11 +178,20 @@ irq_save(void)
 	return fl;
 }
 
+/* sti holds interrupts off for one more instruction. If that is a ret, QEMU 8.2
+ * goes on to the next cli without a look at the interrupts. A loop that calls
+ * mk_irq_take() or mk_idle() then loses most ticks of the timer. */
+static void
+irq_on(void)
+{
+	__asm__ __volatile__("sti; nop" ::: "memory");
+}
+
 static void
 irq_restore(mk_u64 fl)
 {
 	if (fl & 0x200)
-		__asm__ __volatile__("sti" ::: "memory");
+		irq_on();
 }
 
 void
@@ -251,7 +260,7 @@ mk_idle(void)
 	if (pending == 0)
 		__asm__ __volatile__("sti; hlt" ::: "memory");
 	else
-		__asm__ __volatile__("sti" ::: "memory");
+		irq_on();
 }
 
 mk_u64
