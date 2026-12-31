@@ -319,25 +319,6 @@ was_set(rdata_t *rd, udi_ubit32_t now)
 	u->set_due = TRUE;
 }
 
-/* Like gio_children_reply(), which does not tell gio_events when it has ended. */
-static void
-replied(udi_cb_t *gcb, udi_buf_t *buf)
-{
-	rdata_t *rd = ((gio_child_chan_t *)gcb->context)->rdata;
-
-	rd->g.req->data_buf = buf;
-	gio_children_done(&rd->g, UDI_OK);
-	gio_events_settle(rd);
-}
-
-static void
-reply(rdata_t *rd, udi_size_t size)
-{
-	/* may call back before it returns: nothing after this */
-	udi_buf_write(replied, UDI_GCB(rd->g.req), rd->bytes, size, rd->g.req->data_buf,
-		      0, size, rd->path);
-}
-
 /* The registers have done their part of the current request. */
 static void
 served(rdata_t *rd, udi_status_t st, udi_ubit16_t result)
@@ -374,12 +355,12 @@ served(rdata_t *rd, udi_status_t st, udi_ubit16_t result)
 		put32(rd->bytes + 4, u->expired);
 		put_time(rd->bytes + 8, u->mode == TIMER_GIO_STOPPED ? 0 : now - u->base);
 		put_time(rd->bytes + 16, u->period);
-		reply(rd, TIMER_GIO_READ_SIZE);
+		gio_events_reply(rd, rd->bytes, TIMER_GIO_READ_SIZE, rd->path);
 		return;
 	default:
 		put32(rd->bytes, now);
 		put32(rd->bytes + 4, rd->mem[W_NOW_HI]);
-		reply(rd, SYSTIMER_GIO_COUNTER_SIZE);
+		gio_events_reply(rd, rd->bytes, SYSTIMER_GIO_COUNTER_SIZE, rd->path);
 		return;
 	}
 }
@@ -543,7 +524,7 @@ gio_children_start(void *rdata)
 	if (cb->op == TIMER_GIO_OP_LIMITS) {
 		put_time(rd->bytes, SHORTEST);
 		put_time(rd->bytes + 8, LONGEST);
-		reply(rd, TIMER_GIO_LIMITS_SIZE);
+		gio_events_reply(rd, rd->bytes, TIMER_GIO_LIMITS_SIZE, rd->path);
 		return;
 	}
 	if (label == L_START) {

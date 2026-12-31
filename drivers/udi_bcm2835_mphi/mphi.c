@@ -138,25 +138,6 @@ put32(udi_ubit8_t *p, udi_ubit32_t v)
 	p[3] = (udi_ubit8_t)(v >> 24);
 }
 
-/* Like gio_children_reply(), which does not tell gio_events when it has ended. */
-static void
-replied(udi_cb_t *gcb, udi_buf_t *buf)
-{
-	rdata_t *rd = ((gio_child_chan_t *)gcb->context)->rdata;
-
-	rd->g.req->data_buf = buf;
-	gio_children_done(&rd->g, UDI_OK);
-	gio_events_settle(rd);
-}
-
-static void
-reply(rdata_t *rd, udi_size_t size)
-{
-	/* may call back before it returns: nothing after this */
-	udi_buf_write(replied, UDI_GCB(rd->g.req), rd->bytes, size, rd->g.req->data_buf,
-		      0, size, rd->d.path);
-}
-
 gio_children_t *
 gio_children_of(void *rdata)
 {
@@ -195,7 +176,7 @@ gio_children_start(void *rdata)
 		put32(rd->bytes, rd->seen);
 		put32(rd->bytes + 4, rd->d.interrupts);
 		rd->seen = 0;
-		reply(rd, SWIRQ_GIO_READ_SIZE);
+		gio_events_reply(rd, rd->bytes, SWIRQ_GIO_READ_SIZE, rd->d.path);
 		return;
 	}
 	udi_buf_read(cb->data_buf, 0, SWIRQ_GIO_RAISE_SIZE, rd->bytes);
