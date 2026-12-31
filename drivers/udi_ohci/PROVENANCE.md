@@ -3,9 +3,9 @@
 `drivers/udi_ohci` is a UDI 1.01 driver for OpenHCI 1.0a USB host
 controllers, written for this project.  Its register and descriptor
 definitions are ported from OpenBSD; its controller bring-up and
-root-port sequences follow OpenBSD's ohci(4) closely enough that the
-whole driver keeps OpenBSD's (NetBSD Foundation) licence; the UDI
-structure is this tree's own `drivers/udi_uhci`.
+root-port sequences follow OpenBSD's ohci(4) so closely that both files
+keep OpenBSD's (NetBSD Foundation) notice.  The UDI structure is that of
+this tree's own `drivers/udi_uhci`.
 
 ## Source
 

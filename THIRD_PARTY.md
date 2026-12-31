@@ -2,10 +2,11 @@
 
 UDI-X uses [BSD-3-Clause](LICENSE) for its own code. Such files have the tag
 `SPDX-License-Identifier: BSD-3-Clause` or a BSD 3-clause notice of the UDI-X
-port authors. In a file with other notices too, that one covers only the part
-that the port authors wrote. Imported material keeps its own terms: see this
-guide and the notices in each file. This policy does not assign a license to
-unmarked legacy files.
+port authors. Where the file also has other notices, or where its header or
+`PROVENANCE.md` names code that it ports, that one covers only the part that the
+port authors wrote. Imported material keeps its own terms: see this guide and
+the notices in each file. This policy does not assign a license to unmarked
+legacy files.
 
 `boot.c`, `filter.h`, `queues.h` and `station.h` in `drivers/udi_rt3070usb` are
 still under [BSD-2-Clause](LICENSES/BSD-2-Clause.txt). Parts of them follow
@@ -47,9 +48,13 @@ names match.
   the UDI reference terms. The other model sources are under BSD-3-Clause.
   Preserve the individual notices with each file.
 * Driver directories include source notices and, where available,
-  `PROVENANCE.md` files. For example, `drivers/udi_rt2800/` documents
-  OpenBSD code under ISC terms, and `drivers/udi_dwc2/` records the BSD
-  option selected for the dual-licensed Synopsys material.
+  `PROVENANCE.md` files. For example, `drivers/udi_dwc2/` records the BSD
+  option selected for the dual-licensed Synopsys material, from which the
+  channel logic of `dwc2.c` is ported too.
+* `drivers/udi_rt2800/` and `drivers/udi_uvc/` contain OpenBSD code under ISC
+  terms. In `rt2800.c` and `uvc.c` these terms cover the port authors' part too.
+* The mode-set code of `drivers/udi_gma950/` is translated from Linux's i915
+  driver, which is under the MIT license. Its notice is in `PROVENANCE.md` there.
 
 Keep the notices for every component you redistribute. Consult the terms
 in the source files and accompanying license texts when preparing binary
