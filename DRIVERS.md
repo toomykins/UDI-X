@@ -1,6 +1,6 @@
 # UDI-X driver coverage
 
-This tree has **68 driver packages** and 10 additional property files.
+This tree has **68 driver packages** and 11 additional property files.
 The public suite runs code from **57 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
@@ -194,6 +194,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`esp`](host/minikernel/groups/esp/README.md) | x86-64, RV64, AArch64 | `udi_esp` |
 | [`ich9-tco`](host/minikernel/groups/ich9-tco/README.md) | x86-64 | `udi_itco` |
 | [`igb`](host/minikernel/groups/igb/README.md) | x86-64, RV64, AArch64 | `udi_igb` |
+| [`uart16550-multi`](host/minikernel/groups/uart16550-multi/README.md) | x86-64, RV64, AArch64 | `udi_uart16550` |
 | [`vmxnet3`](host/minikernel/groups/vmxnet3/README.md) | x86-64, RV64, AArch64 | `udi_vmxnet3` |
 
 ## QEMU qtest tests
@@ -232,6 +233,7 @@ establish support for the others.
 * [`udi_sdhci/emmc.txt`](drivers/udi_sdhci/emmc.txt)
 * [`udi_sdmmc/emmc.txt`](drivers/udi_sdmmc/emmc.txt)
 * [`udi_tegra_i2c/normal.txt`](drivers/udi_tegra_i2c/normal.txt)
+* [`udi_uart16550/pci-multi.txt`](drivers/udi_uart16550/pci-multi.txt)
 * [`udi_uart16550/pci.txt`](drivers/udi_uart16550/pci.txt)
 * [`udi_uvc/tegra.txt`](drivers/udi_uvc/tegra.txt)
 
