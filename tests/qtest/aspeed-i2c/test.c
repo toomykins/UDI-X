@@ -28,13 +28,13 @@
 	.attrs = { __VA_ARGS__ }, \
 }
 /* The registers of the bus, its buffer, and the global registers. */
-#define G6(what, i2c, n, ...) { \
+#define G6(what, i2c, n, clock, ...) { \
 	.name = (what), .compatible = { __VA_ARGS__ }, \
 	.regs = { { .base = G6_BUS(i2c, n), .size = 0x80, .widths = 4 }, \
 		  { .base = (i2c) + 0xc00 + 0x20 * (n), .size = 0x20, .widths = 4 }, \
 		  { .base = (i2c), .size = 0x14, .widths = 4 } }, \
 	.irqs = { QT_LINE(110 + (n)) }, \
-	.attrs = { QT_U32("plat_clock_frequency", 100000000) }, \
+	.attrs = { QT_U32("plat_clock_frequency", clock) }, \
 }
 #define AST2400	"aspeed,ast2400-i2c-bus"
 #define AST2500	"aspeed,ast2500-i2c-bus"
@@ -57,13 +57,15 @@ static const struct qt_device
 	a2500_13 = G4("bus13", 13, AST2500, PENDING(13), QT_U32("plat_clock_frequency", 24750000)),
 	line_0 = G4("bus0", 0, AST2500, VIC, NONE), line_3 = G4("bus3", 3, AST2500, VIC, NONE),
 	line_7 = G4("bus7", 7, AST2500, VIC, NONE), line_13 = G4("bus13", 13, AST2500, VIC, NONE),
-	a2600_0 = G6("bus0", G4_I2C, 0, AST2600), a2600_7 = G6("bus7", G4_I2C, 7, AST2600),
-	a2600_8 = G6("bus8", G4_I2C, 8, AST2600), a2600_15 = G6("bus15", G4_I2C, 15, AST2600),
+	/* The third base clock of the new mode is divided by 32, 31 and 30, and
+	 * the second one by 25 for the bus of 400 kHz. */
+	a2600_0 = G6("bus0", G4_I2C, 0, 104000000, AST2600), a2600_7 = G6("bus7", G4_I2C, 7, 102000000, AST2600),
+	a2600_8 = G6("bus8", G4_I2C, 8, 400000, AST2600), a2600_15 = G6("bus15", G4_I2C, 15, 100000000, AST2600),
 	/* Its registers are those of the AST2600. */
-	a1030_0 = G6("bus0", M4_I2C, 0, "aspeed,ast1030-i2c-bus", AST2600),
-	a1030_1 = G6("bus1", M4_I2C, 1, "aspeed,ast1030-i2c-bus", AST2600),
-	a1030_7 = G6("bus7", M4_I2C, 7, "aspeed,ast1030-i2c-bus", AST2600),
-	a1030_13 = G6("bus13", M4_I2C, 13, "aspeed,ast1030-i2c-bus", AST2600),
+	a1030_0 = G6("bus0", M4_I2C, 0, 104000000, "aspeed,ast1030-i2c-bus", AST2600),
+	a1030_1 = G6("bus1", M4_I2C, 1, 400000, "aspeed,ast1030-i2c-bus", AST2600),
+	a1030_7 = G6("bus7", M4_I2C, 7, 102000000, "aspeed,ast1030-i2c-bus", AST2600),
+	a1030_13 = G6("bus13", M4_I2C, 13, 100000000, "aspeed,ast1030-i2c-bus", AST2600),
 	/* As in Linux's device tree: nothing but the bus. */
 	bare_14 = { .name = "bus14", .compatible = { AST2600 },
 		    .regs = { { .base = G6_BUS(G4_I2C, 14), .size = 0x80, .widths = 4 } },
@@ -124,14 +126,14 @@ static const struct chip
 		{ "bus6", G4_BUS(6), 10000, 50000000, { 0 } },
 		{ "bus13", G4_BUS(13), 100000, 24750000, { ROM, SENSOR, EXPANDER } } } },
 #define C2600 { \
-		{ "bus0", G6_BUS(G4_I2C, 0), 100000, 100000000, { 0 } }, \
-		{ "bus7", G6_BUS(G4_I2C, 7), 100000, 100000000, { 0x50 } }, \
-		{ "bus8", G6_BUS(G4_I2C, 8), 100000, 100000000, { 0x4d } }, \
+		{ "bus0", G6_BUS(G4_I2C, 0), 100000, 104000000, { 0 } }, \
+		{ "bus7", G6_BUS(G4_I2C, 7), 100000, 102000000, { 0x50 } }, \
+		{ "bus8", G6_BUS(G4_I2C, 8), 400000, 100000000, { 0x4d } }, \
 		{ "bus15", G6_BUS(G4_I2C, 15), 100000, 100000000, { ROM, SENSOR, EXPANDER } } }
 #define C1030 { \
-		{ "bus0", G6_BUS(M4_I2C, 0), 100000, 100000000, { 0x50 } }, \
-		{ "bus1", G6_BUS(M4_I2C, 1), 100000, 100000000, { 0x4d } }, \
-		{ "bus7", G6_BUS(M4_I2C, 7), 100000, 100000000, { 0 } }, \
+		{ "bus0", G6_BUS(M4_I2C, 0), 100000, 104000000, { 0x50 } }, \
+		{ "bus1", G6_BUS(M4_I2C, 1), 400000, 100000000, { 0x4d } }, \
+		{ "bus7", G6_BUS(M4_I2C, 7), 100000, 102000000, { 0 } }, \
 		{ "bus13", G6_BUS(M4_I2C, 13), 100000, 100000000, { ROM, SENSOR, EXPANDER } } }
 	c2600 = { "bus15", G6_BUS(G4_I2C, 15), false, 0x10, C2600 },
 	c2600_new = { "bus15", G6_BUS(G4_I2C, 15), true, 0x14, C2600 },
@@ -334,6 +336,8 @@ static void four_buses(const struct chip *c)
 		hz = scl(c, timing, c->bus[i].apb);
 		qt_check(hz <= c->bus[i].hz && hz >= c->bus[i].hz / 100 * 88 && (timing >> 12 & 15) + 1 >= (timing >> 16 & 15),
 			 "%s: timing %06x is %u Hz, at most %u", c->bus[i].name, timing, hz, c->bus[i].hz);
+		if (c->packets)
+			qt_check((timing >> 20) + 1 == (timing >> 16 & 15), "and SCL is high for one period less at least");
 		/* Three bits for each on an AST2400. */
 		if (c == &c2400)
 			qt_check(!(timing & 0x88000), "and possible on this chip");

@@ -979,6 +979,8 @@ new_timing(udi_ubit32_t apb_hz, udi_ubit32_t bus_hz, udi_ubit32_t dividers)
 	if (n < 4)
 		n = 4;
 	l = n * 9 / 16;
+	if (l > 16)			/* the field has four bits */
+		l = 16;
 	h = n - l;
 	return (h - 2) << 20 | (h - 1) << 16 | (l - 1) << 12 | i;
 }
