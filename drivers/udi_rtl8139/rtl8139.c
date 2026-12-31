@@ -778,8 +778,7 @@ rx_polled(rdata_t *rd, udi_status_t st)
 	rd->rx_avail = (s_val(e, rd->val[5]) & CR_BUFE) ? 0 :
 		       (s_val(e, rd->val[6]) - rd->rx_cur) & (RX_RING - 1);
 	/* Not empty, but nothing new: the chip has lost count. */
-	if (rd->rx_avail == 0 && !(s_val(e, rd->val[5]) & CR_BUFE))
-		rd->rx_partial = TRUE;
+	rd->rx_partial = rd->rx_avail == 0 && !(s_val(e, rd->val[5]) & CR_BUFE);
 	udi_dma_mem_barrier(rd->dma[DMA_RX].dmah);
 	rx_next(rd);
 }
@@ -830,10 +829,17 @@ rx_kick(rdata_t *rd)
 	rx_poll(rd);
 }
 
+/* What a frame of size bytes with its FCS takes in the ring. */
+static udi_ubit32_t
+rx_entry(udi_ubit32_t size)
+{
+	return (size + RXH_SIZE + 3) & ~(udi_ubit32_t)3;
+}
+
 static void
 rx_advance(rdata_t *rd)
 {
-	udi_ubit32_t entry = (rd->rx_len + FCS + RXH_SIZE + 3) & ~(udi_ubit32_t)3;
+	udi_ubit32_t entry = rx_entry(rd->rx_len + FCS);
 
 	rd->rx_cur = (rd->rx_cur + entry) & (RX_RING - 1);
 	rd->rx_avail -= entry;
@@ -900,7 +906,7 @@ rx_next(rdata_t *rd)
 			rd->rx_restart = TRUE;
 			break;
 		}
-		if (size == RXH_UNFINISHED || size + RXH_SIZE > rd->rx_avail) {
+		if (size == RXH_UNFINISHED || rx_entry(size) > rd->rx_avail) {
 			rd->rx_partial = TRUE;	/* tick() limits the wait */
 			break;
 		}
@@ -1008,7 +1014,9 @@ tick(void *context, udi_ubit32_t missed)
 	} else
 		rd->tx_stall = 0;
 	rd->tx_cons_seen = rd->tx_cons;
-	if (rd->rx_partial && ++rd->rx_stall >= STALL_TICKS) {
+	if (!rd->rx_partial)
+		rd->rx_stall = 0;
+	else if (++rd->rx_stall >= STALL_TICKS) {
 		udi_debug_printf("udi_rtl8139: receiver stalled\n");
 		rd->rx_errors++;
 		rd->rx_restart = TRUE;
