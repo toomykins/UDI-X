@@ -2590,6 +2590,9 @@ em_nd_bind_req(udi_nic_bind_cb_t *cb, udi_index_t tx_idx, udi_index_t rx_idx)
 	udi_cb_t *gcb = UDI_GCB(cb);
 	em_rdata_t *rd = gcb->context;
 
+	/* nothing of an earlier client */
+	rd->promisc = rd->allmulti = rd->mc_overflow = FALSE;
+	udi_memset(rd->mta, 0, 4 * EM_MTA_MAX);
 	rd->nic_ctrl_ch = gcb->channel;
 	rd->rx_chan_index = rx_idx;
 	udi_channel_spawn(nic_bind_tx_ch, gcb, gcb->channel, tx_idx,
