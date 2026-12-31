@@ -1,0 +1,5 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    raspi0 raspi2b raspi3b
+package   udi_bcm2835_sdhost
+category  Storage
+history   QEMU Raspberry Pi SD card
