@@ -17,7 +17,8 @@ its tests, its limits and its files. **It was tested only in QEMU, on 64-bit and
 
 ## Tests
 
-    make check-kit              all of the following, in some minutes
+    make check-short-kit        the six stages, a missing function and interrupts, in seconds
+    make check-kit              all of the following but the last, in some minutes
     make check-kit-1            the example at stage 1, and so on up to check-kit-6
     make check-kit-traffic      all data of disks and network cards, at each level
     make check-kit-mistakes     one kernel for each mistake: the right message must come

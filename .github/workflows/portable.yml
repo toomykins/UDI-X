@@ -1,6 +1,7 @@
 name: UDI-X standalone
 # A push to main and a pull request run the short selection of tests/short.mk.
-# "Run workflow" on the Actions page runs every test, in four parts.
+# "Run workflow" on the Actions page runs the whole checks, in four parts.
+# CONTRIBUTING.md says what is in neither.
 on:
   push:
     branches: [main]
@@ -84,6 +85,10 @@ jobs:
             set -- "check$SUFFIX" PART="$SELECTION"
           fi
           make -C "$RUNNER_TEMP/$FOLDER" -j4 -O -k "$@"
+      # Seconds, so no job of its own. The rest of check-kit is not run here.
+      - name: Boot the kit's example kernel
+        if: ${{ !cancelled() && matrix.tests == 'qtest' && (matrix.part == 'short' || matrix.part == '1/4') }}
+        run: make -C "$RUNNER_TEMP/udi-x" check-short-kit
 
   drivers:
     runs-on: ubuntu-24.04

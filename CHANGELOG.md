@@ -91,7 +91,7 @@ tested on real hardware.
   not in the tree. [A match does not mean that a driver works](CONTRIBUTING.md#port-a-driver-without-a-qemu-model).
 - `make demo` names the full source where a document refers to a file that the
   archive leaves out. It and `make source` list all broken links at once.
-- `make check-short`, also with `-rv64`, `-arm64` or `-qtest`, runs a short
+- `make check-short`, also with `-rv64`, `-arm64`, `-qtest` or `-kit`, runs a short
   selection, and `PART=K/N` one part of a whole check. GitHub now runs the
   short selection for each change and [everything](CONTRIBUTING.md#what-github-runs)
   only when started by hand. The new workflow has not run on GitHub yet.

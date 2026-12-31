@@ -3,9 +3,9 @@
 #
 # The short selection, which GitHub runs for each push to main and each pull
 # request. This file alone decides what is in it: the general boots, about one
-# driver of each class, some boots with a fault that must be noticed, and a few
-# qtest tests from different processor families. It is no replacement for
-# make check, check-rv64, check-arm64 and check-qtest.
+# driver of each class, some boots with a fault that must be noticed, a few
+# qtest tests from different processor families, and the kit's stages. It is no
+# replacement for make check, check-rv64, check-arm64, check-qtest and check-kit.
 #
 # Aim at five minutes for each target on four processors, with the build.
 # A name that is not in the tree stops make.
@@ -56,4 +56,14 @@ $(if $(missing),$(error tests/short.mk: no test tests/qtest/$(firstword $(missin
 .PHONY: check-short-qtest
 check-short-qtest:
 	python3 -B host/qtest/run.py $(short_qtest)
+endif
+
+# The kit: its example at each stage, a function that is missing, and interrupts.
+# 64 bits only, as a 32-bit kernel needs gcc-multilib. It takes some ten seconds.
+short_kit := 1 2 3 4 5 6 no_clock traffic_virtio_e1000_irq
+
+ifneq ($(wildcard host/kit/test/run.py),)
+.PHONY: check-short-kit
+check-short-kit:
+	python3 -B host/kit/test/run.py --bits 64 $(short_kit)
 endif

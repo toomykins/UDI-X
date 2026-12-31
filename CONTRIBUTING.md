@@ -36,6 +36,7 @@ The `check-pc` and `check-ata` targets run on x86-64 only.
 | USB device model | `make usb-models` and `make usb-models CC=clang` |
 | AC100 component or USB mouse parser | `make components` |
 | Linux host or NIC model | `make mock` |
+| [Kit for other kernels](host/kit/README.md) | `make check-kit`, with `gcc-multilib` and `clang` |
 | Source packaging | `make source demo`, then build from both extracted archives in fresh directories |
 
 Include the commands and results in the pull request. List any skipped
@@ -45,10 +46,10 @@ checks and why. Include the first failing log section for a regression.
 
 [The workflow](.github/workflows/portable.yml) runs a short selection for each
 pull request and each push to `main`: `make check-short`,
-`make check-short-rv64`, `make check-short-arm64` and `make check-short-qtest`.
-It also compiles every driver for x86-64, i686 and AArch64 and runs
-`make components usb-models`. A green result does not mean that all tests have
-passed, so run the checks of the table yourself.
+`make check-short-rv64`, `make check-short-arm64`, `make check-short-qtest` and
+`make check-short-kit`. It also compiles every driver for x86-64, i686 and
+AArch64 and runs `make components usb-models`. A green result does not mean that
+all tests have passed, so run the checks of the table yourself.
 
 [tests/short.mk](tests/short.mk) alone decides what is in the selection. A new
 test does not have to be in it. If you add one, keep the target at about five
@@ -57,8 +58,9 @@ the tree.
 
 A maintainer starts the full set by hand with *Run workflow* on the Actions
 page: `make check`, `make check-rv64`, `make check-arm64` and
-`make check-qtest`, each in four parts, and `make mock`. `make check-qtest-faults`
-is not in it. A part also runs on your machine: `make check PART=2/4` takes
+`make check-qtest`, each in four parts, and `make mock`. `make check-qtest-faults`,
+`make check-microkit` and all of `make check-kit` but its short selection are not
+in it. A part also runs on your machine: `make check PART=2/4` takes
 every fourth boot from the second on. Parts 1/4 to 4/4 are together the whole
 check.
 
