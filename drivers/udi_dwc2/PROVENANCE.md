@@ -34,9 +34,32 @@
   added: RCLR, ENCH, HALT), bind/unbind, and the udi_usbhc provider side.
 - **No Linux code** was used.
 
-QEMU's `hw/usb/hcd-dwc2.c` (GPL-2) was **read, not copied**, for two
-purposes only: to learn what the test oracle emulates (no split
-transactions, one root port, 8 channels, buffer DMA only), and to
-diagnose one test failure. QEMU 8.2 does not lower its IRQ when
-GAHBCFG.GlblIntrEn is cleared, so the ISR masks through GINTMSK instead,
-which is correct on real cores too.
+QEMU's `hw/usb/hcd-dwc2.c` (GPL-2) was **read, not copied**, to learn
+what the model emulates (no split transactions, one root port, 8 channels,
+buffer DMA only) and to diagnose test failures. The driver does two things
+for the model of QEMU 8.2.2. Both are correct on real cores too:
+
+- The model does not lower its interrupt when GAHBCFG.GlblIntrEn is cleared,
+  so the interrupt preprocessing masks through GINTMSK instead.
+- The model reports the halt of a channel (HCCHAR.ChDis) but goes on with the
+  transfer and its DMA. The driver therefore leaves an empty interrupt
+  transfer in each channel that it halted early (`park`).
+
+## Tests
+
+[`tests/qtest/dwc2`](../../tests/qtest/dwc2/README.md) runs the driver against
+QEMU 8.2.2 (`raspi0`, `raspi1ap`, `raspi2b` with `qemu-system-arm`, `raspi3ap`,
+`raspi3b` with `qemu-system-aarch64`) without a guest CPU: high- and full-speed
+bulk, control and interrupt transfers, a hub, hot-plug, injected transfer
+errors, timeouts, polled operation, refused controllers, a controller that
+disappears, and unbind.
+
+Not tested here:
+
+- split transactions (a low- or full-speed device behind a high-speed hub)
+  and low speed, which QEMU does not have;
+- the RK3328 and any other real hardware.
+
+A transfer that a disk holds back inside QEMU for longer than the class
+driver's timeout (20 s) still completes in the model after the driver gave it up.
+QEMU then stops with an assertion, if the channel is in use again.

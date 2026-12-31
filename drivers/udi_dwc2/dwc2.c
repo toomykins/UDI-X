@@ -415,8 +415,10 @@ typedef struct dw_rdata {
 	udi_cb_t	*bind_gcb;	/* the bus bind cb, kept */
 	udi_dma_constraints_t constraints;
 	udi_buf_path_t	buf_path;
+	udi_boolean_t	have_path;
 	udi_pio_handle_t mmio, isr;
 	udi_channel_t	intr_channel;
+	udi_boolean_t	intr_spawned;
 	udi_channel_t	hc_ch;
 	dw_eng_t	eng;
 	udi_cb_t	*tick_gcb;
@@ -439,8 +441,8 @@ typedef struct dw_rdata {
 	udi_ubit32_t	now_ms, last_scan;
 	udi_ubit32_t	pchange;	/* latched port changes (PS_*) */
 	udi_ubit32_t	hprt_clear;	/* W1C bits to clear in HPRT0 */
-	udi_ubit16_t	gints_clear_lo;
 	udi_ubit32_t	gints_clear;
+	udi_ubit32_t	to_park;	/* channels halted early */
 	/* root port requests */
 	udi_usbhc_port_cb_t *portq[DW_NPORTQ];
 	udi_ubit8_t	pq_head, pq_n;
@@ -553,6 +555,9 @@ eng_trans_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st,
 			eng_wait(e, 1);
 			return;
 		}
+		pc = e->mem[0];			/* past the poll's entry */
+		udi_debug_printf("dwc2: register 0x%x never became ready\n",
+				 (unsigned)e->mem[pc / 4 - 3]);
 		st = UDI_STAT_TIMEOUT;
 	} else if (st == UDI_OK && result != VM_DONE) {
 		udi_debug_printf("dwc2: register script failed (%d) at entry "
@@ -967,6 +972,21 @@ chan_prep_synced(udi_cb_t *gcb)
 	svc_kick(rd);
 }
 
+/*
+ * Leave nothing to do in a channel halted before its transfer was done.
+ * That means nothing to a real core.  QEMU 8.2 only reports the halt, goes
+ * on with the transfer and its DMA from what the registers hold, and stops
+ * with an assertion if the device goes away meanwhile.  An empty interrupt
+ * transfer ends at its next attempt, whatever the device answers.
+ */
+static void
+park(dw_eng_t *e, udi_ubit8_t ci)
+{
+	W32(e, HCTSIZ(ci), 0);
+	RMW(e, HCCHAR(ci), ~(udi_ubit32_t)(HCCHAR_CHENA | HCCHAR_CHDIS |
+	    HCCHAR_EPTYPE_MASK), 3UL << HCCHAR_EPTYPE_SHIFT);
+}
+
 /* the C job's part for a channel to start */
 static void
 chan_write(dw_rdata_t *rd, udi_ubit8_t ci)
@@ -1093,6 +1113,8 @@ chan_halted(dw_rdata_t *rd, udi_ubit8_t ci, udi_ubit32_t hcint,
 	DPRINTF(("dwc2: ch%d halted hcint 0x%x tsiz 0x%x -> %d/%d bytes %d\n",
 		 (int)ci, (unsigned)hcint, (unsigned)hctsiz, (int)c->outcome,
 		 (int)c->res, (int)bytes));
+	if (c->state == CH_HALTING)
+		rd->to_park |= 1UL << ci;
 	c->state = CH_POST;
 	if (c->in && bytes > 0 && rd->xf[c->xi].phase == X_DATA)
 		udi_dma_sync(chan_post_synced, c->gcb, c->dmah, 0, bytes,
@@ -1296,6 +1318,8 @@ svc_start_c(dw_rdata_t *rd)
 	for (ci = 0; ci < rd->nch; ci++) {
 		dw_chan_t *c = &rd->ch[ci];
 
+		if (rd->to_park & (1UL << ci))
+			park(e, ci);
 		if (c->state == CH_PROGRAM && !c->kill)
 			chan_write(rd, ci);
 		else if (c->state == CH_RUN && c->halt_wanted) {
@@ -1305,6 +1329,7 @@ svc_start_c(dw_rdata_t *rd)
 			c->halt_wanted = FALSE;
 		}
 	}
+	rd->to_park = 0;
 	if (rd->have_intr)
 		W32(e, GINTMSK, DW_GINTMSK);
 	eng_run(e, rd->mmio, 0, svc_done);
@@ -1565,6 +1590,8 @@ init_start(dw_rdata_t *rd)
 	u |= GUSBCFG_FORCEHOSTMODE;
 	W32(e, GUSBCFG, u);
 	WAIT(e, DW_HOSTMODE_MS);
+	/* without host mode end here, with the interrupt still off */
+	POLL(e, GINTSTS, GINTSTS_CURMODE_HOST, GINTSTS_CURMODE_HOST);
 	W32(e, PCGCTL, 0);
 	/* host init (dwc2_core_host_init) */
 	hcfg = rd->hs_phy ? HCFG_FSLSPCLKSEL_30_60_MHZ : HCFG_FSLSPCLKSEL_48_MHZ;
@@ -1598,8 +1625,7 @@ init_start(dw_rdata_t *rd)
 	RMW(e, HPRT0, ~(udi_ubit32_t)DW_HPRT_W1C, HPRT0_PWR);
 	W32(e, GAHBCFG, DW_AHBCFG |
 	    (rd->have_intr ? GAHBCFG_GLBL_INTR_EN : 0));
-	rd->e_r[0] = R32(e, GINTSTS);
-	rd->e_r[1] = R32(e, HPRT0);
+	rd->e_r[0] = R32(e, HPRT0);
 	eng_run(e, rd->mmio, DW_RESET_MS, init_done);
 }
 
@@ -1644,6 +1670,9 @@ stop_start(dw_rdata_t *rd)
 	W32(e, GINTMSK, 0);
 	for (ci = 0; ci < rd->nch; ci++)
 		HALT(e, HCCHAR(ci));
+	WAIT(e, 2);
+	for (ci = 0; ci < rd->nch; ci++)
+		park(e, ci);
 	WAIT(e, 2);
 	RMW(e, HPRT0, ~(udi_ubit32_t)(DW_HPRT_W1C | HPRT0_PWR), 0);
 	W32(e, GINTSTS, 0xFFFFFFFFUL);
@@ -1695,22 +1724,15 @@ static void
 init_done(dw_rdata_t *rd, udi_status_t st)
 {
 	dw_eng_t *e = &rd->eng;
-	udi_ubit32_t gs;
 
 	rd->job = J_NONE;
-	gs = s_val(e, rd->e_r[0]);
-	if (st == UDI_OK && !(gs & GINTSTS_CURMODE_HOST)) {
-		udi_debug_printf("dwc2: not in host mode after reset "
-				 "(GINTSTS 0x%08x)\n", (unsigned)gs);
-		st = UDI_STAT_HW_PROBLEM;
-	}
 	if (st != UDI_OK) {
 		udi_debug_printf("dwc2: bring-up failed (%d)\n", (int)st);
 		rd->dead = TRUE;
 	} else {
 		rd->hc_running = TRUE;
 		rd->dead = FALSE;
-		port_latch(rd, s_val(e, rd->e_r[1]));
+		port_latch(rd, s_val(e, rd->e_r[0]));
 		/* a device already there counts as a connect change */
 		if (rd->hprt & HPRT0_CONNSTS)
 			rd->pchange |= UDI_USBHC_PS_CONNECT;
@@ -2197,7 +2219,8 @@ dw_enumerate_req(udi_enumerate_cb_t *cb, udi_ubit8_t level)
 /*
  * UNBIND from the bridge: the tick off, the controller stopped (no DMA
  * into our pages any more), the interrupt detached, the bus unbound,
- * then everything we allocated freed.
+ * then everything we allocated freed.  The management agent also sends
+ * it after a failed bind: then only what is there goes.
  */
 static void
 td_detach_cb(udi_cb_t *gcb, udi_cb_t *new_cb)
@@ -2220,6 +2243,54 @@ dw_intr_detach_ack(udi_intr_detach_cb_t *cb)
 }
 
 static void
+td_free(dw_rdata_t *rd)
+{
+	unsigned i;
+
+	for (i = 0; i < DW_MAXCH; i++) {
+		if (rd->ch[i].va != NULL)
+			udi_dma_free(rd->ch[i].dmah);
+		rd->ch[i].va = NULL;
+		if (rd->ch[i].gcb != NULL)
+			udi_cb_free(rd->ch[i].gcb);
+		rd->ch[i].gcb = NULL;
+	}
+	if (rd->ev_cb != NULL)
+		udi_cb_free(UDI_GCB(rd->ev_cb));
+	rd->ev_cb = NULL;
+	/* the environment closes only bind channels by itself */
+	if (rd->intr_spawned)
+		udi_channel_close(rd->intr_channel);
+	rd->intr_spawned = FALSE;
+	if (rd->have_path)
+		udi_buf_path_free(rd->buf_path);
+	rd->have_path = FALSE;
+	/* rd->isr is null once the environment has it */
+	udi_pio_unmap(rd->mmio);
+	udi_pio_unmap(rd->isr);
+	rd->mmio = rd->isr = UDI_NULL_PIO_HANDLE;
+	if (rd->eng.mem != NULL)
+		udi_mem_free(rd->eng.mem);
+	rd->eng.mem = NULL;
+	if (rd->eng.gcb != NULL)
+		udi_cb_free(rd->eng.gcb);
+	if (rd->tick_gcb != NULL)
+		udi_cb_free(rd->tick_gcb);
+	rd->eng.gcb = rd->tick_gcb = NULL;
+	if (rd->bind_gcb != NULL) {
+		udi_dma_constraints_free(rd->constraints);
+		udi_cb_free(rd->bind_gcb);
+	}
+	rd->bind_gcb = NULL;
+	if (rd->ep != NULL)
+		udi_mem_free(rd->ep);
+	if (rd->xf != NULL)
+		udi_mem_free(rd->xf);
+	rd->ep = NULL;
+	rd->xf = NULL;
+}
+
+static void
 td_step(dw_rdata_t *rd)
 {
 	udi_mgmt_cb_t *m;
@@ -2236,9 +2307,14 @@ td_step(dw_rdata_t *rd)
 		for (i = 0; i < DW_NXFER; i++)
 			if (rd->xf[i].cb != NULL)
 				return;
-		if (rd->n_intr_event_cb > 0) {
+		if (rd->bind_gcb == NULL) {	/* no bus */
+			rd->td = TD_FREE;
+			td_step(rd);
+			return;
+		}
+		if (rd->have_intr) {
 			rd->td = TD_DETACH;
-			udi_cb_alloc(td_detach_cb, rd->tick_gcb, DW_CB_DETACH,
+			udi_cb_alloc(td_detach_cb, rd->bind_gcb, DW_CB_DETACH,
 				     rd->bind_gcb->channel);
 			return;
 		}
@@ -2248,30 +2324,7 @@ td_step(dw_rdata_t *rd)
 		udi_bus_unbind_req(UDI_MCB(rd->bind_gcb, udi_bus_bind_cb_t));
 		return;
 	case TD_FREE:
-		for (i = 0; i < rd->nch; i++) {
-			if (rd->ch[i].va != NULL)
-				udi_dma_free(rd->ch[i].dmah);
-			rd->ch[i].va = NULL;
-			if (rd->ch[i].gcb != NULL)
-				udi_cb_free(rd->ch[i].gcb);
-			rd->ch[i].gcb = NULL;
-		}
-		if (rd->ev_cb != NULL)
-			udi_cb_free(UDI_GCB(rd->ev_cb));
-		rd->ev_cb = NULL;
-		udi_buf_path_free(rd->buf_path);
-		udi_pio_unmap(rd->mmio);
-		/* rd->isr went to the environment with the attach request */
-		rd->mmio = rd->isr = UDI_NULL_PIO_HANDLE;
-		udi_dma_constraints_free(rd->constraints);
-		udi_mem_free(rd->eng.mem);
-		rd->eng.mem = NULL;
-		udi_cb_free(rd->eng.gcb);
-		udi_cb_free(rd->tick_gcb);
-		udi_mem_free(rd->ep);
-		udi_mem_free(rd->xf);
-		rd->ep = NULL;
-		rd->xf = NULL;
+		td_free(rd);
 		m = rd->dmgmt_cb;
 		rd->dmgmt_cb = NULL;
 		rd->td = TD_NONE;
@@ -2295,11 +2348,12 @@ dw_devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t mgmt_op, udi_ubit8_t parent_id)
 		return;
 	}
 	if (mgmt_op != UDI_DMGMT_UNBIND || rd->dmgmt_cb != NULL ||
-	    !rd->attached) {
+	    rd->ep == NULL) {
 		udi_devmgmt_ack(cb, 0, UDI_OK);
 		return;
 	}
-	udi_timer_cancel(rd->tick_gcb);
+	if (rd->attached)
+		udi_timer_cancel(rd->tick_gcb);
 	rd->attached = FALSE;
 	rd->dmgmt_cb = cb;
 	while (rd->pq_n > 0) {
@@ -2386,6 +2440,7 @@ dw_bus_channel_event_ind(udi_channel_event_cb_t *cb)
 	switch (cb->event) {
 	case UDI_CHANNEL_BOUND:
 		rd->active_cb = UDI_GCB(cb);
+		rd->mmio = rd->isr = UDI_NULL_PIO_HANDLE;
 		for (i = 0; i < DW_MAXCH; i++) {
 			rd->ch[i].state = CH_FREE;
 			rd->ch[i].ep = rd->ch[i].xi = DW_NONE;
@@ -2406,6 +2461,7 @@ dw_bus_bind_ack(udi_bus_bind_cb_t *cb, udi_dma_constraints_t constraints,
 
 	(void)endianness;
 	if (st != UDI_OK) {
+		udi_cb_free(UDI_GCB(cb));
 		bind_fail(rd, st);
 		return;
 	}
@@ -2436,6 +2492,7 @@ bind_path_got(udi_cb_t *gcb, udi_buf_path_t path)
 	dw_rdata_t *rd = gcb->context;
 
 	rd->buf_path = path;
+	rd->have_path = TRUE;
 	udi_mem_alloc(bind_mem_got, gcb, VM_MEMSIZE, UDI_MEM_MOVABLE);
 }
 
@@ -2593,6 +2650,7 @@ bind_intr_channel(udi_cb_t *gcb, udi_channel_t ch)
 	dw_rdata_t *rd = gcb->context;
 
 	rd->intr_channel = ch;
+	rd->intr_spawned = TRUE;
 	udi_cb_alloc(bind_intr_attach, gcb, DW_CB_INTR, gcb->channel);
 }
 
@@ -2622,6 +2680,7 @@ dw_intr_attach_ack(udi_intr_attach_cb_t *cb, udi_status_t st)
 		return;
 	}
 	rd->have_intr = TRUE;
+	rd->isr = UDI_NULL_PIO_HANDLE;	/* the environment's now */
 	rd->n_intr_event_cb = 0;
 	udi_cb_alloc(bind_event_cb, rd->bind_gcb, DW_CB_INTR_EVENT,
 		     rd->intr_channel);
@@ -2662,16 +2721,15 @@ bind_attach(dw_rdata_t *rd)
 	udi_time_t t;
 
 	if (!rd->hc_running) {
-		/* keep the region (it can be unbound) but report the failure */
-		udi_debug_printf("dwc2: controller did not come up\n");
+		bind_fail(rd, UDI_STAT_HW_PROBLEM);	/* UNBIND comes next */
+		return;
 	}
 	rd->attached = TRUE;
 	t.seconds = 0;
 	t.nanoseconds = DW_TICK_MS * 1000000UL;
 	udi_timer_start_repeating(dw_tick, rd->tick_gcb, t);
 	udi_channel_event_complete(UDI_MCB(rd->active_cb,
-				   udi_channel_event_cb_t),
-				   rd->hc_running ? UDI_OK : UDI_STAT_HW_PROBLEM);
+				   udi_channel_event_cb_t), UDI_OK);
 }
 
 static void
