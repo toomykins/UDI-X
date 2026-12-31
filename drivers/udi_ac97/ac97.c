@@ -1053,6 +1053,8 @@ op_run(rdata_t *rd)
 				continue;
 			}
 			if (rd->op_step == 0) {
+				if (st->copying)	/* it failed just now */
+					return;
 				rd->op_step = 1;
 				ring_start(rd, st);
 				return;
