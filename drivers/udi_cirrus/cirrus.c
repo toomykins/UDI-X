@@ -301,8 +301,9 @@ timing_ok(const udi_x_display_mode_t *m)
 	return udi_x_mode_sane(m) && m->hdisplay % 8 == 0 && m->hskew == 0 &&
 	       !(m->flags & (UDI_X_DISPLAY_MODE_INTERLACE | UDI_X_DISPLAY_MODE_DBLSCAN)) &&
 	       m->htotal / 8 >= 5 && m->htotal / 8 - 5 <= 0xFF &&
+	       m->hsync_start / 8 <= 0xFF && m->hsync_end / 8 > m->hsync_start / 8 &&
 	       m->hsync_end / 8 - m->hsync_start / 8 < 32 &&
-	       m->vtotal >= 2 && m->vtotal <= MAX_VTOTAL &&
+	       m->vtotal >= 2 && m->vtotal <= MAX_VTOTAL && m->vsync_start <= 1023 &&
 	       m->vsync_end - m->vsync_start < 16;
 }
 
@@ -646,7 +647,8 @@ modeset(rdata_t *rd, udi_x_display_modeset_cb_t *cb)
 	} else {
 		if (bytes == 0 || !timing_ok(&cb->mode) ||
 		    cb->width != cb->mode.hdisplay || cb->height != cb->mode.vdisplay ||
-		    cb->width > rd->max_w || cb->width * bytes > MAX_PITCH)
+		    cb->width > rd->max_w || cb->height > rd->max_h ||
+		    cb->width * bytes > MAX_PITCH)
 			return UDI_STAT_NOT_SUPPORTED;
 		s->mode = cb->mode;
 		s->format = cb->format;

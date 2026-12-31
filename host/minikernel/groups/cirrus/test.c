@@ -504,7 +504,7 @@ bad_modes(void)
 		if ((st = set_mode(&m, bad[i].format, bad[i].offset, bad[i].pitch)) != bad[i].st)
 			return mk_fail("bad mode %u: status %x, not %x", i, st, bad[i].st);
 	/* timings that the registers cannot hold */
-	for (i = 0; i < 8; i++) {
+	for (i = 0; i < 12; i++) {
 		m = *find(640, 480);
 		switch (i) {
 		case 0: m.hdisplay = 0; break;
@@ -514,6 +514,11 @@ bad_modes(void)
 		case 4: m.htotal = 2088; break;
 		case 5: m.flags |= UDI_X_DISPLAY_MODE_INTERLACE; break;
 		case 6: m.vdisplay = 491; break;		/* after the sync start */
+		case 7: m.vsync_start = 1024; m.vsync_end = m.vtotal = 1025; break;
+		case 8: m.hsync_start = 2056; m.hsync_end = 2072; m.htotal = 2080; break;
+		case 9: m.hsync_end = m.hsync_start + 4; break;	/* inside a character */
+		case 10: m.vdisplay = 901; m.vsync_start = 910; m.vsync_end = 912;
+			 m.vtotal = 940; break;			/* more than max_height */
 		default: m.hdisplay = 1448; m.hsync_start = 1456; m.hsync_end = 1552;
 			 m.htotal = 1600; break;
 		}
