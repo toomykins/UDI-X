@@ -693,6 +693,7 @@ prepare(rdata_t *rd, stream_t *st)
 		st->has[i] = FALSE;
 	silence(rd, 0, st->periods);
 	load(rd, st);
+	/* cannot fail: got_ring() has tried it with the whole ring */
 	(void)isadma_setup(rd->sio_gcb->scratch, rd->res[st->wide ? 2 : 1], rd->bus, size,
 			   ISADMA_SINGLE | ISADMA_AUTO | ISADMA_TO_DEVICE);
 	sio_dma(rd, SIO_PROGRAM, ISADMA_PROGRAM);
@@ -1174,6 +1175,7 @@ got_ring(udi_cb_t *gcb, udi_dma_handle_t h, void *mem, udi_size_t gap,
 	 udi_boolean_t single, udi_scgth_t *sg, udi_boolean_t must_swap)
 {
 	rdata_t *rd = gcb->context;
+	udi_ubit32_t bus;
 
 	(void)gap;
 	(void)single;
@@ -1188,7 +1190,14 @@ got_ring(udi_cb_t *gcb, udi_dma_handle_t h, void *mem, udi_size_t gap,
 		bind_fail(rd, "DMA memory in pieces", UDI_STAT_RESOURCE_UNAVAIL);
 		return;
 	}
-	rd->bus = sg->scgth_elements.el32p[0].block_busaddr;
+	bus = sg->scgth_elements.el32p[0].block_busaddr;
+	/* The controller would wrap around in a wrong place, or read from a wrong
+	 * one. The 16-bit channel is the pickier one. */
+	if (!isadma_setup(rd->sio_gcb->scratch, rd->res[2], bus, RING_SIZE, 0)) {
+		bind_fail(rd, "DMA memory out of reach", UDI_STAT_RESOURCE_UNAVAIL);
+		return;
+	}
+	rd->bus = bus;
 	bind_next(rd);
 }
 
