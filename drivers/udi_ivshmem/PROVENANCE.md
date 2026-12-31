@@ -51,7 +51,7 @@ Ringing others works in any case.
 
 * One request runs and eight wait. The next one gets `UDI_STAT_BUSY`.
 * Words inside a request are copied with 32-bit accesses, the odd bytes at
-  its ends one at a time. After each 64 KiB the driver pauses for a timer
+  its ends one at a time. After each 56 KiB the driver pauses for a timer
   tick, so that a long copy does not keep the processor.
 * Unbind returns all requests with `UDI_STAT_TERMINATED` and switches MSI-X
   off before it frees the page. A write that has begun stays half done.

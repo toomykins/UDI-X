@@ -77,8 +77,9 @@
 #define M_RUNS		10		/* in: three runs of a copy, see run_t */
 #define M_CONFIG	20		/* out: configuration space */
 #define M_DATA		(M_CONFIG + CFG_SIZE / 4)
-#define DATA_SIZE	4096
+#define DATA_SIZE	3584
 #define MEM_SIZE	(M_DATA * 4 + DATA_SIZE)
+typedef char mem_fits[MEM_SIZE <= UDI_MIN_ALLOC_LIMIT ? 1 : -1];
 
 #define B1	UDI_PIO_1BYTE
 #define B2	UDI_PIO_2BYTE
@@ -152,9 +153,9 @@ static udi_pio_trans_t reg_list[] = {
 	END
 };
 
-/* the MSI-X table */
+/* M_COUNT words to offset M_ARG of the MSI-X table */
 static udi_pio_trans_t table_list[] = {
-	IMM(R0, 0), IMM(R1, M_DATA * 4), GETW(R2, M_COUNT),
+	GETW(R0, M_ARG), IMM(R1, M_DATA * 4), GETW(R2, M_COUNT),
 	REP_OUT(B4, 1, 1),
 	END
 };
@@ -216,6 +217,7 @@ typedef struct {
 	udi_ubit16_t	msix;		/* the capability's offset, or 0 */
 	udi_ubit16_t	control;	/* its message control */
 	udi_boolean_t	msix_on;
+	udi_ubit16_t	n_set;		/* table entries written */
 	udi_ubit16_t	n_vec;		/* vectors in the table, up to 256 */
 	udi_ubit16_t	n_heard;	/* that have delivered a message */
 	udi_ubit8_t	heard[IVSHMEM_VECTORS];
@@ -877,6 +879,27 @@ sized(rdata_t *rd)
 		    reg_list, NELEM(reg_list), PIO_ATTR, 0, 0);
 }
 
+/* The next part of the MSI-X table. */
+static void
+write_table(rdata_t *rd)
+{
+	udi_ubit32_t *w = &rd->mem[M_DATA];
+	udi_ubit16_t v = rd->n_set, end = rd->n_vec;
+
+	if (end - v > DATA_SIZE / MSIX_ENTRY)
+		end = (udi_ubit16_t)(v + DATA_SIZE / MSIX_ENTRY);
+	rd->mem[M_ARG] = (udi_ubit32_t)v * MSIX_ENTRY;
+	rd->mem[M_COUNT] = (udi_ubit32_t)(end - v) * (MSIX_ENTRY / 4);
+	rd->n_set = end;
+	for (; v < end; v++) {
+		*w++ = rd->page_bus + v * 4U;
+		*w++ = 0;
+		*w++ = MESSAGE;
+		*w++ = 0;		/* not masked */
+	}
+	io(rd, IO_TABLE, rd->table, 0);
+}
+
 static void
 after_probe(rdata_t *rd, int was)
 {
@@ -911,16 +934,13 @@ after_probe(rdata_t *rd, int was)
 			bind_fail(rd, "MSI-X stays off", UDI_STAT_HW_PROBLEM);
 			return;
 		}
-		for (v = 0; v < rd->n_vec; v++) {
-			*w++ = rd->page_bus + v * 4U;
-			*w++ = 0;
-			*w++ = MESSAGE;
-			*w++ = 0;		/* not masked */
-		}
-		rd->mem[M_COUNT] = rd->n_vec * (MSIX_ENTRY / 4U);
-		io(rd, IO_TABLE, rd->table, 0);
+		write_table(rd);
 		return;
 	case IO_TABLE:
+		if (rd->n_set < rd->n_vec) {
+			write_table(rd);
+			return;
+		}
 		set_control(rd, IO_UNMASK, CTRL_ENABLE);
 		return;
 	case IO_UNMASK:
