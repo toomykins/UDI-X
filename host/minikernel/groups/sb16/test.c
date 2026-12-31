@@ -639,9 +639,10 @@ laps(void)
 }
 
 /* Break a running stream in one of two ways. The driver has to stop it and
- * report it, and the stream has to start again. */
+ * report it, and the stream has to start again. The host compares what is
+ * played then, so the card must have got its commands right. */
 static int
-broken(const char *what, unsigned fmt, void (*fault)(void))
+broken(const char *what, unsigned fmt, unsigned seed, void (*fault)(void))
 {
 	struct mk_audio_stream st = format(44100, fmt, 2);
 	unsigned channel = fmt == S16 ? wide : narrow, i, n = 0, faults = mk_audio_faults();
@@ -663,15 +664,17 @@ broken(const char *what, unsigned fmt, void (*fault)(void))
 	if (n == 0 || mk_audio_faults() != faults + 1 || dma_open(channel))
 		return mk_fail("sb16 %s: %u buffers failed, %u events", what, n,
 			       mk_audio_faults() - faults);
-	for (i = 0; i < 4; i++)
+	for (i = 0; i < 8; i++) {
+		fill(pcm[i], &st, seed, i * PERIOD, PERIOD, 4 * PERIOD + 1);
 		if (!queue(&st, i, i, 0))
 			return 0;
+	}
 	if (!stream_op(MK_AUDIO_START, &st) || !stream_op(MK_AUDIO_DRAIN, &st))
 		return 0;
 	for (i = 0; mk_audio_returned(&a); i++)
 		if (!good(&a, i, PERIOD, (i + 1UL) * PERIOD))
 			return 0;
-	return (i == 4 || mk_fail("sb16 %s: %u of 4 buffers after it", what, i)) &&
+	return (i == 8 || mk_fail("sb16 %s: %u of 8 buffers after it", what, i)) &&
 	       stream_op(MK_AUDIO_CLOSE, &st) &&
 	       mk_pass("sb16 %s is reported, and the stream starts again", what);
 }
@@ -683,10 +686,12 @@ reset_dsp(void)
 	mk_outb((mk_u16)(port + 6), 0);
 }
 
-/* a count beyond the ring */
+/* A count beyond the ring, and a DSP that waits for the rest of a command. It
+ * would take the next two bytes for a sample rate. */
 static void
 reload_dma(void)
 {
+	mk_outb((mk_u16)(port + 0xC), 0x41);
 	mk_outb(0xD8, 0);
 	mk_outb((mk_u16)(0xC2 + 4 * (wide - 4)), 0xFF);
 	mk_outb((mk_u16)(0xC2 + 4 * (wide - 4)), 0x7F);
@@ -726,22 +731,36 @@ unbind(void)
 	return mk_pass("sb16 unbound while it played, %u buffers terminated", n);
 }
 
+static int
+no_leak(unsigned long heap)
+{
+	unsigned long now = mk_udi_heap_used();
+
+	return now == heap ? mk_pass("sb16 streams leave no memory behind") :
+	       mk_fail("sb16: heap %lu before the streams, %lu after", heap, now);
+}
+
 /* ---- the boots ---------------------------------------------------------- */
 
 static int
 everything(void)
 {
+	unsigned long heap;
 	unsigned i;
 
-	if (!function() || !registers() || !refusals() ||
+	if (!function())
+		return 0;
+	heap = mk_udi_heap_used();
+	if (!registers() || !refusals() ||
 	    !abort_check(MK_AUDIO_FLUSH) || !abort_check(MK_AUDIO_CLOSE))
 		return 0;
 	for (i = 0; i < sizeof plain / sizeof plain[0]; i++)
 		if (!play(&plain[i], 1))
 			return 0;
 	return underrun() && play(&odd8, 1) && no_interrupt() &&
-	       stop_start() && lost_interrupt() && laps() && broken("DSP reset by others", U8, reset_dsp) &&
-	       broken("bad DMA count", S16, reload_dma) && unbind();
+	       stop_start() && lost_interrupt() && laps() &&
+	       broken("DSP reset by others", U8, 11, reset_dsp) &&
+	       broken("bad DMA count", S16, 12, reload_dma) && no_leak(heap) && unbind();
 }
 
 /* There is an older card, or none. */

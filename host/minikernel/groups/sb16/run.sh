@@ -51,7 +51,7 @@ verify() {
       count "^udi_sb16: no interrupts, polling\$" 1 "report of the missing interrupts"
       count "^udi_sb16: the DMA channel stands still\$" 1 "report of the reset DSP"
       count "^udi_sb16: bad DMA count, " 1 "report of the bad count"
-      result 24
+      result 25
       wave plain || fail "the WAV file is not what the guest played"
       # The comparison must notice one wrong sample, and one frame too few.
       for fault in sample frame; do

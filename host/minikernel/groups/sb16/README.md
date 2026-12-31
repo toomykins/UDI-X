@@ -29,8 +29,10 @@ time, which DMA channel is open, and the mixer's registers. It also covers
 * an interrupt whose edge is taken from the 8259. The card would never send
   another one, so the driver's timer has to acknowledge it
 * the position after UDI has been late 16 times by 0.7 to 1.45 rings
-* a DSP reset and a changed DMA count behind the driver's back. Both streams
-  are stopped, reported and started again
+* a DSP reset, and a changed DMA count with an unfinished DSP command, behind
+  the driver's back. Both streams are stopped, reported and started again with
+  noise, which the host compares
+* the heap, which is as large after all streams as before
 * unbind while a stream runs and a drain waits. All buffers come back and the
   DMA channel is closed
 

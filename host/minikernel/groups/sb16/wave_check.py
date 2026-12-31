@@ -153,7 +153,9 @@ def plain(w):
     for name, seed, count, source, channels in (
             ("5 periods of 777 bytes", 6, 20001, noise8, 1),
             ("without interrupts", 7, 20001, noise, 2),
-            ("with interrupts again", 8, 20001, noise8, 2)):
+            ("with interrupts again", 8, 20001, noise8, 2),
+            ("after a DSP reset", 11, 4 * PERIOD + 1, noise8, 2),
+            ("after a bad DMA count", 12, 4 * PERIOD + 1, noise, 2)):
         w.silence()
         w.exact(name, count, source, seed, channels=channels)
 
