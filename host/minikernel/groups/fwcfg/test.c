@@ -390,25 +390,26 @@ rebind(void)
 	unsigned st;
 	int k, n = mk_gio_units();
 
-	/* A note must go when the driver does. */
-	if (dma && (!note(25, 3000) || !dump(25, 3000)))
-		return 0;
+	/* A note must go when the driver does, and the one that it replaced
+	 * before that. */
 	for (k = 0; k < 2; k++) {
+		if (dma && k == 1 && (!note(26, 7) || !note(25, 3000) || !dump(25, 3000)))
+			return 0;
 		st = reload();
 		if (st != UDI_OK || mk_bound("udi_fwcfg") != 1 || mk_gio_units() != n)
 			return mk_fail("fwcfg bound again: status %x, %d units", st,
 				       mk_gio_units());
 		heap[k] = mk_udi_heap_used();
+		/* find_units() would withdraw it. */
+		if (dma && k == 1 && !dump(0, 0))
+			return 0;
+		items = vmci = genid = -1;
+		if (!find_units() || !part(0, 5000))
+			return 0;
 	}
 	if (heap[0] != heap[1])
 		return mk_fail("fwcfg bound again: heap %lu -> %lu", (unsigned long)heap[0],
 			       (unsigned long)heap[1]);
-	/* find_units() would withdraw it. */
-	if (dma && !dump(0, 0))
-		return 0;
-	items = vmci = genid = -1;
-	if (!find_units() || !part(0, 5000))
-		return 0;
 	return mk_pass("fwcfg bound again, twice, with the same heap in use");
 }
 

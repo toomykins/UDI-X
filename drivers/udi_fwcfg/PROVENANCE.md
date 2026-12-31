@@ -37,6 +37,7 @@ Open questions:
   below a bus can get, so they are children of this one.
 * The UDI bindings have no place for a device at fixed I/O ports. The IDs
   5145:0002 are a convention between the minikernel and this manifest, not PCI IDs.
+  5145 is also an old vendor ID of Ensoniq, of which only device 3031 is known.
 * QEMU raises an ACPI event when the generation ID changes. The driver has no
   access to that, so there is no event for the client. It has to ask.
 
@@ -51,8 +52,8 @@ Open questions:
   not lock others out.
 * There is no interrupt. QEMU finishes a DMA operation before the register write
   returns. The driver checks the control word anyway, and polls for up to a
-  second. After that it refuses further requests and never frees the memory
-  that the device may still use.
+  second. After that, or if the access that starts DMA fails, it refuses further
+  requests and never frees the memory that the device may still use.
 * A note is copied, and withdrawn when the driver is unloaded. The firmware's
   copy of the generation ID in guest memory is neither used nor touched.
 * `vmgenid` returns the ID as of now from `etc/vmgenid_guid`. The driver does not
@@ -60,16 +61,18 @@ Open questions:
 
 ## Tests
 
-`make check-fwcfg` on x86-64, RV64 and AArch64 and `make check-fwcfg-move` on
-x86-64 and AArch64, with QEMU 8.2.2. See the
-[first](../../host/minikernel/groups/fwcfg/README.md) and the
-[second](../../host/minikernel/groups/fwcfg-move/README.md) test.
+`make check-fwcfg` and `make check-fwcfg-fault` on x86-64, RV64 and AArch64 and
+`make check-fwcfg-move` on x86-64 and AArch64, with QEMU 8.2.2. See
+[`fwcfg`](../../host/minikernel/groups/fwcfg/README.md),
+[`fwcfg-fault`](../../host/minikernel/groups/fwcfg-fault/README.md) and
+[`fwcfg-move`](../../host/minikernel/groups/fwcfg-move/README.md).
 
 ## Limits
 
-* Untested: the polling and the timeout, as QEMU is never late, a register access
-  that fails, and memory that cannot be had. The boards `microvm` and `isapc` and
-  those of other processors have the same device and were not tried.
+* QEMU is never late and its registers never fail. The polling, the timeout and
+  the failures are tested with code around the driver that makes it look so.
+* The boards `microvm` and `isapc` and those of other processors have the same
+  device and were not tried.
 * A dump for `crash` or `kdump` needs a note named VMCOREINFO with the contents
   that Linux defines. The client has to make that.
 * A note must be contiguous in memory. UDI guarantees that for 4,000 bytes. For

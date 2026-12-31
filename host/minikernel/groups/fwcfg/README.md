@@ -31,8 +31,9 @@ x86-64 and ten elsewhere:
 * A withdrawn note is not in the dump.
 * The generation ID is the one that `query-vm-generation-id` gives (x86-64).
 * Of twelve requests at once, nine complete and three get `UDI_STAT_BUSY`.
-* The driver is unloaded and bound again twice with the same heap in use. The
-  host sees a note before that and none after it.
+* The driver is unloaded and bound again twice with the same heap in use, though
+  it had two notes in between. The host sees the last note before that and none
+  after it.
 * Unbind during a read of 4 MiB terminates that request and three that wait.
 
 On x86-64 the group also declares a second device where there is none. The driver
@@ -47,5 +48,6 @@ newer ones.
 The `damaged` boot changes byte 70,000 of the file. The guest must report
 exactly that byte.
 
+[`fwcfg-fault`](../fwcfg-fault/README.md) makes the device late or fail.
 [`fwcfg-move`](../fwcfg-move/README.md) moves the machine to another QEMU, on q35
 and AArch64.
