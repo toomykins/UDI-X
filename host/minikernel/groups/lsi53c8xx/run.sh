@@ -24,6 +24,7 @@ drive 5 RAWDISK scsi-hd ",throttling.bps-total=32768"
 drive 6 UNPLUG scsi-hd ""
 DEV="$DEV -D $RUN/trace.log -trace lsi_reselect -trace lsi_bad_selection"
 DEV="$DEV -trace lsi_do_msgout_abort -trace lsi_do_msgout_busdevicereset"
+DEV="$DEV -trace lsi_do_msgout_clearqueue"
 DRIVE=drive.py
 
 prepare() {
@@ -51,10 +52,19 @@ verify() {
   fi
   result 17
   # QEMU's own account of what happened on the bus
-  grep -q "lsi_bad_selection.*4\$" "$RUN/trace.log" || fail "no selection of the absent target 4"
+  # On x86-64 SeaBIOS has looked for disks behind the 53C895A before, so the
+  # absent target 4 proves nothing. Target 6 has been removed since: the empty
+  # adapter's scan and the read after the removal both miss it, the read last.
+  n=$(grep -c "lsi_bad_selection.* 6\$" "$RUN/trace.log" || true)
+  [ "$n" -ge 2 ] || fail "$n failed selections of target 6"
+  grep "lsi_bad_selection" "$RUN/trace.log" | tail -n 1 | grep -q " 6\$" ||
+    fail "the removed target 6 was not the last failed selection"
   n=$(grep -c "lsi_reselect" "$RUN/trace.log" || true)
   [ "$n" -ge 100 ] || fail "only $n reselections"
-  grep -q "lsi_do_msgout_abort" "$RUN/trace.log" || fail "no ABORT message"
+  # ABORT: write overrun, read timeout, abort task set, unbind
+  n=$(grep -c "lsi_do_msgout_abort" "$RUN/trace.log" || true)
+  [ "$n" -eq 4 ] || fail "$n ABORT messages instead of 4"
+  grep -q "lsi_do_msgout_clearqueue" "$RUN/trace.log" || fail "no CLEAR QUEUE message"
   grep -q "lsi_do_msgout_busdevicereset" "$RUN/trace.log" || fail "no BUS DEVICE RESET message"
   count "^lsi53c8xx: unbound after [0-9]+ commands, [0-9]+ interrupts" 2 "adapters unbound"
 }

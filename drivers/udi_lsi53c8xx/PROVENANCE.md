@@ -34,7 +34,8 @@ No code from QEMU or Linux was copied, and no SCRIPTS code from anywhere.
 * After CHECK CONDITION the driver fetches the sense data itself.
 * Data that nobody asked for is dropped and reported as
   `UDI_STAT_DATA_OVERRUN`. If a target wants more data than there is, the
-  driver aborts the command and never sends padding.
+  driver aborts the command and never sends padding. A real target may insist
+  on the byte that it has asked for. The driver then resets the bus.
 * A command that times out (30 s if the client names no limit) gets an ABORT
   message. If that has no effect within two seconds, the driver resets the
   bus. The commands of all targets end then, with

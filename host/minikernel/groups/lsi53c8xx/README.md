@@ -36,8 +36,9 @@ and `c810` the 53C810, with the same seventeen checks:
   frees the buffers.
 
 `run.sh` checks that the CD, the read-only disk and the removed disk are
-unchanged. QEMU's trace must show at least 100 reselections, the selection of
-the absent target, the ABORT and the BUS DEVICE RESET message.
+unchanged. QEMU's trace must show at least 100 reselections, exactly four ABORT
+messages, a CLEAR QUEUE and a BUS DEVICE RESET message, and as the last failed
+selection that of the removed disk.
 
 `badimage` shows that the comparison can fail. One byte of a disk image is
 wrong, and the guest must report exactly that block.
