@@ -2,20 +2,24 @@
 
 ## Unreleased
 
-The collection grows from 57 to 255 driver packages. The public suite now
-runs code from 246 of them, 236 against QEMU's device models. Nothing new was
+The collection grows from 57 to 256 driver packages. The public suite now
+runs code from 247 of them, 237 against QEMU's device models. Nothing new was
 tested on real hardware.
 
 ### Drivers and tests
 
-- Add 198 drivers for devices that QEMU emulates: 20 for storage, 25 for
-  networking, 4 for USB, 28 for display, sound and input, and 121 for buses,
+- Add 199 drivers for devices that QEMU emulates: 20 for storage, 25 for
+  networking, 4 for USB, 29 for display, sound and input, and 121 for buses,
   serial ports, timers, clocks, GPIO, watchdogs and other platform devices. The
   [driver list](DRIVERS.md) has them all, and `PROVENANCE.md` in each package
   gives the sources and the limits.
+- One of them, [`udi_fwfb`](drivers/udi_fwfb/PROVENANCE.md), draws on a framebuffer that
+  firmware or a boot loader has set up. `make fwfb-usb` builds a
+  [USB image](host/minikernel/groups/fwfb/README.md#on-a-real-pc) to try it on a PC with UEFI.
+  It has run in QEMU only.
 - Add [drop-in test groups](host/minikernel/groups/README.md) to the minikernel.
-  A test is a new directory. There are 110. `make check` now takes 379 boots on
-  x86-64, `make check-rv64` 234 and `make check-arm64` 253. `make check-group`
+  A test is a new directory. There are 111. `make check` now takes 387 boots on
+  x86-64, `make check-rv64` 236 and `make check-arm64` 256. `make check-group`
   builds and boots one group.
 - Add a [qtest host](host/qtest/README.md), which runs drivers in a Linux process
   against the devices of boards without a guest kernel. No guest CPU runs.

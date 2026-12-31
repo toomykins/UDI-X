@@ -4,12 +4,12 @@ UDI-X is a collection of portable C device drivers, a runtime and tools
 for the Uniform Driver Interface. It targets UDI 1.01 and adds experimental
 device interfaces for storage, networking, USB, display, input and more.
 
-**Experimental.** There are **255 driver packages**. The public suite runs
-code from 246 of them, 236 against the device models of QEMU:
+**Experimental.** There are **256 driver packages**. The public suite runs
+code from 247 of them, 237 against the device models of QEMU:
 
 | How a package is tested | Packages |
 |---|---:|
-| In a [guest kernel](host/minikernel/README.md) on x86-64, RV64 and AArch64 | 62 |
+| In a [guest kernel](host/minikernel/README.md) on x86-64, RV64 and AArch64 | 63 |
 | In a guest kernel on x86-64 only | 24 |
 | In a guest kernel on two of the three, or on RV64 or AArch64 alone | 12 |
 | From a [host process](host/qtest/README.md), on models of other boards. No guest CPU runs | 138 |
@@ -36,22 +36,23 @@ for I²C, SPI, GPIO, CAN, PWM, converters, sensors, timers and single devices.
 You need Linux on x86-64 and a source path without spaces. On Ubuntu:
 
 ```sh
-sudo apt-get install git build-essential python3 openssl swtpm qemu-system-x86
+sudo apt-get install git build-essential python3 openssl swtpm qemu-system-x86 \
+  ovmf grub-common grub-efi-amd64-bin grub-pc-bin
 git clone https://github.com/toomykins/UDI-X.git udi-x
 cd udi-x
 make -j4 check
 ```
 
 This boots a small kernel in QEMU once per test: 23 general boots, then the
-[drop-in groups](host/minikernel/groups/README.md), 98 on x86-64, 65 on RV64
-and 72 on AArch64. Each boot must end in a `RUN-QEMU` pass. No guest OS, root
+[drop-in groups](host/minikernel/groups/README.md), 99 on x86-64, 66 on RV64
+and 73 on AArch64. Each boot must end in a `RUN-QEMU` pass. No guest OS, root
 privileges or physical devices are needed. Use a filesystem with sparse
 files. **Never attach a real disk or an image you want to keep.**
 
 | Command | What it does | Also needed on Ubuntu |
 |---|---|---|
 | `make check-group GROUP=edu` | Build and boot one drop-in group. A good first try | |
-| `make check-arm64` | The guest tests on AArch64 | `qemu-system-arm gcc-aarch64-linux-gnu` |
+| `make check-arm64` | The guest tests on AArch64 | `qemu-system-arm qemu-efi-aarch64 gcc-aarch64-linux-gnu` |
 | `make check-rv64` | The guest tests on RV64 | `qemu-system-misc gcc-riscv64-unknown-elf` |
 | `make check-qtest` | The 136 tests from a host process. `GROUP=pl011` runs one | `qemu-system-arm qemu-system-mips qemu-system-misc qemu-system-ppc qemu-system-sparc` |
 | `make drivers` | Check the driver list and the layouts of the draft interfaces, and compile every driver for x86-64 and i686 | `gcc-multilib` |

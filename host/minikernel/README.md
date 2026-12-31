@@ -22,14 +22,15 @@ awk, grep, Python 3 and `qemu-system-x86_64` 8.2.2 with its standard PC
 firmware. Some drop-in groups also need `openssl`, `swtpm` and QEMU's modules
 for D-Bus audio and QXL. On Ubuntu the modules come with QEMU unless you install
 it with `--no-install-recommends`. They are in `qemu-system-modules-opengl` and
-`qemu-system-modules-spice`. The run uses software emulation and QEMU user
-networking. It needs no root privileges, hardware passthrough, guest OS image or
-external code checkout.
+`qemu-system-modules-spice`. The `fwfb` group needs `ovmf`, `grub-common`,
+`grub-efi-amd64-bin` and `grub-pc-bin`, and on AArch64 `qemu-efi-aarch64`. The
+run uses software emulation and QEMU user networking. It needs no root
+privileges, hardware passthrough, guest OS image or external code checkout.
 
 With the default stress settings, the groups below take **23 boots and 229 guest
 checks** on x86-64, and **21 boots and 202 checks** each on RV64 and AArch64.
 `make check` then boots the drop-in groups, the directories in
-`host/minikernel/groups/`: 98 on x86-64, 65 on RV64 and 72 on AArch64, most with
+`host/minikernel/groups/`: 99 on x86-64, 66 on RV64 and 73 on AArch64, most with
 several variants. Each has a `README.md`, and `DRIVERS.md` in the full tree
 lists them. `make -j4 check` runs four boots at a time. Each boot must report
 zero failed checks and a matching `RUN-QEMU` pass. The launcher also checks
