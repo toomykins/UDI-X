@@ -576,7 +576,7 @@ void qt_qemu_start(void)
 	argv[n++] = "-d";
 	argv[n++] = "guest_errors";
 	argv[n++] = "-D";
-	argv[n++] = qt_path("guest-errors.log");
+	argv[n++] = text("%s", qt_path("guest-errors.log"));	/* qt_path reuses its buffers */
 	for (k = 0; k < 2; k++)
 		for (i = 0; lists[k] && lists[k][i]; i++) {
 			if (n >= sizeof argv / sizeof *argv - 3)
