@@ -296,6 +296,18 @@ void timer_errors(void)
 	qt_unbind("opentitan_timer");
 	qt_check(REG(CTRL) == 1 && REG(CFG) == 0x20005, "unbind leaves the counter as it was found");
 
+	/* The layout of newer hardware, whose interrupt enable is at 0x100. It may
+	 * be in use, so nothing may change. */
+	POKE(COMPARE, 0x1234);
+	POKE(ENABLE, 1);
+	for (i = 0, good = 0; i < 2; i++) {
+		qt_inject("timer", 0, CFG, i, 1);
+		qt_rescan();
+		good += !qt_bound("opentitan_timer") && !qt_injections_left() && REG(CTRL) == 1 && REG(CFG) == 0x20005 &&
+			REG(COMPARE) == 0x1234 && REG(ENABLE) == 1;
+	}
+	qt_check(good == 2, "a timer with other registers: not bound, and not touched");
+
 	qt_inject("timer", 0, CTRL, ONES, 1);
 	qt_rescan();
 	qt_check(!qt_bound("opentitan_timer") && !qt_injections_left(), "no registers: not bound");

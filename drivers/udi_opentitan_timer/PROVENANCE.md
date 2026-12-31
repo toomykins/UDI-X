@@ -26,9 +26,9 @@ that of `drivers/udi_integrator_timer`. The bus side is `drivers/common/platform
 ## Limits
 
 - The registers are laid out as in QEMU 8.2: the interrupt registers at 0x114 to
-  0x11c, after the counter. Newer hardware has them at 0x100, before it. By its
-  register description the probe should refuse that, because the register at 0x10c
-  does not keep the test value, but it writes to the device first.
+  0x11c, after the counter. Newer hardware has them at 0x100, before it. The probe
+  refuses that before it writes anything, because the register at 0x100 has no step.
+  So it also refuses a timer whose step was set to 0, which does not count.
 - One hart and one comparator.
 - Periods up to 2^31 - 1 ticks. The tick is also the precision of an expiry.
 - Unbind stops the timer and puts CTRL and CFG0 back to what they were. The

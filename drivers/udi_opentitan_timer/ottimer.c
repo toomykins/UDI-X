@@ -103,12 +103,14 @@ enum {
 
 static udi_pio_trans_t reg_list[] = {
 	/* There is no identification. But most bits are reserved and 0, and the
-	 * compare register keeps its value. */
+	 * compare register keeps its value. Newer hardware has the interrupt enable
+	 * where CFG is here. It reads as 0 or 1, so without a step in CFG nothing
+	 * is written: that timer may be the operating system's. */
 	LABEL(L_PROBE),
 	IN(R0, R_CTRL), STORE(W_OLD_CTRL, R0),
 	SHR(R0, 1), SKIPZ(R0), ENDI(1),
 	IN(R0, R_CFG), STORE(W_OLD_CFG, R0),
-	SHR(R0, 24), SKIPZ(R0), ENDI(1),
+	SHR(R0, 16), SKIPNZ(R0), ENDI(1), SHR(R0, 8), SKIPZ(R0), ENDI(1),
 	IN(R0, R_INTR_ENABLE), SHR(R0, 1), SKIPZ(R0), ENDI(1),
 	OUTI(R_INTR_ENABLE, 0),
 	OUTI(R_CTRL, 0), LOAD(R0, W_CFG), OUT(R0, R_CFG), OUTI(R_CTRL, 1),
