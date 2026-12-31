@@ -15,6 +15,7 @@ def drive(guest):
     def requests():
         return sum(len(trace(kind)) for kind in ("attach", "detach", "map", "unmap", "set_config"))
 
+    mapped = 0
     while True:
         words = guest.request("(.*)")[1].split()
         if words[0] == "end":
@@ -29,7 +30,8 @@ def drive(guest):
                     f"phys_start={physical:#x} flags={flags}")
             guest.require(line in trace("map"), f"QEMU has no mapping {line}")
             guest.answer()
-            if guest.variant == "narrow" and len(trace("map")) == 4:
+            mapped += 1
+            if guest.variant == "narrow" and mapped == 4:
                 guest.wait_for("FAIL: iommu translation: .*")
         elif words[0] == "memory":
             # The endpoint wrote these bytes to physical memory.
