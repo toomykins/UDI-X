@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    kc705 kc705-nommu lx60 lx60-nommu lx200 lx200-nommu ml605 or1k-sim
+package   udi_ethoc
+category  Networking and radio
