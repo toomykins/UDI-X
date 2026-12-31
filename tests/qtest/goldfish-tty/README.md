@@ -11,6 +11,7 @@ a socket.
   interrupt off, and all bytes arrive later. FLUSH discards what is in the device.
 * During a suspend requests wait and nothing interrupts. After it they are done.
   FLUSH ends requests that wait, and a DRAIN with them.
+* The interrupt handler lowers the line, before the driver takes the bytes.
 * An interrupt while no byte is ready, or while the device does not answer (both
   injected), is refused.
 * Bytes that arrive while no client is bound go to the next one.

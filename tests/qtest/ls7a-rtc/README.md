@@ -13,6 +13,7 @@ loongarch64.
   (injected) only delays the request.
 * An alarm comes at its time with one interrupt, also in the next year and
   where the six bits of the year begin again. An early interrupt is no alarm.
+  The interrupt handler clears the match register, before the driver runs.
 * An armed alarm stays when the clock is set, comes at once if its time is past,
   can be taken back and does not survive an unbind. One that the device lost during
   a suspend is armed again.

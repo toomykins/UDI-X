@@ -185,6 +185,7 @@ static void times(void)
 	put(count(&good[4]));
 	/* Between the reads of the two registers a year ends. */
 	qt_inject("rtc", 0, TOYREAD1, 127, 1);
+	qt_inject_also("rtc", 0, TOYREAD0, 12u << 26 | 31 << 21 | 23 << 16 | 59 << 10 | 59 << 4, 1);
 	qt_check(reads(&good[4]) && !qt_injections_left(), "a year that changes while it is read");
 }
 
@@ -249,6 +250,7 @@ static void ring(uint64_t at, unsigned secs, unsigned before)
 	qt_check(r.ok && !r.armed && !enabled(), "it is over");
 }
 
+int qt_run_isrs(void);
 static void alarms(void)
 {
 	unsigned long irqs = qt_interrupts(NULL);
@@ -260,6 +262,17 @@ static void alarms(void)
 	at = arm(5);
 	ring(at, 5, before);
 	qt_check(qt_interrupts(NULL) == irqs + 1, "one interrupt");
+
+	/* The interrupt handler alone, before the driver runs. */
+	before = events();
+	arm(2);
+	qt_hold_interrupts(true);
+	qt_run(3000000);
+	qt_check(asserted() && events() == before, "an alarm waits for its interrupt");
+	qt_hold_interrupts(false);
+	qt_check(qt_run_isrs() && !enabled(), "the interrupt handler clears the match register");
+	qt_run(10000);
+	qt_check(events() == before + 1, "the alarm comes");
 
 	/* The time passes the alarm's while it is being armed. */
 	before = events();

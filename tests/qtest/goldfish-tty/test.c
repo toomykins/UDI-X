@@ -204,6 +204,19 @@ static void suspend(void)
 	qt_check(!qt_available("line"), "nothing of them is sent");
 }
 
+/* The interrupt handler alone, before the driver runs. */
+int qt_run_isrs(void);
+static void silenced(void)
+{
+	qt_hold_interrupts(true);
+	qt_send("line", "i", 1);
+	qt_run(1000);
+	qt_check(ready() == 1 && qt_line_level(0), "a byte raises the line");
+	qt_hold_interrupts(false);
+	qt_check(qt_run_isrs() && ready() == 1 && !qt_line_level(0), "the interrupt handler lowers it");
+	qt_check(read_all(got, 8) == 1 && got[0] == 'i', "the byte arrives");
+}
+
 /* The device's line is shared. */
 static void shared(void)
 {
@@ -258,6 +271,7 @@ static void full(void)
 	data();
 	flood();
 	suspend();
+	silenced();
 	shared();
 	unbind();
 }
