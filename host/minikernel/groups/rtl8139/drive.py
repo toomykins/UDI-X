@@ -159,9 +159,7 @@ def drive(guest):
         request = guest.request("(.*)")[1]
         if request == "flood":
             break
-        if request == "late frame":
-            guest.answer()
-            time.sleep(0.2)
+        if request == "late frame":  # UDI stands still: no answer
             wire.send(wire.frame(1, 60))
             continue
         guest.require(request == "exchange", request)
@@ -169,6 +167,10 @@ def drive(guest):
         guest.answer()
         got = wire.frames.get(timeout=20)
         seq, = struct.unpack(">H", got[14:16])
+        # Good frames of the last test can still be on their way.
+        while not 0xC000 <= seq < 0xF000 and got == wire.frame(seq, len(got), HOST, GUEST):
+            got = wire.frames.get(timeout=20)
+            seq, = struct.unpack(">H", got[14:16])
         guest.require(got == wire.frame(seq, 777, HOST, GUEST), "exchange: wrong frame")
         wire.send(wire.frame((seq & ~FROM_GUEST) + 1, 777))
         exchanges += 1

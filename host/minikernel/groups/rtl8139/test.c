@@ -56,7 +56,8 @@ nic_with(const mk_u8 *mac)
 
 static int wire_up(void) { return mk_nic_link(wire) == 1; }
 static int wire_down(void) { return mk_nic_link(wire) == 0; }
-static int both_up(void) { return mk_nic_link(user) == 1 && wire_up(); }
+static int user_up(void) { return mk_nic_link(user) == 1; }
+static int both_up(void) { return user_up() && wire_up(); }
 
 static int
 send(int nic, unsigned len)
@@ -147,12 +148,12 @@ all_blocks(const char *what)
 {
 	int i, r;
 
-	mk_udi_run(50);
+	mk_udi_work(50);
 	for (i = 0; i < 16; i++)
 		if ((r = mk_nic_tx(wire, out, 60)) != 0)
 			return mk_fail("%s: %d of 16 transmit blocks left (%d)", what, i, r);
 	r = mk_nic_tx(wire, out, 60);
-	mk_udi_run(50);
+	mk_udi_work(50);
 	return r == -1 || mk_fail("%s: more than 16 transmit blocks", what);
 }
 
@@ -350,7 +351,7 @@ overflow(void)
 
 	if (net_info(wire, &a) != 0 || !mk_host("burst", 0, 0))
 		return 0;
-	mk_udi_run(700);
+	mk_udi_work(700);
 	if (net_info(wire, &b) != 0 || b.rx_overruns == a.rx_overruns)
 		return mk_fail("overflow: the ring did not fill (%lu frames)", b.rx - a.rx);
 	for (k = 0; k < 64; k++)
@@ -499,7 +500,7 @@ link_loss(void)
 	for (k = 0; k < 5; k++)			/* these wait for the link */
 		if (!send_test(200 + k, 300))
 			return 0;
-	mk_udi_run(600);
+	mk_udi_work(600);
 	if (!mk_host("link up", 0, 0))
 		return 0;
 	if (!mk_wait(wire_up, MS))
@@ -540,7 +541,7 @@ stalled_transmitter(void)
 	if (!send_test(300, 60))
 		return 0;
 	do {
-		mk_udi_run(20);
+		mk_udi_work(20);
 		if (net_info(wire, &b) != 0)
 			return mk_fail("stall: no statistics");
 	} while (b.tx_discards == a.tx_discards && mk_ticks < end);
@@ -559,9 +560,10 @@ bad_header(mk_u16 flags, mk_u16 len)
 	volatile mk_u8 *h;
 	mk_u64 end;
 
-	mk_udi_run(20);			/* the last frame has left the ring */
-	if (net_info(wire, &a) != 0 || !mk_host("late frame", 0, 0))
+	mk_udi_work(20);		/* the last frame has left the ring */
+	if (net_info(wire, &a) != 0)
 		return 0;
+	mk_tell("late frame");
 	for (end = mk_ticks + MS; CARD8(0x37) & 1; mk_idle())	/* UDI stands still */
 		if (mk_ticks > end)
 			return mk_fail("bad header: no frame came");
@@ -579,7 +581,7 @@ bad_header(mk_u16 flags, mk_u16 len)
 			break;
 		if (mk_ticks > end)
 			return mk_fail("bad header %x %x: not noticed", flags, len);
-		mk_udi_run(20);
+		mk_udi_work(20);
 	}
 	if (b.rx != a.rx || b.rx_errors - a.rx_errors != 1)
 		return mk_fail("bad header %x %x: %lu frames, %lu errors", flags, len,
@@ -608,10 +610,11 @@ reset(void)
 			return 0;
 	if (net_ctrl(wire, UDI_NIC_HW_RESET, 0, 0) != UDI_OK)
 		return mk_fail("reset refused");
-	mk_udi_run(20);
 	return mk_wait(wire_up, MS) ? all_blocks("reset") && exchange("reset") &&
 	       mk_pass("wire: reset with frames queued") : mk_fail("reset: no link");
 }
+
+static int is_off(void) { return !(CARD8(0x37) & RE_TE) && !CARD16(0x3C); }
 
 static int
 down_and_up(void)
@@ -622,10 +625,15 @@ down_and_up(void)
 	for (k = 0; k < 6; k++) {
 		if (net_enable(wire, 0) != UDI_OK)
 			return mk_fail("down: refused");
-		mk_udi_run(20);
-		if ((CARD8(0x37) & RE_TE) || CARD16(0x3C) || mk_nic_link(wire) == 1)
+		/* A disable has no answer. The chip stops when the driver's
+		 * register scripts have ended, and then stays off. */
+		if (!mk_wait(is_off, MS))
 			return mk_fail("down: command %02x, interrupt mask %04x",
 				       CARD8(0x37), CARD16(0x3C));
+		mk_udi_work(20);
+		if (!is_off() || mk_nic_link(wire) == 1)
+			return mk_fail("down: command %02x, interrupt mask %04x, link %d",
+				       CARD8(0x37), CARD16(0x3C), mk_nic_link(wire));
 		if (net_enable(wire, 1) != UDI_OK || !mk_wait(wire_up, MS))
 			return mk_fail("up: failed");
 		if (!all_blocks("up") || !exchange("up"))
@@ -649,7 +657,7 @@ down_and_up_at_once(void)
 	int st, k;
 
 	for (k = 0; k < 4; k++) {
-		mk_udi_run(50);
+		mk_udi_work(50);
 		late_ms = 50;
 		if (!mk_wait(script_waits, MS))
 			return mk_fail("down and up at once: no script");
@@ -674,11 +682,11 @@ reload(void)
 	int k, st;
 
 	for (k = 0; k < 4; k++) {
-		mk_udi_run(20);
+		mk_udi_work(20);
 		net_unload("udi_rtl8139");
 		if (mk_bound("udi_rtl8139") || mk_bound("netmap"))
 			return mk_fail("reload: not unloaded");
-		mk_udi_run(20);
+		mk_udi_work(20);
 		now = mk_udi_heap_used();
 		if (k == 1)
 			heap = now;
@@ -690,13 +698,13 @@ reload(void)
 			return 0;
 	}
 	for (k = 0; k < 3; k++) {		/* the client alone */
-		mk_udi_run(20);
+		mk_udi_work(20);
 		net_unload("netmap");
 		if (mk_bound("udi_rtl8139") != 2 || mk_bound("netmap"))
 			return mk_fail("reload: client not unloaded");
 		if (CARD8(0x37) & RE_TE)
 			return mk_fail("reload: runs without a client");
-		mk_udi_run(20);
+		mk_udi_work(20);
 		now = mk_udi_heap_used();
 		/* The environment gives each new client of a node a buffer path
 		 * and frees them with the node. */
@@ -706,7 +714,7 @@ reload(void)
 			return mk_fail("reload: client, heap %lu -> %lu", heap, now);
 		if ((st = net_load("netmap")) != UDI_OK)
 			return mk_fail("reload: client's status %x", st);
-		mk_udi_run(20);
+		mk_udi_work(20);
 		if (!found() || !all_blocks("reload") || !exchange("reload") ||
 		    !ping(500, 0x71))
 			return 0;
@@ -726,24 +734,26 @@ refused(const char *what, int want)
 	int st, k;
 
 	for (k = 0; k < 4; k++) {
-		took = mk_ticks;
+		took = mk_ticks_run;
 		st = net_load("udi_rtl8139");
-		took = mk_ticks - took;
+		took = mk_ticks_run - took;
 		if (st != want || mk_bound("udi_rtl8139") != left || took > 2000)
 			return mk_fail("%s: status %x, %d bound after %lu ms", what, st,
 				       mk_bound("udi_rtl8139"), took);
-		mk_udi_run(20);
+		mk_udi_work(20);
 		if (left) {
 			user = nic_with(user_mac);
 			if (user < 0 || nic_with(wire_mac) >= 0)
 				return mk_fail("%s: the wrong card is left", what);
+			if (!mk_wait(user_up, MS))
+				return mk_fail("%s: no link on the card that is left", what);
 			if (!ping(500, 0x78))
 				return 0;
-			mk_udi_run(20);		/* the receive block goes back */
+			mk_udi_work(20);		/* the receive block goes back */
 			net_unload("udi_rtl8139");
 			if (mk_bound("udi_rtl8139") || mk_bound("netmap"))
 				return mk_fail("%s: not unloaded", what);
-			mk_udi_run(20);
+			mk_udi_work(20);
 		}
 		now = mk_udi_heap_used();
 		/* The first load may leave a larger pool or a block of another
@@ -767,7 +777,7 @@ broken_card(void)
 	mk_pci_dev_t *user_dev = (mk_pci_dev_t *)user_pci;
 	int st, irq = dev->irq, user_irq = user_dev->irq, ok;
 
-	mk_udi_run(20);
+	mk_udi_work(20);
 	net_unload("udi_rtl8139");
 	if (mk_bound("udi_rtl8139") || mk_bound("netmap"))
 		return mk_fail("broken card: not unloaded");
