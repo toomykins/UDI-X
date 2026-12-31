@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **161 driver packages** and 13 additional property files.
-The public suite runs code from **152 packages**. The scope ranges from
+This tree has **163 driver packages** and 13 additional property files.
+The public suite runs code from **154 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 61 |
 | QEMU on x86-64 only | 11 |
 | QEMU on other architectures | 8 |
-| QEMU device model without a guest CPU (qtest) | 62 |
+| QEMU device model without a guest CPU (qtest) | 64 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -215,6 +215,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_i6300esb`](drivers/udi_i6300esb/udiprops.txt) · [notes](drivers/udi_i6300esb/PROVENANCE.md)<br>Intel 6300ESB watchdog timer driver | **QEMU × 3** | QEMU watchdog expiry and reset | — | `udi_x_wdt` |
 | [`udi_i801`](drivers/udi_i801/udiprops.txt) · [notes](drivers/udi_i801/PROVENANCE.md)<br>Intel PIIX4 and ICH9 SMBus controller driver | **QEMU x86-64** | QEMU SMBus EEPROM, BMC and I2C echo | — | — |
 | [`udi_imx2_wdt`](drivers/udi_imx2_wdt/udiprops.txt) · [notes](drivers/udi_imx2_wdt/PROVENANCE.md)<br>NXP i.MX watchdog timer driver | **QEMU qtest** | — | — | `udi_x_wdt` |
+| [`udi_imx_gpio`](drivers/udi_imx_gpio/udiprops.txt) · [notes](drivers/udi_imx_gpio/PROVENANCE.md)<br>i.MX GPIO driver | **QEMU qtest** | — | — | — |
 | [`udi_imx_i2c`](drivers/udi_imx_i2c/udiprops.txt) · [notes](drivers/udi_imx_i2c/PROVENANCE.md)<br>Freescale I2C controller driver | **QEMU qtest** | — | — | — |
 | [`udi_imx_spi`](drivers/udi_imx_spi/udiprops.txt) · [notes](drivers/udi_imx_spi/PROVENANCE.md)<br>Freescale/NXP i.MX ECSPI controller driver | **QEMU qtest** | — | — | — |
 | [`udi_imx_uart`](drivers/udi_imx_uart/udiprops.txt) · [notes](drivers/udi_imx_uart/PROVENANCE.md)<br>Freescale/NXP i.MX UART | **QEMU qtest** | — | — | `udi_x_serial` |
@@ -263,6 +264,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_vioserial`](drivers/udi_vioserial/udiprops.txt) · [notes](drivers/udi_vioserial/PROVENANCE.md)<br>virtio console device driver | **QEMU × 3** | — | — | `udi_x_serial` |
 | [`udi_xtfpga`](drivers/udi_xtfpga/udiprops.txt) · [notes](drivers/udi_xtfpga/PROVENANCE.md)<br>Xtensa FPGA board registers driver | **QEMU qtest** | — | — | `udi_x_clk` |
 | [`udi_z8530`](drivers/udi_z8530/udiprops.txt) · [notes](drivers/udi_z8530/PROVENANCE.md)<br>Zilog Z8530 serial controller | **QEMU qtest** | — | — | `udi_x_serial`, `udi_x_input` |
+| [`udi_zynqmp_rtc`](drivers/udi_zynqmp_rtc/udiprops.txt) · [notes](drivers/udi_zynqmp_rtc/PROVENANCE.md)<br>Zynq UltraScale+ and Versal real-time clock | **QEMU qtest** | — | — | `udi_x_rtc` |
 
 ## AC100 development packages
 
@@ -402,6 +404,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`i2c-rtc`](tests/qtest/i2c-rtc/README.md) | orangepi-pc, cubieboard | `udi_ds1307` |
 | [`i2cbus`](tests/qtest/i2cbus/README.md) | ast2600-evb, orangepi-pc | `udi_i2cbus` |
 | [`i8255x`](tests/qtest/i8255x/README.md) | pc, sun4u, g3beige | `udi_i8255x` |
+| [`imx-gpio`](tests/qtest/imx-gpio/README.md) | sabrelite, mcimx6ul-evk, mcimx7d-sabre, imx25-pdk, kzm | `udi_imx_gpio` |
 | [`imx-i2c`](tests/qtest/imx-i2c/README.md) | sabrelite, mcimx6ul-evk, mcimx7d-sabre, kzm, imx25-pdk, mpc8544ds, ppce500 | `udi_imx_i2c` |
 | [`imx-spi`](tests/qtest/imx-spi/README.md) | sabrelite, mcimx6ul-evk, mcimx7d-sabre | `udi_imx_spi` |
 | [`imx-uart`](tests/qtest/imx-uart/README.md) | sabrelite, mcimx7d-sabre, mcimx6ul-evk, kzm, imx25-pdk | `udi_imx_uart` |
@@ -445,6 +448,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`vioiommu`](tests/qtest/vioiommu/README.md) | virt | `udi_vioiommu` |
 | [`viomultitouch`](tests/qtest/viomultitouch/README.md) | virt | `udi_vioinput` |
 | [`xtfpga`](tests/qtest/xtfpga/README.md) | kc705, kc705-nommu, lx60, lx200, ml605 | `udi_xtfpga` |
+| [`zynqmp-rtc`](tests/qtest/zynqmp-rtc/README.md) | xlnx-zcu102, xlnx-versal-virt | `udi_zynqmp_rtc` |
 
 ## Alternative manifests
 
