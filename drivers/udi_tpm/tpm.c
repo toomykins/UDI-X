@@ -178,6 +178,7 @@ typedef struct {
 	udi_boolean_t	intr_attached;
 	udi_ubit8_t	n_event_cbs;
 	int		io;
+	udi_boolean_t	byte;		/* it reads a register of one byte */
 	udi_mgmt_cb_t	*unbind;
 	udi_ubit32_t	n_intr;
 } rdata_t;
@@ -212,7 +213,8 @@ io_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 		bind_step(rd, was, st);
 		return;
 	}
-	rd->core.val = rd->mem[M_VAL];
+	rd->core.val = rd->byte ? *(udi_ubit8_t *)&rd->mem[M_VAL] : rd->mem[M_VAL];
+	rd->byte = FALSE;
 	tpm_core_done(&rd->core, st == UDI_OK ? UDI_OK : UDI_STAT_HW_PROBLEM);
 }
 
@@ -241,7 +243,17 @@ move(tpm_core_t *t, udi_index_t label, udi_ubit32_t reg, udi_ubit32_t at,
 void
 tpm_get(tpm_core_t *t, udi_ubit32_t reg)
 {
-	io(rdata_of(t), IO_CORE, L_GET, reg, 0);
+	rdata_t *rd = rdata_of(t);
+
+	if (t->crb || (reg != R_ACCESS && reg != R_REV)) {
+		io(rd, IO_CORE, L_GET, reg, 0);
+		return;
+	}
+	/* The profile asks for no access that is longer than the register. */
+	rd->byte = TRUE;
+	rd->mem[M_AT] = M_VAL * 4;
+	rd->mem[M_N] = 1;
+	io(rd, IO_CORE, L_BUFFER_IN, reg, 0);
 }
 
 void
