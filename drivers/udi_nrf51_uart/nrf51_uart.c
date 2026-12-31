@@ -1388,6 +1388,10 @@ bind_isr_got(udi_cb_t *gcb, udi_pio_handle_t h)
 {
 	nu_rdata_t *rd = gcb->context;
 
+	if (UDI_HANDLE_IS_NULL(h, udi_pio_handle_t)) {
+		bind_failed(rd, "no registers");
+		return;
+	}
 	rd->isr = h;
 	udi_mem_alloc(bind_mem_got, gcb, M_SIZE, UDI_MEM_MOVABLE);
 }
@@ -1397,6 +1401,10 @@ bind_pio_got(udi_cb_t *gcb, udi_pio_handle_t h)
 {
 	nu_rdata_t *rd = gcb->context;
 
+	if (UDI_HANDLE_IS_NULL(h, udi_pio_handle_t)) {
+		bind_failed(rd, "no registers");
+		return;
+	}
 	rd->pio = h;
 	udi_pio_map(bind_isr_got, gcb, 0, 0, REGS_LEN, isr_list, NELEM(isr_list),
 		    UDI_PIO_LITTLE_ENDIAN | UDI_PIO_STRICTORDER, 0, 0);
