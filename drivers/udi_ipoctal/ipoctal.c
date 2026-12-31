@@ -522,7 +522,8 @@ typedef struct port {
 	unsigned	tx_off;		/* bytes of the first one sent */
 	unsigned	tx_prio;	/* 0x100 | a character to send first */
 	udi_boolean_t	peer_xoff;	/* the far end said XOFF */
-	unsigned	b_prio, b_q, b_n; /* the batch in mem */
+	unsigned	b_prio;		/* tx_prio, if it is in the batch */
+	unsigned	b_q, b_n;	/* the batch in mem */
 	udi_boolean_t	b_last;
 	udi_boolean_t	breaking;
 
@@ -705,7 +706,8 @@ build_batch(port_t *p)
 	p->b_last = TRUE;
 	if (prio_allowed(p)) {
 		m[M_TX + n++] = (udi_ubit8_t)p->tx_prio;
-		p->b_prio = 1;
+		p->b_prio = p->tx_prio;
+		p->tx_prio = 0;
 	}
 	if (tx_allowed(p)) {
 		off = p->tx_off;
@@ -791,9 +793,11 @@ tx_pop(port_t *p)
 static void
 tx_sent(port_t *p, unsigned n)
 {
-	if (p->b_prio && n > 0) {
-		p->tx_prio = 0;
-		n--;
+	if (p->b_prio != 0) {
+		if (n > 0)
+			n--;
+		else if (p->tx_prio == 0)	/* else a newer one */
+			p->tx_prio = p->b_prio;
 	}
 	if (n > p->b_q)
 		n = p->b_q;		/* flushed meanwhile */
@@ -1268,7 +1272,7 @@ line_from(port_t *p, const udi_x_serial_ctrl_cb_t *cb)
 static udi_boolean_t
 tx_drained(port_t *p)
 {
-	return p->tx_len == 0 && p->tx_prio == 0 && !p->tx_hw;
+	return p->tx_len == 0 && p->tx_prio == 0 && !p->tx_hw && !p->busy;
 }
 
 /* Start the next queued request, or move the current one along. */
@@ -1415,9 +1419,14 @@ ctrl_immediate(port_t *p, udi_x_serial_ctrl_cb_t *cb)
 			p->pending |= P_FLUSH_RX;
 		}
 		if (cb->arg & UDI_X_SERIAL_FLUSH_TX) {
-			p->tx_prio = 0;
 			tx_abort_all(p, UDI_STAT_ABORTED);
-			p->pending |= P_FLUSH_TX;
+			/* An XON or XOFF of ours has to go out, or the far end
+			 * waits for ever or does not stop. It may be one of the
+			 * two characters in the chip, so these stay as well. */
+			if (!(p->flow & UDI_X_SERIAL_FLOW_XON_IN)) {
+				p->tx_prio = p->b_prio = 0;
+				p->pending |= P_FLUSH_TX;
+			}
 			if (p->k == K_DRAIN || p->k == K_BREAK_DRAIN)
 				ctrl_ack(p, UDI_STAT_ABORTED);
 		}
