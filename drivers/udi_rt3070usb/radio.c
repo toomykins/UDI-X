@@ -40,6 +40,7 @@ struct radio {
 	/* The frame being sent: its packet number and how often its report
 	 * was asked for; mute counts reports that never came. */
 	unsigned number, asked, mute;
+	unsigned stale;		/* 1718 may hold reports that nobody asked for */
 	unsigned refused;	/* log lines on frames not passed on */
 	/* Frames wait for the one being sent and for settings; a setting
 	 * waits for the frame being sent. */

@@ -354,6 +354,17 @@ static void ask_again(udi_cb_t *cb)
 static int got_report(struct radio *r, unsigned v)
 {
 	udi_x_wlan_tx_cb_t *t = r->tx;
+	if (r->stale) {
+		/* The numbers repeat after 15 frames, so an old report could be
+		 * taken for this frame's. */
+		if ((v & 1) && ++r->asked <= REPORT_TRIES) {
+			ask_report(r);
+			return 0;
+		}
+		r->stale = 0;
+		if (r->asked)
+			return 1;
+	}
 	if ((v & 1) && (v >> 1 & 15) == r->number) {
 		unsigned mcs = v >> 16 & 127, phy = v >> 30;
 		t->txs = v & 32 ? UDI_X_WLAN_TXS_ACKED : UDI_X_WLAN_TXS_FAILED;
@@ -492,6 +503,8 @@ static void change(struct radio *r)
 		r->postponed = 1;
 		return;
 	}
+	if (r->mute >= 3)
+		r->stale = 1;
 	r->mute = 0;
 #endif
 	if (r->reading) {
