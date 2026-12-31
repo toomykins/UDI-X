@@ -33,6 +33,9 @@ static mk_u8 many[2][XS_TAGS][SECTOR];	/* of the slow disks */
 static const char *const chip[2] = { "SAS1078", "SAS2108" };
 static const mk_pci_dev_t *pci[2];
 static int jbod;
+static unsigned long xfer = XFER;	/* the largest command here */
+static int load = 32 + 64;		/* the most requests that the driver takes */
+extern udi_init_t megasas_init_info, megasas_ro_init_info;
 
 /* ---- helpers ------------------------------------------------------------- */
 
@@ -172,7 +175,7 @@ transfer(int u, int tag, unsigned bs, unsigned clen, int write, mk_u32 lba, mk_u
 static int
 read_all(int u, int tag, unsigned bs, unsigned blocks)
 {
-	unsigned max = XFER / bs, lba, n, k = 0;
+	unsigned max = xfer / bs, lba, n, k = 0;
 
 	for (lba = 0; lba < blocks; lba += n, k++) {
 		n = k % 3 == 0 ? max : 1 + k * 37 % max;
@@ -293,7 +296,7 @@ reads(int c)
 	       read_all(unit(c, ID_4K, 0), TAG(c, ID_4K), 4096, 512) &&
 	       read_all(unit(c, ID_CD, 0), TAG(c, ID_CD), 2048, 512) &&
 	       transfer(rw, t, 512, 6, 0, 1234, 1, 0, 0) &&
-	       transfer(rw, t, 512, 6, 0, 3840, 256, 0, 0) &&
+	       transfer(rw, t, 512, 6, 0, 3840, xfer == XFER ? 256 : 128, 0, 0) &&
 	       transfer(rw, t, 512, 16, 0, 4095, 1, 0, 0) &&
 	       transfer(rw, t, 512, 10, 0, 77, 19, 1, 0) &&
 	       mk_pass("megasas %s: every block of 3 devices, READ(6) to READ(16), FUA", chip[c]);
@@ -377,6 +380,67 @@ errors(int c)
 	       mk_pass("megasas %s: 9 bad requests refused with the right sense data", chip[c]);
 }
 
+/* The limit of the firmware's scatter list: 16 pages, see run.sh. */
+static int
+limit(int c)
+{
+	mk_u8 cdb[16];
+	int u = unit(c, ID_RW, 0);
+
+	rw_cdb(cdb, 10, 0, 0, xfer / SECTOR + 1, 0);
+	return fails(u, "read of 64.5 KiB", cdb, 10, xfer + SECTOR, UDI_STAT_NOT_SUPPORTED,
+		     SEQ, 0) &&
+	       transfer(u, TAG(c, ID_RW), 512, 10, 0, 0, xfer / SECTOR, 0, 0) &&
+	       mk_pass("megasas %s: 64 KiB in one command, no more", chip[c]);
+}
+
+/* A driver that may not write refuses whatever could, before the controller
+ * sees it, and says so in the mode parameters. */
+static int
+read_only(int c)
+{
+	static const mk_u8 ops[] = {
+		0x04, 0x0A, 0x15, 0x1B, 0x2A, 0x2E, 0x3B, 0x3F, 0x41, 0x42, 0x53, 0x55, 0x5F,
+		0x7F, 0x83, 0x85, 0x89, 0x8A, 0x8E, 0x93, 0x9F, 0xAA, 0xAE, 0xC0
+	};
+	static const mk_u8 sync[10] = { 0x35 }, sense6[6] = { 0x1A, 0, 0x3F, 0, 0xFF },
+			   sense10[10] = { 0x5A, 0, 0x3F, 0, 0, 0, 0, 0, 0xFF };
+	struct xs_result r;
+	mk_u8 cdb[16];
+	unsigned k, out;
+	int u = unit(c, ID_RW, 0);
+
+	memset(buf, 0x77, sizeof buf);
+	for (k = 0; k < 2 * sizeof ops; k++) {
+		out = k & 1 ? SECTOR : 0;
+		memset(cdb, 0, sizeof cdb);
+		cdb[0] = ops[k / 2];
+		/* one block, where the operation has its count there */
+		cdb[cdb[0] == 0x0A ? 4 : cdb[0] >> 5 == 4 ? 13 : cdb[0] >> 5 == 5 ? 9 : 8] = 1;
+		if (!request(u, cdb, 16, out ? 2 : 0, out, &r))
+			return 0;
+		if (r.status != UDI_SCSI_STAT_NONZERO_STATUS_BYTE || r.scsi_status != 2 ||
+		    r.sense_len < 14 || (r.sense[2] & 0xF) != 7 || r.sense[12] != 0x27)
+			return mk_fail("megasas %s: command %x with %u bytes not refused: %x/%x, "
+				       "sense %x/%x", chip[c], cdb[0], out, r.status,
+				       r.scsi_status, r.sense[2], r.sense[12]);
+	}
+	/* even a harmless operation takes no data */
+	memset(cdb, 0, sizeof cdb);
+	if (!request(u, cdb, 6, 2, SECTOR, &r) || r.sense[12] != 0x27)
+		return mk_fail("megasas %s: data-out not refused", chip[c]);
+	memset(buf, 0, 256);
+	if (!request(u, sense6, 6, 1, 255, &r) || r.status || !(buf[2] & 0x80))
+		return mk_fail("megasas %s: MODE SENSE(6): %x, %x", chip[c], r.status, buf[2]);
+	memset(buf, 0, 256);
+	if (!request(u, sense10, 10, 1, 255, &r) || r.status || !(buf[3] & 0x80))
+		return mk_fail("megasas %s: MODE SENSE(10): %x, %x", chip[c], r.status, buf[3]);
+	if (!request(u, sync, 10, 0, 0, &r) || r.status)
+		return mk_fail("megasas %s: SYNCHRONIZE CACHE: %x", chip[c], r.status);
+	return mk_pass("megasas %s: read-only, %u writing commands refused", chip[c],
+		       (unsigned)sizeof ops);
+}
+
 /* More requests than the driver takes: slots on the controller, 64 waiting. */
 static int
 queue(int c, int slots)
@@ -395,18 +459,22 @@ queue(int c, int slots)
 		       slots + 64, refused);
 }
 
-/* The disk serves 50 requests/s. A short timeout behind others must expire. */
+/* The disk serves 50 requests/s. A short timeout behind others must expire.
+ * The disk keeps the host's time: if a busy host stops the guest for long, the
+ * requests are done before the guest's clock gets there. Then try again. */
 static int
 timeouts(int c)
 {
-	int late;
+	int late = 0, k;
 
-	if (!slow_start(c, 0, 20, 0) || !slow_start(c, 20, 5, 100) ||
-	    slow_finish(c, 0, 20, 0) != 0)
-		return 0;
-	late = slow_finish(c, 20, 5, UDI_STAT_TIMEOUT);
-	if (late < 0)
-		return 0;
+	for (k = 0; k < 6 && late != 5; k++) {
+		if (!slow_start(c, 0, 20, 0) || !slow_start(c, 20, 5, 100) ||
+		    slow_finish(c, 0, 20, 0) != 0)
+			return 0;
+		late = slow_finish(c, 20, 5, UDI_STAT_TIMEOUT);
+		if (late < 0)
+			return 0;
+	}
 	if (late != 5)
 		return mk_fail("megasas %s: %d of 5 requests timed out", chip[c], late);
 	if (!slow_start(c, 0, 1, 0) || slow_finish(c, 0, 1, 0) != 0)
@@ -420,7 +488,7 @@ control(int c)
 	int u = unit(c, ID_SLOW, 0), n, st;
 	mk_u64 end = mk_ticks + 2 * MS;
 
-	if (!slow_start(c, 0, 40, 0))
+	if (!slow_start(c, 0, load, 0))
 		return 0;
 	mk_udi_run(20);
 	if (xs_ctl(u, UDI_SCSI_CTL_ABORT_TASK_SET) != 0)
@@ -430,11 +498,11 @@ control(int c)
 	if (st != 0 || xs_pending(u) != 0)
 		return mk_fail("megasas %s: ABORT TASK SET: status %x, %d left", chip[c], st,
 			       xs_pending(u));
-	n = slow_finish(c, 0, 40, UDI_SCSI_STAT_HD_ABORTED);
+	n = slow_finish(c, 0, load, UDI_SCSI_STAT_HD_ABORTED);
 	if (n < 0)
 		return 0;
-	if (n < 8)			/* those never sent to the controller */
-		return mk_fail("megasas %s: ABORT TASK SET ended %d of 40", chip[c], n);
+	if (n < 8)
+		return mk_fail("megasas %s: ABORT TASK SET ended %d of %d", chip[c], n, load);
 	if (xs_ctl(u, UDI_SCSI_CTL_LUN_RESET) != 0)
 		return mk_fail("megasas: control request not sent");
 	while ((st = xs_ctl_done(u)) == -1 && mk_ticks < end)
@@ -442,7 +510,7 @@ control(int c)
 	if (st != UDI_STAT_NOT_SUPPORTED || !slow_start(c, 0, 1, 0) ||
 	    slow_finish(c, 0, 1, 0) != 0)
 		return mk_fail("megasas %s: LUN RESET: status %x", chip[c], st);
-	return mk_pass("megasas %s: ABORT TASK SET ended all of 40 requests", chip[c]);
+	return mk_pass("megasas %s: ABORT TASK SET ended all of %d requests", chip[c], load);
 }
 
 /* With INTx off in the PCI command register, the driver's tick finds the
@@ -489,7 +557,7 @@ unbind(void)
 		for (c = 0; c < 2; c++) {
 			u = unit(c, ID_SLOW, 0);
 			was[c] = u >= 0;
-			if (was[c] && !slow_start(c, 0, 40, 0))
+			if (was[c] && !slow_start(c, 0, load, 0))
 				return 0;
 		}
 		mk_udi_run(20);
@@ -503,9 +571,9 @@ unbind(void)
 		state = registers(gone)[0xB0 / 4] >> 28;
 		if (state != 0xB)
 			return mk_fail("megasas %s unbound: firmware state %x", chip[gone], state);
-		mk_pass("megasas %s unbound with 40 requests; the firmware is READY again",
-			chip[gone]);
-		if (round == 0 && slow_finish(!gone, 0, 40, 0) != 0)
+		mk_pass("megasas %s unbound with %d requests; the firmware is READY again",
+			chip[gone], load);
+		if (round == 0 && slow_finish(!gone, 0, load, 0) != 0)
 			return mk_fail("megasas %s disturbed by the other's unbind", chip[!gone]);
 	}
 	if (mk_bound("udi_megasas") || mk_bound("xscsi") || mk_bound("scsimap") ||
@@ -572,6 +640,21 @@ unbind_dead(void)
 	return mk_pass("megasas: both unbound, one of them out of service");
 }
 
+/* Two SAS1078 that cannot be bound, see setup(). They must leave the SAS2108
+ * and the shared line alone. */
+static int
+badbind(void)
+{
+	if (mk_bound("udi_megasas") != 1 || unit(0, ID_RW, 0) >= 0)
+		return mk_fail("megasas: %d controllers bound, not 1", mk_bound("udi_megasas"));
+	mk_pass("megasas: a SAS1078 with a fault and one that is gone are not bound");
+	if (!inventory(1) || !reads(1) || !interrupts(1))
+		return 0;
+	if (!mk_unbind("udi_megasas", 2 * MS) || mk_bound("udi_megasas") || mk_bound("xscsi"))
+		return mk_fail("megasas unbind did not finish");
+	return mk_pass("megasas SAS2108: unbound, heap %lu bytes", mk_udi_heap_used());
+}
+
 /* A second LUN, which only pass-through frames can address. */
 static int
 lun(int c)
@@ -581,6 +664,36 @@ lun(int c)
 	return (u >= 0 || mk_fail("megasas %s: no ID 6 LUN 3", chip[c])) &&
 	       read_all(u, TAG(c, 6), 512, 2048) &&
 	       mk_pass("megasas %s: every block of ID 6 LUN 3", chip[c]);
+}
+
+static void
+setup(void)
+{
+	/* scratch pad 0: a firmware fault, a device that is gone */
+	static const mk_u32 state[2] = { 0xF0000001, 0xFFFFFFFF };
+	mk_pci_dev_t *p;
+	int n;
+
+	/* Both builds of the driver are linked. The module table, which is
+	 * constant, names one of them. */
+	if (udi_strcmp(mk_variant(), "readonly") == 0)
+		memcpy((void *)(mk_uptr)&megasas_init_info, &megasas_ro_init_info,
+		       sizeof megasas_init_info);
+	if (udi_strcmp(mk_variant(), "badbind") != 0)
+		return;
+	/* Let the driver take the MSI-X table, which is plain memory while
+	 * MSI-X is off, for the registers. */
+	for (n = 0; n < 2; n++) {
+		p = (mk_pci_dev_t *)(mk_uptr)mk_pci_by_id(0x1000, 0x0060, n);
+		if (!p) {
+			mk_fail("megasas: controllers missing");
+			return;
+		}
+		p->bar[0].base += 0x2000;
+		p->bar[0].size = 0x1000;
+		mk_pci_write(p->bdf, 4, 2, mk_pci_read(p->bdf, 4, 2) | 2);
+		((volatile mk_u32 *)mk_mmio_map(p->bar[0].base, 0x1000))[0xB0 / 4] = state[n];
+	}
 }
 
 static void
@@ -603,11 +716,24 @@ test(void)
 		       fault_gen2() && fault_gen1() && unbind_dead());
 		return;
 	}
+	if (udi_strcmp(v, "badbind") == 0) {
+		(void)badbind();
+		return;
+	}
+	if (udi_strcmp(v, "small") == 0) {
+		xfer = 64U << 10;
+		load = 2 + 64;
+	}
 	for (c = 0; c < 2; c++) {
 		if (!inventory(c) || !mapper(c) || !reads(c))
 			return;
 		if (udi_strcmp(v, "small") == 0) {
-			if (!queue(c, 2))
+			if (!limit(c) || !queue(c, 2))
+				return;
+			continue;
+		}
+		if (udi_strcmp(v, "readonly") == 0) {
+			if (!read_only(c) || !reads(c))
 				return;
 			continue;
 		}
@@ -620,4 +746,4 @@ test(void)
 	(void)unbind();
 }
 
-MK_GROUP = { .name = "megasas", .test = test };
+MK_GROUP = { .name = "megasas", .setup = setup, .test = test };

@@ -8,7 +8,7 @@ case $MACHINE in virt*) BUS=pcie.0 ;; *) BUS=pci.0 ;; esac
 
 OPTS=
 [ "$VARIANT" != jbod ] || OPTS=,use_jbod=on
-[ "$VARIANT" != small ] || OPTS=,max_cmds=4
+[ "$VARIANT" != small ] || OPTS=,max_cmds=4,max_sge=16
 
 # scsi <controller> <ID> <drive options> <device options>
 scsi() {
@@ -31,6 +31,8 @@ for c in 1 2; do
   scsi $c 5 "" scsi-hd,vendor=UDIRAW,logical_block_size=4096,physical_block_size=4096
   [ "$VARIANT" != jbod ] || scsi $c 6 ,readonly=on scsi-hd,vendor=UDIRAW,lun=3
 done
+# A second SAS1078 without disks. The guest breaks both.
+[ "$VARIANT" != badbind ] || DEV="$DEV -device megasas,id=hba3,bus=$BUS,addr=12"
 
 prepare() {
   rm -f "$RUN/trace"
@@ -52,9 +54,11 @@ traced() {
 }
 
 verify() {
-  bindings udi_megasas 2
-  bindings scsimap 2
-  want "^megasas: SAS1078 ready, " "SAS1078"
+  n=2
+  [ "$VARIANT" != badbind ] || n=1
+  bindings udi_megasas $n
+  bindings scsimap $n
+  [ $n = 1 ] || want "^megasas: SAS1078 ready, " "SAS1078"
   want "^megasas: SAS2108 ready, " "SAS2108"
   reject "^megasas: (reply with unknown context|command .* firmware status)" "reply"
   for t in 11 13 14 17 21 23 24 27; do
@@ -96,8 +100,19 @@ verify() {
       want "^megasas: out of service: firmware fault\$" "SAS1078 fault"
       ;;
     small)
-      result 11
-      count "^megasas: 2 commands, 131072 bytes each, 4 replies\$" 2 "small controllers"
+      result 13
+      count "^megasas: 2 commands, 65536 bytes each, 4 replies\$" 2 "small controllers"
+      ;;
+    readonly)
+      result 13
+      count "^megasas: .*, read-only\$" 2 "read-only controllers"
+      ! grep -q "megasas_handle_io .*LD Write" "$RUN/trace" || fail "LD WRITE frames"
+      ;;
+    badbind)
+      result 5
+      count "^megasas: bind failed: firmware fault\$" 1 "binds failed by a fault"
+      count "^megasas: bind failed: registers read all ones\$" 1 "binds failed without a device"
+      reject "^megasas: SAS1078 ready" "SAS1078"
       ;;
     badimage)
       # One wrong byte in a sector of the SAS2108: the guest has to notice.

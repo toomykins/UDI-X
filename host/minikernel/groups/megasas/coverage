@@ -1,6 +1,6 @@
 # The format is in groups/README.md.
 archs     x86_64 rv64 arm64
-variants  jbod faults small badimage
+variants  jbod faults small readonly badbind badimage
 package   udi_megasas
 category  Storage
 history   QEMU reads, writes, aborts and firmware resets
