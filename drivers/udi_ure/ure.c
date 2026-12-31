@@ -311,6 +311,7 @@ static const ure_op_t ure_8153_nic_reset[] = {
 	OP(O_MEM, U, URE_USB_TOLERANCE, 0x00, 0, W_8153, 0),
 	OP(O_CLR2, U, URE_USB_U2P3_CTRL, URE_U2P3_ENABLE, 0, 0, 0),
 	OP(O_OCPRMW, 0, URE_OCP_POWER_CFG, URE_EN_ALDPS, 0, 0, 0),
+	OP(O_SLEEP, 0, 0, 1, 0, 0, 0),	/* the first look is not at once */
 	OP(O_POLL2, P, 0xe000, 0x0100, 0x0100, 0, 0),	/* 20 ms, quiet */
 	OP(O_SET2, P, URE_PLA_MISC_1, URE_RXDY_GATED_EN, 0, 0, 0),
 	OPS_TEREDO,
