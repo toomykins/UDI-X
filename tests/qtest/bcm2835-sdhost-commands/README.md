@@ -16,6 +16,8 @@
 * Of six commands at once, four run in order and two are told BUSY.
 * Unbind with a stuck read and three commands behind it: all four end as terminated
   within 200 ms, and the slot is off. Bound again, the driver works.
+* `stuck`: an erase whose end of busy never shows, with another status bit stuck, times
+  out as asked. This runs without an interrupt line.
 * `registers` reads what was written from the model's trace, as the model ignores it:
   FIFO thresholds, clock divider, bus width, timeout, and the enabled interrupts. It lets
   registers return what a real controller would, to see that the interrupt handler

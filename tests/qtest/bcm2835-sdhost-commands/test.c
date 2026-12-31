@@ -87,7 +87,8 @@ static void card_up(void)
 	start = qt_now();
 	qt_check(command(7, rca, UDI_X_MMC_RSP_R1B) == UDI_OK, "CMD7 selects the card");
 	us = (unsigned)((qt_now() - start) / 1000);
-	qt_check(qt_interrupts("sdhost") == before + 1 && us < 1000, "the end of busy interrupts (%u us)", us);
+	if (qt_case->devices[0]->irqs[0].kind != QT_IRQ_NONE)
+		qt_check(qt_interrupts("sdhost") == before + 1 && us < 1000, "the end of busy interrupts (%u us)", us);
 	qt_check(qt_mmc_bus(UDI_X_MMC_POWER_ON, 20, 4, 25000000, &hz) == UDI_OK && hz == 25000000, "%u Hz", hz);
 	qt_check(card_state() == TRAN, "the card is in the transfer state");
 }
@@ -357,10 +358,33 @@ static void unbind(void)
 	only_hcfg_reads();
 }
 
-#define CASE(function, ...) \
-	{ .name = #function, .board = &raspi2b, .devices = QT_DEVICES(&bcm2836_sdhost), .prepare = prepare, \
+/* An erase whose end of busy never shows, while another status bit is stuck. Without
+ * an interrupt line, or the handler would rightly be called for ever. */
+static void stuck(void)
+{
+	uint64_t start;
+	unsigned ms;
+
+	if (!bound())
+		return;
+	card_up();
+	c = (struct qt_mmc_command){ .opcode = 38, .resp_type = UDI_X_MMC_RSP_R1B, .timeout_ms = 50 };
+	qt_inject("sdhost", 0, SDH_HSTS, SDH_HSTS_BLOCK, ~0u);
+	start = qt_now();
+	qt_check(qt_mmc_run(&c) == UDI_X_MMC_STAT_DATA_TIMEOUT, "a card that stays busy times out");
+	ms = (unsigned)((qt_now() - start) / 1000000);
+	qt_check(ms >= 50 && ms < 250, "after %u ms", ms);
+	qt_inject("sdhost", 0, SDH_HSTS, 0, 0);
+	qt_check(data(17, 0, READ, got, 1, BLOCK, 0) == UDI_OK && !memcmp(got, want, BLOCK), "a read works after it");
+}
+
+static const struct qt_device sdhost_polled = { SDHOST(BCM2836_PERIPHERALS), SDHOST_CLOCK(250000000) };
+
+#define CASE(function, device, ...) \
+	{ .name = #function, .board = &raspi2b, .devices = QT_DEVICES(&(device)), .prepare = prepare, \
 	  .run = function, .guest_errors = HCFG_READS, .args = QT_LIST("-drive", "if=sd,format=raw,file={dir}/card.img", \
 	  "-global", "sd-card.spec_version=3", ##__VA_ARGS__) }
 const struct qt_case qt_cases[] = {
-	CASE(commands), CASE(refusals), CASE(unbind), CASE(registers, "-trace", "bcm2835_sdhost_write"), {0}
+	CASE(commands, bcm2836_sdhost), CASE(refusals, bcm2836_sdhost), CASE(unbind, bcm2836_sdhost),
+	CASE(registers, bcm2836_sdhost, "-trace", "bcm2835_sdhost_write"), CASE(stuck, sdhost_polled), {0}
 };

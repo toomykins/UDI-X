@@ -396,7 +396,7 @@ typedef struct sh_rdata {
 	udi_ubit16_t	pi_cmd, pi_edm, pi_hsts, pi_resp;
 
 	/* wake-ups */
-	udi_boolean_t	look, tick_armed;
+	udi_boolean_t	look, looked_again, tick_armed;
 	udi_boolean_t	abort;		/* the child is unbinding */
 	udi_ubit32_t	tick_ms;
 	int		n_tick;		/* since the last progress */
@@ -647,6 +647,7 @@ tick(udi_cb_t *gcb)
 	rd->left_ms -= rd->left_ms < rd->tick_ms ? rd->left_ms : rd->tick_ms;
 	rd->n_tick++;
 	rd->look = TRUE;
+	rd->looked_again = FALSE;
 	tick_arm(rd);
 	adv(rd);
 }
@@ -842,7 +843,7 @@ c_issue(sh_rdata_t *rd)
 	rd->pos = 0;
 	rd->cmd_done = FALSE;
 	rd->hsts = rd->hint = 0;
-	rd->look = FALSE;
+	rd->look = rd->looked_again = FALSE;
 	rd->n_tick = 0;
 	switch (rd->sub) {
 	case SUB_SBC:
@@ -1106,9 +1107,10 @@ c_eval(sh_rdata_t *rd)
 		return;
 	}
 	/* The end of a block may have come between the reads of EDM and HSTS,
-	 * and its interrupt is cleared now. */
-	if (h & (SDH_HSTS_BLOCK | SDH_HSTS_BUSY))
-		rd->look = TRUE;
+	 * and its interrupt is cleared now. Once per tick, as a stuck bit must
+	 * not keep us here. */
+	if ((h & (SDH_HSTS_BLOCK | SDH_HSTS_BUSY)) && !rd->looked_again)
+		rd->look = rd->looked_again = TRUE;
 	rd->ph = PH_C_WAIT;
 }
 
