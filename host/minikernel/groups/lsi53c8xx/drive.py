@@ -49,7 +49,7 @@ def set_speed(guest):
 
 def drive(guest):
     if guest.variant == "badimage":
-        guest.wait_for("FAIL: lsi53c8xx DISK-A.*")
+        guest.wait_for("FAIL: lsi53c8xx DISK-A.*", 60)
         return
     for tag in (0, 1):
         check(guest, tag, writes_of(guest.request(f"written {tag}((?: \\S+)+)", 60)))
