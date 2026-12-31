@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **62 driver packages** and 10 additional property files.
-The public suite runs code from **50 packages**. The scope ranges from
+This tree has **63 driver packages** and 10 additional property files.
+The public suite runs code from **52 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -9,12 +9,12 @@ appears once under its most extensive public check.
 |---|---:|
 | QEMU on three architectures | 29 |
 | QEMU on x86-64 only | 3 |
-| QEMU device model without a guest CPU (qtest) | 8 |
+| QEMU device model without a guest CPU (qtest) | 10 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
 | Component test | 3 |
-| [Compile only](#compile-only-packages) | 12 |
+| [Compile only](#compile-only-packages) | 11 |
 
 ## Compile-only packages
 
@@ -23,7 +23,7 @@ The tables below list earlier QEMU, model and hardware results separately.
 
 * **Networking and radio** `udi_atl1e`, `udi_rt2800`, `udi_smsc`, `udi_ubt`, `udi_ure`
 * **USB bus and peripherals** `udi_dwc2`, `udi_uvc`
-* **Display, sound and input** `udi_bcm2835_fb`, `udi_gma950`
+* **Display, sound and input** `udi_gma950`
 * **Platform, serial and time** `udi_ec`, `udi_resnull`, `udi_sun8i_ccu`
 
 ## How to read the tables
@@ -137,7 +137,7 @@ Draft interfaces can change. Each package remains experimental.
 
 | Package and function | Public suite | Earlier run | Earlier hardware | Draft interfaces |
 |---|---|---|---|---|
-| [`udi_bcm2835_fb`](drivers/udi_bcm2835_fb/udiprops.txt) · [notes](drivers/udi_bcm2835_fb/PROVENANCE.md)<br>Raspberry Pi VideoCore framebuffer (BCM2835 mailbox) | **Compile only** | QEMU Raspberry Pi framebuffer | — | `udi_x_display` |
+| [`udi_bcm2835_fb`](drivers/udi_bcm2835_fb/udiprops.txt) · [notes](drivers/udi_bcm2835_fb/PROVENANCE.md)<br>Raspberry Pi VideoCore framebuffer (BCM2835 mailbox) | **QEMU qtest** | QEMU Raspberry Pi framebuffer | — | `udi_x_display` |
 | [`udi_bochs_display`](drivers/udi_bochs_display/udiprops.txt) · [notes](drivers/udi_bochs_display/PROVENANCE.md)<br>Bochs DISPI display (QEMU bochs-display, std VGA) | **QEMU × 3** | QEMU display modes | — | `udi_x_display` |
 | [`udi_gma950`](drivers/udi_gma950/udiprops.txt) · [notes](drivers/udi_gma950/PROVENANCE.md)<br>Intel GMA 950 display (945G/GM/GSE) | **Compile only** | Model display modes | 901 internal display | `udi_x_display` |
 | [`udi_hda`](drivers/udi_hda/udiprops.txt)<br>Intel High Definition Audio driver | **QEMU × 3** | QEMU ICH6 duplex and ICH9 output | — | `udi_x_audio` |
@@ -149,6 +149,7 @@ Draft interfaces can change. Each package remains experimental.
 
 | Package and function | Public suite | Earlier run | Earlier hardware | Draft interfaces |
 |---|---|---|---|---|
+| [`udi_bcm2835_aux`](drivers/udi_bcm2835_aux/udiprops.txt) · [notes](drivers/udi_bcm2835_aux/PROVENANCE.md)<br>BCM2835 mini UART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_bcm2835_rng`](drivers/udi_bcm2835_rng/udiprops.txt) · [notes](drivers/udi_bcm2835_rng/PROVENANCE.md)<br>BCM2835 hardware random number generator driver | **QEMU qtest** | QEMU Raspberry Pi entropy reads | — | — |
 | [`udi_bcm2835_wdt`](drivers/udi_bcm2835_wdt/udiprops.txt) · [notes](drivers/udi_bcm2835_wdt/PROVENANCE.md)<br>BCM2835 watchdog, reset and power-off driver | **QEMU qtest** | QEMU Raspberry Pi watchdog | — | — |
 | [`udi_cadence_uart`](drivers/udi_cadence_uart/udiprops.txt) · [notes](drivers/udi_cadence_uart/PROVENANCE.md)<br>Cadence UART | **QEMU qtest** | — | — | `udi_x_serial` |
@@ -196,6 +197,8 @@ Run it with `make check-qtest GROUP=NAME`.
 
 | Test | QEMU machines | Packages |
 |---|---|---|
+| [`bcm2835-aux`](tests/qtest/bcm2835-aux/README.md) | raspi0, raspi2b | `udi_bcm2835_aux` |
+| [`bcm2835-fb`](tests/qtest/bcm2835-fb/README.md) | raspi0, raspi2b | `udi_bcm2835_fb` |
 | [`bcm2835-rng`](tests/qtest/bcm2835-rng/README.md) | raspi0 | `udi_bcm2835_rng` |
 | [`bcm2835-wdt`](tests/qtest/bcm2835-wdt/README.md) | raspi0 | `udi_bcm2835_wdt` |
 | [`cadence-uart`](tests/qtest/cadence-uart/README.md) | xilinx-zynq-a9, xlnx-zcu102 | `udi_cadence_uart` |
