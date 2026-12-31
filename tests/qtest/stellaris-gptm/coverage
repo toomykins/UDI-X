@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    lm3s6965evb lm3s811evb
+package   udi_stellaris_gptm
+category  Platform, serial and time
