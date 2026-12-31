@@ -1424,6 +1424,10 @@ nd_bind_req(udi_nic_bind_cb_t *cb, udi_index_t tx_index, udi_index_t rx_index)
 {
 	rdata_t *rd = UDI_GCB(cb)->context;
 
+	/* What an earlier client has set is not for this one. */
+	rd->promisc = rd->allmulti = rd->too_many_groups = FALSE;
+	rd->hash[0] = rd->hash[1] = 0;
+	udi_memcpy(rd->mac, rd->factory_mac, 6);
 	rd->ctrl_channel = UDI_GCB(cb)->channel;
 	rd->rx_index = rx_index;
 	udi_channel_spawn(got_tx_channel, UDI_GCB(cb), UDI_GCB(cb)->channel, tx_index,
