@@ -23,7 +23,7 @@ compares the whole file:
 QEMU does not clear what a stream leaves in its mixing buffer. After an 8-bit
 stream that is silence one step above zero, and it raises up to 10 ms of the
 next stream. `wave_check.py` accepts exactly this and says how many frames it
-was.
+was. Two steps are accepted in one place only, between silent 8-bit streams.
 
 The guest checks each buffer's order, length and position, the interrupts, the
 time, and the codec's registers for sources, levels, format and count. It also

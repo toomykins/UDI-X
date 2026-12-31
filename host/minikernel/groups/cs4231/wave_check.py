@@ -18,8 +18,7 @@ BUFFER = 2048                       # frames, more than QEMU keeps
 
 
 class Codec(Wave):
-    # those of 8-bit streams included, and those of two streams in a row
-    SILENT = (0, 0), (SILENT8, SILENT8), (2 * SILENT8, 2 * SILENT8)
+    SILENT = (0, 0), (SILENT8, SILENT8)     # those of 8-bit streams included
     after8 = False                  # was the last stream one with 8 bits?
 
     def exact(self, name, count, source, seed, first=0, channels=2):
@@ -99,11 +98,17 @@ def plain(w):
     for name, seed, count, source, channels in (
             ("5 periods of 777 bytes", 6, 20001, noise8, 1),
             ("without interrupts", 7, 20001, noise, 2),
-            ("with interrupts again", 8, 20001, noise8, 2),
-            ("after a stopped codec", 11, 4 * PERIOD + 1, noise8, 2),
-            ("after a bad DMA count", 12, 4 * PERIOD + 1, noise, 2)):
+            ("with interrupts again", 8, 20001, noise8, 2)):
         w.silence()
         w.exact(name, count, source, seed, channels=channels)
+    # Here silent 8-bit streams follow each other, and QEMU may add two up. That
+    # is allowed nowhere else, as it is what wrong padding looks like.
+    w.SILENT = *Codec.SILENT, (2 * SILENT8, 2 * SILENT8)
+    w.silence()
+    w.SILENT = Codec.SILENT
+    w.exact("after a stopped codec", 4 * PERIOD + 1, noise8, 11)
+    w.silence()
+    w.exact("after a bad DMA count", 4 * PERIOD + 1, noise, 12)
 
 
 def moved(w):
