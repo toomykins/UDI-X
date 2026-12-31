@@ -690,6 +690,10 @@ static void changes(uint32_t offset, uint32_t reset, uint32_t bits)
 	}
 	qt_check(bad == n && n == 200, "%u of %u changes do what they should", bad, n);
 	qt_check(update(offset, 0, ~0u) == UDI_STAT_NOT_UNDERSTOOD, "one of no bits is refused");
+	/* Reserved bits that are set stay so. */
+	set_reg(offset, ~0u);
+	qt_check(update(offset, bits, 0) == UDI_OK && reg(offset) == ~bits && ~bits, "the bits %08x of others are kept", ~bits);
+	set_reg(offset, now);
 }
 
 /* Only the listed registers can be reached. */
@@ -768,6 +772,24 @@ static void r40_syscon(void)
 	qt_check(reg(0xbc) == 0x4a001000, "unbinding changes nothing");
 }
 
+/* Lines of the log that are not the trace's: complaints about the driver. */
+static unsigned other_lines(const char *model)
+{
+	FILE *log = fopen(qt_path("guest-errors.log"), "r");
+	char line[300];
+	unsigned n = 0;
+
+	qt_qemu_finish();
+	while (log && fgets(line, sizeof line, log))
+		if (!strstr(line, model)) {
+			qt_log("%s", line);
+			n++;
+		}
+	if (log)
+		fclose(log);
+	return n;
+}
+
 static void cpus(void)
 {
 	static const struct { uint32_t offset, value; } reset[] = {
@@ -800,6 +822,7 @@ static void cpus(void)
 	bound("sxisysreg", "again");
 	writes = traced("allwinner_cpucfg_write", offsets, values, 8);
 	qt_check(writes == 0, "the driver has written %u registers, so no CPU was reset or started", writes);
+	qt_check(!other_lines("allwinner_cpucfg_write"), "the model has reported no guest error");
 }
 
 const struct qt_case qt_cases[] = {
