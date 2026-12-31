@@ -2,4 +2,5 @@
 boards    sifive_u sifive_e
 package   udi_sifive_uart
 package   udi_sifive_gpio
+package   udi_sifive_spi
 category  Platform, serial and time

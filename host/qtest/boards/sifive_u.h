@@ -35,6 +35,15 @@ static const struct qt_device fu540_gpio = {
 	.regs = { { .base = FU540_GPIO, .size = 0x1000, .widths = 4 } },
 };
 
+#define FU540_SPI_DEVICE(n, irq, device, hz) { \
+	.name = "spi", .compatible = { "sifive,fu540-c000-spi", "sifive,spi0" }, \
+	.regs = { { .base = FU540_QSPI##n, .size = 0x1000, .widths = 4 } }, .irqs = { QT_LINE(irq) }, \
+	.attrs = { QT_U32("plat_clock_frequency", FU540_TLCLK), QT_STRING("spi_cs0_compatible", device), \
+		   QT_U32("spi_cs0_max_hz", hz) }, \
+}
+static const struct qt_device fu540_qspi0 = FU540_SPI_DEVICE(0, 51, "jedec,spi-nor", 50000000);
+static const struct qt_device fu540_qspi2 = FU540_SPI_DEVICE(2, 6, "mmc-spi-slot", 20000000);
+
 static const struct qt_board sifive_u = {
 	.name = "sifive_u", .qemu = "riscv64", .machine = "sifive_u",
 	.ram_base = 0x80000000, .ram_size = 128 << 20,

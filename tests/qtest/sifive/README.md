@@ -50,3 +50,21 @@ drives its inputs.
 
 The model stores the IOF registers and does not route pins by them, so
 alternate functions are checked in the registers only.
+
+## SPI
+
+[`udi_sifive_spi`](../../../drivers/udi_sifive_spi/PROVENANCE.md) on the two controllers
+of `sifive_u` that have a device. The test speaks the devices' protocols.
+
+* `u-sdcard`: an SD card is initialised, read with its checksums, and written. The
+  image then has the new block and no other change.
+* `u-flash`: reads of 1 to 65531 bytes are what the image has. A sector is erased and a
+  page programmed, and the image shows both and nothing else. Words of 6, 16 and 32
+  bits arrive as they should.
+* The `spi-` cases see the chip select line itself. They cover clock and format
+  settings, impossible requests, and a transfer that is stuck, a busy controller, one
+  that is gone, a foreign interrupt, foreign data in the FIFO and lost interrupts.
+* `spi-probe`: wrong registers and wrong descriptions are not bound and not changed.
+  Unbind puts back the settings of the firmware.
+* `spi-unbind`: with a stuck transfer and 8 more waiting, and at 12 moments of one that
+  works, each request ends and the chip is let go.

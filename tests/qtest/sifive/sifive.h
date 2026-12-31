@@ -17,4 +17,10 @@ extern const struct qt_device uart_bare, uart_slow, uart_clockless, uart_cut;
 /* gpio.c */
 void gpio_pins(void), gpio_inputs(void), gpio_inflight(void);
 extern const struct qt_device gpio_cut, gpio_wide;
+
+/* spi.c */
+void spi_card_image(void), spi_flash_image(void);
+void spi_card(void), spi_flash_chip(void), spi_refused(void), spi_errors(void), spi_probe(void), spi_unbind(void);
+extern const struct qt_device spi_flash;
+extern struct qt_device spi_probed;
 #endif

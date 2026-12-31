@@ -10,6 +10,13 @@
 /* The levels of the GPIO pins. QEMU gives the controller's lines to the SoC. */
 #define PINS	{ "/machine/soc", "unnamed-gpio-out" }
 
+/* The lines of one SPI controller: its interrupt and its chip select. */
+#define CARD	"-drive", "if=sd,format=raw,file={dir}/card.img"
+#define FLASH	"-drive", "if=mtd,format=raw,file={dir}/flash.img"
+#define ALONE(function, device) { .name = "spi-" #function, .board = &sifive_u, .devices = QT_DEVICES(device), \
+	.intercept = { "/machine/soc/spi0", "sysbus-irq" }, .prepare = spi_flash_image, .run = spi_##function, \
+	.args = QT_LIST(FLASH) }
+
 const struct qt_case qt_cases[] = {
 	{ .name = "u-uart0", .board = &sifive_u, .devices = QT_DEVICES(&fu540_uart0), .links = { "line" },
 	  .args = QT_LIST(SERIAL0), .run = uart_run },
@@ -29,5 +36,10 @@ const struct qt_case qt_cases[] = {
 	{ .name = "e-inputs", .board = &sifive_e, .devices = QT_DEVICES(&fe310_gpio), .run = gpio_inputs },
 	{ .name = "gpio-inflight", .board = &sifive_u, .devices = QT_DEVICES(&fu540_gpio, &gpio_cut, &gpio_wide),
 	  .intercept = PINS, .run = gpio_inflight },
+	{ .name = "u-sdcard", .board = &sifive_u, .devices = QT_DEVICES(&fu540_qspi2), .prepare = spi_card_image,
+	  .args = QT_LIST(CARD), .run = spi_card },
+	{ .name = "u-flash", .board = &sifive_u, .devices = QT_DEVICES(&fu540_qspi0), .prepare = spi_flash_image,
+	  .args = QT_LIST(FLASH), .run = spi_flash_chip },
+	ALONE(refused, &spi_flash), ALONE(errors, &spi_flash), ALONE(probe, &spi_probed), ALONE(unbind, &spi_flash),
 	{0}
 };
