@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# TPM on an I2C bus with the TCG's register interface. A slave as in
+# ../common/i2c/i2c_slave.h. A udi_gio provider with the operations in
+# ../udi_tpm/tpm_gio.h.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Trusted Platform Module on I2C driver
+supplier 1
+contact 2
+name 3
+shortname udi_tpm_i2c
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_gio 0x101
+
+meta 1 udi_gio
+
+parent_bind_ops 1 0 1 1	# the slave: region 0, ops 1, bind cb 1
+child_bind_ops 1 0 2	# udi_gio provider: one child
+
+message 101 Trusted Platform Module on I2C
+message 102 Infineon SLB 9673 Trusted Platform Module
+message 103 Nuvoton NPCT75x Trusted Platform Module
+device 101 1 gio_type string i2c_slave compatible string tcg,tpm-tis-i2c
+device 102 1 gio_type string i2c_slave compatible string infineon,slb9673
+device 103 1 gio_type string i2c_slave compatible string nuvoton,npct75x
+
+module udi_tpm_i2c
+region 0
+
+source_files tpm_i2c.c ../udi_tpm/tpm_core.c ../udi_tpm/tpm_core.h ../udi_tpm/tpm_gio.h ../common/i2c/i2c_client.c ../common/i2c/i2c_gio.h ../common/i2c/i2c_slave.h ../common/i2c/i2c_client.h
