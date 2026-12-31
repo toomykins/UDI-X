@@ -11,7 +11,7 @@ host is used.
 | `ctucan.sja1000` | `ctucan_pci` and `kvaser_pci` with [`udi_sja1000`](../../../../drivers/udi_sja1000/PROVENANCE.md) on one bus and one interrupt line |
 | `ctucan.cut` | two `ctucan_pci` without a common bus |
 
-The first boot has 19 checks:
+The first boot has 20 checks:
 
 * Two cards with two controllers each are bound.
 * The register values for 14 bit rates give that rate, a sample point between
@@ -25,6 +25,7 @@ The first boot has 19 checks:
   Interrupts arrive and the counters agree.
 * A pending interrupt of one core survives when the other is stopped. This
   fails without the driver's workaround for QEMU's interrupt line.
+* A frame that waits in the core is not acknowledged for the frame before it.
 * A filter passes one of four frames. A core without FD ignores FD frames. A
   listen-only core receives and refuses to send.
 * 150 frames without a READ: 134 stay in order, the overrun is counted and

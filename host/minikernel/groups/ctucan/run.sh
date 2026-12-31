@@ -39,7 +39,7 @@ verify() {
     reject "without an interrupt" "frame rescued by a timer"
     return
   fi
-  result 19
+  result 20
   count "^udi_ctucan: sent without an interrupt\$" 1 "frame rescued by the timer"
   count "^udi_ctucan: core 0 does not answer\$" 1 "report of the absent device"
 }

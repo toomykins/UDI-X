@@ -479,6 +479,48 @@ hidden(void)
 	       mk_pass("ctucan core 0 does not hide the interrupt of core 1");
 }
 
+/* A frame is acknowledged for its own transmission, not for the one before.
+ * The interrupt that reports the first frame also finds two received ones. The
+ * driver delivers them, and that makes it start the second frame. With TXT
+ * buffer priority 0 that one stays in the core. */
+static int
+own_ack(void)
+{
+	static mk_u8 b[2][CAN_FRAME_SIZE];
+	mk_u32 cmd = mk_pci_read(card[0]->bdf, 4, 2);
+	unsigned st[2], k;
+	frame_t f[2], g[2];
+
+	while (posted[0] - taken[0] < 2)
+		if (!post(0))
+			return mk_fail("ctucan own ack: READ not sent");
+	mk_pci_write(card[0]->bdf, 4, 2, cmd | 0x400);
+	for (k = 0; k < 2; k++) {
+		memcpy(b[k], frame(&f[k], 0x310 + k, 8, 0, k)->b, sizeof b[k]);
+		if (mk_gio_start(0, TX + k, UDI_GIO_OP_WRITE, 0, b[k], sizeof b[k]) != 0)
+			return mk_fail("ctucan own ack: WRITE not sent");
+	}
+	for (k = 0; k < 2; k++)
+		if (send(2, frame(&g[k], 0x320 + k, 8, 0, 4 + k)) != UDI_OK)
+			return mk_fail("ctucan own ack: WRITE of the other side");
+	*reg(0, C_TX_PRIORITY) = 0;
+	mk_pci_write(card[0]->bdf, 4, 2, cmd);
+	if (!wait_slot(0, TX, 500, &st[0], 0) || st[0] != UDI_OK ||
+	    !expect("own ack", 0, &g[0]) || !expect("own ack", 0, &g[1]) ||
+	    !expect("own ack", 2, &f[0]))
+		return mk_fail("ctucan own ack: the first frame");
+	if (wait_slot(0, TX + 1, 20, &st[1], 0))
+		return mk_fail("ctucan own ack: status %x for a frame that is still in the core",
+			       st[1]);
+	*reg(0, C_TX_PRIORITY) = 1;
+	*reg(0, C_TX_COMMAND) = 0x100;		/* no command, but the model sends */
+	if (!expect("own ack", 2, &f[1]))
+		return 0;
+	if (!wait_slot(0, TX + 1, 500, &st[1], 0) || st[1] != UDI_OK)
+		return mk_fail("ctucan own ack: the second frame");
+	return mk_pass("ctucan acknowledges a frame only when it is sent");
+}
+
 static int
 restart(int u, mk_u32 data_rate, mk_u32 mode, mk_u32 id, mk_u32 mask)
 {
@@ -868,8 +910,8 @@ test(void)
 	}
 	mk_pass("ctucan: two cards with two controllers each");
 	(void)(timing() && refusals() && all_start() && classic() && fd() && separate() &&
-	       streams(UNITS, 1) && hidden() && filter() && no_fd() && listen_only() && overrun() && timeout() &&
-	       stopping() && no_interrupt() && absent() && unbind() && from_outside() &&
+	       streams(UNITS, 1) && hidden() && own_ack() && filter() && no_fd() &&
+	       listen_only() && overrun() && timeout() && stopping() && no_interrupt() && absent() && unbind() && from_outside() &&
 	       last_unbind());
 }
 
