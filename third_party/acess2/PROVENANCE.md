@@ -121,7 +121,7 @@ b79b97680aee05e22b64e8e9f1f73d99058001da180cabc444b75c625328a512  UDI/drivers/ne
 
 21. **Interrupts that are edges** (ne2000_pio.h; marked `[UDI port fix 21]`).
    - Bug: The interrupt list read ISR once and cleared what it had read. A reason that came in between kept the card's line active. The PC's interrupt controller waits for a rising edge on an ISA line, so no further interrupt came.
-   - Symptom on QEMU's `ne2k_isa`: received frames waited up to a second for the timer, and transmissions ended with "transmitter stands still". A test with traffic both ways at once showed it within 150 to 5600 frames. PCI lines are level triggered and not affected.
+   - Symptom on QEMU's `ne2k_isa`: received frames waited up to a second for the timer, and transmissions ended with "transmitter stands still". A test with traffic both ways at once showed it within 15000 frames, mostly within 5000. PCI lines are level triggered and not affected.
    - Change: The list writes IMR = 0 and then the mask again. The line goes low, and rises if there is a reason left.
 
 ## Outside the driver

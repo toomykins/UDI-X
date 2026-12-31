@@ -17,7 +17,8 @@ checks. Most are those of [`ne2k`](../ne2k/README.md), and its files
   frames, a full receive ring, and 608 frames each way at the same time.
 * 16000 frames that the host sends back at once. ISA interrupts are edges, so
   one is lost for good if the card's line does not go low between two reasons.
-  The card may not wait for the driver during 100 passes of the main loop.
+  The card may not have a reason during 100 passes of the main loop in which no
+  interrupt comes.
 * The receive filter, seven kinds of bad receive header, masked interrupts,
   a reset with frames queued.
 * Interface down and up, and the driver unloaded and loaded, six times each

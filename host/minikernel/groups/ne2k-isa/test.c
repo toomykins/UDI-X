@@ -20,12 +20,13 @@
  * first, the line can stay high for ever, and only the driver's timer helps.
  * The host answers each frame at once, so that a received frame often meets the
  * end of a transmission. Each pass runs UDI, and waits for an interrupt if there
- * is nothing to do. */
+ * is nothing to do. A reason that stays for 100 passes without an interrupt is
+ * lost. With interrupts it is only the next one. */
 static int
 edges(void)
 {
 	unsigned rx = 0, tx = 0, stuck = 0, len;
-	mk_u64 end = mk_ticks + MS;
+	mk_u64 end = mk_ticks + MS, irqs = 0;
 
 	if (!mk_host("echo", 0, 0))
 		return 0;
@@ -41,7 +42,9 @@ edges(void)
 			rx++;
 			end = mk_ticks + MS;
 		}
-		stuck = mk_inb(WIRE + ISR) & 0x3F ? stuck + 1 : 0;
+		stuck = (mk_inb(WIRE + ISR) & 0x3F) && mk_irq_count(wire_pci->irq) == irqs ?
+			stuck + 1 : 0;
+		irqs = mk_irq_count(wire_pci->irq);
 		if (stuck == 100)
 			return mk_fail("edges: an interrupt is lost after %u frames", rx);
 		if (mk_ticks > end)
