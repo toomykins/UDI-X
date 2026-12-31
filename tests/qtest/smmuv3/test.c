@@ -713,8 +713,9 @@ static void odd_registers(void)
 	st2 = attach(3, TWIN);
 	qt_check(st == UDI_STAT_NOT_RESPONDING && st2 == st, "it is gone: %x and %x", st, st2);
 	qt_unbind("smmuv3");
-	/* It is not, so the next bind finds it as firmware might have left it. */
-	qt_check(reg(CR0ACK) == ALL_ON, "still on");
+	qt_check(!reg(CR0ACK), "it answers again, and is switched off before its tables are freed");
+	/* as firmware might leave it */
+	set_reg(CR0, ALL_ON);
 	bind_again();
 	qt_check(stopped(NEAR, page(4), page(4)) && fault_is(VIOMMU_FAULT_DOMAIN, 0, NEAR, 0),
 		 "after somebody else's tables all cards are stopped");

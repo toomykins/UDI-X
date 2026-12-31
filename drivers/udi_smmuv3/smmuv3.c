@@ -2022,7 +2022,10 @@ next_step(rdata_t *rd)
 static void
 advance(rdata_t *rd)
 {
-	udi_boolean_t ok = rd->io_done;
+	/* If nothing answers there is nothing to wait for. A reset or a clock may
+	 * still bring the SMMU back with our tables, so it counts as not off. */
+	udi_boolean_t ok = rd->io_done && (rd->ctl_label == L_PROGRAM ||
+					   rd->w[M_ACK] != 0xFFFFFFFFUL);
 
 	rd->io_done = FALSE;
 	if (ok && (rd->ctl_label == L_PROGRAM ||
@@ -2449,8 +2452,6 @@ leave(rdata_t *rd)
 	stop_timer(rd);
 	if (rd->io_busy)
 		return;			/* io_done() comes back */
-	if (rd->fail_status == UDI_STAT_NOT_RESPONDING)
-		rd->programmed = FALSE;	/* it is gone, there is nothing to stop */
 	if (rd->programmed) {
 		rd->step = S_STOP_GBPA;
 		next_step(rd);
