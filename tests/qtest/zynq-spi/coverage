@@ -1,0 +1,5 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    xilinx-zynq-a9 xlnx-zcu102 xlnx-versal-virt
+package   udi_zynq_qspi
+category  Platform, serial and time
+history   QEMU Cadence SPI, Zynq QSPI, ZynqMP GQSPI and Versal OSPI with CSU DMA
