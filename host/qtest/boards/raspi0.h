@@ -15,6 +15,7 @@
 
 #define RASPI0_PM	0x20100000
 #define RASPI0_RNG	0x20104000
+#define RASPI0_GPIO	0x20200000
 #define RASPI0_UART0	0x20201000
 #define RASPI0_MBOX	0x2000b880
 #define RASPI0_AUX	0x20215000
@@ -27,6 +28,10 @@ static const struct qt_device raspi0_pm = {
 static const struct qt_device raspi0_rng = {
 	.name = "rng", .compatible = { "brcm,bcm2835-rng" },
 	.regs = { { .base = RASPI0_RNG, .size = 0x10, .widths = 4 } },
+};
+static const struct qt_device raspi0_gpio = {
+	.name = "gpio", .compatible = { "brcm,bcm2835-gpio" },
+	.regs = { { .base = RASPI0_GPIO, .size = 0xb4, .widths = 4 } },
 };
 static const struct qt_device raspi0_uart0 = {
 	.name = "uart0", .compatible = { "arm,pl011", "arm,primecell" },

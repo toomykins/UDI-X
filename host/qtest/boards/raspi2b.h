@@ -9,10 +9,15 @@
 #define QT_RASPI2B_H
 #include "qtest.h"
 
+#define RASPI2B_GPIO	0x3f200000
 #define RASPI2B_MBOX	0x3f00b880
 #define RASPI2B_AUX	0x3f215000
 #define RASPI2B_VC	0x3c000000	/* VideoCore's RAM, below the peripherals */
 
+static const struct qt_device raspi2b_gpio = {
+	.name = "gpio", .compatible = { "brcm,bcm2835-gpio" },
+	.regs = { { .base = RASPI2B_GPIO, .size = 0xb4, .widths = 4 } },
+};
 static const struct qt_device raspi2b_mbox = {
 	.name = "mbox", .compatible = { "brcm,bcm2835-mbox" },
 	.regs = { { .base = RASPI2B_MBOX, .size = 0x40, .widths = 4 }, { .base = RASPI2B_VC, .size = 48 << 20 } },

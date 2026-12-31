@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    raspi0 raspi2b
+package   udi_bcm2835_gpio
+category  Platform, serial and time
