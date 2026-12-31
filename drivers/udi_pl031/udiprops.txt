@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Arm PrimeCell real-time clock (PL031)
+supplier 1
+contact 2
+name 3
+shortname udi_pl031
+release 4 0.1
+message 4 0.1
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_rtc 0x091
+meta 1 udi_bridge
+meta 2 udi_x_rtc
+parent_bind_ops 1 0 1 1
+child_bind_ops 2 0 2	# udi_x_rtc provider: one child
+message 101 Arm PrimeCell real-time clock (PL031)
+device 101 1 bus_type string platform compatible string arm,pl031
+module udi_pl031
+region 0
+source_files pl031.c ../common/countrtc/countrtc.c ../common/countrtc/countrtc.h
