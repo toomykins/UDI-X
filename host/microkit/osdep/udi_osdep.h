@@ -1,0 +1,137 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/* Copyright (c) 2026 the UDI-X port authors. */
+
+/*
+ * The reference environment's OS-dependent definitions for a protection domain of
+ * seL4's Microkit. env/common/udi_env.h includes this before its defaults.
+ *
+ * All regions share one thread, so locks only check nesting. A wait runs the main
+ * loop, and when that has nothing to do it leaves the CPU to others (loop.c).
+ */
+#ifndef _UDI_OSDEP_H
+#define _UDI_OSDEP_H
+
+#define _UDI_PHYSIO_SUPPORTED 1
+
+struct _udi_driver;
+struct _udi_dev_node;
+struct _udi_region;
+struct _udi_cb;
+struct _udi_std_sprops;
+
+/* Output */
+int osdep_printf(const char *format, ...);
+void osdep_assert_fail(const char *what, const char *file, int line) __attribute__((noreturn));
+void osdep_write(const char *text, udi_size_t size);
+void osdep_trace(const char *text, udi_size_t size);
+udi_boolean_t osdep_log(const char *text, udi_size_t size);
+#define _OSDEP_PRINTF			osdep_printf
+#define _OSDEP_ASSERT(e)		((e) ? (void)0 : osdep_assert_fail(#e, __FILE__, __LINE__))
+#define _OSDEP_DEBUG_BREAK		osdep_assert_fail("debug break", __FILE__, __LINE__)
+#define _OSDEP_WRITE_DEBUG(text, size)	osdep_write((text), (size))
+#define _OSDEP_TRACE_DATA(text, size)	osdep_trace((text), (size))
+#define _OSDEP_LOG_DATA(text, size, cb)	osdep_log((text), (size))
+
+/* Concurrency */
+typedef struct { int held; } osdep_mutex_t;
+#define _OSDEP_MUTEX_T			osdep_mutex_t
+#define _OSDEP_MUTEX_INIT(m, name)	((m)->held = 0)
+#define _OSDEP_MUTEX_DEINIT(m)		_OSDEP_ASSERT(!(m)->held)
+#define _OSDEP_MUTEX_LOCK(m)		(_OSDEP_ASSERT(!(m)->held), (m)->held = 1)
+#define _OSDEP_MUTEX_UNLOCK(m)		(_OSDEP_ASSERT((m)->held), (m)->held = 0)
+typedef struct { int signalled; } osdep_event_t;
+void osdep_event_wait(osdep_event_t *event);
+#define _OSDEP_EVENT_T			osdep_event_t
+#define _OSDEP_EVENT_INIT(e)		((e)->signalled = 0)
+#define _OSDEP_EVENT_DEINIT(e)		((void)(e))
+#define _OSDEP_EVENT_SIGNAL(e)		((e)->signalled = 1)
+#define _OSDEP_EVENT_WAIT(e)		osdep_event_wait(e)
+#define _OSDEP_ATOMIC_INT_T		int
+#define _OSDEP_ATOMIC_INT_INIT(p, v)	(*(p) = (v))
+#define _OSDEP_ATOMIC_INT_DEINIT(p)	((void)0)
+#define _OSDEP_ATOMIC_INT_READ(p)	(*(p))
+#define _OSDEP_ATOMIC_INT_INCR(p)	((*(p))++)
+#define _OSDEP_ATOMIC_INT_DECR(p)	((*(p))--)
+
+/* Memory and scheduling */
+void *osdep_mem_alloc(udi_size_t size, int flags, int sleep_ok);
+void osdep_mem_free(void *mem);
+void osdep_new_alloc(void);
+void osdep_region_schedule(struct _udi_region *region);		/* unlocks it */
+#define _OSDEP_MEM_ALLOC(size, flags, sleep_ok)	osdep_mem_alloc((size), (flags), (sleep_ok))
+#define _OSDEP_MEM_FREE(mem)		osdep_mem_free(mem)
+#define _OSDEP_NEW_ALLOC()		osdep_new_alloc()
+#define _OSDEP_REGION_SCHEDULE(region)	osdep_region_schedule(region)
+
+/* Time: ticks of 1 ms of the CPU's counter */
+unsigned long osdep_ticks(void);
+#define _OSDEP_CLK_TCK			1000
+#define _OSDEP_SHORT_TIMER_THRESHOLD	20
+#define _OSDEP_LONG_TIMER_THRESHOLD	1000
+#define _OSDEP_CURR_TIME_IN_TICKS	osdep_ticks()
+#define _OSDEP_GET_CURRENT_TIME(t)	((t) = osdep_ticks())
+#define _OSDEP_TIME_T_TO_TICKS(t)	((unsigned long)(t).seconds * _OSDEP_CLK_TCK + \
+					 ((unsigned long)(t).nanoseconds + 999999UL) / 1000000UL)
+#define _OSDEP_TIMER_T			unsigned long
+unsigned long osdep_timer_start(void (*fn)(void *), void *arg, unsigned long ticks);
+void osdep_timer_cancel(unsigned long id);
+#define _OSDEP_TIMER_START(fn, arg, ticks, repeat) \
+	osdep_timer_start((void (*)(void *))(fn), (void *)(arg), (ticks))
+#define _OSDEP_TIMER_CANCEL(fn, arg, id)	osdep_timer_cancel(id)
+#define _OSDEP_TIMER_CANCEL_SAFE	1
+
+/* PIO: memory-mapped registers only */
+#define _OSDEP_HOST_IS_BIG_ENDIAN	0
+#define _OSDEP_BIG_ENDIAN		0
+typedef struct { unsigned long address; } osdep_pio_t;		/* virtual */
+#define _OSDEP_PIO_T			osdep_pio_t
+void osdep_pio_map(void *pio, struct _udi_dev_node *node);
+void osdep_pio_delay(udi_ubit32_t usec);
+void osdep_pio_fence(void);
+#define _OSDEP_GET_PIO_MAPPING(pio, node)	osdep_pio_map((pio), (node))
+#define _OSDEP_RELEASE_PIO_MAPPING(pio)	((void)(pio))
+#define _OSDEP_PIO_DELAY(usec)		osdep_pio_delay(usec)
+#define _OSDEP_PIO_BARRIER(pio, op)	osdep_pio_fence()
+#define _OSDEP_PIO_SYNC(pio, size, op)	osdep_pio_fence()
+#define _OSDEP_PIO_SYNC_OUT(pio, size, op)	osdep_pio_fence()
+
+/* DMA: not yet. env/common ignores the status of this hook, so a driver that asks
+ * for DMA must stop here and not run with addresses that no device can use. */
+#define _OSDEP_DMA_PREPARE(dma, gcb)	(osdep_assert_fail("no DMA in this host", __FILE__, __LINE__), UDI_OK)
+#define _OSDEP_DMA_PREPARE_MIGHT_BLOCK	0
+
+/* The platform bus and interrupts */
+typedef struct { int device; } osdep_bridge_child_t;
+typedef struct { int slot; } osdep_intr_t;
+#define _OSDEP_BRIDGE_CHILD_DATA_T	osdep_bridge_child_t
+/* The mapper declares this also for the platform bus, which does not call it. */
+#define _OSDEP_ENUMERATE_PCI_DEVICE	osdep_enumerate_pci
+#define _OSDEP_INTR_T			osdep_intr_t
+#define _OSDEP_ISR_RETURN_T		int
+udi_status_t osdep_register_isr(int (*isr)(void *), udi_cb_t *gcb, void *context, void *child, void *attachment);
+udi_status_t osdep_unregister_isr(void *attachment);
+void *osdep_isr_context(void *slot);
+#define _OSDEP_REGISTER_ISR(isr, gcb, context, child, attachment) \
+	osdep_register_isr((isr), (gcb), (context), (child), (attachment))
+#define _OSDEP_UNREGISTER_ISR(isr, gcb, context, child, attachment)	osdep_unregister_isr(attachment)
+#define _OSDEP_GET_ISR_CONTEXT(slot)	osdep_isr_context(slot)
+#define _OSDEP_GET_EVENT_INFO(slot)	NULL
+#define _OSDEP_ISR_RETURN_VAL(result)	(result)
+#define _OSDEP_ISR_ACKNOWLEDGE(result)	((void)(result))	/* physio.c does it */
+
+/* The driver model */
+typedef struct { struct _udi_std_sprops *sprops; } osdep_driver_t;
+typedef struct { int device; } osdep_dev_node_t;	/* -1: not known yet */
+#define _OSDEP_DRIVER_T			osdep_driver_t
+#define _OSDEP_DEV_NODE_T		osdep_dev_node_t
+#define _OSDEP_DEV_NODE_INIT(driver, node)	((node)->node_osinfo.device = -1)
+#define _OSDEP_DEV_NODE_DEINIT(node)	((void)(node))
+#define _OSDEP_SPROPS_COUNT		_udi_osdep_sprops_count
+#define _OSDEP_SPROPS_GET_PROVIDES	_udi_osdep_sprops_get_provides
+#define _OSDEP_SPROPS_GET_DEV_NATTR	_udi_osdep_sprops_get_dev_nattr
+#define _OSDEP_GET_STD_MSGFILE		osdep_std_msgfile
+udi_size_t osdep_attr_get(udi_ubit8_t *type);
+#define _OSDEP_INSTANCE_ATTR_SET(node, name, value, size, type)	UDI_OK
+#define _OSDEP_INSTANCE_ATTR_GET(node, name, value, size, type)	osdep_attr_get(type)
+
+#endif
