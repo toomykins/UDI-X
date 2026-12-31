@@ -6,3 +6,5 @@ package   udi_shakti_uart
 category  Platform, serial and time
 package   udi_opentitan_timer
 category  Platform, serial and time
+package   udi_opentitan_spi
+category  Platform, serial and time

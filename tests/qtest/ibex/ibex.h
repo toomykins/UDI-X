@@ -17,4 +17,10 @@ extern const struct qt_device uart_bare, uart_clockless, uart_slow, uart_cut, sh
 /* timer.c */
 void timer_run(void), timer_errors(void), timer_wrap(void), timer_choice(void);
 extern const struct qt_device timer_fast, timer_short, timer_deaf, timer_slow;
+
+/* spi.c */
+void spi_image(void);
+void spi_flash_chip(void), spi_refused(void), spi_errors(void), spi_unbind(void), spi_choice(void), spi_both(void);
+extern const struct qt_device spi_model, spi_hardware;
+extern struct qt_device spi_probed;
 #endif
