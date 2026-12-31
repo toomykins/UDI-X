@@ -1,14 +1,14 @@
 # UDI-X driver coverage
 
-This tree has **70 driver packages** and 11 additional property files.
-The public suite runs code from **60 packages**. The scope ranges from
+This tree has **71 driver packages** and 11 additional property files.
+The public suite runs code from **61 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
 | Public suite | Packages |
 |---|---:|
 | QEMU on three architectures | 29 |
-| QEMU on x86-64 only | 4 |
+| QEMU on x86-64 only | 5 |
 | QEMU on other architectures | 1 |
 | QEMU device model without a guest CPU (qtest) | 16 |
 | Guest software fixture on three architectures | 1 |
@@ -33,7 +33,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  60 packages. QEMU means an emulated device. Model means a synthetic
+  61 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -160,6 +160,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_cadence_uart`](drivers/udi_cadence_uart/udiprops.txt) · [notes](drivers/udi_cadence_uart/PROVENANCE.md)<br>Cadence UART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_ec`](drivers/udi_ec/udiprops.txt)<br>ACPI Embedded Controller transport | **Compile only** | Model ownership and timeouts | 901 temperature and hotkey queries | `udi_x_ec` |
 | [`udi_edu`](drivers/udi_edu/udiprops.txt) · [notes](drivers/udi_edu/PROVENANCE.md)<br>QEMU edu teaching device driver | **QEMU × 3** | QEMU factorials and DMA | — | — |
+| [`udi_i801`](drivers/udi_i801/udiprops.txt) · [notes](drivers/udi_i801/PROVENANCE.md)<br>Intel PIIX4 and ICH9 SMBus controller driver | **QEMU x86-64** | QEMU SMBus EEPROM, BMC and I2C echo | — | — |
 | [`udi_imx_uart`](drivers/udi_imx_uart/udiprops.txt) · [notes](drivers/udi_imx_uart/PROVENANCE.md)<br>Freescale/NXP i.MX UART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_itco`](drivers/udi_itco/udiprops.txt) · [notes](drivers/udi_itco/PROVENANCE.md)<br>Intel ICH9 TCO watchdog | **QEMU x86-64** | QEMU q35 watchdog expiry and reset | — | `udi_x_wdt` |
 | [`udi_mv64xxx_i2c`](drivers/udi_mv64xxx_i2c/udiprops.txt) · [notes](drivers/udi_mv64xxx_i2c/PROVENANCE.md)<br>Allwinner I2C controller driver | **QEMU qtest** | — | — | — |
@@ -201,6 +202,8 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`isa-uart`](host/minikernel/groups/isa-uart/README.md) | x86-64 | `udi_uart16550` |
 | [`plat-ns16550`](host/minikernel/groups/plat-ns16550/README.md) | RV64 | `udi_uart16550` |
 | [`plat-pl011`](host/minikernel/groups/plat-pl011/README.md) | AArch64 | `udi_pl011` |
+| [`smbus-pc`](host/minikernel/groups/smbus-pc/README.md) | x86-64 | `udi_i801` |
+| [`smbus-pc-timeout`](host/minikernel/groups/smbus-pc-timeout/README.md) | x86-64 | `udi_i801` |
 | [`uart16550-multi`](host/minikernel/groups/uart16550-multi/README.md) | x86-64, RV64, AArch64 | `udi_uart16550` |
 | [`virtio-mmio`](host/minikernel/groups/virtio-mmio/README.md) | RV64, AArch64 | `udi_vioblk`, `udi_vionet`, `udi_viorng` |
 | [`vmxnet3`](host/minikernel/groups/vmxnet3/README.md) | x86-64, RV64, AArch64 | `udi_vmxnet3` |
