@@ -61,6 +61,9 @@ See the [test](../../host/minikernel/groups/vio9p/README.md).
 * No legacy PCI interface (`disable-modern=on`). INTx only.
 * Mount tags of up to 128 bytes. QEMU allows 31.
 * All data is copied through DMA pages.
-* Untested: a failed bind, a new bind after a device failure or with requests
-  still in the device, device removal, malformed replies, other 9P dialects
+* A bind that fails after its pages were allocated was tried by hand once, by
+  a change to the driver: it freed them and the other shares worked. No test
+  repeats this.
+* Untested: a new bind after a device failure or with requests still in the
+  device, device removal, malformed replies, other 9P dialects
   than 9P2000.L, and real hardware, which does not exist.
