@@ -382,6 +382,7 @@ io_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 {
 	rdata_t *rd = gcb->context;
 	channel_t *ch = rd->io_ch;
+	udi_index_t i;
 
 	(void)buf;
 	rd->busy = FALSE;
@@ -429,6 +430,12 @@ io_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 			finish(rd, st);
 		else
 			copy(rd, rd->reply, sizeof rd->reply);
+		break;
+	case IO_STATUS:
+		if (st != UDI_OK)
+			for (i = 0; i < 4; i++)
+				end_wait(&rd->ch[4 * rd->io_controller + i],
+					 UDI_STAT_HW_PROBLEM);
 		break;
 	default:
 		break;
@@ -581,45 +588,43 @@ step_channel(rdata_t *rd, channel_t *ch)
 	return FALSE;
 }
 
-/* Do one thing. FALSE: there is nothing to do now. */
+/* Do one thing. FALSE: there is nothing to do now. The waits come first, or a
+ * client that always has another request would keep them from their end. */
 static udi_boolean_t
 step(rdata_t *rd)
 {
-	udi_boolean_t waiting = FALSE, ticked;
+	udi_boolean_t waiting = FALSE;
 	udi_index_t i, k;
 	udi_time_t t;
 
-	for (i = 0; i < CHANNELS; i++) {
-		k = (udi_index_t)((rd->turn + i) % CHANNELS);
-		if (step_channel(rd, &rd->ch[k])) {
-			rd->turn = (udi_index_t)(k + 1);
-			return TRUE;
-		}
-	}
 	for (i = 0; i < 2; i++)
 		if (rd->look[i]) {
 			rd->look[i] = FALSE;
 			io(rd, IO_STATUS, i);
 			return TRUE;
 		}
-	/* Whatever has ended has its answer by now. */
-	ticked = rd->ticked;
-	rd->ticked = FALSE;
 	for (i = 0; i < CHANNELS; i++) {
-		if (rd->ch[i].wait == NULL)
+		if (rd->ch[i].wait == NULL || rd->ch[i].ended)
 			continue;
-		if (ticked && expired(&rd->ch[i])) {
-			rd->ticked = TRUE;	/* look at the others */
+		if (rd->ticked && expired(&rd->ch[i])) {
 			end_wait(&rd->ch[i], UDI_STAT_TIMEOUT);
 			return TRUE;
 		}
 		waiting = TRUE;
 	}
+	rd->ticked = FALSE;
 	if (waiting && !rd->timer_on) {
 		t.seconds = 0;
 		t.nanoseconds = POLL_MS * 1000000UL;
 		rd->timer_on = TRUE;
 		udi_timer_start(tick, rd->timer_gcb, t);
+	}
+	for (i = 0; i < CHANNELS; i++) {
+		k = (udi_index_t)((rd->turn + i) % CHANNELS);
+		if (step_channel(rd, &rd->ch[k])) {
+			rd->turn = (udi_index_t)(k + 1);
+			return TRUE;
+		}
 	}
 	if (rd->unbind != NULL) {	/* the children were unbound before */
 		if (rd->timer_on)
