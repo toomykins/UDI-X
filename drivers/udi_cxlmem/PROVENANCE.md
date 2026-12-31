@@ -61,8 +61,9 @@ not been tried.
 * Capacity is counted in units of 256 MiB, as the hardware does.
 * The driver unmasks the errors in the RAS registers, and restores the masks when it
   leaves.
-* Decoders that are on when the driver binds belong to the firmware and stay. The
-  client's are switched off when it leaves, and also if setting one fails half way.
+* Decoders that are on when the driver binds belong to the firmware and stay. If
+  CXL.mem is on without decoders, the firmware uses the range registers of the DVSEC.
+  Then `MAP` and `SANITIZE` are refused. The client's decoders are switched off when it leaves, and also if setting one fails half way.
 * `SANITIZE` cannot be stopped and outlives the driver. The next bind finds it running.
 * Unbind waits for the command that the device has, for two seconds at most.
 * The device's clock is not set, as UDI has no time of day. A client can do it.

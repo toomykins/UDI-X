@@ -16,12 +16,12 @@ each fault an ordinary read must work.
 * A slow command succeeds. One without an answer ends after two seconds, and while the
   doorbell stays set the driver is busy.
 * If all registers read as ones, requests fail and no event is reported.
-* A failure in each of the 20 trans lists of a label read and write, `ERRORS`, `MAP` and
+* A failure in each of the 41 trans lists of a label read and write, `ERRORS`, `MAP` and
   `UNMAP`. A decoder is never left on by a `MAP` that failed.
 * A decoder that refuses, starts late, never starts, or does not stop.
 * With slow PIO, nine of twelve reads are taken and three refused. This check also
   compares what `POISON_CLEAR` puts into the mailbox, as QEMU 8.2.2 loses it.
 * The driver is unloaded in the middle of a write, and during a command that never
   ends. All requests come back and the decoder is off.
-* A failure in each of the 25 trans lists of a bind. 21 of them stop it, and
+* A failure in each of the 26 trans lists of a bind. 22 of them stop it, and
   nothing leaks.

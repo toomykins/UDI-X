@@ -210,6 +210,97 @@ behind_switch(void)
 		mk_pass("SANITIZE erases the memory of one device");
 }
 
+/* Set up the device's memory as firmware may do it, and see what the driver makes
+ * of it. What was on stays on and works without the driver. */
+static void
+firmware(void)
+{
+	static const cxl_map_t a = { WINDOW, BLOCK, 0, 1, 256 },
+			       b = { WINDOW + BLOCK, BLOCK, BLOCK, 1, 256 };
+	static const mk_u64 bad[][2] = {
+		{ WINDOW, 3 * BLOCK },			/* the device has two */
+		{ 0xFFFFFFFFF0000000, 2 * BLOCK }	/* wraps */
+	};
+	const mk_pci_dev_t *dev = mk_pci_by_id(0x8086, 0x0D93, 0);
+	volatile mk_u32 *hdm = cxl_component(dev->bar[0].base, 5), *d = hdm + 4;
+	volatile mk_u8 *w = window();
+	mk_u32 at = cxl_control(dev), off = mk_pci_read(dev->bdf, at, 2);
+	unsigned k, st;
+
+	/* the first half by a decoder */
+	if (!cxl_unload() || !route(dev->bar[0].base, 0, WINDOW, BLOCK, 1, 0))
+		return;
+	mk_pci_write(dev->bdf, at, 2, off | 4);
+	if (!cxl_load(1) || !cxl_decoder(0, 0, &a) || !load(w, 1, SIZE, "volatile memory"))
+		return;
+	if (cxl_do(0, CXLMEM_OP_UNMAP, 0) != UDI_STAT_INVALID_STATE ||
+	    cxl_do(0, CXLMEM_OP_SANITIZE, 0) != UDI_STAT_INVALID_STATE ||
+	    (st = cxl_map(0, &a)) != UDI_STAT_NOT_UNDERSTOOD ||
+	    (st = cxl_map(0, &b)) != UDI_OK || !cxl_decoder(0, 0, &a) || !cxl_decoder(0, 1, &b) ||
+	    !load(w + BLOCK, 1, SIZE, "persistent memory")) {
+		mk_fail("next to the firmware's decoder");
+		return;
+	}
+	store(w + SIZE, 5, SIZE);
+	if (!cxl_unload())
+		return;
+	if (hdm[1] != 2 || !(mk_pci_read(dev->bdf, at, 2) & 4) || !(d[4] & 0x400) ||
+	    (d[8 + 4] & 0x600)) {
+		mk_fail("after the driver: %x, decoders %x and %x", hdm[1], d[4], d[8 + 4]);
+		return;
+	}
+	if (!load(w, 1, SIZE, "without the driver") ||
+	    !load(w + SIZE, 5, SIZE, "without the driver"))
+		return;
+	mk_pass("the firmware's decoder outlives the driver, the client's does not");
+
+	for (k = 0; k < sizeof bad / sizeof bad[0]; k++) {
+		d[4] = 0;
+		if (!route(dev->bar[0].base, 0, bad[k][0], bad[k][1], 1, 0))
+			return;
+		(void)mk_load("udi_cxlmem");
+		mk_udi_run(20);
+		if (mk_bound("udi_cxlmem") || !(d[4] & 0x400)) {
+			mk_fail("impossible decoder %u: bound, or changed", k);
+			return;
+		}
+		if (!cxl_unload())
+			return;
+	}
+	mk_pass("%u impossible decoders are refused", k);
+
+	/* CXL.mem without decoders: the range registers count. */
+	d[4] = d[0] = d[1] = d[2] = d[3] = 0;
+	hdm[1] = 0;
+	if (!cxl_load(1))
+		return;
+	if ((st = cxl_map(0, &a)) != UDI_STAT_INVALID_STATE ||
+	    (st = cxl_do(0, CXLMEM_OP_SANITIZE, 0)) != UDI_STAT_INVALID_STATE ||
+	    !cxl_unload() || hdm[1] != 0 || !(mk_pci_read(dev->bdf, at, 2) & 4)) {
+		mk_fail("range registers: status %x", st);
+		return;
+	}
+	mk_pass("memory that range registers map is left alone");
+
+	/* CXL.mem off, and the other bit of the decoders' control on */
+	mk_pci_write(dev->bdf, at, 2, off);
+	hdm[1] = 1;
+	if (!cxl_load(1) || (st = cxl_map(0, &a)) != UDI_OK || !load(w, 1, SIZE, "MAP") ||
+	    !cxl_unload() || hdm[1] != 1 || mk_pci_read(dev->bdf, at, 2) != off) {
+		mk_fail("control registers are not restored: %x, %x", hdm[1],
+			mk_pci_read(dev->bdf, at, 2));
+		return;
+	}
+	mk_pci_write(dev->bdf, at + 8, 2, 1);
+	if (!(mk_pci_read(dev->bdf, at + 8, 2) & 1) || !cxl_load(1) ||
+	    (st = cxl_map(0, &a)) != UDI_STAT_HW_PROBLEM || !cxl_decoder(0, 0, 0) ||
+	    !cxl_unload() || !cxl_is_quiet(dev)) {
+		mk_fail("MAP with CXL.mem locked off: status %x", st);
+		return;
+	}
+	mk_pass("control registers are restored, and a lock is respected");
+}
+
 /* Without extended configuration space the driver finds no registers. */
 static void
 refuse(void)
@@ -245,6 +336,8 @@ test(void)
 		interleave();
 	else if (cxl_variant("switch"))
 		behind_switch();
+	else if (cxl_variant("firmware"))
+		firmware();
 	else if (cxl_variant("pc"))
 		refuse();
 	else

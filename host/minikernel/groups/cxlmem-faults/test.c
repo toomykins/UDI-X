@@ -199,7 +199,7 @@ pio(void)
 				return 0;
 		}
 	set(FAULT_NONE, 0, 0, 0);
-	if (st != UDI_OK || total < 20 || (hdm[8] & 0x400))
+	if (st != UDI_OK || total < 41 || (hdm[8] & 0x400))
 		return mk_fail("%u PIO errors, UNMAP has status %x", total, st);
 	return mk_pass("an error in each of %u trans lists", total);
 }
@@ -358,7 +358,7 @@ bind(void)
 	}
 	if (!healthy("the last bind"))
 		return 0;
-	if (failed < 20 || bound != 4)
+	if (failed < 22 || bound != 4)
 		return mk_fail("%u binds failed, %u did not", failed, bound);
 	return mk_pass("%u binds failed and leaked nothing, %u went on", failed, bound);
 }

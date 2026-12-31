@@ -10,8 +10,9 @@ BRIDGE="-device pxb-cxl,id=c,bus=pcie.0,bus_nr=12"
 BRIDGE="$BRIDGE -device cxl-rp,id=rp0,bus=c,port=0,chassis=0,slot=2"
 MACHINE=q35,cxl=on,cxl-fmw.0.targets.0=c,cxl-fmw.0.size=1G
 DRIVE=drive.py
+[ "$VARIANT" != firmware ] || DRIVE=
 case $VARIANT in
-"")
+""|firmware)
   DEV="$BRIDGE $M0,volatile-memdev=v0,bus=rp0 $FILE,id=v0,mem-path=vmem0.img" ;;
 interleave)
   DEV="$BRIDGE $M0,bus=rp0 -device cxl-rp,id=rp1,bus=c,port=1,chassis=0,slot=3"
@@ -41,6 +42,12 @@ verify() {
   "")         bindings udi_cxlmem 1; result 4 ;;
   interleave) bindings udi_cxlmem 2; result 2 ;;
   switch)     bindings udi_cxlmem 3; result 3 ;;
+  firmware)
+    bindings udi_cxlmem 1
+    count "^udi_cxlmem: bind failed: a decoder is set up in an unknown way\$" 2 \
+      "refusals with the right reason"
+    want "^udi_cxlmem: CXL.mem is locked off\$" "reason of the refused MAP"
+    result 4 ;;
   pc)
     bindings udi_cxlmem 0
     count "^udi_cxlmem: bind failed: no CXL register locator in extended configuration space\$" 4 \

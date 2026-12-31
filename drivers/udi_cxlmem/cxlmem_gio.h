@@ -24,7 +24,7 @@
  *                            lacks the command
  *   UDI_STAT_NOT_UNDERSTOOD  wrong length, or arguments that the driver or the
  *                            device refuses
- *   UDI_STAT_INVALID_STATE   see SANITIZE and UNMAP
+ *   UDI_STAT_INVALID_STATE   see SANITIZE, MAP and UNMAP
  *   UDI_STAT_RESOURCE_UNAVAIL no decoder is free, or no room for more poison
  *   UDI_STAT_BUSY            a background command runs, the device still has a
  *                            command that timed out, or
@@ -151,6 +151,8 @@
  *
  * UNMAP takes back the last MAP. UDI_STAT_INVALID_STATE: there is none. What
  * the firmware has mapped stays. A client that unbinds loses its mappings.
+ * MAP too has UDI_STAT_INVALID_STATE if the firmware maps the memory with the
+ * range registers of CXL 1.1, which cannot be used together with decoders.
  *
  * DECODER returns the same structure for the decoder that the offset names,
  * with size 0 if it is not in use.

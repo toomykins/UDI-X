@@ -220,6 +220,8 @@ struct rdata {
 	udi_ubit32_t	n_fixed;	/* of those, not the client's */
 	decoder_t	wanted;
 	next_t		*unmapped;
+	udi_ubit32_t	hdm_control;	/* as the driver found it */
+	udi_boolean_t	ranges;		/* the firmware maps without decoders */
 	udi_boolean_t	enabled_mem, enabled_hdm;	/* by this driver */
 
 	/* the client */
@@ -1029,27 +1031,6 @@ set_range(rdata_t *rd, udi_status_t st)
 }
 
 static void
-got_hdm_control(rdata_t *rd, udi_status_t st)
-{
-	if (st != UDI_OK || (rd->mem[M_DATA] & HDM_ENABLE)) {
-		set_range(rd, st);
-		return;
-	}
-	rd->enabled_hdm = TRUE;
-	rd->mem[M_DATA] |= HDM_ENABLE;
-	put(rd, W_COMPONENT, rd->hdm + HDM_CONTROL, 1, set_range);
-}
-
-static void
-enable_hdm(rdata_t *rd, udi_status_t st)
-{
-	if (st == UDI_OK)
-		get(rd, W_COMPONENT, rd->hdm + HDM_CONTROL, 1, got_hdm_control);
-	else
-		finish(rd, st);
-}
-
-static void
 got_device_ctrl(rdata_t *rd, udi_status_t st)
 {
 	udi_ubit32_t *w = rd->mem + M_DATA;	/* DEVICE_CTRL to DEVICE_LOCK */
@@ -1064,10 +1045,33 @@ got_device_ctrl(rdata_t *rd, udi_status_t st)
 		w[0] = (w[0] | CTRL_MEM_ENABLE) & 0xFFFF;
 		/* 16 bits: the status above it is cleared by writing ones */
 		rd->mem[M_OFFSET] = rd->device_dvsec + DEVICE_CTRL;
-		run(rd, W_CONFIG, L_PUT16, enable_hdm);
+		run(rd, W_CONFIG, L_PUT16, set_range);
 		return;
 	}
-	enable_hdm(rd, st);
+	set_range(rd, st);
+}
+
+static void
+enable_mem(rdata_t *rd, udi_status_t st)
+{
+	if (st == UDI_OK)
+		get(rd, W_CONFIG, rd->device_dvsec + DEVICE_CTRL, 3, got_device_ctrl);
+	else
+		finish(rd, st);
+}
+
+/* The decoders come first: with CXL.mem on and decoders off the device answers
+ * for the ranges in its DVSEC, whatever they are. */
+static void
+enable_hdm(rdata_t *rd)
+{
+	if (rd->hdm_control & HDM_ENABLE) {
+		enable_mem(rd, UDI_OK);
+		return;
+	}
+	rd->enabled_hdm = TRUE;
+	rd->mem[M_DATA] = rd->hdm_control | HDM_ENABLE;
+	put(rd, W_COMPONENT, rd->hdm + HDM_CONTROL, 1, enable_mem);
 }
 
 static udi_status_t
@@ -1124,11 +1128,25 @@ reply_decoder(rdata_t *rd, udi_ubit32_t n)
 /* ---- the client leaves -------------------------------------------------- */
 
 static void
-mem_disabled(rdata_t *rd, udi_status_t st)
+hdm_disabled(rdata_t *rd, udi_status_t st)
 {
 	(void)st;
 	rd->enabled_mem = rd->enabled_hdm = FALSE;
 	gio_events_stopped(rd);
+}
+
+/* In the reverse order. The decoders stay on if CXL.mem does. */
+static void
+mem_disabled(rdata_t *rd, udi_status_t st)
+{
+	if (st != UDI_OK)
+		rd->hdm_control |= HDM_ENABLE;
+	if (st != UDI_OK || !rd->enabled_hdm) {
+		hdm_disabled(rd, st);
+		return;
+	}
+	rd->mem[M_DATA] = rd->hdm_control;
+	put(rd, W_COMPONENT, rd->hdm + HDM_CONTROL, 1, hdm_disabled);
 }
 
 static void
@@ -1137,22 +1155,12 @@ disable_mem(rdata_t *rd, udi_status_t st)
 	udi_ubit32_t *w = rd->mem + M_DATA;
 
 	if (st != UDI_OK || w[0] == ALL_ONES) {
-		mem_disabled(rd, st);
+		mem_disabled(rd, UDI_STAT_HW_PROBLEM);
 		return;
 	}
 	w[0] &= 0xFFFF & ~(udi_ubit32_t)CTRL_MEM_ENABLE;
 	rd->mem[M_OFFSET] = rd->device_dvsec + DEVICE_CTRL;
 	run(rd, W_CONFIG, L_PUT16, mem_disabled);
-}
-
-static void
-hdm_disabled(rdata_t *rd, udi_status_t st)
-{
-	(void)st;
-	if (rd->enabled_mem)
-		get(rd, W_CONFIG, rd->device_dvsec + DEVICE_CTRL, 1, disable_mem);
-	else
-		mem_disabled(rd, UDI_OK);
 }
 
 static void
@@ -1169,14 +1177,13 @@ quiet(rdata_t *rd, udi_status_t st)
 	if (rd->n_committed > rd->n_fixed) {
 		/* It still answers for the range: leave everything on. */
 		rd->n_fixed = rd->n_committed;
+		rd->hdm_control |= HDM_ENABLE;
 		rd->enabled_mem = rd->enabled_hdm = FALSE;
 	}
-	if (rd->enabled_hdm) {
-		rd->mem[M_DATA] = 0;
-		put(rd, W_COMPONENT, rd->hdm + HDM_CONTROL, 1, hdm_disabled);
-	} else {
-		hdm_disabled(rd, UDI_OK);
-	}
+	if (rd->enabled_mem)
+		get(rd, W_CONFIG, rd->device_dvsec + DEVICE_CTRL, 1, disable_mem);
+	else
+		mem_disabled(rd, UDI_OK);
 }
 
 void
@@ -1274,7 +1281,7 @@ memory_request(rdata_t *rd)
 	case CXLMEM_OP_SANITIZE:
 		if (size != 0)
 			break;
-		if (rd->n_committed != 0) {
+		if (rd->n_committed != 0 || rd->ranges) {
 			st = UDI_STAT_INVALID_STATE;
 			break;
 		}
@@ -1300,11 +1307,15 @@ memory_request(rdata_t *rd)
 			st = UDI_STAT_BUSY;
 			break;
 		}
+		if (rd->ranges) {
+			st = UDI_STAT_INVALID_STATE;
+			break;
+		}
 		udi_buf_read(cb->data_buf, 0, size, rd->reply);
 		st = want(rd, rd->reply);
 		if (st != UDI_OK)
 			break;
-		get(rd, W_CONFIG, rd->device_dvsec + DEVICE_CTRL, 3, got_device_ctrl);
+		enable_hdm(rd);
 		return;
 	case CXLMEM_OP_UNMAP:
 		if (size != 0)
@@ -1553,21 +1564,39 @@ got_masks(rdata_t *rd, udi_status_t st)
 	put(rd, W_COMPONENT, rd->ras + RAS_MASK, 1, unmask_correctable);
 }
 
-static void
-memory_ready(rdata_t *rd)
-{
-	if (rd->ras != 0)
-		get(rd, W_COMPONENT, rd->ras + RAS_MASK, 4, got_masks);
-	else
-		unmasked(rd, UDI_OK);
-}
-
 /* The management agent unbinds next, which releases everything. */
 static void
 bind_fail(rdata_t *rd, const char *why, udi_status_t st)
 {
 	udi_debug_printf("udi_cxlmem: bind failed: %s\n", why);
 	bound(rd, st == UDI_OK ? UDI_STAT_CANNOT_BIND : st);
+}
+
+/* CXL.mem on and decoders off: the memory is where the firmware's range
+ * registers in the DVSEC say. Decoders would take it away from there. */
+static void
+got_enables(rdata_t *rd, udi_status_t st)
+{
+	udi_ubit32_t ctrl = rd->mem[M_DATA];
+
+	if (st != UDI_OK || ctrl == ALL_ONES) {
+		bind_fail(rd, "device control", st);
+		return;
+	}
+	if ((ctrl & CTRL_MEM_ENABLE) && !(rd->hdm_control & HDM_ENABLE)) {
+		udi_debug_printf("udi_cxlmem: mapped by range registers already\n");
+		rd->ranges = TRUE;
+	}
+	if (rd->ras != 0)
+		get(rd, W_COMPONENT, rd->ras + RAS_MASK, 4, got_masks);
+	else
+		unmasked(rd, UDI_OK);
+}
+
+static void
+memory_ready(rdata_t *rd)
+{
+	get(rd, W_CONFIG, rd->device_dvsec + DEVICE_CTRL, 1, got_enables);
 }
 
 static void
@@ -1737,7 +1766,9 @@ got_header(rdata_t *rd, udi_status_t st)
 		rd->serial_hi = w[2];
 	}
 	if (EXT_ID(w[0]) == EXT_ID_DVSEC && DVSEC_VENDOR(w[1]) == DVSEC_CXL) {
-		if ((w[2] & 0xFFFF) == DVSEC_DEVICE)
+		if ((w[2] & 0xFFFF) == DVSEC_DEVICE &&
+		    DVSEC_LENGTH(w[1]) >= DEVICE_LOCK + 4 &&
+		    rd->cap + DVSEC_LENGTH(w[1]) <= 4096)
 			rd->device_dvsec = rd->cap;
 		if ((w[2] & 0xFFFF) == DVSEC_LOCATOR &&
 		    rd->cap + DVSEC_LENGTH(w[1]) <= 4096) {
@@ -1788,6 +1819,10 @@ got_caps(rdata_t *rd, udi_status_t st)
 		p->found = TRUE;
 		p->bar = rd->block[DEVICE].bar;
 		p->offset = rd->block[DEVICE].offset + c[1];
+	}
+	if (!rd->is_switch && rd->device_dvsec == 0) {
+		bind_fail(rd, "no DVSEC for devices", UDI_STAT_CANNOT_BIND);
+		return;
 	}
 	if (!rd->mailbox.found || mailbox_size < MBOX_PAYLOAD + PAYLOAD_MIN ||
 	    !rd->status.found || (!rd->is_switch && !rd->memory.found)) {
@@ -1982,6 +2017,7 @@ got_hdm_caps(rdata_t *rd, udi_status_t st)
 {
 	udi_ubit32_t caps = rd->mem[M_DATA], n = HDM_COUNT(caps);
 
+	rd->hdm_control = rd->mem[M_DATA + 1];
 	if (st != UDI_OK || caps == ALL_ONES) {
 		bind_fail(rd, "decoder capabilities", st);
 		return;
@@ -2013,8 +2049,8 @@ got_component(rdata_t *rd, udi_status_t st)
 		if (CAP_ID(w[i]) == CAP_ID_HDM && at <= COMPONENT_SIZE - HDM_DECODER(1))
 			rd->hdm = at;
 	}
-	if (rd->hdm != 0 && rd->device_dvsec != 0)
-		get(rd, W_COMPONENT, rd->hdm + HDM_CAPABILITY, 1, got_hdm_caps);
+	if (rd->hdm != 0)
+		get(rd, W_COMPONENT, rd->hdm + HDM_CAPABILITY, 2, got_hdm_caps);
 	else
 		memory_ready(rd);
 }
@@ -2038,10 +2074,13 @@ got_decoder(rdata_t *rd, udi_status_t st)
 	d->ig = (udi_ubit8_t)(ctrl & 0xF);
 	d->iw = (udi_ubit8_t)(ctrl >> 4 & 0xF);
 	ways = ways_of(d->iw);
+	/* sums that overflow, or memory that the device does not have */
 	if (ctrl == ALL_ONES || ways == 0 || d->ig > 6 ||
 	    !to_blocks(w[0] & 0xF0000000UL, w[1], &d->base) ||
 	    !to_blocks(w[2] & 0xF0000000UL, w[3], &d->size) ||
-	    !to_blocks(w[5] & 0xF0000000UL, w[6], &skip) || skip > rd->total) {
+	    !to_blocks(w[5] & 0xF0000000UL, w[6], &skip) ||
+	    d->base + d->size < d->base || skip > rd->total - dpa_end(rd) ||
+	    d->size / ways > rd->total - dpa_end(rd) - skip) {
 		bind_fail(rd, "a decoder is set up in an unknown way",
 			  UDI_STAT_CANNOT_BIND);
 		return;
