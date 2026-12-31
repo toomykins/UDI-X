@@ -212,7 +212,7 @@ static void clock(uint32_t hz)
 static void board(void)
 {
 	uint32_t hz = reg(HZ);
-	unsigned i, good = 0;
+	unsigned i, status, good = 0, served = 0;
 
 	if (!qt_check(qt_bound("udi_xtfpga") == 2, "both nodes are bound"))
 		return;
@@ -229,8 +229,14 @@ static void board(void)
 	set_reg(LEDS, 0);
 	qt_check(good == 12, "%u writes under way", good);
 	qt_unbind("udi_xtfpga");
-	good = reg(LEDS);
-	qt_check(good == 0 || good == 12, "the unbind serves all or none: %02x", good);
+	/* The driver may serve those that came first. The LEDs show the last one. */
+	for (i = good = 0; i < 12; i++) {
+		if (!mk_gio_done(0, (int)i, &status, NULL))
+			continue;
+		good += status == UDI_OK || status == UDI_STAT_TERMINATED;
+		served += status == UDI_OK;
+	}
+	qt_check(good == 12 && reg(LEDS) == served, "the unbind ends all of them, %u were served: %02x", served, reg(LEDS));
 	set_reg(LEDS, 0x5a);
 	qt_rescan();
 	qt_run(10000);

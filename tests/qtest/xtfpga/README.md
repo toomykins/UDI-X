@@ -9,7 +9,8 @@ driver did.
 * `kc705`, `lx60`, `lx200`, `ml605-be`, `kc705-nommu-be`: each LED alone, 200 random
   writes, each switch, functions, and requests that must be refused. Four consumers read
   the clock's frequency, each by its own index only, and cannot change it. An unbind comes
-  with 12 writes under way. The LEDs stay as they were across unbind and bind.
+  with 12 writes under way: each must be answered, and the LEDs show the last one that was
+  served. The LEDs stay as they were across unbind and bind.
 * `refused`: registers that read as zeroes or ones, and too few of them.
 
 `make check-qtest-faults GROUP=xtfpga` changes an LED behind the driver's back and expects
