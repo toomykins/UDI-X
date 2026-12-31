@@ -398,6 +398,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`pl061`](host/minikernel/groups/pl061/README.md) | AArch64 | `udi_pl061` |
 | [`plat-ns16550`](host/minikernel/groups/plat-ns16550/README.md) | RV64 | `udi_uart16550` |
 | [`plat-pl011`](host/minikernel/groups/plat-pl011/README.md) | AArch64 | `udi_pl011` |
+| [`plat-pl011-secure`](host/minikernel/groups/plat-pl011-secure/README.md) | AArch64 | `udi_pl011` |
 | [`plat-tpm`](host/minikernel/groups/plat-tpm/README.md) | RV64, AArch64 | `udi_tpm` |
 | [`pvpanic`](host/minikernel/groups/pvpanic/README.md) | x86-64, RV64, AArch64 | `udi_pvpanic` |
 | [`pvscsi`](host/minikernel/groups/pvscsi/README.md) | x86-64, RV64, AArch64 | `udi_pvscsi` |
@@ -440,6 +441,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`virtio-balloon`](host/minikernel/groups/virtio-balloon/README.md) | x86-64, RV64, AArch64 | `udi_vioballoon` |
 | [`virtio-crypto`](host/minikernel/groups/virtio-crypto/README.md) | x86-64, RV64, AArch64 | `udi_viocrypto` |
 | [`virtio-mmio`](host/minikernel/groups/virtio-mmio/README.md) | RV64, AArch64 | `udi_vioblk`, `udi_vionet`, `udi_viorng` |
+| [`virtio-mmio-io`](host/minikernel/groups/virtio-mmio-io/README.md) | RV64, AArch64 | `udi_viogpu`, `udi_vioinput`, `udi_vioscsi`, `udi_vioserial` |
 | [`virtio-pcie`](host/minikernel/groups/virtio-pcie/README.md) | x86-64 | `udi_vioblk`, `udi_vionet`, `udi_viorng`, `udi_vioscsi`, `udi_vioserial` |
 | [`virtio-sound`](host/minikernel/groups/virtio-sound/README.md) | x86-64, RV64, AArch64 | `udi_viosnd` |
 | [`virtio-transitional`](host/minikernel/groups/virtio-transitional/README.md) | x86-64, RV64, AArch64 | `udi_vioblk`, `udi_vionet`, `udi_viorng`, `udi_vioscsi`, `udi_vioserial` |
@@ -517,7 +519,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`open-eth`](tests/qtest/open-eth/README.md) | kc705, kc705-nommu, lx60, lx60-nommu, lx200, lx200-nommu, ml605, or1k-sim | `udi_ethoc` |
 | [`parport`](tests/qtest/parport/README.md) | B160L | `udi_parport` |
 | [`pci-hosts`](tests/qtest/pci-hosts/README.md) | virt, sun4u, g3beige, pc | `udi_em` |
-| [`pl011`](tests/qtest/pl011/README.md) | virt, raspi0 | `udi_pl011` |
+| [`pl011`](tests/qtest/pl011/README.md) | virt, raspi0, integratorcp, lm3s6965evb, versatilepb, vexpress-a9, xlnx-versal-virt | `udi_pl011` |
 | [`pl022`](tests/qtest/pl022/README.md) | lm3s6965evb, highbank | `udi_pl022` |
 | [`pl031`](tests/qtest/pl031/README.md) | versatilepb, vexpress-a9, integratorcp | `udi_pl031` |
 | [`pl041`](tests/qtest/pl041/README.md) | versatilepb, vexpress-a9, vexpress-a15, integratorcp, realview-eb | `udi_aaci` |
@@ -558,12 +560,14 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`sunxi-wdt`](tests/qtest/sunxi-wdt/README.md) | orangepi-pc, cubieboard | `udi_sunxi_wdt` |
 | [`syscon-power`](tests/qtest/syscon-power/README.md) | virt | `udi_syscon_power` |
 | [`tpm`](tests/qtest/tpm/README.md) | pc, ast2600-evb | `udi_tpm`, `udi_tpm_i2c` |
+| [`uart16550-mmio`](tests/qtest/uart16550-mmio/README.md) | ppce500, ast2500-evb, ast2600-evb, microchip-icicle-kit, orangepi-pc, virt, petalogix-ml605, malta | `udi_uart16550` |
 | [`versatile-i2c`](tests/qtest/versatile-i2c/README.md) | vexpress-a9, versatilepb, realview-eb | `udi_versatile_i2c` |
 | [`vga-mmio`](tests/qtest/vga-mmio/README.md) | pica61 | `udi_vga` |
 | [`via-ac97`](tests/qtest/via-ac97/README.md) | amigaone, pegasos2, fuloong2e | `udi_via82xx` |
 | [`via-uhci`](tests/qtest/via-uhci/README.md) | amigaone | `udi_uhci` |
 | [`vioiommu`](tests/qtest/vioiommu/README.md) | virt | `udi_vioiommu` |
 | [`viomultitouch`](tests/qtest/viomultitouch/README.md) | virt | `udi_vioinput` |
+| [`virtio-mmio`](tests/qtest/virtio-mmio/README.md) | microvm, virt, vexpress-a9, vexpress-a15, xlnx-versal-virt | `udi_vio9p`, `udi_vioballoon`, `udi_vioblk`, `udi_viocrypto`, `udi_viogpu`, `udi_vioinput`, `udi_vionet`, `udi_viorng`, `udi_vioscsi`, `udi_vioserial` |
 | [`xgmac`](tests/qtest/xgmac/README.md) | highbank, midway | `udi_xgmac` |
 | [`xhci-platform`](tests/qtest/xhci-platform/README.md) | sbsa-ref, microvm, xlnx-zcu102, xlnx-versal-virt | `udi_versal_usb2`, `udi_xhci` |
 | [`xtfpga`](tests/qtest/xtfpga/README.md) | kc705, kc705-nommu, lx60, lx200, ml605 | `udi_xtfpga` |
