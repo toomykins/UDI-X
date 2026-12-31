@@ -67,8 +67,9 @@ common registers (divider, temperature sensor, battery).
 - No DMA, so an SPI word at a high rate waits for the CPU. No I2S, CRC, slave mode, TI
   mode, LSB first or loopback.
 - No injected channels, sequences, triggers or watchdog of the ADC.
-- TIM1 and TIM8 (four interrupts), TIM6 and TIM7 (no CCR1) are refused. TIM9 to
-  TIM14 were not considered. No capture, compare or PWM.
+- TIM1 and TIM8 (four interrupts), TIM6 and TIM7 (no CCR1), and any timer without
+  one-pulse mode are refused. TIM9 to TIM14 were not considered: those that have what
+  the driver looks for would bind. No capture, compare or PWM.
 - EXTI lines 16 and up are left alone. They belong to the RTC, USB and others.
 - The bridge attaches interrupts 0 to 7 of a node only. The seven of these lines must
   be among them, so other interrupts of EXTI, which Linux's node lists too, belong
@@ -93,4 +94,6 @@ common registers (divider, temperature sensor, battery).
 [README](../../tests/qtest/stm32-misc/README.md) lists the checks and where the models
 differ from the chip.
 
-Untested: real hardware.
+Untested: real hardware. Also a client that leaves and another that binds while the
+driver stays, and an unbind of one SPI client while another's hold is being ended: the
+qtest host has no way to do either.

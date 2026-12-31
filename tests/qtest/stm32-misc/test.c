@@ -434,6 +434,12 @@ static void adc(void)
 	qt_inject("adc1", 0, 0, 0x10, 2);
 	qt_inject_skip(1);
 	qt_check(convert(0, 1, 12, &value) == UDI_OK && value == want + 14, "one that takes longer");
+	/* SWSTART stays on until the conversion has started. */
+	qt_inject("adc1", 0, ADC_CR2, 0x40000001, 2);
+	qt_inject_skip(1);
+	start = qt_now();
+	qt_check(convert(0, 1, 12, &value) == UDI_OK && value == want + 21 && qt_now() - start >= 3 * 23400,
+		 "one that starts late");
 	qt_inject("adc1", 0, 0, 0x10, 1000);
 	qt_inject_skip(1);
 	status = convert(0, 1, 12, &value);
@@ -818,6 +824,7 @@ static void timers_more(void)
 	uint8_t b[TIMER_GIO_READ_SIZE];
 	unsigned long irqs;
 	struct timer t;
+	uint64_t seen;
 
 	ready(4, 4);
 	/* The time since the start, before the first expiry. */
@@ -847,6 +854,11 @@ static void timers_more(void)
 	QT_WAIT(tim(0, T_SR) == 1, 100000);
 	t = timer_read(0);
 	qt_check(t.expiries == 1, "READ counts an expiry whose interrupt is held up");
+	/* The interrupt list has cleared the flag, and its event is on the way. */
+	qt_inject("tim2", 0, T_SR, 0, 1);
+	seen = t.expiries * t.period + t.time;
+	t = timer_read(0);
+	qt_check(t.expiries == 1 && t.period + t.time >= seen, "and does not take it back");
 	timer_start(0, TIMER_GIO_REPEAT, 40000000);
 	qt_hold_interrupts(false);
 	qt_run(100);
@@ -909,6 +921,11 @@ static void timer_settings(void)
 	unsigned u, i, good = 0;
 	uint8_t limits[TIMER_GIO_LIMITS_SIZE];
 
+	/* Without one-pulse mode the bit in CR1 stays 0. */
+	qt_unbind("stm32_periph");
+	qt_inject("tim3", 0, T_CR1, 0, 1);
+	qt_rescan();
+	qt_check(qt_bound("stm32_periph") == 2, "a timer that cannot run once is refused");
 	qt_unbind("stm32_periph");
 	qt_inject("tim3", 0, T_ARR, 0xffff, 1);
 	qt_rescan();
@@ -974,11 +991,16 @@ static const struct qt_device exti_irqs = {
 	.name = "i", .compatible = { "st,stm32-exti" }, .regs = { EXTI_REGS },
 	.irqs = { QT_EDGE(6), QT_EDGE(7), QT_EDGE(8) }, .attrs = { QT_U32("plat_nirq", 4) },
 };
+/* Its first interrupt is one that the driver cannot name. */
+static const struct qt_device exti_far = {
+	.name = "j", .compatible = { "st,stm32-exti" }, .regs = { EXTI_REGS }, .irqs = { EXTI_IRQS },
+	.attrs = { QT_U32("plat_nirq", 300), QT_U32("exti_first_irq", 256) },
+};
 
 static void absent(void)
 {
 	qt_check(qt_bound("stm32_periph") == 1 && mk_gio_units() == 1 && mk_gio_size(0) == 19,
-		 "of ten nodes the one with a working device is bound");
+		 "of eleven nodes the one with a working device is bound");
 }
 
 #define SPI_CHIP	.args = QT_LIST("-drive", "if=none,id=f,format=raw,file={dir}/flash.img", \
@@ -1007,6 +1029,6 @@ const struct qt_case qt_cases[] = {
 	{ .name = "timer-settings", .board = &netduinoplus2, .devices = QT_DEVICES(&tim2_84, &tim3_84, &tim4_odd),
 	  .run = timer_settings },
 	{ .name = "absent", .board = &netduinoplus2, .devices = QT_DEVICES(&no_spi, &no_adc, &no_exti, &no_timer, &spi_clock,
-	  &adc_clock, &timer_clock, &timer_irqs, &exti_irqs, &adc2), .run = absent },
+	  &adc_clock, &timer_clock, &timer_irqs, &exti_irqs, &exti_far, &adc2), .run = absent },
 	{0}
 };

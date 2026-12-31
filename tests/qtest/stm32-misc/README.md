@@ -12,15 +12,15 @@ is the client of every child.
 | `flash`, `flash-f205` | A W25Q80BL at the board's last SPI controller. ID, reads of up to 65535 bytes against the image, words of 16 bits, and a programmed page. The image has the page and nothing else changed |
 | `spi` | Modes, clocks and word sizes set the right bits of CR1. Refused requests change nothing. A hold keeps the device selected while a request for the other waits. NSS as an output. With injected status values: a word that is late or never comes, an overrun, a mode fault, a controller that stays busy or is gone. It works afterwards |
 | `spi-unbind`, `spi-f205` | Unbinds of the client and of the driver during transfers end every request and free the bus. The driver binds again |
-| `adc`, `adc-more`, `adc-f205` | Three or four converters. 3800 conversions on each have the right value, channel, size and time. With injected values: a status flag as on the chip, a late and a missing end, an impossible result, a converter that goes off or is gone. An unbind with requests waiting |
+| `adc`, `adc-more`, `adc-f205` | Three or four converters. 3800 conversions on each have the right value, channel, size and time. With injected values: a status flag as on the chip, a late start, a late and a missing end, an impossible result, a converter that goes off or is gone. An unbind with requests waiting |
 | `edges` | 256 changes of 16 pins with each choice of edges, by interrupts. Lines 16 and up are untouched. Port A or B, 16 lines at once, an edge on the heels of another, refused requests, SYSCFG and EXTI that take no values, unbind |
 | `edges-later` | EXTI without SYSCFG and with another interrupt before its own |
 | `ports`, `ports-f205` | SYSCFG alone. 200 changes of lines and ports, which stay after the unbind |
 | `timers`, `timers-f205` | Four timers at once from 20 us to 10 ms, repeating and once. 24 repeated expiries and 8 single ones, each within 40 us of its time |
-| `timers-more` | READ during a period, STOP, refused requests. An expiry whose interrupt is held up counts for its own start only. Unbind while all run |
+| `timers-more` | READ during a period, STOP, refused requests. An expiry whose interrupt is held up counts once and for its own start only. Unbind while all run |
 | `timers-long` | 5 s, and the longest period |
-| `timer-settings` | PSC, ARR and the reported period for 900 periods at clocks of 84 and about 24 MHz, against 128-bit arithmetic. One timer has 16 bits, by an injected value |
-| `absent` | Devices without a clock, without a clock rate, with the wrong interrupts, or whose fourth interrupt cannot be attached do not bind. A working one next to them does |
+| `timer-settings` | PSC, ARR and the reported period for 900 periods at clocks of 84 and about 24 MHz, against 128-bit arithmetic. One timer has 16 bits, by an injected value. One without one-pulse mode, also injected, is refused |
+| `absent` | Devices without a clock, without a clock rate, with the wrong interrupts, whose fourth interrupt cannot be attached, or whose `exti_first_irq` is too high do not bind. A working one next to them does |
 
 `make check-qtest-faults GROUP=stm32-misc` withholds interrupts, changes a bit of the
 flash image, makes a conversion behind the driver's back, connects a line to another
