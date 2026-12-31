@@ -2121,7 +2121,16 @@ bind_probe_done(u_rdata_t *rd)
 		udi_debug_printf("uart: port %d: no UART answers (loopback MSR "
 				 "0x%02x/0x%02x)\n", rd->index,
 				 rd->mem[M_P_MSR1], rd->mem[M_P_MSR2]);
-		/* never touched again: eng_kick needs mem */
+		/*
+		 * The interrupt list still reads this port's IIR.  If that
+		 * looks like a pending interrupt, it would claim the shared
+		 * line for ever.
+		 */
+		if (!(rd->mem[M_P_IIR] & IIR_NOINT)) {
+			bind_fail(rd->card, UDI_STAT_CANNOT_BIND);
+			return;
+		}
+		/* the region leaves it alone: eng_kick needs mem */
 		udi_mem_free(rd->mem);
 		rd->mem = NULL;
 		bind_next(rd->card);

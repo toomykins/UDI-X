@@ -61,7 +61,8 @@ ports' interrupts. No code was taken from it.
   with something pending, and reports the ports as a bit mask. If there is
   none, the interrupt is left to the other devices on the line.
 * A port that fails the loopback test is left out. The card binds if at least
-  one port answers.
+  one port answers. It is refused if a missing port's IIR reads as a pending
+  interrupt, because the preprocessing would then claim every interrupt.
 * `multi_cards[]` in `uart.c` gives the number of ports per PCI ID. Real
   multiport cards often have other register layouts, clocks or
   interrupt registers. None is listed.
