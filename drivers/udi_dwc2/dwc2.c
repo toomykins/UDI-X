@@ -1686,7 +1686,6 @@ static void
 eng_next(dw_rdata_t *rd)
 {
 	udi_ubit8_t ci;
-	udi_boolean_t any_halting = FALSE;
 
 	if (rd->eng.busy || rd->deferring || rd->job != J_NONE)
 		return;
@@ -1705,10 +1704,7 @@ eng_next(dw_rdata_t *rd)
 		port_start(rd);
 		return;
 	}
-	for (ci = 0; ci < rd->nch; ci++)
-		if (rd->ch[ci].state == CH_HALTING)
-			any_halting = TRUE;
-	if (rd->want_scan || (any_halting && !rd->have_intr)) {
+	if (rd->want_scan) {
 		svc_start_a(rd);
 		return;
 	}
