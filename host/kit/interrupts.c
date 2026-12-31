@@ -91,7 +91,7 @@ osdep_register_isr(int (*handler)(void *), udi_cb_t *gcb, void *context, void *c
 	((osdep_intr_t *)attachment)->slot = i;
 	let_through(i);
 	/* One polled device is enough to keep a CPU from halting for long. So name each. */
-	if (handlers[i].polled && host_irq_on != kit_no_irq_on)
+	if (handlers[i].polled && !KIT_MISSING(host_irq_on, kit_no_irq_on))
 		kit_print(KIT_SAYS "%s is polled: %s\n", kit_name_of(d), handlers[i].irq == 0 ?
 			  "the number of its interrupt is not known" : "host_irq_on() returned 0");
 	return UDI_OK;

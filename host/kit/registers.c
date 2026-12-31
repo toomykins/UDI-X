@@ -33,7 +33,7 @@ kit_map(const struct kit_known *d, uint64_t physical, uint64_t size)
 		if (physical >= m->physical && physical - m->physical <= m->size &&
 		    size <= m->size - (physical - m->physical))
 			return m->address + (size_t)(physical - m->physical);
-	if (host_map == kit_no_map)
+	if (KIT_MISSING(host_map, kit_no_map))
 		kit_stop("host_map() is missing. %s has %s bytes of registers at %s.\n"
 			 "  Write that function in your kernel: see stage 4 in udikit.h.",
 			 kit_name_of(d), kit_number(size), kit_address(physical));

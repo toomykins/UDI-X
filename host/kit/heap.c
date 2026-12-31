@@ -27,7 +27,6 @@ static int alloc_waits;
 size_t kit_heap_used(void) { return used; }
 size_t kit_heap_most(void) { return most; }
 size_t kit_heap_size(void) { return total; }
-size_t kit_heap_short(void) { return short_of; }
 
 /* ---- memory from the kernel ---- */
 
@@ -208,7 +207,7 @@ static void __attribute__((noreturn))
 heap_full(size_t size)
 {
 	kit_stop("the heap is full: %s bytes wanted, %s of %s in use.\n  %s", kit_number(size),
-		 kit_number(used), kit_number(total), host_more_memory == kit_no_memory ?
+		 kit_number(used), kit_number(total), KIT_MISSING(host_more_memory, kit_no_memory) ?
 		 "Give kit_start() more, or write host_more_memory()." :
 		 "host_more_memory() returned NULL.");
 }

@@ -45,7 +45,11 @@ LIMIT = 100				# seconds for one QEMU
 GOOD, BAD = 1, 3			# what QEMU returns for end(0) and end(1)
 NONE = -1				# KIT_NONE
 TOP = "64 top"				# a 64-bit kernel at the top of the addresses, in place of a number of bits
-CFLAGS = {64: "-m64", 32: "-m32 -march=i686", TOP: "-m64 -mcmodel=kernel"}
+CLANG = "64 clang"			# the same, with a udi.o made by clang
+CFLAGS = {64: "-m64", 32: "-m32 -march=i686", TOP: "-m64 -mcmodel=kernel", CLANG: "-m64"}
+COMPILER = {CLANG: "clang"}		# otherwise gcc
+WITH_CLANG = ("no_clock_check", "no_clock", "heap_full", "no_map", "pci_half", "pci_own", "at_once_udi_rtl8139",
+              "traffic_all", "traffic_all_replaced")
 KERNEL = ("-O2 -ffreestanding -fno-pie -fno-stack-protector -mno-red-zone -mgeneral-regs-only"
           " -Wall -Wextra -Werror").split()
 PORT = "udi_uart16550"
@@ -590,7 +594,7 @@ class Builder:
                 name = "-".join([str(bits).replace(" ", ""), *(Path(d).name.replace(":", "-") for d in drivers)])
                 target = self.output / f"udi-{name}.o"
                 must([sys.executable, "-B", self.kit / "build.py", "-j", self.jobs, "-o", target,
-                      "--cflags", CFLAGS[bits],
+                      "--cc", COMPILER.get(bits, "gcc"), "--cflags", CFLAGS[bits],
                       *(d.replace("=KIT/", f"={self.kit}/") for d in drivers)])
                 self.made[key] = target
             return self.made[key]
@@ -615,7 +619,7 @@ class Builder:
         where = self.output / f"{name}-{bits}".replace(" ", "")
         where.mkdir(parents=True, exist_ok=True)
         udi = self.udi(bits, drivers)
-        boot = "test/boottop.S" if bits == TOP else f"example/boot{bits}.S"
+        boot = "test/boottop.S" if bits == TOP else f"example/boot{32 if bits == 32 else 64}.S"
         sources = [self.kit / boot, self.kit / "example/pc.c", *sources]
         objects = [self.compile(bits, s, where / f"{s.stem}.o", define) for s in sources]
         return self.link(bits, where, objects, udi)
@@ -1012,8 +1016,14 @@ def main():
     if "build" in options.what:
         test_build(builder, tell)
     with concurrent.futures.ThreadPoolExecutor(options.j) as pool:
-        jobs = [(f"{c.name}, {bits if bits != TOP else 64} bits", pool.submit(one, builder, bits, c, stage, options.show))
-                for bits in all_bits + [TOP] * (64 in all_bits) for c, stage in todo if bits in c.bits]
+        variants = [*all_bits, TOP, CLANG] if 64 in all_bits else all_bits
+        if CLANG in variants and not shutil.which(COMPILER[CLANG]):
+            print("NOT TESTED: kernels with a udi.o made by clang: there is no clang")
+            variants.remove(CLANG)
+        jobs = [(f"{c.name}, {' bits, '.join(str(bits).split()) if bits == CLANG else f'{str(bits)[:2]} bits'}",
+                 pool.submit(one, builder, bits, c, stage, options.show))
+                for bits in variants for c, stage in todo
+                if bits in c.bits or bits == CLANG and c.name in WITH_CLANG]
         for what, job in jobs:
             error, note, text = job.result()
             tell(what, error, note, text)

@@ -31,7 +31,16 @@ uint32_t kit_own_pci_read(unsigned address, unsigned offset, unsigned width);
 void kit_own_pci_write(unsigned address, unsigned offset, unsigned width, uint32_t value);
 int kit_no_irq_on(unsigned irq, int level);
 void kit_no_irq_off(unsigned irq);
-#define kit_has_time()	(host_time_us != kit_no_time)
+/* Is the kernel's function missing, so that this one stands in for it? To a compiler, two names
+ * are two functions, and clang takes `==' to be false without looking. So hide one address. */
+#define KIT_MISSING(name, own)	(kit_hidden((uintptr_t)(name)) == (uintptr_t)(own))
+static inline uintptr_t
+kit_hidden(uintptr_t address)
+{
+	__asm__("" : "+r" (address));
+	return address;
+}
+#define kit_has_time()	(!KIT_MISSING(host_time_us, kit_no_time))
 void kit_print_defaults(void);
 int kit_pci_reachable(void);		/* there is some way to configuration space */
 uint64_t kit_pci_ecam_in_use(void);	/* its address, or 0 */
@@ -49,7 +58,6 @@ void *kit_alloc(size_t size);		/* cleared, and stops if there is none */
 void kit_free(void *memory);
 void kit_check_memory(const char *from, void *memory, size_t size, unsigned align);
 size_t kit_heap_used(void), kit_heap_most(void), kit_heap_size(void);
-size_t kit_heap_short(void);		/* a driver waits for so many bytes */
 int kit_alloc_work(void);		/* 0: nothing done */
 void kit_heap_give_up(void);		/* stops if a driver waits for memory */
 

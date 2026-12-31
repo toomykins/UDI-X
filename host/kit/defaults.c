@@ -83,13 +83,13 @@ kit_pci_ecam(uint64_t physical, unsigned buses)
 int
 kit_pci_reachable(void)
 {
-	return KIT_PORTS || ecam.buses != 0 || host_pci_read != kit_own_pci_read;
+	return KIT_PORTS || ecam.buses != 0 || !KIT_MISSING(host_pci_read, kit_own_pci_read);
 }
 
 uint64_t
 kit_pci_ecam_in_use(void)
 {
-	return host_pci_read == kit_own_pci_read ? ecam.physical : 0;
+	return KIT_MISSING(host_pci_read, kit_own_pci_read) ? ecam.physical : 0;
 }
 
 unsigned

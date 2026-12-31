@@ -49,7 +49,7 @@ kit_print_defaults(void)
 {
 	int none = 1;
 
-#define SAY(name, own)	if (name == own) { kit_print(" " #name); none = 0; }
+#define SAY(name, own)	if (KIT_MISSING(name, own)) { kit_print(" " #name); none = 0; }
 	kit_print(", defaults:");
 	SAY(host_stop, kit_no_stop)
 	SAY(host_more_memory, kit_no_memory)
@@ -61,7 +61,8 @@ kit_print_defaults(void)
 	SAY(host_irq_on, kit_no_irq_on)
 	SAY(host_irq_off, kit_no_irq_off)
 	kit_print(none ? " none\n" : "\n");
-	if ((host_pci_read == kit_own_pci_read) != (host_pci_write == kit_own_pci_write))
+	if (KIT_MISSING(host_pci_read, kit_own_pci_read) !=
+	    KIT_MISSING(host_pci_write, kit_own_pci_write))
 		kit_stop("host_pci_read() and host_pci_write() belong together: write both or none.");
 }
 
