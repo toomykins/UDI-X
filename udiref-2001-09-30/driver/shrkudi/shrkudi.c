@@ -2996,6 +2996,8 @@ shrkrx_intr_event_ind(udi_intr_event_cb_t *cb, udi_ubit8_t flags)
 			rxdv->rx_desc_unavail++;
 			rxdv->rx_overrun++;
 			DEBUG13(("shrkrx_intr_event_ind: RU\n"));
+			/* if no buffer could be mapped, nothing else tries */
+			shrkrx_sked_receive(rxdv);
 #ifdef SHRK_DEBUG
 			shrkrxd(rxdv);
 #endif /* SHRK_DEBUG */
