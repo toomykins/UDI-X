@@ -324,6 +324,12 @@ static void registers(void)
 	qt_qemu_finish();
 	qt_load("card.img", 1 << 20, got, 2 * BLOCK);
 	qt_check(!memcmp(got, want, 2 * BLOCK), "the image file has both");
+
+	/* First the slot turns the card off, for its client, and then the controller does. */
+	trace_skip();
+	qt_unbind("bcmsdhost");
+	n = written(SDH_VDD, v, 64);
+	qt_check(n == 2 && !v[0] && !v[1], "the unbinds of the slot and of the controller both turn the card off (%u)", n);
 }
 
 /* A read whose data never comes, three commands behind it, and the driver goes. */
