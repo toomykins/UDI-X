@@ -619,6 +619,7 @@ io_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 	rdata_t *rd = gcb->context;
 	channel_t *c = rd->io_channel;
 	int was = rd->io;
+	udi_boolean_t pumping;
 
 	(void)buf;
 	rd->io = IO_NONE;
@@ -637,7 +638,12 @@ io_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 			end_early(c, UDI_STAT_HW_PROBLEM);
 		break;
 	case IO_CHECK:
+		/* What it starts may call back at once. No other list may run,
+		 * and change what it looks at, before it has seen all channels. */
+		pumping = rd->pumping;
+		rd->pumping = TRUE;
 		checked(rd, st);
+		rd->pumping = pumping;
 		break;
 	default:				/* IO_STOP */
 		st = st != UDI_OK || result != 0 ? UDI_STAT_HW_PROBLEM : UDI_OK;
