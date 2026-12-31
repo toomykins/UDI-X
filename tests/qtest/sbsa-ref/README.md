@@ -9,14 +9,15 @@ past the driver.
 
 | Case | |
 |---|---|
-| `requests` | Timeouts of 1 ms to 10 s: the warning comes after half the time, the expiry after all of it, neither early and at most 5.3 ms late. Pings before and after the warning keep the watchdog from expiring. New timeouts while it counts and while it is stopped, `STOP`, `RESET_NOW`, refused requests, `SUSPEND` and `RESUME` with lost registers, unbind with eight waiting requests |
+| `requests` | Timeouts of 1 ms to 10 s: the warning comes after half the time, the expiry after all of it, neither early and at most 5.3 ms late. Pings before and after the warning keep the watchdog from expiring. New timeouts while it counts and while it is stopped, `STOP`, `RESET_NOW`, refused requests, an offset left from before the bind, `SUSPEND` and `RESUME` with lost registers, unbind with eight waiting requests |
 | `long` | The longest timeout, 49.7 days |
 | `revision0` | A system counter of 1 GHz, and the older watchdog with an offset of 32 bits |
+| `slowest`, `odd`, `fastest` | Offsets and the longest timeout for system counters of 2 kHz, 24.000001 MHz and 2.1 GHz: nothing expires here |
 | `writes` | The register writes of each request, from QEMU's trace |
 | `firmware` | A watchdog that already runs at bind, and one that has expired |
 | `reset` | An expiry after unbind resets the machine. The driver binds again |
 | `broken` | Writes that do not take, a watchdog that something else turns off, and registers that read as ones |
-| `lacking` | No bind without the counter's rate, with an impossible one, or without the refresh frame |
+| `lacking` | No bind without the counter's rate, with one that is too low or too high, or without the refresh frame. A complete node beside them binds |
 
 `make check-qtest-faults GROUP=sbsa-ref` forgets the pings, shortens the timeout,
 adds a write or leaves out the situation under test, and must fail.

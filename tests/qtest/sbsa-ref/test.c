@@ -40,8 +40,18 @@ static const struct qt_device gwdt_ghz = GWDT(1000000000u);
 static const struct qt_device no_clock = { .name = "no-clock", .compatible = { "arm,sbsa-gwdt" }, FRAMES };
 static const struct qt_device slow_clock = { .name = "slow-clock", .compatible = { "arm,sbsa-gwdt" }, FRAMES,
 	.attrs = { QT_U32("plat_clock_frequency", 1999) } };
+static const struct qt_device fast_clock = { .name = "fast-clock", .compatible = { "arm,sbsa-gwdt" }, FRAMES,
+	.attrs = { QT_U32("plat_clock_frequency", 0x80000000u) } };
 static const struct qt_device no_refresh = { .name = "no-refresh", .compatible = { "arm,sbsa-gwdt" },
 	.regs = { { .base = CONTROL, .size = 0x1000, .widths = 4 } }, .attrs = { QT_U32("plat_clock_frequency", HZ) } };
+
+/* The slowest rate, one that divides nothing evenly, and the fastest. */
+static const struct qt_device gwdt_slowest = { .name = "slowest", .compatible = { "arm,sbsa-gwdt" }, FRAMES,
+	.attrs = { QT_U32("plat_clock_frequency", 2000) } };
+static const struct qt_device gwdt_odd = { .name = "odd", .compatible = { "arm,sbsa-gwdt" }, FRAMES,
+	.attrs = { QT_U32("plat_clock_frequency", 24000001) } };
+static const struct qt_device gwdt_fastest = { .name = "fastest", .compatible = { "arm,sbsa-gwdt" }, FRAMES,
+	.attrs = { QT_U32("plat_clock_frequency", 0x7fffffff) } };
 
 #define BOARD(id, ...) static const struct qt_board id = { .name = "sbsa-ref", .qemu = "aarch64", \
 	.machine = "sbsa-ref", .intercept = { .path = "/machine/unattached/device[4]" }, __VA_ARGS__ }
@@ -353,6 +363,40 @@ static void run_revision0(void)
 	qt_check(ask(UDI_X_WDT_START, 8590).status == UDI_STAT_NOT_UNDERSTOOD, "8590 ms are too long");
 }
 
+/* ---- the rates of other system counters --------------------------------------------- */
+
+/* The offset is the smallest one that is not too short, and gives the timeout again. */
+static void rate(unsigned hz)
+{
+	static const unsigned some[] = { 1, 2, 3, 7, 999, 1001, 65537, 12345679 };
+	uint64_t most = (((uint64_t)1 << 48) - 1) * 2000 / hz;
+	struct mk_wdt_info i;
+	struct mk_wdt_result r;
+	unsigned n, ms, good = 0;
+
+	if (most > ~0u)
+		most = ~0u;
+	if (!qt_check(mk_wdt_units() == 1 && mk_wdt_info(0, &i) && i.max_ms == most, "at %u Hz: up to %llu ms", hz,
+		      (unsigned long long)most))
+		return;
+	for (n = 0; n <= sizeof some / sizeof some[0]; n++) {
+		ms = n < sizeof some / sizeof some[0] ? some[n] : i.max_ms;
+		r = ask(UDI_X_WDT_SET_TIMEOUT, ms);
+		if (qt_fault("one-tick"))
+			set_reg(WOR, reg(WOR) - 1);
+		if (answered(&r, 0, ms) && offset() == ticks(ms, hz))
+			good++;
+		else
+			qt_log("%u ms: status %u, %u ms, offset %llu of %llu", ms, r.status, r.timeout_ms,
+			       (unsigned long long)offset(), (unsigned long long)ticks(ms, hz));
+	}
+	qt_check(good == n, "%u of %u offsets are exact", good, n);
+}
+
+static void run_slowest(void) { rate(2000); }
+static void run_odd(void) { rate(24000001); }
+static void run_fastest(void) { rate(0x7fffffff); }
+
 /* ---- the order of the writes ---------------------------------------------------- */
 
 static const char *writes(void)
@@ -549,8 +593,9 @@ static void run_broken(void)
 
 static void run_lacking(void)
 {
-	qt_check(!qt_bound("udi_sbsa_gwdt") && !mk_wdt_units(),
-		 "no bind without the counter's rate, with too low a rate, or without a refresh frame");
+	/* The complete one shows that the driver looked at them. */
+	qt_check(qt_bound("udi_sbsa_gwdt") == 1 && mk_wdt_units() == 1,
+		 "of five, only the one with a possible rate and a refresh frame binds");
 	qt_check(!reg(WCS) && !offset(), "and nothing was written");
 }
 
@@ -560,12 +605,15 @@ const struct qt_case qt_cases[] = {
 	{ .name = "requests", .max_step_us = STEP, .board = &sbsa_ref_leftover, .devices = QT_DEVICES(&gwdt), .run = run_requests },
 	{ .name = "long", .max_step_us = 1000000000, .board = &sbsa_ref, .devices = QT_DEVICES(&gwdt), .run = run_long },
 	{ .name = "revision0", .max_step_us = STEP, .board = &sbsa_ref, .devices = QT_DEVICES(&gwdt_ghz), .run = run_revision0 },
+	{ .name = "slowest", .max_step_us = STEP, .board = &sbsa_ref, .devices = QT_DEVICES(&gwdt_slowest), .run = run_slowest },
+	{ .name = "odd", .max_step_us = STEP, .board = &sbsa_ref, .devices = QT_DEVICES(&gwdt_odd), .run = run_odd },
+	{ .name = "fastest", .max_step_us = STEP, .board = &sbsa_ref, .devices = QT_DEVICES(&gwdt_fastest), .run = run_fastest },
 	{ .name = "writes", .max_step_us = STEP, .board = &sbsa_ref, .devices = QT_DEVICES(&gwdt), .run = run_writes,
 	  .args = QT_LIST("-trace", "memory_region_ops_write"), .guest_errors = "the log has the trace that the test reads" },
 	{ .name = "firmware", .max_step_us = STEP, .board = &sbsa_ref_firmware, .devices = QT_DEVICES(&gwdt), .run = run_firmware },
 	{ .name = "reset", .max_step_us = STEP, .board = &sbsa_ref, .devices = QT_DEVICES(&gwdt), .run = run_reset },
 	{ .name = "broken", .max_step_us = STEP, .board = &sbsa_ref, .devices = QT_DEVICES(&gwdt), .run = run_broken },
-	{ .name = "lacking", .max_step_us = STEP, .board = &sbsa_ref, .devices = QT_DEVICES(&no_clock, &slow_clock, &no_refresh),
+	{ .name = "lacking", .max_step_us = STEP, .board = &sbsa_ref, .devices = QT_DEVICES(&no_clock, &slow_clock, &fast_clock, &no_refresh, &gwdt),
 	  .run = run_lacking },
 	{0}
 };
