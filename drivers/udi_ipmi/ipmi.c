@@ -10,10 +10,11 @@
  *
  * The engine runs one trans list at a time and never waits in one. In between
  * it waits for an interrupt, or for a tick of the timer:
- *   - with interrupts the tick only checks that things move. If a look by the
- *     timer finds work, an interrupt was lost. The rest of the message is then
- *     polled, and the interrupts are turned on again once, because a BMC that
- *     was reset has them off;
+ *   - with interrupts the tick only checks that things move. If they do not, it
+ *     peeks. Work that it finds may have its interrupt on the way, but if the
+ *     next tick finds it too, the interrupt was lost. The rest of the message
+ *     is then polled, and the interrupts are turned on again once, because a
+ *     BMC that was reset has them off;
  *   - without interrupts it is the clock of the polling;
  *   - when nothing is to do it looks for SMS_ATN once a second, as the BMC may
  *     raise that without an interrupt.
@@ -89,6 +90,8 @@ struct rdata {
 	udi_index_t	io_label;
 	udi_boolean_t	look;		/* run L_LOOK after s.want */
 	udi_boolean_t	by_timer;	/* nothing but the timer asked for it */
+	udi_boolean_t	peek;		/* run L_PEEK if there is nothing else */
+	udi_boolean_t	overdue;	/* the last peek has found work */
 	udi_boolean_t	moved;		/* since the last tick */
 	udi_boolean_t	ticked;
 	udi_ubit32_t	timer_ms;	/* 0: off */
@@ -161,8 +164,14 @@ tick(udi_cb_t *gcb)
 		send_probe(rd);
 		return;
 	}
-	if ((!rd->moved || rd->s.polled || rd->s.mode != IPMI_ACTIVE) && !rd->look)
-		rd->look = rd->by_timer = TRUE;
+	if (rd->s.polled || rd->s.mode != IPMI_ACTIVE || rd->s.phase == IPMI_START) {
+		if (!rd->look)
+			rd->look = rd->by_timer = TRUE;
+	} else if (rd->moved) {
+		rd->overdue = FALSE;
+	} else {
+		rd->peek = TRUE;
+	}
 	rd->moved = FALSE;
 	run(rd);
 }
@@ -214,6 +223,16 @@ io_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 			return;
 		}
 		send_probe(rd);
+		return;
+	}
+	if (label == L_PEEK) {
+		if (gone || (*s->proto->waiting)(s, result))
+			rd->overdue = FALSE;
+		else if (!rd->overdue)
+			rd->overdue = TRUE;
+		else if (!rd->look)
+			rd->look = rd->by_timer = TRUE;
+		run(rd);
 		return;
 	}
 	if (gone) {
@@ -285,14 +304,17 @@ run(rdata_t *rd)
 		return;
 	rd->looping = TRUE;
 	for (;;) {
-		while (!rd->io_busy && (s->want != 0 || rd->look)) {
+		while (!rd->io_busy && (s->want != 0 || rd->look || rd->peek)) {
 			if (s->want != 0) {
 				rd->io_label = s->want;
 				s->want = 0;
-			} else {
+			} else if (rd->look) {
 				rd->io_label = L_LOOK;
 				rd->look = FALSE;
+			} else {
+				rd->io_label = L_PEEK;
 			}
+			rd->peek = FALSE;
 			rd->io_busy = TRUE;
 			udi_pio_trans(io_done, rd->io_gcb, rd->regs, rd->io_label,
 				      NULL, s->mem);

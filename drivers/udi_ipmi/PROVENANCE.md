@@ -54,7 +54,7 @@ Open questions:
   own interrupt mask opens only when the handler is attached. KCS has no such
   mask, so if the firmware has left the BMC's interrupts on, the line can be
   active while the driver looks for the BMC.
-* If only the timer notices progress, the rest of the request is polled and
+* If only the timer notices progress, twice in 20 ms, the rest of the request is polled and
   the interrupts are turned on again, once. This covers a BMC that has been
   reset. Without an interrupt line, or if the BMC refuses, the driver polls.
 * It looks for the attention flag once a second as well, because a BMC may

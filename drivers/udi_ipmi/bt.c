@@ -44,6 +44,9 @@ enum { START = IPMI_START, WAIT };
 	ENDR(R0)
 
 static udi_pio_trans_t reg_list[] = {
+	/* L_PEEK */
+	IN1(R0, B_CTRL),
+	ENDR(R0),
 	LABEL(L_INIT),
 	/* left over from the firmware or an earlier driver */
 	IN1(R0, B_CTRL), ANDI(R0, H_BUSY),
@@ -102,6 +105,13 @@ event(ipmi_state_t *s, udi_ubit16_t status)
 {
 	if (status & SMS_ATN)
 		ipmi_attention(s);
+}
+
+static udi_boolean_t
+waiting(ipmi_state_t *s, udi_ubit16_t status)
+{
+	(void)s;
+	return !(status & B2H_ATN);
 }
 
 /* The next look that finds the BMC ready ends this. */
@@ -173,5 +183,5 @@ done(ipmi_state_t *s, udi_index_t label, udi_ubit16_t result)
 ipmi_protocol_t ipmi_bt = {
 	"bt", reg_list, intr_list,
 	sizeof reg_list / sizeof reg_list[0], sizeof intr_list / sizeof intr_list[0],
-	3, absent, recover, event, done
+	3, absent, recover, event, waiting, done
 };

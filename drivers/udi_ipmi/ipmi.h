@@ -55,6 +55,8 @@
 
 /* Entry points that every protocol has, but for L_RECEIVE. All return the
  * status, except L_QUIET. */
+#define L_PEEK		0	/* the start of the list: the status and nothing
+				 * else, so that what waits still interrupts */
 #define L_INIT		1	/* idle interface: reset what is ours, without
 				 * interrupts where the device can */
 #define L_LOOK		2
@@ -62,7 +64,7 @@
 #define L_QUIET		4	/* and off */
 #define L_RECEIVE	5	/* a whole response. The engine does not look
 				 * again by itself after it */
-#define L_OWN		6	/* those that send something, from here */
+#define L_OWN		6	/* those that send something, from here to 7 */
 
 /* An interrupt list has label 0 for arming and 1 to 3 for the interrupt. It
  * returns the status, or sets UDI_INTR_UNCLAIMED. */
@@ -91,6 +93,9 @@ typedef const struct {
 	void		(*recover)(ipmi_state_t *s);
 	/* An interrupt brought this status. A look at the device follows. */
 	void		(*event)(ipmi_state_t *s, udi_ubit16_t status);
+	/* L_PEEK brought this status. Is there still nothing to do for the
+	 * message? */
+	udi_boolean_t	(*waiting)(ipmi_state_t *s, udi_ubit16_t status);
 	/* The list at label has ended. L_INIT and L_ARM count as L_LOOK. */
 	void		(*done)(ipmi_state_t *s, udi_index_t label, udi_ubit16_t result);
 } ipmi_protocol_t;

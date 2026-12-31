@@ -45,6 +45,9 @@ enum { START = IPMI_START, WRITE, LAST, READ, ABORT_1, ABORT_2, ABORT_3, ABORT_4
 	{ UDI_PIO_OR + R0, B4, R2 }
 
 static udi_pio_trans_t reg_list[] = {
+	/* L_PEEK */
+	IN1(R0, K_STATUS),
+	ENDR(R0),
 	LABEL(L_INIT), LABEL(L_LOOK), LABEL(L_ARM), LABEL(L_QUIET),
 	IN1(R0, K_STATUS),
 	MOV(R1, R0), ANDI(R1, ST_OBF),
@@ -111,6 +114,18 @@ event(ipmi_state_t *s, udi_ubit16_t status)
 	if (!(status & ST_OBF))
 		s->attention = FALSE;
 	note(s, status);
+}
+
+/* Between two bytes the BMC works on the last one. While it makes up a response
+ * IBF is set, or there is no byte to read yet. */
+static udi_boolean_t
+waiting(ipmi_state_t *s, udi_ubit16_t status)
+{
+	note(s, status & ~ST_OBF);		/* the read has ended SMS_ATN's
+						 * interrupt; no byte is taken */
+	return (status & ST_IBF) ||
+	       (s->phase == READ && (status & ST_STATE) == READ_STATE &&
+		!(status & ST_OBF) && !s->have_byte);
 }
 
 static void
@@ -217,5 +232,5 @@ done(ipmi_state_t *s, udi_index_t label, udi_ubit16_t result)
 ipmi_protocol_t ipmi_kcs = {
 	"kcs", reg_list, intr_list,
 	sizeof reg_list / sizeof reg_list[0], sizeof intr_list / sizeof intr_list[0],
-	2, absent, recover, event, done
+	2, absent, recover, event, waiting, done
 };
