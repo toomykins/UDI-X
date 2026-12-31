@@ -933,7 +933,7 @@ vc_start(vio_dev_t *v)
 				 "%u bytes of configuration: too small\n",
 				 (unsigned)v->vq[VC_VQ_DATA].size,
 				 (unsigned)v->vq[VC_VQ_CTL].size,
-				 (unsigned)v->cap[VIRTIO_PCI_CAP_DEVICE_CFG].len);
+				 (unsigned)cfg_size(v));
 		vio_start_done(v, UDI_STAT_NOT_SUPPORTED);
 		return;
 	}
