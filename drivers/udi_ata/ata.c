@@ -458,6 +458,7 @@ static udi_pio_trans_t cmd_list[] = {
 	IN1(R1, REG_CNT), ANDI(R1, IR_COD | IR_IO), ADDI(R1, MINUS(IR_COD)),
 	SKIPZ(R1), ENDI(RC_PHASE),
 	IMM(R3, M_PKT), IMM(R2, REG_DATA), IMM(R7, 6), REPOUT(1),
+	DELAY(1),				/* 400 ns until BSY is valid */
 	ENDI(RC_OK),
 
 	/* 6: ASTEP */
@@ -478,10 +479,11 @@ static udi_pio_trans_t cmd_list[] = {
 	SKIPNZ(R1), BR(70),
 	ADDI(R1, MINUS(1)), SKIPNZ(R1), BR(71),
 	ADDI(R1, MINUS(1)), SKIPNZ(R1), BR(72),
-	IMM(R3, M_DUMMY), REPOUT(0), ENDI(RC_OK),	/* 3: pad */
-	LABEL(70), REPIN(1), ENDI(RC_OK),
-	LABEL(71), REPOUT(1), ENDI(RC_OK),
-	LABEL(72), IMM(R3, M_DUMMY), REPIN(0), ENDI(RC_OK)	/* 2: drain */
+	IMM(R3, M_DUMMY), REPOUT(0), BR(73),		/* 3: pad */
+	LABEL(70), REPIN(1), BR(73),
+	LABEL(71), REPOUT(1), BR(73),
+	LABEL(72), IMM(R3, M_DUMMY), REPIN(0),		/* 2: drain */
+	LABEL(73), DELAY(1), ENDI(RC_OK)	/* until Status is valid again */
 };
 
 /*

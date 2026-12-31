@@ -87,7 +87,7 @@ Not tested here:
 - The driver on a big-endian CPU. PIO data then changes its byte order
   (`from_words`, `to_words`), which is written and not run.
 - Real ISA or memory-mapped hardware. QEMU has no bus timing: the waits of
-  1 us after a command and after each sector have no effect there.
+  1 us after a command, a packet and each data block have no effect there.
 - CMD646 (1095:0646), VIA (1106:0571) and SiI3112 (1095:3112) are not
   supported. QEMU 8.2.2 has them only for Alpha, SPARC64, HP-PA, PowerPC and
   MIPS machines, where the minikernel does not run.
