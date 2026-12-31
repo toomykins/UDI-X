@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# Arm System MMU version 3, a child of the platform bus
+# (meta/platform/udi_x_platform.h: register set 0, up to four interrupts). A
+# udi_gio provider with the operations in ../udi_vioiommu/viommu_gio.h. See
+# PROVENANCE.md.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Arm SMMUv3 driver
+supplier 1
+contact 2
+name 3
+shortname smmuv3
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_gio 0x101
+
+meta 1 udi_bridge
+meta 2 udi_gio
+
+parent_bind_ops 1 0 1 1	# platform bus: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_gio provider: one child
+
+# Only as the first compatible name. Chips that have a name of their own before
+# it need workarounds that this driver does not have.
+message 101 Arm SMMUv3 (arm,smmu-v3)
+device 101 1 bus_type string platform compatible string arm,smmu-v3
+
+module udi_smmuv3
+region 0
+
+source_files smmuv3.c ../udi_vioiommu/viommu_gio.h ../common/gio/gio_children.c ../common/gio/gio_children.h ../common/gio/gio_events.c ../common/gio/gio_events.h
