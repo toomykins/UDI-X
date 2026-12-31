@@ -4,7 +4,7 @@
 /*
  * udi_bcm2835_sdhost alone, with the test as the card driver. This reaches what
  * udi_sdmmc does not do: counted transfers, blocks of other sizes, requests to refuse,
- * a full queue, and an unbind with commands under way.
+ * a full queue, the exact answer to each error, and an unbind with commands under way.
  */
 #include <string.h>
 #include <udi.h>
@@ -364,6 +364,72 @@ static void unbind(void)
 	only_hcfg_reads();
 }
 
+/* One error in the status register, and what the client is told about it. The driver
+ * reads the register once for a command, and twice, first in the interrupt handler,
+ * for a read. The interrupt bits let the handler clear the line. */
+static void one_error(uint32_t bits, unsigned times)
+{
+	if (times == 2)
+		bits |= SDH_HSTS_BUSY | SDH_HSTS_BLOCK | SDH_HSTS_SDIO | SDH_HSTS_DATA;
+	qt_inject("sdhost", 0, SDH_HSTS, bits, times);
+}
+
+static void errors(void)
+{
+	static const struct { const char *name; uint32_t bit; unsigned status; } all[] = {
+		{ "CRC7", SDH_HSTS_CRC7, UDI_X_MMC_STAT_CMD_CRC },
+		{ "a command timeout", SDH_HSTS_CMD_TOUT, UDI_X_MMC_STAT_CMD_TIMEOUT },
+		{ "CRC16", SDH_HSTS_CRC16, UDI_X_MMC_STAT_DATA_CRC },
+		{ "a data timeout", SDH_HSTS_DATA_TOUT, UDI_X_MMC_STAT_DATA_TIMEOUT },
+		{ "a FIFO error", SDH_HSTS_FIFO, UDI_X_MMC_STAT_DATA_ERROR },
+	};
+	uint8_t end[2 * BLOCK];
+	unsigned i, status;
+
+	if (!bound())
+		return;
+	card_up();
+	for (i = 0; i < 2; i++) {
+		one_error(all[i].bit, 1);
+		status = command(13, rca, UDI_X_MMC_RSP_R1);
+		qt_check(status == all[i].status && !qt_injections_left(), "%s of a command: 0x%x", all[i].name, status);
+	}
+	/* R3 has ones where the others have a CRC. The card refuses ACMD41 by now, so a
+	 * command that it answers stands in. */
+	one_error(SDH_HSTS_CRC7, 1);
+	qt_check(command(13, rca, UDI_X_MMC_RSP_R3) == UDI_OK && !qt_injections_left() && STATE(c.resp[0]) == TRAN,
+		 "CRC7 is no error of R3");
+
+	/* The card is left sending or receiving. CMD12 must take it out of that, at once. */
+	for (i = 2; i < sizeof all / sizeof *all; i++) {
+		memset(got, 0xee, sizeof got);
+		one_error(all[i].bit, 2);
+		status = data(18, 0, READ, got, 8, BLOCK, UDI_X_MMC_DATA_F_STOP);
+		qt_check(status == all[i].status && !qt_injections_left() && !c.got && !c.blocks_done && got[0] == 0xee,
+			 "%s of a read: 0x%x, no data", all[i].name, status);
+		qt_check(STATE(c.stop_resp) == 5 && card_state() == TRAN, "CMD12 ended the read");
+		one_error(all[i].bit, 1);
+		status = data(25, 1 << 20, WRITE, want, 8, BLOCK, UDI_X_MMC_DATA_F_STOP);
+		qt_check(status == all[i].status && !qt_injections_left() && !c.blocks_done, "%s of a write: 0x%x",
+			 all[i].name, status);
+		qt_check(STATE(c.stop_resp) == 6 && card_state() == TRAN, "CMD12 ended the write");
+	}
+
+	/* Words that somebody left in the FIFO are not the card's. */
+	for (i = 0; i < 3; i++)
+		qt_write(peripherals() + SDHOST_OFFSET + SDH_DATA, 4, QT_LITTLE, 0xdeadbeef);
+	qt_check((reg(SDH_EDM) >> SDH_EDM_COUNT_SHIFT & SDH_EDM_COUNT_MASK) == 3, "3 words are in the FIFO");
+	qt_check(data(17, 0, READ, got, 1, BLOCK, 0) == UDI_OK && !memcmp(got, want, BLOCK), "a read is not shifted by them");
+	for (i = 0; i < 3; i++)
+		qt_write(peripherals() + SDHOST_OFFSET + SDH_DATA, 4, QT_LITTLE, 0xdeadbeef);
+	qt_check(data(24, (1 << 20) + BLOCK, WRITE, want + BLOCK, 1, BLOCK, 0) == UDI_OK, "nor is a write");
+	qt_qemu_finish();
+	qt_load("card.img", (1 << 20) + BLOCK, end, sizeof end);
+	memset(got, 0, BLOCK);
+	qt_check(!memcmp(end, want + BLOCK, BLOCK) && !memcmp(end + BLOCK, got, BLOCK), "the image file has it");
+	only_hcfg_reads();
+}
+
 /* An erase whose end of busy never shows, while another status bit is stuck. Without
  * an interrupt line, or the handler would rightly be called for ever. */
 static void stuck(void)
@@ -392,5 +458,5 @@ static const struct qt_device sdhost_polled = { SDHOST(BCM2836_PERIPHERALS), SDH
 	  "-global", "sd-card.spec_version=3", ##__VA_ARGS__) }
 const struct qt_case qt_cases[] = {
 	CASE(commands, bcm2836_sdhost), CASE(refusals, bcm2836_sdhost), CASE(unbind, bcm2836_sdhost),
-	CASE(registers, bcm2836_sdhost, "-trace", "bcm2835_sdhost_write"), CASE(stuck, sdhost_polled), {0}
+	CASE(errors, bcm2836_sdhost), CASE(registers, bcm2836_sdhost, "-trace", "bcm2835_sdhost_write"), CASE(stuck, sdhost_polled), {0}
 };

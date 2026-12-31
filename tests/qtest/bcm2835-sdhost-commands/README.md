@@ -13,6 +13,9 @@
 * Malformed and unsupported requests get the status that `udi_x_mmc.h` names, and
   nothing reaches the command register. The clock is rounded down.
 * An unknown command times out. The next one works.
+* `errors`: each error bit gives the status that `udi_x_mmc.h` names. After an error in a read
+  or write the driver sends CMD12, and the card is in the transfer state again. Words that
+  somebody left in the FIFO get neither into a read nor onto the card.
 * Of six commands at once, four run in order and two are told BUSY.
 * Unbind with a stuck read and three commands behind it: all four end as terminated
   within 200 ms, and the slot is off. Bound again, the driver works.

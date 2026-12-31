@@ -1043,17 +1043,10 @@ c_eval(sh_rdata_t *rd)
 	rd->hsts |= h;
 	if (rd->sub == SUB_MAIN)
 		rd->hsts_main = rd->hsts;
-	if (rd->abort) {
-		c_error(rd, UDI_STAT_TERMINATED);
-		return;
-	}
-	st = hsts_status(rd, (cmd & (SDH_CMD_NEW | SDH_CMD_FAIL)) ==
-			 SDH_CMD_FAIL && !(rd->hsts & SDH_HSTS_CRC7));
-	if (st != UDI_OK) {
-		c_error(rd, st);
-		return;
-	}
-	if (!rd->cmd_done && !(cmd & SDH_CMD_NEW)) {
+	/* Before any error: a card that took the command may be sending or
+	 * waiting for data, and c_error() must know that it needs CMD12. */
+	if (!rd->cmd_done && !(cmd & SDH_CMD_NEW) &&
+	    !(rd->hsts & SDH_HSTS_CMD_TOUT)) {
 		rd->cmd_done = TRUE;
 		if (rd->sub == SUB_MAIN) {
 			rd->main_resp = TRUE;
@@ -1063,6 +1056,16 @@ c_eval(sh_rdata_t *rd)
 		} else {
 			rd->stop_resp = s_val(rd, rd->pi_resp);
 		}
+	}
+	if (rd->abort) {
+		c_error(rd, UDI_STAT_TERMINATED);
+		return;
+	}
+	st = hsts_status(rd, (cmd & (SDH_CMD_NEW | SDH_CMD_FAIL)) ==
+			 SDH_CMD_FAIL && !(rd->hsts & SDH_HSTS_CRC7));
+	if (st != UDI_OK) {
+		c_error(rd, st);
+		return;
 	}
 	if (rd->cmd_done && !(rd->busy && !(rd->hsts & SDH_HSTS_BUSY))) {
 		if (has_data(rd) && rd->pos < rd->xbytes) {
