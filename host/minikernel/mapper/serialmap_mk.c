@@ -51,6 +51,10 @@ static int removing, removed;
 
 extern void _udi_MA_unbind(_udi_dev_node_t *node, _udi_generic_call_t *callback,
 			   void *callbackarg);
+/* env/common/udi_MA_util.c exports it, but no header declares it. */
+extern void _udi_sync_devmgmt_req(_udi_dev_node_t *node, _OSDEP_EVENT_T *event,
+				  udi_status_t *status, udi_ubit8_t *ack_flags,
+				  udi_ubit8_t mgmt_op, udi_ubit8_t parent_id);
 
 /* ---- mk_serial.h --------------------------------------------------------- */
 
@@ -322,6 +326,20 @@ mk_serial_remove(void)
 	channel = (_udi_channel_t *)UDI_GCB(port->bind)->channel;
 	_udi_MA_unbind(channel->chan_region->reg_node->parent_node, remove_done, NULL);
 	return 0;
+}
+
+unsigned long
+mk_serial_power(int resume)
+{
+	_udi_channel_t *channel = (_udi_channel_t *)UDI_GCB(port->bind)->channel;
+	_OSDEP_EVENT_T event;
+	udi_status_t status;
+	udi_ubit8_t ack_flags;
+
+	_OSDEP_EVENT_INIT(&event);
+	_udi_sync_devmgmt_req(channel->chan_region->reg_node->parent_node, &event, &status,
+			      &ack_flags, resume ? UDI_DMGMT_RESUME : UDI_DMGMT_SUSPEND, 0);
+	return status;
 }
 
 int

@@ -76,4 +76,7 @@ int mk_serial_bind(void);
 int mk_serial_remove(void);
 int mk_serial_removed(void);
 
+/* Send the driver SUSPEND, or RESUME. Returns its udi_status_t. */
+unsigned long mk_serial_power(int resume);
+
 #endif
