@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# drivers/udi_samsung_uart/udiprops.txt -- UART of the Samsung Exynos 4210,
+# on the platform bus (meta/platform/udi_x_platform.h: register set 0,
+# interrupt 0, the UART's source clock from plat_clock_frequency). A
+# udi_x_serial provider.
+#
+# Messages 200-299 are the driver's log strings. Every argument is a
+# udi_ubit32_t.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Samsung UART
+supplier 1
+contact 2
+name 3
+shortname samsunguart
+release 4 0.1
+message 4 0.1
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_serial 0x091
+meta 1 udi_bridge
+meta 2 udi_x_serial
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_serial provider: one child
+message 101 Samsung Exynos 4210 UART
+device 101 1 bus_type string platform compatible string samsung,exynos4210-uart
+message 200 samsung_uart: Exynos 4210 UART, source clock %u Hz
+message 201 samsung_uart: no UART answers (UFSTAT 0x%08X, UBRDIV read back 0x%X, UFRACVAL 0x%X)
+message 202 samsung_uart: register window of %u bytes, access width %u, big-endian %u: 60 bytes, 1 and 0 needed
+message 203 samsung_uart: source clock (plat_clock_frequency) of %u Hz cannot be used
+message 204 samsung_uart: %u baud becomes %u (UBRDIV %u, UFRACVAL %u)
+message 205 samsung_uart: %u baud cannot be made from a %u Hz source clock
+message 206 samsung_uart: the UART reads as all ones; it has gone away
+message 207 samsung_uart: interrupt attach failed (status %u); polling every %u ms
+module udi_samsung_uart
+region 0
+source_files samsung_uart.c
