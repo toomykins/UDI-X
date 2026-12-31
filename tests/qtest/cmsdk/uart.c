@@ -429,13 +429,15 @@ void uart_choice(void)
 		qt_check(talks(), "the line works");
 }
 
-#define UART(name_, base_, ...) const struct qt_device name_ = {			\
-	.name = #name_, .compatible = { "arm,mps2-uart" },				\
+#define NAMED(name_, compatible_, base_, ...) const struct qt_device name_ = {		\
+	.name = #name_, .compatible = { compatible_ },					\
 	.regs = { { .base = (base_), .size = 0x1000, .widths = 4 } }, __VA_ARGS__ }
+#define UART(name_, base_, ...) NAMED(name_, "arm,mps2-uart", base_, __VA_ARGS__)
 #define CLOCK(hz)	.attrs = { QT_U32("plat_clock_frequency", hz) }
 
 UART(an385_uart0, AN385_UART0, .irqs = { QT_LINE(0), QT_LINE(1), QT_LINE(12) }, CLOCK(AN385_SYSCLK));
-UART(an385_uart3, AN385_UART3, .irqs = { QT_LINE(18), QT_LINE(19) }, CLOCK(AN385_SYSCLK));
+/* As in Zephyr's device trees, which begin with the transmitter's interrupt */
+NAMED(an385_uart3, "arm,cmsdk-uart", AN385_UART3, .irqs = { QT_LINE(19), QT_LINE(18) }, CLOCK(AN385_SYSCLK));
 UART(an511_uart3, AN511_UART3, .irqs = { QT_LINE(46) }, CLOCK(AN511_SYSCLK));
 UART(an505_uart0, AN505_UART0, .irqs = { QT_LINE(42) }, CLOCK(AN505_SYSCLK));
 UART(an505_uart2, AN505_UART2, .irqs = { QT_LINE(44) }, CLOCK(AN505_SYSCLK));

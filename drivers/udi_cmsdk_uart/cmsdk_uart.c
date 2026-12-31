@@ -20,9 +20,11 @@
  * same service, for DRAIN, and for a platform without the interrupts.
  *
  * Boards wire up the interrupts in two ways, and the number of interrupts of
- * the device says which one it is: a single combined one, or first that of the
- * receiver and then that of the transmitter. A third one, for overruns, is not
- * needed: a character that is lost comes with one that was received.
+ * the device says which one it is: a single combined one, or one for the
+ * receiver and one for the transmitter. The binding of "arm,mps2-uart" begins
+ * with the receiver's, the device trees with "arm,cmsdk-uart" with the
+ * transmitter's. A third one, for overruns, is not needed: a character that is
+ * lost comes with one that was received.
  *
  * When the ring is full the driver leaves a character in the UART. If another
  * one comes, the hardware counts it as an overrun.
@@ -286,6 +288,7 @@ typedef struct {
 	udi_channel_t	intr_chan[LINES];
 	int		lines;		/* interrupts to attach */
 	udi_boolean_t	combined;	/* it has a single one */
+	udi_boolean_t	tx_first;	/* or two, in this order */
 	int		attached;	/* and those that work */
 	udi_boolean_t	detaching;
 	int		step;
@@ -541,12 +544,14 @@ run(rdata_t *rd, udi_index_t label)
 static void
 run_line(rdata_t *rd, unsigned clear)
 {
+	int rx = rd->tx_first, tx = !rd->combined && !rx;	/* their interrupts */
+
 	/* 12 bits last 12 * div / clk seconds, a second at most */
 	rd->char_us = CHAR_BITS * rd->div / (rd->clk / 1000 + 1) * 1000 + 1000;
 	/* without a handler the line has to stay low */
 	put(rd, M_CTRL, CTRL_TX | CTRL_RX |
-	    (rd->attached >= 1 ? CTRL_RXINT : 0) |
-	    (rd->attached >= (rd->combined ? 1 : 2) ? CTRL_TXINT : 0));
+	    (rd->attached > rx ? CTRL_RXINT : 0) |
+	    (rd->attached > tx ? CTRL_TXINT : 0));
 	put(rd, M_DIV, rd->div);
 	put(rd, M_CLEAR, clear);
 	run(rd, L_LINE);
@@ -1257,7 +1262,7 @@ bind_chan_got(udi_cb_t *gcb, udi_channel_t ch)
 {
 	rdata_t *rd = gcb->context;
 	udi_pio_trans_t *list = rd->combined ? both_list :
-		rd->attached == 0 ? rx_list : tx_list;
+		(rd->attached == 0) != rd->tx_first ? rx_list : tx_list;
 
 	rd->intr_chan[rd->attached] = ch;
 	udi_pio_map(bind_isr_got, gcb, 0, 0, REGS_LEN, list, NELEM(both_list),
@@ -1341,7 +1346,7 @@ bind_pio_got(udi_cb_t *gcb, udi_pio_handle_t h)
 }
 
 static const char *const attr_names[] = {
-	"plat_reg0_size", "plat_nirq", "plat_clock_frequency"
+	"plat_reg0_size", "plat_nirq", "compatible", "plat_clock_frequency"
 };
 
 static void
@@ -1363,6 +1368,10 @@ bind_attr_got(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t len)
 	case 1:
 		rd->lines = v > LINES ? LINES : (int)v;
 		rd->combined = v == 1;
+		break;
+	case 2:
+		rd->tx_first = !rd->combined && type == UDI_ATTR_STRING &&
+			udi_strcmp((char *)rd->attr, "arm,cmsdk-uart") == 0;
 		break;
 	default:
 		rd->clk = v;

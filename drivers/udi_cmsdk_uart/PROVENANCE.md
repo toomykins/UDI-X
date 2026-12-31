@@ -11,7 +11,8 @@ the two interrupts and the idle detection are new.
   could not be downloaded. Nothing here has been compared with it.
 - Arm's CMSIS header `ARMCM3.h` and its relatives, for the registers.
 - Linux's binding for `arm,mps2-uart` and its `mps2.dtsi`, for the names, the order of the
-  interrupts and the clock. Zephyr's binding, for the name `arm,cmsdk-uart`.
+  interrupts and the clock. Zephyr's binding and its `mps2_base.dtsi` and
+  `mps3_common_soc_peripheral.dtsi`, for the name `arm,cmsdk-uart` and the order there.
 - QEMU's `hw/char/cmsdk-apb-uart.c`, which follows the manual, for the interrupts, the ID
   registers, and that BAUDDIV has 20 bits and is at least 16. `hw/arm/mps2*.c` for how
   the boards are wired.
@@ -22,8 +23,9 @@ No code was taken from Linux, Zephyr or QEMU.
 
 - Register set 0, 4 KiB, 32-bit accesses.
 - `plat_clock_frequency`: the rate of PCLK. The driver does not follow a change of it.
-- Interrupts. One is the combined one. If there are more, the first is the receiver's and
-  the second the transmitter's, as in Linux's binding, and the others are not used.
+- Interrupts. One is the combined one. If there are more, those of `arm,mps2-uart` are
+  the receiver's and then the transmitter's, as in Linux's binding, and those of
+  `arm,cmsdk-uart` the other way round, as in Zephyr's device trees. The others are not used.
   Without interrupts the driver polls every 20 ms, so it then takes one byte in that time.
 
 ## Behaviour
