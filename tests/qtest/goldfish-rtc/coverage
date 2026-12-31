@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    virt
+package   udi_goldfish_rtc
+category  Platform, serial and time

@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    versatilepb vexpress-a9 integratorcp
+package   udi_pl031
+category  Platform, serial and time
