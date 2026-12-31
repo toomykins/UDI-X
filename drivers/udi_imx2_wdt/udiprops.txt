@@ -8,7 +8,7 @@
 # Layerscape chips fall back to that name as well, and have big-endian registers.
 properties_version 0x101
 message 1 UDI-X
-message 2 https://github.com/toomykins/udi-x
+message 2 https://github.com/toomykins/UDI-X
 message 3 NXP i.MX watchdog timer driver
 supplier 1
 contact 2

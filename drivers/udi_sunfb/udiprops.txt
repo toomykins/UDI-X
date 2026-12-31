@@ -7,7 +7,7 @@
 # linebytes and tcx-8-bit are the PROM's properties. See PROVENANCE.md.
 properties_version 0x101
 message 1 UDI-X
-message 2 https://github.com/toomykins/udi-x
+message 2 https://github.com/toomykins/UDI-X
 message 3 Sun TCX, S24 and cgthree frame buffers
 supplier 1
 contact 2

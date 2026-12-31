@@ -5,7 +5,7 @@
 # provider with gio_type "can" (../common/can/can_gio.h).
 properties_version 0x101
 message 1 UDI-X
-message 2 https://github.com/toomykins/udi-x
+message 2 https://github.com/toomykins/UDI-X
 message 3 SJA1000 CAN controllers on PCI cards
 supplier 1
 contact 2

@@ -8,7 +8,7 @@
 # "mk48t59" and "mk48t08" are Sun's names. Their years count from 1968.
 properties_version 0x101
 message 1 UDI-X
-message 2 https://github.com/toomykins/udi-x
+message 2 https://github.com/toomykins/UDI-X
 message 3 M48T59, M48T08 and DS1225Y driver
 supplier 1
 contact 2

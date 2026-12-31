@@ -6,7 +6,7 @@
 # provider of the udi_x_clk draft with one child for each of four consumers.
 properties_version 0x101
 message 1 UDI-X
-message 2 https://github.com/toomykins/udi-x
+message 2 https://github.com/toomykins/UDI-X
 message 3 BCM2835 clock manager driver
 supplier 1
 contact 2

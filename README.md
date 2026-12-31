@@ -31,7 +31,7 @@ On Ubuntu, start with
 
 ```sh
 sudo apt-get install git build-essential python3 qemu-system-x86 seabios
-git clone https://github.com/toomykins/udi-x.git
+git clone https://github.com/toomykins/UDI-X.git udi-x
 cd udi-x
 make check
 ```

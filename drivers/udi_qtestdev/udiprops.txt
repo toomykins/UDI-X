@@ -7,7 +7,7 @@
 # set 0 is ports 0xE0 to 0xEB, set 1 ports 0x2000 to 0x2017, set 2 the memory.
 properties_version 0x101
 message 1 UDI-X
-message 2 https://github.com/toomykins/udi-x
+message 2 https://github.com/toomykins/UDI-X
 message 3 QEMU test device driver
 supplier 1
 contact 2

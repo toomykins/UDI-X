@@ -5,7 +5,7 @@
 # ../common/i2c/i2c_slave.h and a udi_x_display provider.
 properties_version 0x101
 message 1 UDI-X
-message 2 https://github.com/toomykins/udi-x
+message 2 https://github.com/toomykins/UDI-X
 message 3 Solomon Systech SSD0303 OLED panel, 96x16 driver
 supplier 1
 contact 2

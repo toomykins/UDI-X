@@ -5,7 +5,7 @@
 # custom operations (mxs_usbphy_gio.h, draft). See PROVENANCE.md.
 properties_version 0x101
 message 1 UDI-X
-message 2 https://github.com/toomykins/udi-x
+message 2 https://github.com/toomykins/UDI-X
 message 3 i.MX6 USB PHY driver
 supplier 1
 contact 2

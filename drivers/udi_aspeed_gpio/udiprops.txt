@@ -8,7 +8,7 @@
 # attribute gpio_ngpios, the device tree's ngpios, tells them apart: 208 or 36.
 properties_version 0x101
 message 1 UDI-X
-message 2 https://github.com/toomykins/udi-x
+message 2 https://github.com/toomykins/UDI-X
 message 3 ASPEED GPIO driver
 supplier 1
 contact 2

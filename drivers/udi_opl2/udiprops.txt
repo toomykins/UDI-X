@@ -9,7 +9,7 @@
 # (0x5043) and the number of its PnP ID, PNPB005.
 properties_version 0x101
 message 1 UDI-X
-message 2 https://github.com/toomykins/udi-x
+message 2 https://github.com/toomykins/UDI-X
 message 3 Yamaha YM3812 (OPL2) driver
 supplier 1
 contact 2

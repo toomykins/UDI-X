@@ -124,7 +124,7 @@ def check_references(dest, data, files):
     elif dest.endswith(".txt"):
         fields = [line.split() for line in data.splitlines()]
         if [b"message", b"1", b"UDI-X"] in fields:
-            contact = [b"message", b"2", b"https://github.com/toomykins/udi-x"]
+            contact = [b"message", b"2", b"https://github.com/toomykins/UDI-X"]
             if [b"contact", b"2"] not in fields or contact not in fields:
                 raise SystemExit(f"{dest}: check the UDI-X contact")
 

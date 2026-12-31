@@ -6,7 +6,7 @@
 # 2.6, needs another way to start and is not matched.
 properties_version 0x101
 message 1 UDI-X
-message 2 https://github.com/toomykins/udi-x
+message 2 https://github.com/toomykins/UDI-X
 message 3 Inter-VM shared memory driver
 supplier 1
 contact 2

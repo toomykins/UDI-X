@@ -5,7 +5,7 @@
 # are scratch images only, such as host/qtest. Its commands time out after 2 s.
 properties_version 0x101
 message 1 UDI-X
-message 2 https://github.com/toomykins/udi-x
+message 2 https://github.com/toomykins/UDI-X
 message 3 IDE ATA/ATAPI host adapter, writable
 supplier 1
 contact 2

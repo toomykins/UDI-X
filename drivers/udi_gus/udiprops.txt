@@ -7,7 +7,7 @@
 # is the 16 ports at the base address, set 1 the 8 ports 0x100 after it.
 properties_version 0x101
 message 1 UDI-X
-message 2 https://github.com/toomykins/udi-x
+message 2 https://github.com/toomykins/UDI-X
 message 3 Gravis UltraSound audio driver
 supplier 1
 contact 2

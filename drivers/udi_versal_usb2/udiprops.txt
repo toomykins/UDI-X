@@ -6,7 +6,7 @@
 # controller in it is a "snps,dwc3" node for udi_xhci. See PROVENANCE.md.
 properties_version 0x101
 message 1 UDI-X
-message 2 https://github.com/toomykins/udi-x
+message 2 https://github.com/toomykins/UDI-X
 message 3 Versal USB 2.0 wrapper driver
 supplier 1
 contact 2

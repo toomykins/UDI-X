@@ -5,7 +5,7 @@
 # boots, as it has the same shortname.
 properties_version 0x101
 message 1 UDI-X
-message 2 https://github.com/toomykins/udi-x
+message 2 https://github.com/toomykins/UDI-X
 message 3 Minikernel audio test client
 supplier 1
 contact 2

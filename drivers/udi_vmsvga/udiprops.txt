@@ -5,7 +5,7 @@
 # with one connector. The older 15ad:0710 has fixed ports and is not supported.
 properties_version 0x101
 message 1 UDI-X
-message 2 https://github.com/toomykins/udi-x
+message 2 https://github.com/toomykins/UDI-X
 message 3 VMware SVGA II display driver
 supplier 1
 contact 2

@@ -1,6 +1,6 @@
 # Contributing to UDI-X
 
-Use [issues](https://github.com/toomykins/udi-x/issues) for bugs, hardware
+Use [issues](https://github.com/toomykins/UDI-X/issues) for bugs, hardware
 reports and proposed interfaces. Send changes as pull requests against
 `main`. Keep unrelated hardware, interface and formatting changes separate
 so reviewers can trace the effect of each patch.

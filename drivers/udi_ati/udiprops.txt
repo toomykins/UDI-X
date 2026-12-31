@@ -6,7 +6,7 @@
 # away from real boards, whose clocks it does not program: see PROVENANCE.md.
 properties_version 0x101
 message 1 UDI-X
-message 2 https://github.com/toomykins/udi-x
+message 2 https://github.com/toomykins/UDI-X
 message 3 ATI Rage 128 Pro and RV100 display (QEMU ati-vga)
 supplier 1
 contact 2

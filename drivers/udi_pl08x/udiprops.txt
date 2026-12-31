@@ -6,7 +6,7 @@
 # the two it is comes from the ID registers. See pl08x_gio.h.
 properties_version 0x101
 message 1 UDI-X
-message 2 https://github.com/toomykins/udi-x
+message 2 https://github.com/toomykins/UDI-X
 message 3 Arm PL080/PL081 DMA controller driver
 supplier 1
 contact 2

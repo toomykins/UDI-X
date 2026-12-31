@@ -6,7 +6,7 @@
 # register sets 0 and 1, interrupts 0 to 7). See pdma_gio.h.
 properties_version 0x101
 message 1 UDI-X
-message 2 https://github.com/toomykins/udi-x
+message 2 https://github.com/toomykins/UDI-X
 message 3 SiFive PDMA driver
 supplier 1
 contact 2

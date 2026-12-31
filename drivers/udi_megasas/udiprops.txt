@@ -9,7 +9,7 @@
 # -DMEGASAS_ALLOW_WRITES.  With -DMEGASAS_READ_ONLY it never writes.
 properties_version 0x101
 message 1 UDI-X
-message 2 https://github.com/toomykins/udi-x
+message 2 https://github.com/toomykins/UDI-X
 message 3 LSI MegaRAID SAS (MFI) host adapter driver
 supplier 1
 contact 2
