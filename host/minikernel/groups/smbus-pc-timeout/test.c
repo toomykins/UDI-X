@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /* Copyright (c) 2026 the UDI-X port authors. */
 
-/* Recovery of udi_i801 from a transfer that does not end. QEMU's PIIX4 is busy
- * when its status is read for the first time after START and has finished the
- * next time. This driver is built to give up after one look. */
+/* Recovery of udi_i801 from a transfer that does not end. Without interrupts,
+ * QEMU's controllers are busy when the status is read for the first time after
+ * START and have finished the next time. This driver is built to give up after
+ * one look. */
 #define UDI_VERSION	0x101
 #define UDI_GIO_VERSION	0x101
 #include <udi.h>
@@ -20,10 +21,21 @@ read_byte(void)
 	return mk_gio(0, I2C_GIO_OP_XFER, 0x50 | 1UL << 32, b, 2, 1000);
 }
 
+static const mk_pci_dev_t *dev;
+
+static void
+setup(void)
+{
+	dev = mk_pci_by_id(0x8086, 0x2930, 0);
+	if (dev)	/* on, but its interrupts go to the firmware */
+		mk_pci_write(dev->bdf, 0x40, 1, 0x03);
+	else
+		dev = mk_pci_by_id(0x8086, 0x7113, 0);
+}
+
 static void
 test(void)
 {
-	const mk_pci_dev_t *dev = mk_pci_by_id(0x8086, 0x7113, 0);
 	unsigned k, st;
 	mk_u8 sts;
 
@@ -48,4 +60,4 @@ test(void)
 		mk_fail("smbus: unbind did not finish");
 }
 
-MK_GROUP = { .name = "smbus-pc-timeout", .test = test };
+MK_GROUP = { .name = "smbus-pc-timeout", .test = test, .setup = setup };

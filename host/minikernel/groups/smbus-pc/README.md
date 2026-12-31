@@ -20,6 +20,7 @@ of the bus. The checks:
 * Quick Command to 112 addresses finds the ten slaves. The trace shows one to
   each address. With interrupts there is exactly one
   per transfer, and the trace shows each acknowledged in the status register.
+  It also shows the ICH9 semaphore given back after every read that took it.
 * `drive.py` fills an EEPROM with a pattern. The guest reads all of it with
   Read Byte, Read Word and Receive Byte.
 * ICH9: the same data in I2C reads of 3 to 256 bytes.

@@ -87,7 +87,7 @@ Differences of the model from the datasheets that the driver allows for:
 * Untested: arbitration loss, a slave that stretches the clock or refuses a
   data byte (the model never reports these), SMBALERT#, an interrupt line
   shared with another active device, controllers that vanish during a
-  transfer, and the timeout on ICH9.
+  transfer, and a timeout while ICH9 uses interrupts.
 * No PEC, Process Call, Block Process Call, 10-bit addresses, SMBus slave mode
   or Host Notify, and no plain I2C writes of more than three bytes.
 * On PIIX4 the function also holds the ACPI power management registers. A
