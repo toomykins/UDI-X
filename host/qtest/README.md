@@ -179,6 +179,7 @@ Tests use the drivers through the clients of the minikernel, with the API in
 | `blk` | `mk_block.h` | The same with `driver udi_blkpart`, for partitions |
 | `scsi`, `scsi_cd` | none | A SCSI host adapter, as in the minikernel |
 | `serial` | `mk_serial.h` | A UART |
+| `serials` | `qt_serial.h` | Up to 16 of them, such as all ports of a chip, with suspend and resume |
 | `display` | `mk_display.h` | A display controller |
 | `rawdisplay` | `qt_display.h` | The same with any request, several at a time, and events the client keeps |
 | `input` | `mk_input.h` | A keyboard, mouse or tablet |
