@@ -44,6 +44,7 @@ units_all() {
 	done
 	echo "src:$T/mapper/common/platform/fdt.c"
 	echo "src:$T/mapper/common/platform/plat_dt.c"
+	echo "src:$T/mapper/common/platform/plat_fb.c"
 	echo "src:$R/drivers/common/isadma/isadma.c"	# helper, in no manifest
 }
 units_dt() {
@@ -56,6 +57,7 @@ units_dt() {
 	done
 	echo "src:$T/mapper/common/platform/fdt.c"
 	echo "src:$T/mapper/common/platform/plat_dt.c"
+	echo "src:$T/mapper/common/platform/plat_fb.c"
 }
 
 # UDI_ONLY: the listed driver packages alone

@@ -103,8 +103,16 @@ int mk_getc(void) { return mk_inb(COM1 + 5) & 1 ? mk_inb(COM1) : -1; }
 static void
 putc_raw(char c)
 {
+	static int absent;
+	unsigned long n = 0;
+
+	if (absent)
+		return;
 	while (!(mk_inb(COM1 + 5) & 0x20))
-		;
+		if (mk_standalone && ++n == 1000000) {	/* about a second */
+			absent = 1;
+			return;
+		}
 	mk_outb(COM1, (mk_u8)c);
 }
 
@@ -132,11 +140,15 @@ putc_raw(char c)
 }
 #endif
 
+void (*mk_write_too)(const char *s, unsigned long len);
+
 void
 mk_write(const char *s, unsigned long len)
 {
 	unsigned long i;
 
+	if (mk_write_too)
+		mk_write_too(s, len);
 	for (i = 0; i < len; i++) {
 		if (s[i] == '\n')
 			putc_raw('\r');
@@ -287,7 +299,8 @@ mk_exit(int code)
 		mk_idle();
 #else
 	/* QEMU -device isa-debug-exit,iobase=0xf4: exits with 2*code+1 */
-	mk_outb(0xF4, (mk_u8)code);
+	if (!mk_standalone)
+		mk_outb(0xF4, (mk_u8)code);
 	for (;;)
 		__asm__ __volatile__("cli; hlt");
 #endif

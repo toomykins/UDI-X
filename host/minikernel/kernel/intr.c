@@ -148,8 +148,13 @@ mk_intr_init(void)
 
 	/* TSC rate for mk_udelay, over 20 ticks */
 	k = mk_ticks;
-	while (mk_ticks == k)
-		__asm__ __volatile__("hlt");
+	t0 = rdtsc();
+	while (mk_ticks == k) {
+		__asm__ __volatile__("pause");
+		/* 7 to 30 seconds */
+		if (mk_standalone && rdtsc() - t0 > 30000000000UL)
+			mk_panic("no interrupt from the timer (8254 and 8259)");
+	}
 	t0 = rdtsc();
 	k = mk_ticks;
 	while (mk_ticks < k + 20)

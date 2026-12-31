@@ -75,9 +75,7 @@ int
 mk_udi_node_bdf(_udi_dev_node_t *node)
 {
 	udi_queue_t *e, *t;
-#ifdef MK_VIRT
 	int place;
-#endif
 
 	if (node->node_osinfo.known)
 		return (int)node->node_osinfo.bdf;
@@ -91,7 +89,6 @@ mk_udi_node_bdf(_udi_dev_node_t *node)
 			node->node_osinfo.known = 1;
 			return (int)node->node_osinfo.bdf;
 		}
-#ifdef MK_VIRT
 		if (((char *)a->value)[0] == '/' &&
 		    udi_strcmp(a->name, "physical_locator") == 0 &&
 		    (place = mk_plat_place((char *)a->value)) >= 0) {
@@ -99,7 +96,6 @@ mk_udi_node_bdf(_udi_dev_node_t *node)
 			node->node_osinfo.known = 1;
 			return place;
 		}
-#endif
 	}
 	return -1;
 }
@@ -344,7 +340,8 @@ ide_compat(const mk_pci_dev_t *d, udi_ubit32_t channel)
  * function.  The PCI binding owns the command register (drivers never
  * write it): turn on the BAR's decode and bus mastering here.  BARs 0-3 of
  * a compatibility mode IDE function are its ISA command and control ports.
- * On the platform bus the register sets are the device tree's `reg' entries.
+ * On the platform bus the register sets are the device tree's `reg' entries, or
+ * the memory of a framebuffer.
  */
 static void
 map_memory(_udi_pio_handle_t *pio, mk_u64 base, mk_u64 size)

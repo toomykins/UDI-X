@@ -24,6 +24,10 @@ mb_header:
 	.long	_load_end		/* load_end_addr */
 	.long	_bss_end		/* bss_end_addr */
 	.long	_start32		/* entry_addr */
+	/* A graphics mode: type, width, height, depth. QEMU's loader knows none and
+	 * would complain about the flag. uefi_image.py sets flag and mode in the
+	 * copy for a boot loader that has them. */
+	.long	0, 0, 0, 0
 
 	.section .text.boot, "ax"
 	.code32

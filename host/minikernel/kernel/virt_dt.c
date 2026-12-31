@@ -8,37 +8,14 @@
 #include "group.h"
 #include "fdt.h"
 
-#define MAX_PLAT	32
 #define VIRTIO_MAGIC	0x74726976U
 
-static mk_plat_dev_t devs[MAX_PLAT];
-static int ndevs;
 static const void *tree;
-
-const void *mk_plat_tree(void) { return tree; }
-const mk_plat_dev_t *mk_plat_dev(int i) { return i >= 0 && i < ndevs ? &devs[i] : 0; }
-
-const mk_plat_dev_t *
-mk_plat_find(mk_u32 bdf)
-{
-	return bdf >= MK_PLAT_BASE ? mk_plat_dev((int)(bdf - MK_PLAT_BASE)) : 0;
-}
 
 static int
 same(const char *a, const char *b)
 {
 	return fdt_strcmp(a, b) == 0;
-}
-
-const mk_plat_dev_t *
-mk_plat_by_compatible(const char *compatible, int n)
-{
-	int i;
-
-	for (i = 0; i < ndevs; i++)
-		if (same(devs[i].compatible, compatible) && n-- == 0)
-			return &devs[i];
-	return 0;
 }
 
 /* fw_cfg is not in the list: the kernel reads it before UDI starts, and
@@ -96,17 +73,16 @@ enabled(int node)
 static void
 add(int node, const char *compatible)
 {
-	mk_plat_dev_t *d = &devs[ndevs];
+	mk_plat_dev_t one, *d = &one;
 	fdt_u64 base, size;
 	int i, edge;
+	mk_u32 bdf;
 
-	if (ndevs == MAX_PLAT)
-		mk_panic("more than %d devices of the board", MAX_PLAT);
 	memset(d, 0, sizeof *d);
+	d->tree = tree;
 	d->node = node;
 	d->name = fdt_node_name(tree, node);
 	d->compatible = compatible;
-	d->bdf = MK_PLAT_BASE + (mk_u32)ndevs;
 	for (i = 0; i < MK_PLAT_REGS && fdt_reg(tree, node, i, &base, &size) == 0; i++) {
 		d->reg[i].base = (mk_u64)base.hi << 32 | base.lo;
 		d->reg[i].size = (mk_u64)size.hi << 32 | size.lo;
@@ -135,7 +111,10 @@ add(int node, const char *compatible)
 	if (d->virtio)
 		mk_printf(" virtio %u", d->virtio);
 	mk_printf("\n");
-	ndevs++;
+	d = mk_plat_new();
+	bdf = d->bdf;
+	*d = one;
+	d->bdf = bdf;
 }
 
 void
@@ -160,6 +139,6 @@ mk_plat_init(mk_uptr dtb, const char *wanted)
 	}
 	if (node != FDT_ERR_NOTFOUND)
 		mk_panic("bad device tree: %d", node);
-	if (ndevs == 0)
+	if (mk_plat_dev(0) == 0)
 		mk_printf("plat: no device for \"%s\"\n", wanted);
 }

@@ -31,10 +31,21 @@ int	mk_vsnprintf(char *buf, unsigned long n, const char *fmt,
 void	mk_panic(const char *fmt, ...) __attribute__((noreturn));
 void	mk_exit(int code) __attribute__((noreturn));	/* emulator exit */
 
+/* 0, or another place for all output, such as a screen */
+extern void (*mk_write_too)(const char *s, unsigned long len);
+
+/* Nonzero if the group's name came on the command line (group=NAME, x86-64). Then
+ * this may be a real PC and not QEMU. The kernel leaves PCI and QEMU's own devices
+ * alone, does without a serial port, and stops in mk_exit(). */
+extern int mk_standalone;
+int	mk_boot_word(const char *name, char *buf, unsigned long size);
+
 /* ---- physical memory: identity mapped, so VA == PA == bus address --- */
 void	*mk_pages_alloc(unsigned long npages);	/* contiguous, zeroed, or 0 */
 void	mk_pages_free(void *p, unsigned long npages);
 unsigned long mk_pages_free_count(void);
+/* Keep a range out of the allocator for good. 0 if something has a page of it. */
+int	mk_pages_reserve(mk_u64 pa, mk_u64 len);
 /* Make [pa, pa+len) reachable, uncached; returns its VA (== pa). */
 void	*mk_mmio_map(mk_u64 pa, mk_u64 len);
 
@@ -108,12 +119,15 @@ int	mk_pci_count(void);
 const mk_pci_dev_t *mk_pci_dev(int i);
 const mk_pci_dev_t *mk_pci_find(mk_u32 bdf);
 
-/* ---- devices of the virt boards, from the device tree ----------------- */
+/* ---- devices of the platform bus: plat.c -------------------------------
+ * On the virt boards the nodes of the device tree that a group asks for, and on
+ * every machine one framebuffer that is set up before UDI starts. */
 #define MK_PLAT_REGS	6
 #define MK_PLAT_IRQS	4
 typedef struct {
 	const char *name;		/* the node, such as virtio_mmio@a003e00 */
 	const char *compatible;		/* the string that the group asked for */
+	const void *tree;		/* the device tree with the node, or 0 */
 	int	node;
 	mk_u32	bdf;			/* MK_PLAT_BASE and up */
 	mk_u32	virtio;			/* device ID behind virtio,mmio, else 0 */
@@ -122,19 +136,39 @@ typedef struct {
 	} reg[MK_PLAT_REGS];
 	mk_u8	irq[MK_PLAT_IRQS];	/* lines for mk_irq_count(), 0: none */
 	mk_u8	edge;			/* a bit for each irq */
+	mk_u8	gone;			/* 1: the bus does not have it any more */
 } mk_plat_dev_t;
 #define MK_PLAT_BASE 0x20000U
-#ifdef MK_VIRT
-void	mk_plat_init(mk_uptr dtb, const char *wanted);
-const void *mk_plat_tree(void);
+mk_plat_dev_t *mk_plat_new(void);	/* for the kernel: the next one, empty */
 const mk_plat_dev_t *mk_plat_dev(int i);
 const mk_plat_dev_t *mk_plat_find(mk_u32 bdf);
 /* The nth device that the group got for this string, or 0. */
 const mk_plat_dev_t *mk_plat_by_compatible(const char *compatible, int n);
+#ifdef MK_VIRT
+void	mk_plat_init(mk_uptr dtb, const char *wanted);
 int	mk_console_on_board(void);	/* 0: LOG=pci, the board's UART is free */
-#else
-static __inline__ const mk_plat_dev_t *mk_plat_find(mk_u32 bdf) { (void)bdf; return 0; }
 #endif
+
+/* ---- a framebuffer that is set up already ------------------------------- */
+typedef struct {
+	mk_u64	base;			/* of the first pixel */
+	mk_u64	size;			/* of the memory from there on */
+	mk_u32	width, height;		/* pixels */
+	mk_u32	stride;			/* bytes */
+	mk_u32	bpp;			/* bits */
+	mk_u32	red, green, blue;	/* masks */
+	mk_u32	leave_out;		/* for tests: a bit for each of the attributes of
+					 * plat_fb_picture() that the node must lack */
+} mk_fb_t;
+/* What the boot loader handed over, or 0. */
+const mk_fb_t *mk_boot_fb(void);
+/* Describe a framebuffer on the platform bus, as it is and without a check: fb,
+ * or the first simple-framebuffer node of a device tree. It replaces the
+ * one before. With neither, the bus has no framebuffer any more. Call it from
+ * setup. Later the bus notices when plat_map is loaded again. Returns the
+ * device, or 0. */
+const mk_plat_dev_t *mk_plat_fb(const mk_fb_t *fb, const void *tree);
+const mk_fb_t *mk_plat_fb_of(const mk_plat_dev_t *d);	/* 0: not described by fb */
 
 /* ---- interrupts and time -------------------------------------------- */
 extern volatile mk_u64 mk_ticks;		/* 1 kHz */

@@ -110,6 +110,21 @@ mk_pages_free(void *p, unsigned long n)
 	}
 }
 
+int
+mk_pages_reserve(mk_u64 pa, mk_u64 len)
+{
+	mk_u64 i, first = pa / MK_PAGE, end = (pa + len + MK_PAGE - 1) / MK_PAGE;
+
+	for (i = first; i < end && i < npages; i++)
+		if (USED(i))
+			return 0;
+	for (i = first; i < end && i < npages; i++) {
+		SET(i);
+		nfree--;
+	}
+	return 1;
+}
+
 unsigned long
 mk_pages_free_count(void)
 {
@@ -127,10 +142,10 @@ mk_mmio_map(mk_u64 pa, mk_u64 len)
 	/* Devices are below RAM, and always mapped. */
 	if (pa < VIRT_RAM && len <= VIRT_RAM - pa)
 		return (void *)pa;
-#ifdef __aarch64__
-	/* So is RAM, for a table that the firmware left there. */
+	/* So is RAM, for a table or a picture that the firmware left there. */
 	if (pa >= VIRT_RAM && pa < VIRT_RAM_END && len <= VIRT_RAM_END - pa)
 		return (void *)pa;
+#ifdef __aarch64__
 	/* QEMU puts memory devices such as NVDIMMs from 2 GiB up. boot.S leaves
 	 * the upper half of the 4 GiB address space empty: map whole GiB there,
 	 * with the attributes that it uses for devices. */

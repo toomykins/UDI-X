@@ -488,7 +488,7 @@ selected(const mk_module_t *m)
 			return 1;
 	}
 	if (udi_strcmp(name, "plat_map") == 0)
-		return g != NULL && g->compatible != NULL;
+		return g != NULL && (g->compatible != NULL || mk_plat_dev(0) != NULL);
 	if (udi_strcmp(name, "scsimap") == 0)
 		return !mk_partition_boot();
 	if (udi_strcmp(name, "udi_sd") == 0)

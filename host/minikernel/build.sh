@@ -112,7 +112,9 @@ if [ "$MACHINE" != elf_x86_64 ]; then
   cc1 k_ecam "$HERE/kernel/virt_pci.c" -std=gnu99 -Wextra
   cc1 k_dt "$HERE/kernel/virt_dt.c" -std=gnu99 -Wextra -I$T/mapper/common/platform
 fi
-for f in console mm pci group main; do cc1 k_$f "$HERE/kernel/$f.c" -std=gnu99 -Wextra; done
+for f in console mm pci plat group main; do
+  cc1 k_$f "$HERE/kernel/$f.c" -std=gnu99 -Wextra -I$T/mapper/common/platform
+done
 for f in test usb input nvme rng sdcard partitions display ramdisk ata hda vioscsi; do
   cc1 k_$f "$HERE/kernel/$f.c" -std=gnu99 -Wextra -I$HERE/mapper -I$T/mapper/common/disk -I$T/meta/blk
 done
@@ -141,20 +143,19 @@ cc1 os_osdep "$HERE/osdep/mk_osdep.c" -std=c90 -pedantic -Wextra
 cc1 os_physio "$HERE/osdep/mk_physio.c" -std=c90 -pedantic -Wextra -I$T/mapper/common/bridge \
   -DUDI_PHYSIO_VERSION=0x101 -DUDI_PCI_VERSION=0x101
 
-# The platform bus, for devices in the device tree of the virt machines
-PLAT=
-if [ "$MACHINE" != elf_x86_64 ]; then
-  P=$T/mapper/common/platform
-  cc1 plat_fdt $P/fdt.c -std=c90 -pedantic
-  cc1 plat_dt $P/plat_dt.c -std=c90 -pedantic -I$P -I$T/meta/platform
-  cc1 os_platform "$HERE/osdep/mk_platform.c" -std=c90 -pedantic -Wextra -I$P -I$T/meta/platform \
-    -DUDI_PHYSIO_VERSION=0x101
-  # drv, because its globals have the names of the PCI bridge's
-  drv platmap $T/mapper/common/bridge/udi_bridge.c $INC -I$T/mapper/common/bridge -I$P -I$T/meta/platform \
-    -Dudi_init_info=platmap_init_info -DBRIDGE_MAPPER_BRIDGE_META=1 -DBRIDGE_MAPPER_PLATFORM=1 \
-    -DUDI_PHYSIO_VERSION=0x101 -DUDI_PCI_VERSION=0x101
-  PLAT=$P/udiprops.txt:platmap_init_info
-fi
+# The platform bus, for devices in the device tree of the virt machines and for a
+# framebuffer that the boot loader has set up
+P=$T/mapper/common/platform
+cc1 plat_fdt $P/fdt.c -std=c90 -pedantic
+cc1 plat_dt $P/plat_dt.c -std=c90 -pedantic -I$P -I$T/meta/platform
+cc1 plat_fb $P/plat_fb.c -std=c90 -pedantic -I$P -I$T/meta/platform
+cc1 os_platform "$HERE/osdep/mk_platform.c" -std=c90 -pedantic -Wextra -I$P -I$T/meta/platform \
+  -DUDI_PHYSIO_VERSION=0x101
+# drv, because its globals have the names of the PCI bridge's
+drv platmap $T/mapper/common/bridge/udi_bridge.c $INC -I$T/mapper/common/bridge -I$P -I$T/meta/platform \
+  -Dudi_init_info=platmap_init_info -DBRIDGE_MAPPER_BRIDGE_META=1 -DBRIDGE_MAPPER_PLATFORM=1 \
+  -DUDI_PHYSIO_VERSION=0x101 -DUDI_PCI_VERSION=0x101
+PLAT=$P/udiprops.txt:platmap_init_info
 
 # metas and mappers
 cc1 meta_mgmt   $T/meta/mgmt/udi_mgmt.c     -DUDI_MGMT_VERSION=0x101

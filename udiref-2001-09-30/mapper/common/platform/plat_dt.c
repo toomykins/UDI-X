@@ -36,6 +36,7 @@
 #endif
 #include "udi_x_platform.h"
 #include "plat_dt.h"
+#include "plat_fb.h"
 
 /* ---- attribute writers ------------------------------------------------- */
 
@@ -241,6 +242,7 @@ plat_dt_attrs(const void *blob, int node, udi_instance_attr_list_t *attrs,
 	const char *s;
 	char path[UDI_MAX_ATTR_SIZE];
 	udi_ubit32_t hz = clock_hz(blob, node, opts);
+	plat_fb_t fb;
 
 	o.a = attrs;
 	o.n = 0;
@@ -299,5 +301,12 @@ plat_dt_attrs(const void *blob, int node, udi_instance_attr_list_t *attrs,
 	put_u32(&o, UDI_X_PLAT_A_NPHYS, -1, 0, (udi_ubit32_t)
 		fdt_phandle_count(blob, node, "phys", "#phy-cells"));
 	put_bool(&o, UDI_X_PLAT_A_RES_READY, 1);
+	for (i = 0; i < ncompat; i++)
+		if (fdt_strcmp(fdt_stringlist(blob, node, "compatible", i),
+			       PLAT_FB_COMPATIBLE) == 0) {
+			plat_fb_from_dt(blob, node, &fb);
+			o.n += plat_fb_picture(&fb, o.a + o.n, o.max - o.n);
+			break;
+		}
 	return o.n;
 }

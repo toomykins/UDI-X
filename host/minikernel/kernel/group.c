@@ -78,6 +78,8 @@ mk_option(const char *name, char *buf, unsigned long size)
 
 	if (size)
 		buf[0] = 0;
+	if (mk_standalone)		/* no fw_cfg on a real PC: ask no port */
+		return mk_boot_word(name, buf, size);
 	fw_select(0);
 	if (fw_be(4) != 0x51454D55)	/* "QEMU" */
 		return -1;
