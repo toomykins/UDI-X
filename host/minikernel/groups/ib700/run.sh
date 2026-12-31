@@ -34,7 +34,7 @@ verify() {
       result 2
       count "^udi_ib700: unbound, stopped\$" 1 "stopped timers at unbind" ;;
     *)
-      result 14
+      result 15
       count "^udi_ib700: unbound, stopped\$" 1 "stopped timers at unbind" ;;
   esac
 }

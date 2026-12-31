@@ -10,9 +10,7 @@ shows them instead, with the time: `memory_region_ops_write` for each write to
 the device, `watchdog_perform_action` for each expiry. `drive.py` has its own
 copy of the card's timeout table and compares
 
-* the writes of a step: port, value, size, number and order. The steps that
-  wait for an expiry, ping or change a running timeout are judged by the
-  expiries alone,
+* the writes of every step: port, value, size, number and order,
 * each expiry: exactly one, not more than 2 ms before the timeout after the
   last start, and less than 1.9 s after it, as the next timeout is 2 s longer.
 
@@ -28,7 +26,7 @@ starts the timer with 28 s.
   after the last ping.
 * A new timeout applies while the timer runs. A stopped timer does not fire,
   and a ping does not start it.
-* A reset request fires at once.
+* A reset request fires at once. If it is stopped, the next start counts 2 s.
 * Suspend stops the timer and holds requests, resume starts a full count.
 * Eight requests are held in order and two more get `UDI_STAT_BUSY`.
 * Unbind with a running timer stops it: the client sends a stop first.

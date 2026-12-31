@@ -2,7 +2,7 @@
 # Copyright (c) 2026 the UDI-X port authors.
 """Check the port writes and the expiries in QEMU's trace.
 
-The guest asks "writes NAME" after a step. All writes to the two ports since
+The guest asks "writes NAME" after each step. All writes to the two ports since
 the last such request must then be the ones in WRITES. "fired MS" waits for the
 expiry that must follow the last start by MS, "quiet" says whether there was
 one that nobody has waited for.
@@ -17,7 +17,7 @@ STOP, START = 0x441, 0x443
 # The control table of the IB700: the value for the start port, the seconds.
 LEVELS = {0xF: 0, 0xE: 2, 0xD: 4, 0xC: 6, 0xB: 8, 0xA: 10, 0x9: 12, 0x8: 14,
           0x7: 16, 0x6: 18, 0x5: 20, 0x4: 22, 0x3: 24, 0x2: 26, 0x1: 28, 0x0: 30}
-S2, S28, S30 = 0xE, 0x1, 0x0
+S2, S4, S28, S30 = 0xE, 0xD, 0x1, 0x0
 
 # The timeouts that the guest asks for in the step "table", in ms.
 TABLE = [1, 1999, *(ms + d for ms in range(2000, 30000, 2000) for d in (0, 1)), 29999, 30000]
@@ -39,12 +39,18 @@ WRITES = {
     "first ping": [on(S30), OFF],
     "table": [w for ms in TABLE for w in (on(level(ms)), OFF)],
     "refusals": [on(S30), OFF],
+    "expiry": [on(S2), OFF, on(S4)],
+    "pings": [on(S4)] * (1 + 26 + 1),
+    "no pings": [on(S4)],
+    "new timeout": [on(S2), on(S30), on(S2)],
     "stopped": [on(S2), OFF],
-    "reset now": [on(S30), on(0xF), OFF],
+    "reset now": [on(S30), on(0xF), OFF, on(S2)],
     "power": [on(S2), OFF, on(S2)],
-    "queue": [OFF] + [on(level(2000 * (k + 1))) for k in range(8)] + [OFF],
+    "queue": [OFF, OFF] + [on(level(2000 * (k + 1))) for k in range(8)] + [OFF],
     "unbind": [on(S2), OFF],
+    "stop": [OFF],
     "held": [on(S30), OFF],
+    "left": [on(S2)],
 }
 
 
@@ -111,19 +117,18 @@ def drive(guest):
         elif line[1] == "quiet":
             reply = str(len(trace.expiries))
             trace.expiries.clear()
-        elif line[1] == "writes":
+        else:
+            guest.require(line[1] == "writes", line[0])
             want, got = WRITES[line[2]], trace.writes
             text = [[f"{port:x}:{value:x}" for port, value in writes] for writes in (got, want)]
             guest.require(got == want, f"{line[2]}: writes {text[0]}, not {text[1]}")
             guest.passed(f"{line[2]}: the {len(want)} expected port writes")
             trace.writes = []
-        else:                           # "skip": writes that are not compared
-            guest.require(line[1] == "skip", line[0])
-            trace.writes = []
         guest.answer(reply)
     trace.read()
     guest.require(not trace.expiries, "an expiry at the end")
-    expected = {"": 6, "unpatted": 2, "left": 1}.get(guest.variant, 0)
+    guest.require(not trace.writes, f"writes {trace.writes} at the end")
+    expected = {"": 7, "unpatted": 2, "left": 1}.get(guest.variant, 0)
     guest.require(fired == expected, f"{fired} expiries, not {expected}")
 
 
@@ -148,3 +153,4 @@ def reset(guest, trace):
     guest.wait_for(DONE)
     trace.read()
     guest.require(not trace.expiries, "an expiry after the system reset")
+    guest.require(trace.writes == [on(S2), on(0xF), on(S2)], f"writes {trace.writes}")

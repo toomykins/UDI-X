@@ -78,7 +78,7 @@ bound(void)
 		return 0;
 	mk_pass("ib700 bound without touching a timer that may run");
 	if (!is_variant(""))
-		return ASK(STOP, 0, UDI_OK, 0, 0) && host("skip");
+		return ASK(STOP, 0, UDI_OK, 0, 0) && host("writes stop");
 
 	a = mk_wdt_power(0, 0);
 	b = mk_wdt_power(0, 1);
@@ -134,7 +134,8 @@ expiry(void)
 	return ASK(START, 2000, UDI_OK, RUNNING, 2000) && host("fired 2000") &&
 	       mk_pass("ib700 fires once, after 2 s") && ASK(STOP, 0, UDI_OK, 0, 2000) &&
 	       ASK(SET_TIMEOUT, 3000, UDI_OK, 0, 4000) && ASK(START, 0, UDI_OK, RUNNING, 4000) &&
-	       host("fired 4000") && mk_pass("ib700 fires after 4 s, set before the start");
+	       host("fired 4000") && host("writes expiry") &&
+	       mk_pass("ib700 fires after 4 s, set before the start");
 }
 
 /* A ping may be late by PAT_MS - 250 ms on a busy host. */
@@ -153,11 +154,13 @@ patting(void)
 			return 0;
 		mk_udi_run(250);
 	}
+	if (forget && !host("writes no pings"))
+		return 0;
 	if (!quiet())
 		return mk_fail("ib700 patting: expired %s pings", forget ? "without" : "despite");
 	mk_pass("ib700 does not fire in %u ms of pings, with %u ms", PINGS * 250U, PAT_MS);
 	return ASK(PING, 0, UDI_OK, RUNNING, PAT_MS) && host("fired 4000") &&
-	       mk_pass("ib700 fires %u ms after the last ping", PAT_MS);
+	       host("writes pings") && mk_pass("ib700 fires %u ms after the last ping", PAT_MS);
 }
 
 static int
@@ -170,13 +173,13 @@ new_timeout(void)
 	if (!quiet())
 		return mk_fail("ib700: the old timeout expired");
 	return ASK(SET_TIMEOUT, 2000, UDI_OK, RUNNING, 2000) && host("fired 2000") &&
-	       mk_pass("ib700 timeout changed both ways while counting");
+	       host("writes new timeout") && mk_pass("ib700 timeout changed both ways while counting");
 }
 
 static int
 stopping(void)
 {
-	if (!host("skip") || !ASK(START, 2000, UDI_OK, RUNNING, 2000) ||
+	if (!ASK(START, 2000, UDI_OK, RUNNING, 2000) ||
 	    !ASK(STOP, 0, UDI_OK, 0, 2000) || !ASK(PING, 0, UDI_OK, 0, 2000))
 		return 0;
 	mk_udi_run(3000);
@@ -190,8 +193,9 @@ reset_now(void)
 {
 	return ASK(START, MAX_MS, UDI_OK, RUNNING, MAX_MS) &&
 	       ASK(RESET_NOW, 0, UDI_OK, RUNNING, STEP) && host("fired 0") &&
-	       ASK(STOP, 0, UDI_OK, 0, STEP) && host("writes reset now") &&
-	       mk_pass("ib700 fires at once on request");
+	       mk_pass("ib700 fires at once on request") && ASK(STOP, 0, UDI_OK, 0, STEP) &&
+	       ASK(START, 0, UDI_OK, RUNNING, STEP) && host("fired 2000") &&
+	       host("writes reset now") && mk_pass("ib700 counts 2 s again after a stopped request");
 }
 
 static int
@@ -244,7 +248,7 @@ queue(void)
 	int k;
 
 	/* stopped, so that the resume adds no start of its own */
-	if (!ASK(STOP, 0, UDI_OK, 0, 2000) || !host("skip") || !hold())
+	if (!ASK(STOP, 0, UDI_OK, 0, 2000) || !hold())
 		return 0;
 	if (mk_wdt_power(0, 1) != UDI_OK)
 		return mk_fail("ib700 queue: resume failed");
@@ -288,7 +292,8 @@ static void
 left(void)
 {
 	mk_wdt_keep(0, 1);
-	if (ASK(START, 2000, UDI_OK, RUNNING, 2000) && unbind() && host("fired 2000"))
+	if (ASK(START, 2000, UDI_OK, RUNNING, 2000) && unbind() && host("fired 2000") &&
+	    host("writes left"))
 		mk_pass("ib700 fires after its client has left without a stop");
 }
 
