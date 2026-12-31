@@ -35,8 +35,9 @@ tested on real hardware.
   the Microkit SDK.
 - Add a [kit for other kernels](host/kit/README.md). A kernel without threads or
   interrupts links one object and writes one to three functions. The kit checks each stage
-  and names what is missing or wrong. It has four stages: memory, time, a serial port and
-  the list of PCI devices. It was tested only in QEMU, on x86-64 and i686. `make check-kit`.
+  and names what is missing or wrong. The six stages are memory, time, a serial port, the
+  list of PCI devices, a disk and a network card. A [guide](host/kit/GUIDE.md) explains
+  them. It was tested only in QEMU, on x86-64 and i686. `make check-kit`.
 - The minikernel's serial client unbinds from a port before it refuses it. The driver of a
   second port went on to use a closed channel.
 

@@ -3,7 +3,8 @@
 
 /*
  * Copy this file into your kernel and fill it in, one stage after the other. udikit.h has
- * the full contract of each function. ../example/main.c is a filled in version for a PC.
+ * the full contract of each function, and ../GUIDE.md explains the stages.
+ * ../example/main.c is a filled in version for a PC.
  *
  * Only host_write() is needed to begin. Every other function is switched off with `#if 0'.
  * While it is off, the kit uses a default. Change the 0 to 1 when you write yours. The
@@ -116,6 +117,24 @@ host_pci_write(unsigned address, unsigned offset, unsigned width, uint32_t value
 	(void)value;
 }
 #endif
+
+/* ==== Stage 5: a disk =================================================================
+ *
+ * Add udi_vioblk, udi_ahci or udi_nvme to the build command. Before kit_start():
+ *
+ *	static unsigned char dma[1024 * 1024] __attribute__((aligned(4096)));
+ *	kit_dma_memory(dma, (uintptr_t)dma, sizeof dma);
+ *
+ * The second argument is the address that a device uses for this memory, which is the
+ * physical one on a PC. Translate it if your kernel is mapped elsewhere.
+ * After kit_start(), kit_check(5). You should see: KIT 5 PASS
+ */
+
+/* ==== Stage 6: a network card =========================================================
+ *
+ * Add udi_em, udi_rtl8139 or udi_vionet to the build command, and kit_check(6) to your
+ * kernel. You should see: KIT 6 PASS, if QEMU has -netdev user.
+ */
 
 /* ==== Later ===========================================================================
  *

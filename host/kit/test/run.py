@@ -10,6 +10,8 @@ Tests of host/kit in QEMU, for a 64-bit and a 32-bit PC.
     python3 -B host/kit/test/run.py mistakes        one kernel for each mistake
     python3 -B host/kit/test/run.py replaced        shortcuts that the kernel replaces
     python3 -B host/kit/test/run.py adapter         example/rtc, a client for another class
+    python3 -B host/kit/test/run.py guide           the commands and the code of GUIDE.md
+    python3 -B host/kit/test/run.py cost            how many instructions some calls take
     python3 -B host/kit/test/run.py template        host.c as it is, and filled in
     python3 -B host/kit/test/run.py build           other compilers and processors, build only
     python3 -B host/kit/test/run.py faults          break the kit: the tests must see it
@@ -33,6 +35,7 @@ import time
 import zlib
 from pathlib import Path
 
+import guide
 from outside import RETURNED, Disk, Network, UserNetwork, Wrong, number_of
 
 TEST = Path(__file__).resolve().parent
@@ -370,6 +373,20 @@ TRAFFIC = [
 ]
 
 
+# ---- what a call costs ----
+
+def look_at_cost(run):
+    costs = re.findall(r"^cost: (.*) least (\d+) mean (\d+)$", run.text, re.M)
+    if len(costs) != 6:
+        raise Wrong("a call failed, or was not measured")
+    run.note = "instructions: " + ", ".join(f"{what} {least}" for what, least, _ in costs)
+
+
+COST = [Case(f"cost{name}", "test: end", use=[], define=define, drivers=["udi_vioblk", "udi_em"], source="cost.c",
+             disks=[disk(VIRTIO)], cards=[talks(E1000)], qemu=["-icount", "shift=0"], status=GOOD, look=look_at_cost)
+        for name, define in (("_polled", []), ("_irq", ["WITH_IRQ"]))]
+
+
 # ---- an adapter for another class ----
 
 START = datetime.datetime(2028, 2, 28, 23, 59, 58)	# a leap day follows
@@ -379,7 +396,10 @@ def look_at_clock(run):
     times = [[int(n) for n in found] for found in re.findall(r"^test: clock 0" + r" (\d+)" * 6, run.text, re.M)]
     if len(times) != 2:
         raise Wrong("kit_rtc_read() did not work twice")
-    first, second = (datetime.datetime(*t) for t in times)
+    try:
+        first, second = (datetime.datetime(*t) for t in times)
+    except ValueError as error:
+        raise Wrong(f"there is no such time: {times}: {error}") from None
     took = run.when("test: end") - run.times[0][0]
     if not START <= first <= START + datetime.timedelta(seconds=took + 5):
         raise Wrong(f"the clock said {first}, and QEMU began with {START}")
@@ -791,7 +811,7 @@ def main():
     parser.add_argument("--output", type=Path, default=ROOT / "build/kit")
     parser.add_argument("--kit", type=Path, default=KIT, help=argparse.SUPPRESS)
     options = parser.parse_args()
-    groups = {"mistakes": MISTAKES, "replaced": REPLACED, "traffic": TRAFFIC, "adapter": ADAPTER}
+    groups = {"mistakes": MISTAKES, "replaced": REPLACED, "traffic": TRAFFIC, "adapter": ADAPTER, "cost": COST}
     names = {c.name: c for g in groups.values() for c in g}
     todo, only = [], [w for w in options.what if w in names]
     for word in options.what:
@@ -799,7 +819,7 @@ def main():
             todo.append((STAGES[int(word)], int(word)))
         elif word in groups:
             todo += [(c, 0) for c in groups[word] if not only or c.name in only]
-        elif word not in names and word not in ("template", "build", "faults"):
+        elif word not in names and word not in ("template", "guide", "build", "faults"):
             parser.error(f"there is no {word}")
     if only and not any(g in options.what for g in groups):
         todo += [(names[n], 0) for n in only]
@@ -823,6 +843,18 @@ def main():
                 tell(f"template, {bits} bits", None)
             except Wrong as error:
                 tell(f"template, {bits} bits", str(error))
+    if "guide" in options.what:
+        text = guide.Guide(options.kit)
+        jobs = [("guide, all commands", text.commands, ()),
+                ("guide, code for interrupts, messages and links", text.words, (builder, KERNEL)),
+                *((f"guide, stage {n}, {bits} bits", text.stage, (builder, bits, n))
+                  for bits in all_bits for n in guide.STAGES)]
+        with concurrent.futures.ThreadPoolExecutor(options.j) as pool:
+            for what, job in [(what, pool.submit(function, *words)) for what, function, words in jobs]:
+                try:
+                    tell(what, None, job.result() or "")
+                except Wrong as error:
+                    tell(what, str(error))
     if "build" in options.what:
         test_build(builder, tell)
     with concurrent.futures.ThreadPoolExecutor(options.j) as pool:

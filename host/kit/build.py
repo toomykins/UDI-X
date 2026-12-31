@@ -164,7 +164,7 @@ class Plan:
 
     def merge(self, target, objects, keep):
         """Several objects into one, in which only the names of `keep' can be seen."""
-        whole = target.with_name(target.stem + ".all.o")
+        whole = self.directory / (target.stem + ".all.o")
         self.steps.append(Step(whole, [self.ld, *self.emulation, "-r", "-T", KIT / "merge.ld", *objects, "-o", whole], objects))
         names = [f"--keep-global-symbol={k}" for k in keep]
         self.steps.append(Step(target, [self.objcopy, *names, whole, target], [whole]))

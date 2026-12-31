@@ -1,9 +1,10 @@
-# UDI-X in your own kernel
+# The kit
 
 The kit brings UDI drivers to a small kernel without threads, interrupts or a C library. You
-build one object, `udi.o`, link it, and write one to three short functions. This version goes
-as far as a serial port and the list of PCI devices. **It was tested only in QEMU, on 64-bit
-and 32-bit x86.** Disks and network cards are planned.
+build one object, `udi.o`, link it, and write one to three short functions.
+
+**Begin with the guide: [UDI-X in your kernel](GUIDE.md).** This page is about the kit itself:
+its tests, its limits and its files. **It was tested only in QEMU, on 64-bit and 32-bit x86.**
 
 | Stage | What your kernel adds | The check |
 |---|---|---|
@@ -11,68 +12,62 @@ and 32-bit x86.** Disks and network cards are planned.
 | 2 Time | `host_time_us()`. On x86, one line | The clock moves, its unit is right, and a timer of 50 ms is not early |
 | 3 Serial port | A call of `kit_add_device()` | Sends a line, then returns what arrives for 5 seconds |
 | 4 PCI | `host_map()` | Lists the PCI devices with their drivers, and maps the registers of one |
-
-## Begin
-
-    python3 host/kit/build.py -o udi.o --cc x86_64-elf-gcc --cflags "-m64 -mcmodel=kernel"
-
-`--cflags` is what your kernel needs for its processor. The kit adds the rest. Drivers follow
-at the end: stage 3 needs `udi_uart16550`. `--list` prints the commands for your own build
-system.
-
-Copy [`template/host.c`](template/host.c) into your kernel and follow its stages. The full
-contract of each function is in [`udikit.h`](udikit.h). In your kernel:
-
-    #include "udikit.h"
-
-    static unsigned char heap[1024 * 1024] __attribute__((aligned(16)));
-
-    kit_start(heap, sizeof heap);
-    kit_check(1);
-
-Then you should see
-
-    udi-x kit: heap 1024 KiB, defaults: host_stop host_more_memory host_time_us ...
-    KIT 1 PASS: a UDI driver wrote and read back 65536 bytes
-
-The first line names the functions that you have not written. If one is missing that is
-needed, or does something that cannot be right, the kit stops and says what and why:
-
-    udi-x kit: STOP: the clock stands still: host_time_us() has said 0 for a long time.
-      Interrupts are off now, so it cannot count timer interrupts. Read a counter of the
-      hardware instead: see kit_cpu_clock_us() in udikit.h.
-
-[`example/`](example) is a complete kernel, for 64 and for 32 bits. `STAGE` in its
-[`main.c`](example/main.c) shows what each stage adds.
+| 5 Disk | A call of `kit_dma_memory()` | Reads the start and the end of each disk twice, and prints a checksum |
+| 6 Network | Nothing | Asks for the address of 10.0.2.2 and waits for the answer |
 
 ## Tests
 
-    make check-kit              all of the following
-    make check-kit-1            the example at stage 1, and so on up to check-kit-4
+    make check-kit              all of the following, in some minutes
+    make check-kit-1            the example at stage 1, and so on up to check-kit-6
+    make check-kit-traffic      all data of disks and network cards, at each level
     make check-kit-mistakes     one kernel for each mistake: the right message must come
     make check-kit-replaced     a kernel's own function in place of a default
+    make check-kit-adapter      the example of an adapter, a clock
     make check-kit-template     host.c as it is and filled in, and the names in udi.o
+    make check-kit-guide        run the guide's commands, and boot its code stage by stage
     make check-kit-build        clang, AArch64 and RV64, build only
-    make check-kit-faults       break the kit in nine places: the tests must see it
+    make check-kit-faults       break the kit in many places: the tests must see it
+    make check-kit-cost         only measures: how many instructions some calls take
 
-[`test/run.py`](test/run.py) boots each kernel in QEMU, with 64 and with 32 bits. It also
-compares the bytes on the serial line, the time on the wall clock and the PCI devices with
-what QEMU was given. Everything goes to `build/kit/`.
+[`test/run.py`](test/run.py) boots each kernel in QEMU, with 64 and with 32 bits. Everything goes
+to `build/kit/`. What the kernel prints is not believed.
+[`test/outside.py`](test/outside.py) is on the other side of the devices: it compares the whole image
+of each disk with what must be on it, and it plays the network, where it compares every frame that
+the kernel sends or returns. `run.py` compares the bytes on the serial line, the wall clock, the
+date and the PCI devices.
+
+The traffic test runs the same kernel each time, with one thing changed:
+
+| Level | Disk and card |
+|---|---|
+| Polled and copied | virtio and `udi_em`, AHCI and `udi_rtl8139`, NVMe and `udi_vionet` |
+| With interrupts | The same three pairs |
+| Interrupts, and the CPU halts while it waits | virtio and `udi_em` |
+| `host_more_memory()`, or the kernel's own PCI functions | virtio and `udi_em` |
+| All six devices at once, with nothing and with everything replaced | All |
+
+It also has a disk that is write-protected and one with a block that cannot be read.
 
 ## What it does not do
 
 * Nothing was tried on real hardware. AArch64 and RV64 were built and never started.
+* All data is copied, more than once. A disk has one request at a time. There is no hook yet for DMA
+  without copies.
 * There is one serial port. A driver for a second one is refused by the kit's client.
+* The network test keeps at most 16 frames on their way. With more than a card has buffers for, frames
+  are lost, as on real cards. No test looks at how many.
 * The kit asks all devices again and again, unless your kernel has `host_irq_on()`. A driver
   works that way if its device says whether it has interrupted. In a trial with the
   minikernel's tests and no interrupts, `udi_ipmi` over KCS and `udi_qtestdev` did not work,
   because their devices do not say so. `udi_hpet`, `udi_parport`, `udi_edu` and one SMBus test
-  failed too, and the reason is not known. With the kit itself only `udi_uart16550` moved data.
-* The test of `host_irq_on()` uses one edge-triggered interrupt, that of COM2. A level-triggered
-  one, as PCI has, was not tried.
-* `udi_em` starts with memory from `kit_dma_memory()`. No frame was sent.
+  failed too, and the reason is not known. With the kit itself only the eight drivers that the
+  guide names moved data.
+* Interrupts were tried with the two 8259 of a PC only: PCI interrupts, two of them shared, and that
+  of COM2. MSI is not supported.
+* Kernels with threads or several CPUs were not tried.
 * A write to a wrong address by your kernel can still end in anything. The kit looks at the
-  marks of its heap and at its variables, not at every byte.
+  marks of its heap and at its variables, not at every byte. A wrong address for
+  `kit_dma_memory()` lets devices write to other memory.
 
 ## Files
 
@@ -84,8 +79,10 @@ what QEMU was given. Everything goes to `build/kit/`.
 | `start.c`, `modules.c` | `kit_start()`, loading the drivers, what they found |
 | `heap.c`, `clock.c`, `loop.c` | Memory, time, and the loop that runs timers and drivers |
 | `pci.c`, `registers.c`, `interrupts.c`, `dma.c` | Devices and their resources |
-| `serial.c`, `check.c`, `timer_module.c` | `kit_serial_*` and the checks |
+| `serial.c`, `disk.c`, `net.c` | `kit_serial_*`, `kit_disk_*`, `kit_net_*` |
+| `check.c`, `timer_module.c`, `messages.c` | The checks and the messages |
 | `udi_osdep.h`, `kit.h`, `cpu.h` | The environment's view of this host, shared declarations, the processor |
+| `template/`, `example/` | Functions to fill in, a complete kernel, and an adapter |
 
 The environment, the bus, the DMA allocator and the clients are those of the other hosts, in
 place: `udiref-2001-09-30/env/common`, `mapper/common/bridge`, `env/linux-vfio/lvx_dma.c` and
