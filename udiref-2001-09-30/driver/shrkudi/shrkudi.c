@@ -3533,16 +3533,19 @@ shrk_nd_ctrl_req(udi_nic_ctrl_cb_t *cb)
 	
 	switch(cb->command) {
 	case UDI_NIC_GET_CURR_MAC:
-		DEBUG08(("shrk_nd_ctrl_req: UDI_NIC_GET_CURR_MAC\n"));
-		udi_buf_write(shrk_ctrl_macaddr_written, UDI_GCB(cb),
-			dv->hwaddr, SHRK_MACADDRSIZE, cb->data_buf, 0,
-			SHRK_MACADDRSIZE, UDI_NULL_BUF_PATH);
-		break;
 	case UDI_NIC_GET_FACT_MAC:
-		DEBUG08(("shrk_nd_ctrl_req: UDI_NIC_GET_FACT_MAC\n"));
+		DEBUG08(("shrk_nd_ctrl_req: UDI_NIC_GET_..._MAC\n"));
+		if (cb->data_buf == NULL) {
+			/* there is no buffer path here to allocate one */
+			udi_nsr_ctrl_ack(cb, UDI_STAT_NOT_UNDERSTOOD);
+			break;
+		}
+		/* the address replaces the contents, whatever their size */
 		udi_buf_write(shrk_ctrl_macaddr_written, UDI_GCB(cb),
-			dv->factaddr, SHRK_MACADDRSIZE, cb->data_buf, 0,
-			SHRK_MACADDRSIZE, UDI_NULL_BUF_PATH);
+			cb->command == UDI_NIC_GET_CURR_MAC ?
+				dv->hwaddr : dv->factaddr,
+			SHRK_MACADDRSIZE, cb->data_buf, 0,
+			cb->data_buf->buf_size, UDI_NULL_BUF_PATH);
 		break;
 	case UDI_NIC_ADD_MULTI:
 	case UDI_NIC_DEL_MULTI:

@@ -21,7 +21,8 @@ frame it receives and compares every frame it sends.
 * The receive filter: own address, one multicast group, all groups,
   promiscuous, the same after a reset, and back. The guest reads the station
   address registers, as QEMU's model ignores them. Two addresses that no
-  station can have are refused.
+  station can have are refused. The driver reports the current and the factory
+  address, whatever the size of the buffer.
 * Seven kinds of bad receive header, written into the card's memory before the
   driver sees the frame. Each frame is dropped and counted, and frames flow
   again, after a reset where the place in the ring is lost.

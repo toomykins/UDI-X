@@ -131,6 +131,8 @@ filter(void)
 	/* QEMU's model compares frames with the PROM, not with these registers. */
 	if (!address_is(wire_mac) ||
 	    !control(UDI_NIC_SET_CURR_MAC, other, 1, 0, UDI_OK) || !address_is(other) ||
+	    !address(UDI_NIC_GET_CURR_MAC, other) ||
+	    !address(UDI_NIC_GET_FACT_MAC, wire_mac) ||
 	    !control(UDI_NIC_SET_CURR_MAC, bad[0], 1, 0, UDI_STAT_NOT_UNDERSTOOD) ||
 	    !control(UDI_NIC_SET_CURR_MAC, bad[1], 1, 0, UDI_STAT_NOT_UNDERSTOOD) ||
 	    !control(UDI_NIC_SET_CURR_MAC, wire_mac, 1, 0, UDI_OK) || !address_is(wire_mac))

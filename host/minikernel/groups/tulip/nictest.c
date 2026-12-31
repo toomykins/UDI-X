@@ -362,6 +362,25 @@ control(int command, const mk_u8 *addrs, unsigned count, unsigned indicator, int
 	return st == want || mk_fail("control request %d: status %x, not %x", command, st, want);
 }
 
+/* The buffer may have any size before. Without one there is no answer. */
+int
+address(int command, const mk_u8 *want)
+{
+	static const unsigned lens[] = { 6, 2, 8 };
+	mk_u8 mac[8];
+	unsigned k;
+	int st;
+
+	for (k = 0; k < 3; k++) {
+		memset(mac, 0, sizeof mac);
+		st = net_ctrl(wire, command, mac, lens[k], 0);
+		if (st != UDI_OK || memcmp(mac, want, 6) != 0)
+			return mk_fail("control request %d, %u bytes: status %x, address %02x:...:%02x",
+				       command, lens[k], st, mac[0], mac[5]);
+	}
+	return control(command, 0, 0, 0, UDI_STAT_NOT_UNDERSTOOD);
+}
+
 /* ---- reset, down, up, away and back ----------------------------------------------- */
 
 int

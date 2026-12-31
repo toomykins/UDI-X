@@ -119,9 +119,12 @@ filter(void)
 	/* Another station address, and two that no station can have. */
 	if (!control(UDI_NIC_SET_CURR_MAC, other, 1, 0, UDI_OK) || !mk_host("other", 0, 0) ||
 	    !expect("new address", 2, 60) ||
+	    !address(UDI_NIC_GET_CURR_MAC, other) ||
+	    !address(UDI_NIC_GET_FACT_MAC, wire_mac) ||
 	    !control(UDI_NIC_SET_CURR_MAC, bad[0], 1, 0, UDI_STAT_NOT_UNDERSTOOD) ||
 	    !control(UDI_NIC_SET_CURR_MAC, bad[1], 1, 0, UDI_STAT_NOT_UNDERSTOOD) ||
 	    !control(UDI_NIC_SET_CURR_MAC, wire_mac, 1, 0, UDI_OK) ||
+	    !address(UDI_NIC_GET_CURR_MAC, wire_mac) ||
 	    !filtered("own address again", 0x25))
 		return 0;
 	return mk_pass("wire: receive filter in ten states, and another station address");

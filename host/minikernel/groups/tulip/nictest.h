@@ -53,6 +53,8 @@ int	exchange(const char *what);	/* one frame each way */
 int	all_blocks(const char *what, int count);
 int	ping(unsigned len, mk_u16 seq);
 int	control(int command, const mk_u8 *addrs, unsigned count, unsigned indicator, int want);
+/* The driver returns this address for UDI_NIC_GET_CURR_MAC or _FACT_MAC. */
+int	address(int command, const mk_u8 *want);
 int	filtered(const char *mode, unsigned want);
 
 /* Whole tests, the same for both cards. */

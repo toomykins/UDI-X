@@ -729,9 +729,14 @@ void ne2k_nd_ctrl_ctrl_req(udi_nic_ctrl_cb_t *cb)
 	{
 	case UDI_NIC_GET_CURR_MAC:
 	case UDI_NIC_GET_FACT_MAC:
+		if( cb->data_buf == NULL ) {	// [UDI port fix 19]
+			// there is no buffer path here to allocate one
+			udi_nsr_ctrl_ack(cb, UDI_STAT_NOT_UNDERSTOOD);
+			break;
+		}
 		udi_buf_write(ne2k_nd_ctrl_ctrl_req__mac, UDI_GCB(cb),
 			cb->command == UDI_NIC_GET_CURR_MAC ? rdata->curaddr : rdata->macaddr,
-			6, cb->data_buf, 0, cb->data_buf ? cb->data_buf->buf_size : 0,
+			6, cb->data_buf, 0, cb->data_buf->buf_size,
 			UDI_NULL_BUF_PATH);
 		break;
 	case UDI_NIC_ADD_MULTI:

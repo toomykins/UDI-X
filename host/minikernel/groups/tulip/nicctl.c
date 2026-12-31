@@ -90,7 +90,7 @@ ctrl_ack(udi_nic_ctrl_cb_t *cb, udi_status_t status)
 	if (cb->data_buf != NULL) {
 		if ((req.command == UDI_NIC_GET_CURR_MAC ||
 		     req.command == UDI_NIC_GET_FACT_MAC) &&
-		    cb->data_buf->buf_size >= 6)
+		    cb->data_buf->buf_size == 6)
 			udi_buf_read(cb->data_buf, 0, 6, req.data);
 		udi_buf_free(cb->data_buf);
 	}

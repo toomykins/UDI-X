@@ -21,7 +21,8 @@ frame it receives and compares every frame it sends.
 * The receive filter: own address, one multicast group, all groups,
   promiscuous, the same after a reset, and back. 14 groups are filtered, 15
   open the filter. The card gets another station address and its own again.
-  Two addresses that no station can have are refused.
+  Two addresses that no station can have are refused. The driver reports the
+  current and the factory address, whatever the size of the buffer.
 * Five kinds of bad receive status, written into the ring before the driver
   sees the frame. Each frame is dropped and counted, and frames flow again.
 * The transmitter is switched off behind the driver's back. The driver resets
