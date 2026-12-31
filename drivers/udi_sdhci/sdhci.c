@@ -132,7 +132,9 @@
  *               offered.
  *   QK_NO_BUSY_IRQ no Transfer Complete is guaranteed after a command
  *               with busy: DAT0 and Command Inhibit (DAT) in Present
- *               State tell, at once and then on every tick.
+ *               State tell, at once and then on every tick.  If one
+ *               does come, the next command may be under way: that of a
+ *               data command counts once Present State agrees.
  *   QK_PLAT_CLOCK plat_clock_frequency overrides the base clock of the
  *               capabilities.
  *   QK_DIV_V2, QK_DIV_V3 (Aspeed) the divider is that of SDHCI 2.00, but
@@ -546,6 +548,7 @@ typedef struct {
 	udi_boolean_t	data_err;	/* error in the data phase */
 	udi_boolean_t	no_stop;
 	udi_boolean_t	tc_seen, stop_cc, in_stop;
+	udi_boolean_t	tc_sure;	/* Present State confirms it */
 	udi_boolean_t	tmr_on, expired;
 	udi_boolean_t	pio_stall;
 	udi_ubit16_t	tm, cr;
@@ -1741,6 +1744,8 @@ stop_resp_done(sd_rdata_t *rd, udi_status_t st)
 	if (st == UDI_OK) {
 		rd->r.cmd->stop_resp = s_val(rd, 0);
 		rd->pstate = s_val(rd, 1);
+	} else {
+		rd->pstate = 0;		/* unknown: busy_over waits for a scan */
 	}
 	kick(rd);
 }
@@ -2089,6 +2094,20 @@ wait_cmd(sd_rdata_t *rd)
 	return FALSE;
 }
 
+/* Present State after a Transfer Complete: that of a command with busy
+ * which ended without it leaves the DAT lines in use by this one */
+static void
+tc_checked(sd_rdata_t *rd, udi_status_t st)
+{
+	if (st != UDI_OK) {
+		rq_fail(rd, UDI_STAT_HW_PROBLEM, TRUE);
+	} else if (!(s_val(rd, 0) & SDHCI_PS_DAT_INHIBIT)) {
+		rd->nis |= SDHCI_NIS_TC;
+		rd->r.tc_sure = TRUE;
+	}
+	kick(rd);
+}
+
 static udi_boolean_t
 wait_data(sd_rdata_t *rd)
 {
@@ -2108,6 +2127,14 @@ wait_data(sd_rdata_t *rd)
 	if (pio_left && !q->pio_stall) {
 		rd->nis &= ~(SDHCI_NIS_BRR | SDHCI_NIS_BWR);
 		pio_run(rd);
+		return FALSE;
+	}
+	if (q->data && !q->tc_sure && (rd->nis & SDHCI_NIS_TC) &&
+	    (rd->quirks & QK_NO_BUSY_IRQ)) {
+		rd->nis &= ~SDHCI_NIS_TC;	/* our own sets it again */
+		s_begin(rd);
+		R32(rd, SDHCI_PRESENT_STATE);
+		eng_run(rd, 0, tc_checked);
 		return FALSE;
 	}
 	if (!pio_left && ((rd->nis & SDHCI_NIS_TC) ||

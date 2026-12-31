@@ -24,6 +24,8 @@
 #define STATUS	0x30			/* normal and error interrupt status */
 #define DATA_CRC 0x0020803bu		/* in it: a complete transfer with a data CRC error */
 #define NO_ANSWER 0x00010000u		/* and no response to a command */
+#define PRESENT	0x24
+#define SENDING	0x01ff0002u		/* in it: a card is there and still sends */
 
 enum clock { V2, V3, USDHC };		/* the layout of the clock divider */
 
@@ -33,6 +35,7 @@ struct slot {
 	enum clock clock;
 	uint32_t srs;			/* the standard registers in register set 0 */
 	bool fixed;			/* the driver does not look for a card change */
+	bool late;			/* its Transfer Complete after a busy command can come late */
 };
 
 /* Offset, length and access sizes are those of the model. A uSDHC only takes
@@ -46,7 +49,7 @@ static const struct slot raspi2b_sd = {
 	SLOT("sdhci", 0x3f300000, 0x100, 4, 250000000, "brcm,bcm2835-sdhci"), .clock = V3, .fixed = true,
 };
 static const struct slot exynos_sd = {
-	SLOT("sdhci", 0x12510000, 0x100, 0, 48000000, "samsung,exynos4210-sdhci"), .clock = V2,
+	SLOT("sdhci", 0x12510000, 0x100, 0, 48000000, "samsung,exynos4210-sdhci"), .clock = V2, .late = true,
 };
 static const struct slot ast2500_sd = {
 	SLOT("sdhci", 0x1e740100, 0x100, 0, 100000000, "aspeed,ast2500-sdhci"), .clock = V2,
@@ -57,15 +60,15 @@ static const struct slot ast2400_sd = {
 #undef IRQ
 #define IRQ QT_LINE(25)
 static const struct slot imx6q_sd = {
-	SLOT("usdhc4", 0x0219c000, 0x100, 4, 198000000, "fsl,imx6q-usdhc"), .clock = USDHC,
+	SLOT("usdhc4", 0x0219c000, 0x100, 4, 198000000, "fsl,imx6q-usdhc"), .clock = USDHC, .late = true,
 };
 #undef IRQ
 #define IRQ QT_LINE(22)
 static const struct slot imx6ul_sd = {
-	SLOT("usdhc1", 0x02190000, 0x100, 4, 198000000, "fsl,imx6ul-usdhc", "fsl,imx6sx-usdhc"), .clock = USDHC,
+	SLOT("usdhc1", 0x02190000, 0x100, 4, 198000000, "fsl,imx6ul-usdhc", "fsl,imx6sx-usdhc"), .clock = USDHC, .late = true,
 };
 static const struct slot imx7d_sd = {
-	SLOT("usdhc1", 0x30b40000, 0x100, 4, 196363636, "fsl,imx7d-usdhc", "fsl,imx6sl-usdhc"), .clock = USDHC,
+	SLOT("usdhc1", 0x30b40000, 0x100, 4, 196363636, "fsl,imx7d-usdhc", "fsl,imx6sl-usdhc"), .clock = USDHC, .late = true,
 };
 #undef IRQ
 #define IRQ QT_LINE(26)
@@ -183,6 +186,11 @@ static void show(void)
 {
 	hide(false);
 }
+static void still_sending(void)
+{
+	/* The driver looks twice: after the command and after the transfer. */
+	qt_inject(slot()->dev.name, 0, slot()->srs + PRESENT, SENDING, 2);
+}
 static void unbind_now(void)
 {
 	qt_unbind_start("sdhci");
@@ -283,6 +291,18 @@ static void errors(void)
 	qt_check(n < 0, "repeated errors are reported (%d)", n);
 	qt_inject(s->dev.name, 0, s->srs + STATUS, 0, 0);
 	qt_check(reads(4096, 8, want), "the next read works");
+
+	/* The driver does not wait for the Transfer Complete of a command with busy
+	 * on these, so the next read can meet it. The model finishes a read too fast to
+	 * show that. Instead it seems to go on sending when it reports the end, which
+	 * then is not that of this read, and which does not come again. */
+	if (s->late) {
+		start = qt_now();
+		qt_after(1, still_sending);
+		qt_check(reads(4096, 8, want) && !qt_injections_left() && qt_now() - start >= 900000000,
+			 "a Transfer Complete does not end a read that goes on (%u ms)",
+			 (unsigned)((qt_now() - start) / 1000000));
+	}
 
 	/* The card has begun to send, but the driver cannot know. */
 	start = qt_now();
