@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **136 driver packages** and 13 additional property files.
-The public suite runs code from **127 packages**. The scope ranges from
+This tree has **138 driver packages** and 13 additional property files.
+The public suite runs code from **129 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -9,7 +9,7 @@ appears once under its most extensive public check.
 |---|---:|
 | QEMU on three architectures | 56 |
 | QEMU on x86-64 only | 11 |
-| QEMU on other architectures | 5 |
+| QEMU on other architectures | 7 |
 | QEMU device model without a guest CPU (qtest) | 45 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
@@ -33,7 +33,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  103 packages. QEMU means an emulated device. Model means a synthetic
+  105 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -199,6 +199,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_edu`](drivers/udi_edu/udiprops.txt) · [notes](drivers/udi_edu/PROVENANCE.md)<br>QEMU edu teaching device driver | **QEMU × 3** | QEMU factorials and DMA | — | — |
 | [`udi_erst`](drivers/udi_erst/udiprops.txt) · [notes](drivers/udi_erst/PROVENANCE.md)<br>ACPI error record store driver | **QEMU × 3** | QEMU error record files | — | — |
 | [`udi_fwcfg`](drivers/udi_fwcfg/udiprops.txt) · [notes](drivers/udi_fwcfg/PROVENANCE.md)<br>QEMU fw_cfg device driver | **QEMU × 3** | QEMU fw_cfg, vmcoreinfo and vmgenid | — | — |
+| [`udi_goldfish_rtc`](drivers/udi_goldfish_rtc/udiprops.txt) · [notes](drivers/udi_goldfish_rtc/PROVENANCE.md)<br>Goldfish virtual platform real-time clock | **QEMU RV64** | QEMU virt time and alarms | — | `udi_x_rtc` |
 | [`udi_hwmon_i2c`](drivers/udi_hwmon_i2c/udiprops.txt) · [notes](drivers/udi_hwmon_i2c/PROVENANCE.md)<br>I2C sensor driver | **QEMU qtest** | — | — | — |
 | [`udi_i2cbus`](drivers/udi_i2cbus/udiprops.txt) · [notes](drivers/udi_i2cbus/PROVENANCE.md)<br>I2C bus driver | **QEMU qtest** | QEMU EEPROM, sensor and I/O expander on one bus | — | — |
 | [`udi_i6300esb`](drivers/udi_i6300esb/udiprops.txt) · [notes](drivers/udi_i6300esb/PROVENANCE.md)<br>Intel 6300ESB watchdog timer driver | **QEMU × 3** | QEMU watchdog expiry and reset | — | `udi_x_wdt` |
@@ -218,6 +219,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_pca95xx`](drivers/udi_pca95xx/udiprops.txt) · [notes](drivers/udi_pca95xx/PROVENANCE.md)<br>MAX7310 and PCA9552 I/O expander driver | **QEMU qtest** | — | — | — |
 | [`udi_pl011`](drivers/udi_pl011/udiprops.txt) · [notes](drivers/udi_pl011/PROVENANCE.md)<br>ARM PrimeCell UART (PL011) | **QEMU AArch64** | QEMU Arm virt live unbind | — | `udi_x_serial` |
 | [`udi_pl022`](drivers/udi_pl022/udiprops.txt) · [notes](drivers/udi_pl022/PROVENANCE.md)<br>Arm PL022 SPI controller driver | **QEMU qtest** | QEMU SPI SD card, flash and OLED display | — | — |
+| [`udi_pl031`](drivers/udi_pl031/udiprops.txt) · [notes](drivers/udi_pl031/PROVENANCE.md)<br>Arm PrimeCell real-time clock (PL031) | **QEMU AArch64** | QEMU virt time and alarms | — | `udi_x_rtc` |
 | [`udi_pl061`](drivers/udi_pl061/udiprops.txt) · [notes](drivers/udi_pl061/PROVENANCE.md)<br>PL061 GPIO driver | **QEMU AArch64** | QEMU PL061 pins, edges and power switch | — | — |
 | [`udi_pvpanic`](drivers/udi_pvpanic/udiprops.txt) · [notes](drivers/udi_pvpanic/PROVENANCE.md)<br>QEMU pvpanic device driver | **QEMU × 3** | QEMU guest panic events | — | — |
 | [`udi_qtestdev`](drivers/udi_qtestdev/udiprops.txt) · [notes](drivers/udi_qtestdev/PROVENANCE.md)<br>QEMU test device driver | **QEMU × 3** | QEMU registers, memory, IRQ | — | — |
@@ -277,6 +279,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`fwcfg`](host/minikernel/groups/fwcfg/README.md) | x86-64, RV64, AArch64 | `udi_fwcfg` |
 | [`fwcfg-fault`](host/minikernel/groups/fwcfg-fault/README.md) | x86-64, RV64, AArch64 | `udi_fwcfg` |
 | [`fwcfg-move`](host/minikernel/groups/fwcfg-move/README.md) | x86-64, AArch64 | `udi_fwcfg` |
+| [`goldfish-rtc`](host/minikernel/groups/goldfish-rtc/README.md) | RV64 | `udi_goldfish_rtc` |
 | [`hda-codecs`](host/minikernel/groups/hda-codecs/README.md) | x86-64, RV64, AArch64 | `udi_hda` |
 | [`i6300esb`](host/minikernel/groups/i6300esb/README.md) | x86-64, RV64, AArch64 | `udi_i6300esb` |
 | [`i8255x`](host/minikernel/groups/i8255x/README.md) | x86-64, RV64, AArch64 | `udi_i8255x` |
@@ -294,6 +297,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`parport`](host/minikernel/groups/parport/README.md) | x86-64 | `udi_parport` |
 | [`pc-testdev`](host/minikernel/groups/pc-testdev/README.md) | x86-64 | `udi_qtestdev` |
 | [`pcnet`](host/minikernel/groups/pcnet/README.md) | x86-64, RV64, AArch64 | `udi_pcnet` |
+| [`pl031`](host/minikernel/groups/pl031/README.md) | AArch64 | `udi_pl031` |
 | [`pl061`](host/minikernel/groups/pl061/README.md) | AArch64 | `udi_pl061` |
 | [`plat-ns16550`](host/minikernel/groups/plat-ns16550/README.md) | RV64 | `udi_uart16550` |
 | [`plat-pl011`](host/minikernel/groups/plat-pl011/README.md) | AArch64 | `udi_pl011` |
@@ -356,6 +360,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`exynos-uart`](tests/qtest/exynos-uart/README.md) | smdkc210, nuri | `udi_samsung_uart` |
 | [`fec`](tests/qtest/fec/README.md) | sabrelite, mcimx6ul-evk, mcimx7d-sabre, imx25-pdk, mcf5208evb | `udi_fec` |
 | [`ftgmac100`](tests/qtest/ftgmac100/README.md) | palmetto-bmc, ast2500-evb, ast2600-evb | `udi_ftgmac100` |
+| [`goldfish-rtc`](tests/qtest/goldfish-rtc/README.md) | virt | `udi_goldfish_rtc` |
 | [`i2c-clients`](tests/qtest/i2c-clients/README.md) | ast2600-evb, orangepi-pc | `udi_hwmon_i2c` |
 | [`i2c-eeprom`](tests/qtest/i2c-eeprom/README.md) | orangepi-pc, cubieboard, bpim2u | `udi_at24`, `udi_i2cbus` |
 | [`i2c-expanders`](tests/qtest/i2c-expanders/README.md) | ast2600-evb, orangepi-pc | `udi_pca954x`, `udi_pca95xx` |
@@ -374,6 +379,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`pci-hosts`](tests/qtest/pci-hosts/README.md) | virt, sun4u, g3beige, pc | `udi_em` |
 | [`pl011`](tests/qtest/pl011/README.md) | virt, raspi0 | `udi_pl011` |
 | [`pl022`](tests/qtest/pl022/README.md) | lm3s6965evb, highbank | `udi_pl022` |
+| [`pl031`](tests/qtest/pl031/README.md) | versatilepb, vexpress-a9, integratorcp | `udi_pl031` |
 | [`pl050`](tests/qtest/pl050/README.md) | versatilepb, vexpress-a9 | `udi_pl050` |
 | [`pl061`](tests/qtest/pl061/README.md) | virt, lm3s6965evb | `udi_pl061` |
 | [`pl11x`](tests/qtest/pl11x/README.md) | versatilepb, integratorcp, vexpress-a9 | `udi_pl11x` |
