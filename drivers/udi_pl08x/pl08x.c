@@ -79,7 +79,10 @@
 /* 4 less, as the data starts at the same place in a word as in the window */
 #define DATA_MAX	(PAGE_SIZE - DATA_AT - 4)
 
-#define EVENT_CBS	2
+/* An event that finds no control block is lost, with the reasons in it. Each
+ * channel can have one event on the way to the driver, and one on the way back. */
+#define EVENT_CBS	(2 * MAX_CHANNELS)
+#define EVENTS_MIN	2		/* the bridge starts with these */
 #define TICK_NS		250000000UL
 /* Ticks without the end of any part, and ticks for one part. Channels have
  * fixed priorities, so one may have to wait long for the others. */
@@ -87,6 +90,9 @@
 #define PART_TICKS	40
 #define DRAIN_TICKS	12		/* for a channel that does not stop */
 #define MAX_LOOKS	8
+/* Ticks until a channel that is off without a reason has failed. The handler
+ * of the interrupt may have taken the reason, and its event is on the way. */
+#define OFF_TICKS	2
 
 /* ---- PIO ------------------------------------------------------------------- */
 
@@ -170,7 +176,8 @@ static udi_pio_trans_t reg_list[] = {
 
 	LABEL(L_CHECK),
 	IN(R0, R_CONFIG), STORE(M_CONFIG, R0),
-	/* First this: a channel that has ended has its reason in the others. */
+	/* First this: a channel that has ended has its reason in the others, or
+	 * in an event on its way. */
 	IN(R0, R_ENABLED), STORE(M_ENABLED, R0),
 	IN(R0, R_RAW_TC), ANDI(R0, 0xFF), OUT(R0, R_TC_CLEAR), STORE(M_TC, R0),
 	IN(R0, R_RAW_ERR), ANDI(R0, 0xFF), OUT(R0, R_ERR_CLEAR), STORE(M_ERR, R0),
@@ -250,6 +257,7 @@ typedef struct {
 	udi_ubit32_t	first[4];	/* its first item */
 	udi_ubit8_t	quiet, age;	/* ticks */
 	udi_ubit8_t	looks;		/* that found it between done and disabled */
+	udi_ubit8_t	off;		/* ticks that found it off without a reason */
 } channel_t;
 
 /* the trans list that is running */
@@ -587,7 +595,7 @@ checked(rdata_t *rd, udi_status_t st)
 		} else if (rd->tc & bit) {
 			progress = TRUE;
 			part_done(c);
-		} else {
+		} else if (ticked && ++c->off >= OFF_TICKS) {
 			udi_debug_printf("pl08x: channel %u stopped early\n",
 					 (unsigned)i);
 			end_early(c, UDI_STAT_HW_PROBLEM);
@@ -684,7 +692,7 @@ next_io(rdata_t *rd)
 		for (k = 0; k < 4; k++)
 			rd->mem[M_FIRST + k] = ready->first[k];
 		ready->state = RUNNING;
-		ready->quiet = ready->age = ready->looks = 0;
+		ready->quiet = ready->age = ready->looks = ready->off = 0;
 		/* L_START clears the same in the registers. */
 		rd->tc &= ~(1UL << ready->number);
 		rd->err &= ~(1UL << ready->number);
@@ -1037,7 +1045,7 @@ got_attach(udi_cb_t *gcb, udi_cb_t *new_cb)
 
 	new_cb->context = rd;
 	a->interrupt_idx = 0;
-	a->min_event_pend = EVENT_CBS;
+	a->min_event_pend = EVENTS_MIN;
 	a->preprocessing_handle = rd->intr_regs;
 	rd->intr_regs = UDI_NULL_PIO_HANDLE;
 	udi_intr_attach_req(a);

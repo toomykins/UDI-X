@@ -44,6 +44,8 @@ controller with a channel in use.
 * A part whose interrupt is lost ends within a quarter of a second. One without an end
   gets UDI_STAT_TIMEOUT a second after anything last ended on any channel, or after 10
   seconds, because channels with a higher priority can hold it up.
+* A channel that is off without a reason has failed after two looks of the timer, a quarter of a
+  second apart. Until then the reason may be in an event on its way from the interrupt's handler.
 * A channel is stopped before its request is answered. If it does not stop, it is left alone
   until it does, up to three seconds into an unbind. Then its page of memory is given up.
 * After each start the driver writes the controller's configuration again, with the same

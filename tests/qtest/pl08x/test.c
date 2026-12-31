@@ -382,10 +382,14 @@ static void errors(void)
 	st = get(0, 0, b, 64);
 	qt_check(st == UDI_STAT_HW_PROBLEM && !qt_injections_left(), "an error on the bus: status %u", st);
 	qt_hold_interrupts(true);
-	qt_inject("dma", 0, RAW_TC, 0, 1);
+	qt_inject("dma", 0, RAW_TC, 0, ~0u);
+	start = qt_now();
 	st = get(0, 0, b, 64);
+	took = (qt_now() - start) / 1000000;
+	recovers();
 	qt_hold_interrupts(false);
-	qt_check(st == UDI_STAT_HW_PROBLEM && !qt_injections_left(), "a channel that goes off early: status %u", st);
+	qt_check(st == UDI_STAT_HW_PROBLEM && took >= 490 && took <= 800, "a channel that goes off early: status %u after %u ms",
+		 st, (unsigned)took);
 	qt_check(reads(0, 0x100, 5000), "and both times the channel works again");
 
 	/* Lost interrupts, and one of somebody else */
@@ -394,6 +398,16 @@ static void errors(void)
 	ok = reads(0, 0x1000, 256);
 	took = (qt_now() - start) / 1000000;
 	qt_check(ok && took >= 240 && took <= 280, "without an interrupt it takes %u ms", (unsigned)took);
+	/* The interrupt's handler takes the reason away before its event
+	 * arrives. The driver's timer may look in between. */
+	qt_inject("dma", 0, RAW_TC, 0, 1);
+	mk_gio_start(0, 0, UDI_GIO_OP_READ, 0x1000, b, 64);
+	qt_run(300000);
+	ok = !qt_injections_left() && !mk_gio_done(0, 0, &st, NULL);
+	qt_hold_interrupts(false);
+	ok = ok && QT_WAIT(mk_gio_done(0, 0, &st, NULL), 100) && st == UDI_OK && !memcmp(b, want + 0x1000, 64);
+	qt_check(ok, "a channel that is off waits for an interrupt on its way");
+	qt_hold_interrupts(true);
 	mk_gio_start(0, 0, UDI_GIO_OP_READ, 512, b, 64);
 	qt_run(1000);
 	qt_check(!qt_unclaimed(), "so far each interrupt was claimed");
