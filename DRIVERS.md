@@ -1,13 +1,13 @@
 # UDI-X driver coverage
 
-This tree has **83 driver packages** and 11 additional property files.
-The public suite runs code from **73 packages**. The scope ranges from
+This tree has **84 driver packages** and 11 additional property files.
+The public suite runs code from **74 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
 | Public suite | Packages |
 |---|---:|
-| QEMU on three architectures | 33 |
+| QEMU on three architectures | 34 |
 | QEMU on x86-64 only | 5 |
 | QEMU on other architectures | 1 |
 | QEMU device model without a guest CPU (qtest) | 24 |
@@ -33,7 +33,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  66 packages. QEMU means an emulated device. Model means a synthetic
+  67 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -172,6 +172,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_imx2_wdt`](drivers/udi_imx2_wdt/udiprops.txt) · [notes](drivers/udi_imx2_wdt/PROVENANCE.md)<br>NXP i.MX watchdog timer driver | **QEMU qtest** | — | — | `udi_x_wdt` |
 | [`udi_imx_uart`](drivers/udi_imx_uart/udiprops.txt) · [notes](drivers/udi_imx_uart/PROVENANCE.md)<br>Freescale/NXP i.MX UART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_itco`](drivers/udi_itco/udiprops.txt) · [notes](drivers/udi_itco/PROVENANCE.md)<br>Intel ICH9 TCO watchdog | **QEMU x86-64** | QEMU q35 watchdog expiry and reset | — | `udi_x_wdt` |
+| [`udi_ivshmem`](drivers/udi_ivshmem/udiprops.txt) · [notes](drivers/udi_ivshmem/PROVENANCE.md)<br>Inter-VM shared memory driver | **QEMU × 3** | Shared memory and doorbells between QEMU and a host peer | — | — |
 | [`udi_mv64xxx_i2c`](drivers/udi_mv64xxx_i2c/udiprops.txt) · [notes](drivers/udi_mv64xxx_i2c/PROVENANCE.md)<br>Allwinner I2C controller driver | **QEMU qtest** | — | — | — |
 | [`udi_pl011`](drivers/udi_pl011/udiprops.txt) · [notes](drivers/udi_pl011/PROVENANCE.md)<br>ARM PrimeCell UART (PL011) | **QEMU AArch64** | QEMU Arm virt live unbind | — | `udi_x_serial` |
 | [`udi_pl022`](drivers/udi_pl022/udiprops.txt) · [notes](drivers/udi_pl022/PROVENANCE.md)<br>Arm PL022 SPI controller driver | **QEMU qtest** | QEMU SPI SD card, flash and OLED display | — | — |
@@ -217,6 +218,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`igb`](host/minikernel/groups/igb/README.md) | x86-64, RV64, AArch64 | `udi_igb` |
 | [`isa-dma`](host/minikernel/groups/isa-dma/README.md) | x86-64 | None |
 | [`isa-uart`](host/minikernel/groups/isa-uart/README.md) | x86-64 | `udi_uart16550` |
+| [`ivshmem`](host/minikernel/groups/ivshmem/README.md) | x86-64, RV64, AArch64 | `udi_ivshmem` |
 | [`megasas`](host/minikernel/groups/megasas/README.md) | x86-64, RV64, AArch64 | `udi_megasas` |
 | [`plat-ns16550`](host/minikernel/groups/plat-ns16550/README.md) | RV64 | `udi_uart16550` |
 | [`plat-pl011`](host/minikernel/groups/plat-pl011/README.md) | AArch64 | `udi_pl011` |
