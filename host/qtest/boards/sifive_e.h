@@ -31,6 +31,12 @@ static const struct qt_device fe310_gpio = {
 	.regs = { { .base = FE310_GPIO, .size = 0x1000, .widths = 4 } }, .attrs = { QT_U32("plat_ngpios", 32) },
 };
 
+/* The watchdog counts at 32768 Hz. */
+static const struct qt_device fe310_aon = {
+	.name = "aon", .compatible = { "sifive,aon0" },
+	.regs = { { .base = FE310_AON, .size = 0x1000, .widths = 4 } }, .irqs = { QT_LINE(1) },
+};
+
 /* Its 16 KiB of RAM are too small for the host's DMA memory. No device does DMA. */
 static const struct qt_board sifive_e = {
 	.name = "sifive_e", .qemu = "riscv64", .machine = "sifive_e",

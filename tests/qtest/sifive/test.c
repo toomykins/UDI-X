@@ -54,5 +54,9 @@ const struct qt_case qt_cases[] = {
 	  .max_step_us = 10000 },
 	{ .name = "pdma-choice", .board = &sifive_u, .run = pdma_choice,
 	  .devices = QT_DEVICES(&pdma_cut, &pdma_deaf, &pdma_blind, &pdma_u) },
+	{ .name = "e-aon", .board = &sifive_e, .devices = QT_DEVICES(&fe310_aon), .run = wdt_run, .max_step_us = 10000 },
+	{ .name = "aon-reset", .board = &sifive_e, .devices = QT_DEVICES(&aon_fast), .run = wdt_reset },
+	{ .name = "aon-errors", .board = &sifive_e, .devices = QT_DEVICES(&fe310_aon), .run = wdt_errors },
+	{ .name = "aon-choice", .board = &sifive_e, .run = wdt_choice, .devices = QT_DEVICES(&aon_cut, &aon_slow, &fe310_aon) },
 	{0}
 };

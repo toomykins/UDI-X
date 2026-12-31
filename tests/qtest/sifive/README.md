@@ -101,3 +101,20 @@ writes that itself.
 * Unbind with 48 requests, one of them stuck for 1.5 s, answers all and waits for the
   channel.
 * A channel in use, too few registers or interrupts, and no window: not bound.
+
+## Watchdog
+
+[`udi_sifive_wdt`](../../../drivers/udi_sifive_wdt/PROVENANCE.md) on `sifive_e`. QMP tells
+when the model's watchdog expires.
+
+* Settings for ten times from 10 ms to 18 hours, in the registers. It expires after five
+  of them, to within the 10 ms steps in which the test lets time pass.
+* It does not expire while it is pinged or after STOP. It goes on without a driver, and
+  the next one finds it running.
+* RESET_NOW resets the machine after 9.8 ms.
+* Registers that do not keep a value or are gone, a watchdog that is used as a timer, too
+  few registers and an impossible clock.
+
+The model drops fractions of a tick when it looks at its counter. With qtest's exact time
+it then never expires, unless the time is a multiple of 64 ticks. The test waits only for
+such times.
