@@ -9,6 +9,7 @@ Tests of host/kit in QEMU, for a 64-bit and a 32-bit PC.
     python3 -B host/kit/test/run.py traffic         disks and network cards, at each level
     python3 -B host/kit/test/run.py mistakes        one kernel for each mistake
     python3 -B host/kit/test/run.py replaced        shortcuts that the kernel replaces
+    python3 -B host/kit/test/run.py adapter         example/rtc, a client for another class
     python3 -B host/kit/test/run.py template        host.c as it is, and filled in
     python3 -B host/kit/test/run.py build           other compilers and processors, build only
     python3 -B host/kit/test/run.py faults          break the kit: the tests must see it
@@ -20,6 +21,7 @@ clock, and the devices that QEMU has.
 """
 import argparse
 import concurrent.futures
+import datetime
 import re
 import shlex
 import shutil
@@ -38,6 +40,7 @@ KIT = TEST.parent
 ROOT = KIT.parent.parent
 LIMIT = 100				# seconds for one QEMU
 GOOD, BAD = 1, 3			# what QEMU returns for end(0) and end(1)
+NONE = -1				# KIT_NONE
 CFLAGS = {64: "-m64", 32: "-m32 -march=i686"}
 KERNEL = ("-O2 -ffreestanding -fno-pie -fno-stack-protector -mno-red-zone -mgeneral-regs-only"
           " -Wall -Wextra -Werror").split()
@@ -367,6 +370,33 @@ TRAFFIC = [
 ]
 
 
+# ---- an adapter for another class ----
+
+START = datetime.datetime(2028, 2, 28, 23, 59, 58)	# a leap day follows
+
+
+def look_at_clock(run):
+    times = [[int(n) for n in found] for found in re.findall(r"^test: clock 0" + r" (\d+)" * 6, run.text, re.M)]
+    if len(times) != 2:
+        raise Wrong("kit_rtc_read() did not work twice")
+    first, second = (datetime.datetime(*t) for t in times)
+    took = run.when("test: end") - run.times[0][0]
+    if not START <= first <= START + datetime.timedelta(seconds=took + 5):
+        raise Wrong(f"the clock said {first}, and QEMU began with {START}")
+    if not 2 <= (second - first).total_seconds() <= took + 1:
+        raise Wrong(f"the clock went from {first} to {second} in {took:.1f} seconds")
+    run.note = f"{first}, then {second}"
+
+
+RTC = ["udi_rtc", "--adapter=KIT/example/rtc"]
+ADAPTER = [
+    Case("adapter_rtc", "udi_rtc drives the added device 434d:4f44 at port 0x70", "test: end", use=[], drivers=RTC,
+         source="clock.c", status=GOOD, look=look_at_clock, qemu=["-rtc", f"base={START.isoformat()}"]),
+    Case("adapter_nothing", f"test: clock {-NONE} 0 0 0 0 0 0", "test: end", use=["no_clock_device"], drivers=RTC,
+         source="clock.c", status=GOOD),
+]
+
+
 # ---- the example, stage by stage ----
 
 def look_at_pci(run):
@@ -440,7 +470,8 @@ class Builder:
                 name = "-".join([str(bits), *(Path(d).name.replace(":", "-") for d in drivers)])
                 target = self.output / f"udi-{name}.o"
                 must([sys.executable, "-B", self.kit / "build.py", "-j", self.jobs, "-o", target,
-                      "--cflags", CFLAGS[bits], *drivers])
+                      "--cflags", CFLAGS[bits],
+                      *(d.replace("=KIT/", f"={self.kit}/") for d in drivers)])
                 self.made[key] = target
             return self.made[key]
 
@@ -696,6 +727,8 @@ FAULTS = [
     ("net.c", "return result < 0 ? KIT_NONE : result;",
      "if (result == 1513)\n\t\t((uint8_t *)frame)[700] ^= 4;\n\treturn result < 0 ? KIT_NONE : result;", "traffic",
      "traffic_ahci_rtl8139"),
+    ("example/rtc/rtc.c", "answer.time.day = cb->time.day;", "answer.time.day = cb->time.day + 1;", "adapter",
+     "adapter_rtc"),
     # The kernel does something else than it says: is it believed?
     ("test/traffic.c", "(unsigned)disk * 13 + 5)", "(unsigned)disk * 13 + 6)", "traffic", "traffic_nvme_virtio"),
     ("test/traffic.c", "frame[i] ^= 0xFF;", "frame[i] ^= 0xFE;", "traffic", "traffic_virtio_e1000"),
@@ -732,7 +765,7 @@ def test_fault(options, number):
     bits = (options.bits or [64])[0]
     try:
         builder = Builder(broken_kit(place, file, old, new), place / "build", 1)
-        case = STAGES[name] if group == "stages" else {c.name: c for c in MISTAKES + REPLACED + TRAFFIC}[name]
+        case = STAGES[name] if group == "stages" else {c.name: c for c in MISTAKES + REPLACED + TRAFFIC + ADAPTER}[name]
         builder.udi(bits, case.drivers)
         error, _, text = one(builder, bits, case, name if group == "stages" else 0, True, 20)
         if error is None:
@@ -758,7 +791,7 @@ def main():
     parser.add_argument("--output", type=Path, default=ROOT / "build/kit")
     parser.add_argument("--kit", type=Path, default=KIT, help=argparse.SUPPRESS)
     options = parser.parse_args()
-    groups = {"mistakes": MISTAKES, "replaced": REPLACED, "traffic": TRAFFIC}
+    groups = {"mistakes": MISTAKES, "replaced": REPLACED, "traffic": TRAFFIC, "adapter": ADAPTER}
     names = {c.name: c for g in groups.values() for c in g}
     todo, only = [], [w for w in options.what if w in names]
     for word in options.what:

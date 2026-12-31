@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+# The example adapter: a client of the interface udi_x_rtc.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/UDI-X
+message 3 Example adapter for a real-time clock
+supplier 1
+contact 2
+name 3
+shortname kit_rtc
+release 3 0.1
+requires udi 0x101
+requires udi_x_rtc 0x091
+module kit_rtc
+# Every kit_* function in the .h file can be called by the kernel.
+source_files rtc.c kit_rtc.h
+region 0
+# interface 1, our ops 1 in region 0, and the bind control block 1 of rtc.c
+meta 1 udi_x_rtc
+parent_bind_ops 1 0 1 1
+# what the drivers call the clocks that they find
+message 101 Real-time clock
+device 101 1 identifier string mc146818
