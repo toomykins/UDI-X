@@ -118,3 +118,14 @@ when the model's watchdog expires.
 The model drops fractions of a tick when it looks at its counter. With qtest's exact time
 it then never expires, unless the time is a multiple of 64 ticks. The test waits only for
 such times.
+
+## OTP memory
+
+[`udi_sifive_otp`](../../../drivers/udi_sifive_otp/PROVENANCE.md) on `sifive_u`.
+
+* All 16 KiB and eight parts of them, compared with the image behind the memory. The
+  serial number is the one on QEMU's command line.
+* A blank memory, in which the test then programs three bits past the driver.
+* Requests that are out of range, uneven or want to write, registers that do not work, a
+  memory that somebody else is programming, and too few registers.
+* Unbind with two reads on their way.

@@ -33,6 +33,11 @@ extern const struct qt_device pwm_cut, pwm_slow, pwm_fast;
 void pdma_copy(void), pdma_errors(void), pdma_choice(void);
 extern const struct qt_device pdma_u, pdma_icicle, pdma_cut, pdma_deaf, pdma_blind;
 
+/* otp.c */
+#define OTP_SERIAL	0xdeb0c4a1u
+void otp_prepare(void), otp_run(void), otp_blank(void), otp_errors(void), otp_choice(void);
+extern const struct qt_device otp_cut;
+
 /* wdt.c */
 void wdt_run(void), wdt_reset(void), wdt_errors(void), wdt_choice(void);
 extern const struct qt_device aon_fast, aon_cut, aon_slow;

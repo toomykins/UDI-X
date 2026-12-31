@@ -12,3 +12,5 @@ package   udi_sifive_pdma
 category  Platform, serial and time
 package   udi_sifive_wdt
 category  Platform, serial and time
+package   udi_sifive_otp
+category  Platform, serial and time
