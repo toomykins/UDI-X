@@ -1,0 +1,6 @@
+# The format is in ../README.md. QEMU has the device for x86 machines only.
+archs     x86_64
+variants  pc moved defaultkey badkey absent
+package   udi_applesmc
+category  Platform, serial and time
+history   QEMU key reads
