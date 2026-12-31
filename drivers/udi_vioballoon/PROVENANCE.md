@@ -34,7 +34,8 @@ choose the pages itself needs an interface that hands them over.
   host insists on it (`MUST_TELL_HOST`).
 * The balloon never grows beyond the target. It shrinks below the target only
   if the device offers `DEFLATE_ON_OOM`, and at unbind.
-* `actual` is written once for each request, in a single 32-bit access.
+* `actual` is written at the end of each request, in a single 32-bit access.
+  A target that changes during a request can cause one more write.
 * One request runs and eight wait. The next one gets `UDI_STAT_BUSY`.
 * A request that the device has finished without an interrupt completes after
   two seconds. Without an answer it gets `UDI_STAT_TIMEOUT`, and the pages
@@ -69,6 +70,8 @@ the last one with `deflate-on-oom=on`. See the
   costs the environment a DMA handle, and the minikernel's heap about 8 KiB.
 * When memory runs out, an environment may stop instead of failing the
   allocation, as the minikernel does. The client has to stay clear of that.
-* Untested: a failed allocation, a late answer after a timeout, a device
-  that needs a reset, disappears or breaks the queue rules, a new client on a
-  balloon that is not empty, and hosts with pages larger than 4 KiB.
+* Tried once by hand: a device whose configuration is missing or too short.
+* Untested: a failed allocation, a device that needs a reset or disappears, a
+  new client on a balloon that is not empty, and hosts with pages larger than
+  4 KiB. The test does not measure whether QEMU gives the memory back to its
+  host.

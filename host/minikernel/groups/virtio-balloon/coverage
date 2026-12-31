@@ -1,6 +1,6 @@
 # The format is in groups/README.md.
 archs     x86_64 rv64 arm64
-variants  modern transitional rebind
+variants  modern transitional rebind rogue
 targets   check-virtio
 package   udi_vioballoon
 category  Platform, serial and time

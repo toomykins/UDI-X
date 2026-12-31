@@ -10,7 +10,7 @@ to give. `drive.py` plays the host. It sets the target with the QMP command
 also traces every page number that it receives and every write to `actual`,
 and `drive.py` keeps its own list of the pages in the balloon from that.
 
-`make check-virtio-balloon` boots four times. The first three have eleven
+`make check-virtio-balloon` boots five times. The first three have twelve
 checks:
 
 * The balloon starts empty, with the expected flags.
@@ -33,6 +33,9 @@ checks:
 * With INTx disabled in the PCI command register, a request completes by the
   driver's timer. Eight more wait meanwhile and the next one gets
   `UDI_STAT_BUSY`. Interrupts work again afterwards.
+* The driver is tricked into not ringing the doorbell. Its request times out
+  and the next one is refused. Then the test rings it, and with the late
+  answer everything works again.
 * The driver unbinds. The balloon is empty and the memory is free.
 
 | Boot | Device | Unbind |
@@ -50,4 +53,10 @@ four devices that QEMU does not have: without `VIRTIO_F_VERSION_1`, with two
 queues, with empty queues and with a notification address outside the device.
 The memory of an `ivshmem-plain` device stands in for their registers. The
 driver leaves them reset and keeps no DMA memory. After that it binds twice to
-the real balloon with the same heap in use, and moves 100 pages in and out.
+the real balloon with the same heap in use. It takes 100 pages, and after the
+unbind exactly as much heap is in use as before the bind.
+
+The `rogue` boot has three checks. With 50 pages in the balloon the test
+itself puts an answer with a wrong descriptor number into the used ring. The
+driver refuses its two requests and all later ones, and the unbind frees the
+60 pages.

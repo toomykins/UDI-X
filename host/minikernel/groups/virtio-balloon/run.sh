@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 the UDI-X port authors.
 case $VARIANT in
-modern) TYPE=virtio-balloon-pci-non-transitional,deflate-on-oom=on ID=1045 PASSES=11 ;;
-transitional) TYPE=virtio-balloon-pci-transitional ID=1002 PASSES=11 ;;
+modern) TYPE=virtio-balloon-pci-non-transitional,deflate-on-oom=on ID=1045 PASSES=12 ;;
+transitional) TYPE=virtio-balloon-pci-transitional ID=1002 PASSES=12 ;;
 rebind)
   # Its memory stands in for the registers of devices that QEMU does not have.
   TYPE=virtio-balloon-pci ID=1002 PASSES=4
   DEV="-object memory-backend-ram,id=fake,size=1M,share=on -device ivshmem-plain,memdev=fake" ;;
-*) TYPE=virtio-balloon-pci ID=1002 PASSES=11 ;;
+rogue) TYPE=virtio-balloon-pci ID=1002 PASSES=3 ;;
+*) TYPE=virtio-balloon-pci ID=1002 PASSES=12 ;;
 esac
 DEV="$DEV -device $TYPE,id=balloon0"
 # QEMU writes down each page number that it gets, which is what drive.py
@@ -31,16 +32,23 @@ verify() {
     want "^vioballoon: 100 pages in, 100 out, 0 back by reset\$" "page count at unbind"
     return
   fi
+  if [ "$VARIANT" = rogue ]; then
+    count "^vioballoon: queue 0: device returned bad id 65535\$" 1 "bad descriptors noticed"
+    want "^vioballoon: 50 pages in, 0 out, 60 back by reset\$" "page count at unbind"
+    return
+  fi
+  count "^vioballoon: no answer for 10 pages\$" 1 "timeouts of the late answer"
+  count "^vioballoon: the device has answered after all\$" 1 "late answers"
   count "^vioballoon: finished without an interrupt\$" 1 "requests finished by the timer"
   case $VARIANT in
   # The dead device has the first part of 100 pages, up to a full batch.
-  modern) want "^vioballoon: 1020 pages in, 720 out, 384 back by reset\$" "page count at unbind" ;;
-  transitional) want "^vioballoon: 1010 pages in, 710 out, 384 back by reset\$" "page count at unbind" ;;
-  *) want "^vioballoon: 1010 pages in, 1010 out, 0 back by reset\$" "page count at unbind" ;;
+  modern) want "^vioballoon: 1030 pages in, 730 out, 384 back by reset\$" "page count at unbind" ;;
+  transitional) want "^vioballoon: 1020 pages in, 720 out, 384 back by reset\$" "page count at unbind" ;;
+  *) want "^vioballoon: 1020 pages in, 1020 out, 0 back by reset\$" "page count at unbind" ;;
   esac
   if [ -n "$VARIANT" ]; then
     count "^vioballoon: no answer for 84 pages\$" 1 "timeouts of the dead device"
   else
-    reject "^vioballoon: no answer" "timeout"
+    count "^vioballoon: no answer" 1 "timeouts in all"
   fi
 }

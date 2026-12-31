@@ -119,8 +119,38 @@ def rebind(guest, balloon):
     unbound(guest, balloon)
 
 
+def up_and_down(guest, balloon, last):
+    """300 pages, 310 and 300 again."""
+    guest.request("target 310")
+    target(guest, 310)
+    guest.answer()
+    guest.request("inflated 310")
+    balloon.grow(310, [310])
+    guest.answer()
+    guest.request(last)
+    target(guest, 300)
+    guest.answer()
+    guest.request("deflated 300")
+    balloon.shrink(300, [300])
+    guest.answer()
+
+
+def rogue(guest, balloon):
+    guest.request("target 100")
+    balloon.grow(0, [0])
+    target(guest, 100)
+    guest.answer()
+    guest.request("inflated 50")
+    balloon.grow(50, [50])
+    guest.answer()
+    unbound(guest, balloon, dead=True)
+
+
 def drive(guest):
     balloon = Balloon(guest)
+    if guest.variant == "rogue":
+        rogue(guest, balloon)
+        return
     if guest.variant == "rebind":
         rebind(guest, balloon)
         return
@@ -165,18 +195,8 @@ def drive(guest):
     guest.passed("two sets of statistics arrived")
     guest.answer()
 
-    guest.request("target 310")
-    target(guest, 310)
-    guest.answer()
-    guest.request("inflated 310")
-    balloon.grow(310, [310])
-    guest.answer()
-    guest.request("target 300 unseen")
-    target(guest, 300)
-    guest.answer()
-    guest.request("deflated 300")
-    balloon.shrink(300, [300])
-    guest.answer()
+    up_and_down(guest, balloon, "target 300 unseen")
+    up_and_down(guest, balloon, "target 300")
 
     if guest.variant:
         guest.request("target 400")

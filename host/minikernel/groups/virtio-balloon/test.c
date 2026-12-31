@@ -264,7 +264,8 @@ deflate(void)
 
 	/* Where deflating below the target is allowed, 5000 would empty it. */
 	if (!new_target(300, 1000) || !resize(BALLOON_OP_INFLATE, 1, 0) ||
-	    !resize(BALLOON_OP_DEFLATE, variant_is("modern") ? 700 : 5000, 700) || !state("deflated", 300, 300) ||
+	    !resize(BALLOON_OP_DEFLATE, variant_is("modern") ? 700 : 5000, 700) ||
+	    !state("deflated", 300, 300) ||
 	    !mk_host("deflated 300", 0, 0))
 		return 0;
 	if (mk_udi_heap_used() + 700 * MK_PAGE > heap)
@@ -385,6 +386,95 @@ no_interrupt(void)
 	if (mk_ticks - start > 1000)
 		return mk_fail("balloon needed %lu ms with interrupts back on", mk_ticks - start);
 	return mk_pass("balloon works without interrupts, %d requests queued", BALLOON_QUEUE);
+}
+
+/* QEMU's register layout in BAR 4 */
+#define BAR_QSELECT	0x16
+#define BAR_QNOTIFY_OFF	0x1E
+#define BAR_QDRIVER	0x28
+#define BAR_QDEVICE	0x30
+#define BAR_NOTIFY	0x3000		/* 4 bytes for each queue */
+#define ENTRIES		4		/* in each of the driver's queues */
+
+static volatile mk_u16 *used;		/* the used ring of the inflate queue */
+static volatile mk_u16 *doorbell;
+
+/* Make the driver believe that the device will look at the inflate queue by
+ * itself (VIRTIO 1.2 section 2.7.10). It does not, so the next request stays
+ * where it is until somebody rings the doorbell. */
+static void
+no_doorbell(void)
+{
+	mk_u8 *bar = mk_mmio_map(dev->bar[4].base, dev->bar[4].size);
+	volatile mk_u16 *avail;
+
+	*(volatile mk_u16 *)(bar + BAR_QSELECT) = 0;
+	avail = (volatile mk_u16 *)(mk_u64)*(volatile mk_u32 *)(bar + BAR_QDRIVER);
+	used = (volatile mk_u16 *)(mk_u64)*(volatile mk_u32 *)(bar + BAR_QDEVICE);
+	doorbell = (volatile mk_u16 *)(bar + BAR_NOTIFY +
+				       4 * *(volatile mk_u16 *)(bar + BAR_QNOTIFY_OFF));
+	used[2 + 4 * ENTRIES] = (mk_u16)(avail[1] + 0x4000);	/* avail_event */
+}
+
+static mk_u16 used_before;
+static int used_moved(void) { return used[1] != used_before; }
+
+/* The device answers after the driver has given up on it. The pages are in
+ * the balloon then, and the driver works again. */
+static int
+late(void)
+{
+	mk_u8 b[BALLOON_STATE_SIZE];
+	unsigned st[2];
+
+	if (!new_target(310, 300))
+		return 0;
+	no_doorbell();
+	used_before = used[1];
+	put(b, 10, 4);
+	st[0] = mk_gio(0, BALLOON_OP_INFLATE, 0, b, 4, MS);
+	st[1] = mk_gio(0, UDI_GIO_OP_READ, 0, b, sizeof b, MS);
+	if (st[0] != UDI_STAT_TIMEOUT || st[1] != UDI_STAT_HW_PROBLEM || used_moved())
+		return mk_fail("balloon without an answer: status %x, then %x", st[0], st[1]);
+	*doorbell = 0;
+	if (!mk_wait(used_moved, MS))
+		return mk_fail("balloon: QEMU ignores the doorbell");
+	mk_udi_run(500);		/* the interrupt alone has to do it */
+	return mk_host("inflated 310", 0, 0) && state("after a late answer", 310, 310) &&
+	       new_target(300, 310) && resize(BALLOON_OP_DEFLATE, 10, 10) &&
+	       mk_host("deflated 300", 0, 0) &&
+	       mk_pass("balloon recovers when an answer is late");
+}
+
+/* The device returns a descriptor that it does not have. */
+static int
+rogue(void)
+{
+	static mk_u8 b[2][4];
+	unsigned st, k;
+
+	if (!new_target(100, 0) || !resize(BALLOON_OP_INFLATE, 50, 50) ||
+	    !mk_host("inflated 50", 0, 0))
+		return 0;
+	no_doorbell();
+	for (k = 0; k < 2; k++) {
+		put(b[k], 10, 4);
+		if (mk_gio_start(0, (int)k, BALLOON_OP_INFLATE, 0, b[k], 4) != 0)
+			return mk_fail("balloon: request %u not sent", k);
+	}
+	mk_udi_run(200);
+	k = 2 + 4 * (used[1] % ENTRIES);
+	used[k] = 0xFFFF;			/* id and length, 32 bits each */
+	used[k + 1] = used[k + 2] = used[k + 3] = 0;
+	used[1]++;
+	mk_udi_run(1000 * BALLOON_TIMEOUT + 500);
+	for (k = 0; k < 2; k++)
+		if (!mk_gio_done(0, (int)k, &st, 0) || st != UDI_STAT_HW_PROBLEM)
+			return mk_fail("balloon, bad descriptor: request %u: status %x", k, st);
+	st = mk_gio(0, UDI_GIO_OP_READ, 0, b[0], 4, MS);
+	if (st != UDI_STAT_HW_PROBLEM)
+		return mk_fail("balloon: read after a bad descriptor: status %x", st);
+	return mk_pass("balloon gives up on a device that returns a bad descriptor");
 }
 
 /* A device that may not use DMA never answers. */
@@ -510,7 +600,7 @@ static int unit_here(void) { return mk_gio_units() == 1; }
 static int
 rebind(void)
 {
-	unsigned long heap[2];
+	unsigned long heap[2], empty = 0;
 	int k;
 
 	_udi_MA_destroy_driver_by_name(DRIVER);
@@ -519,15 +609,22 @@ rebind(void)
 	for (k = 0; k < 2; k++) {
 		if (k)
 			_udi_MA_destroy_driver_by_name(DRIVER);
+		empty = mk_udi_heap_used();
 		if (load() != UDI_OK || !mk_wait(unit_here, MS) || !state("bound again", 0, 0))
 			return mk_fail("balloon: not bound again");
 		heap[k] = mk_udi_heap_used();
 	}
 	if (heap[0] != heap[1])
 		return mk_fail("balloon bound again: heap %lu -> %lu", heap[0], heap[1]);
-	return mk_pass("balloon bound again, twice") && new_target(100, 0) &&
-	       resize(BALLOON_OP_INFLATE, 100, 100) && mk_host("inflated 100", 0, 0) &&
-	       unbind();
+	mk_pass("balloon bound again, twice");
+	if (!new_target(100, 0) || !resize(BALLOON_OP_INFLATE, 100, 100) ||
+	    !mk_host("inflated 100", 0, 0))
+		return 0;
+	_udi_MA_destroy_driver_by_name(DRIVER);
+	if (mk_udi_heap_used() != empty)	/* not even one page is lost */
+		return mk_fail("balloon with 100 pages unbound: heap %lu -> %lu", empty,
+			       mk_udi_heap_used());
+	return unbind();
 }
 
 static void
@@ -546,8 +643,12 @@ test(void)
 		(void)(bound() && rebind());
 		return;
 	}
+	if (variant_is("rogue")) {
+		(void)(bound() && rogue() && unbind());
+		return;
+	}
 	(void)(bound() && inflate() && exclusive(1) && deflate() && exclusive(2) &&
-	       refusals() && below() && statistics() && no_interrupt() && unbind());
+	       refusals() && below() && statistics() && no_interrupt() && late() && unbind());
 }
 
 MK_GROUP = { .name = "virtio-balloon", .test = test };
