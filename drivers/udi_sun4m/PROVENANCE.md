@@ -72,6 +72,12 @@ With QEMU 8.2.2, `make check-qtest GROUP=sun4m`, on nine machines. See the
 
 * Never run on hardware.
 * No sun4m system uses this driver, so the IOMMU has only served the test's own DMA.
+* The IOMMU's fault registers follow QEMU, which reports stopped DMA in them. On hardware they
+  seem to be for late writes of the CPU to the SBus, so stopped DMA may go unreported.
+* NetBSD lets some cycles pass after it writes to the IOMMU of a SPARCstation 4 or 5, as the
+  CPU could lose registers otherwise. The driver does nothing about that.
+* NCR does not say whether a power failure that lasts interrupts again after it was
+  cleared. If so, the handler runs again and again, as the detection stays on.
 * QEMU's IOMMU translates whether it is enabled or not, has no TLB, and keeps only
   addresses of its table below 2 GiB. If the table is elsewhere the bind fails there.
 * In QEMU a read of the IOMMU's status also takes away a power failure that shares its

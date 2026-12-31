@@ -61,6 +61,12 @@
  * Otherwise they change nothing and are not understood. After UDI_STAT_HW_PROBLEM
  * they have changed the table, but the IOMMU may not know. The event
  * SUN4M_IOMMU_EVENT_FAULT says that there are faults to read.
+ *
+ * QEMU reports here the DMA that it stops, with the bus address of the page. In the
+ * hardware these registers seem to be about late writes of the CPU to the SBus: their
+ * bits tell of the CPU's mode, and Linux calls the address a physical one. So a client
+ * must not rely on a fault for each DMA that is stopped. The device gets an error from
+ * the bus as well.
  */
 #define SUN4M_IOMMU_TYPE	"sun4m-iommu"
 #define SUN4M_IOMMU_INFO	((UDI_GIO_OP_CUSTOM + 0) | UDI_GIO_DIR_READ)
@@ -73,7 +79,7 @@
 #define SUN4M_IOMMU_EVENT_FAULT	1
 /* bits of the AFSR */
 #define SUN4M_AFSR_ERROR	0x80000000UL
-#define SUN4M_AFSR_READ		0x00040000UL	/* by the device, or a write */
+#define SUN4M_AFSR_READ		0x00040000UL	/* it was a read, or else a write */
 
 /*
  * Memory controller of the SPARCstation 10 and 20 and the SPARCserver 600MP. The
