@@ -323,7 +323,7 @@ static udi_cb_init_t shrk_cb_init_list[] = {
 		SHRK_NIC_CTRL_CB_IDX,       /* cb_idx */
 		SHRK_NIC_META,              /* meta_idx */
 		UDI_NIC_CTRL_CB_NUM,        /* meta_cb_num */
-		sizeof(udi_ubit32_t),       /* scratch_requirement */
+		sizeof(udi_nic_ctrl_cb_t *), /* scratch_requirement: next */
 		0,                          /* inline_size */
 		NULL                        /* inline_layout */
 	},
@@ -339,7 +339,7 @@ static udi_cb_init_t shrk_cb_init_list[] = {
 		SHRK_NIC_INFO_CB_IDX,       /* cb_idx */
 		SHRK_NIC_META,              /* meta_idx */
 		UDI_NIC_INFO_CB_NUM,        /* meta_cb_num */
-		0,                          /* scratch_requirement */
+		sizeof(udi_nic_info_cb_t *), /* scratch_requirement: next */
 		0,                          /* inline_size */
 		NULL                        /* inline_layout */
 	},
@@ -424,8 +424,8 @@ static udi_gcb_init_t shrk_gcb_init_list[] = {
 		0				 /* scratch_requirement */
 	},
 	{
-		SHRK_PROBE_CB_IDX,	         /* cb_idx */
-		sizeof(shrk_probe_scratch_t) /* scratch_requirement */
+		SHRK_CTL_CB_IDX,	         /* cb_idx */
+		sizeof(shrk_ctl_scratch_t) /* scratch_requirement */
 	},
 	{ 0 } /* end of cb list */
 };
@@ -802,6 +802,9 @@ static udi_pio_trans_t shrk_nosnooze_pio[] = {
  *	dword 2 - CSR12 value (general purpose register)
  *
  * returns 0 if h/w is present
+ *
+ * The reset also clears the interrupt enable register.  The interrupt
+ * dispatcher owns that one (shrk_intr_preproc_pio), so put it back.
  */
 static udi_pio_trans_t shrk_nic_reset_pio[] = {
 #if defined(SHRK_PIO_DEBUG)
@@ -820,6 +823,12 @@ static udi_pio_trans_t shrk_nic_reset_pio[] = {
 	{ UDI_PIO_LOAD_IMM+UDI_PIO_R0, UDI_PIO_2BYTE, 8 },
 	{ UDI_PIO_LOAD+UDI_PIO_SCRATCH+UDI_PIO_R0, UDI_PIO_4BYTE, UDI_PIO_R3 },
 
+	/* R4 = interrupt enable */
+	{ UDI_PIO_IN+UDI_PIO_DIRECT+UDI_PIO_R4, UDI_PIO_4BYTE, SHRK_CSR7 },
+	{ UDI_PIO_LOAD_IMM+UDI_PIO_R5, UDI_PIO_4BYTE, INT_ENAB_LO16 },
+	{ UDI_PIO_LOAD_IMM+UDI_PIO_R5, UDI_PIO_4BYTE, INT_ENAB_HI16 },
+	{ UDI_PIO_AND+UDI_PIO_R4, UDI_PIO_4BYTE, UDI_PIO_R5 },
+
 	/* disable tx/rx and set port select before reset */
 	{ UDI_PIO_OUT+UDI_PIO_DIRECT+UDI_PIO_R2, UDI_PIO_4BYTE, SHRK_CSR6 },
 
@@ -827,12 +836,22 @@ static udi_pio_trans_t shrk_nic_reset_pio[] = {
 	 * extended to 4 bytes during the subsequent store. */
 	{ UDI_PIO_LOAD_IMM+UDI_PIO_R0, UDI_PIO_2BYTE, BM_SWR },
 	{ UDI_PIO_OUT+UDI_PIO_DIRECT+UDI_PIO_R0, UDI_PIO_4BYTE, SHRK_CSR0 },
+	/* no access for 50 PCI clocks */
+	{ UDI_PIO_DELAY, 0, 10 },
 
 	/* set bus mode (CSR0) */
 	{ UDI_PIO_OUT+UDI_PIO_DIRECT+UDI_PIO_R1, UDI_PIO_4BYTE, SHRK_CSR0 },
 
 	/* reset operating mode (CSR6) */
 	{ UDI_PIO_OUT+UDI_PIO_DIRECT+UDI_PIO_R2, UDI_PIO_4BYTE, SHRK_CSR6 },
+	{ UDI_PIO_OUT+UDI_PIO_DIRECT+UDI_PIO_R4, UDI_PIO_4BYTE, SHRK_CSR7 },
+
+	/* fail unless the low bits of CSR0 hold: the skip length is not 0 */
+	{ UDI_PIO_IN+UDI_PIO_DIRECT+UDI_PIO_R0, UDI_PIO_4BYTE, SHRK_CSR0 },
+	{ UDI_PIO_XOR+UDI_PIO_R0, UDI_PIO_4BYTE, UDI_PIO_R1 },
+	{ UDI_PIO_AND_IMM+UDI_PIO_R0, UDI_PIO_4BYTE, BM_DSL_MASK|BM_SWR },
+	{ UDI_PIO_CSKIP+UDI_PIO_R0, UDI_PIO_4BYTE, UDI_PIO_Z },
+	{ UDI_PIO_END_IMM, UDI_PIO_2BYTE, 1 },
 
 	/* done if gpreg == 0 (non-Osicom cards) */
 	{ UDI_PIO_CSKIP+UDI_PIO_R3, UDI_PIO_4BYTE, UDI_PIO_NZ },
@@ -906,10 +925,10 @@ static udi_pio_trans_t shrk_abort_pio[] = {
 };
 
 /*
- * shrk_tx_enable_pio: enable transmitter and interrupts
+ * shrk_tx_enable_pio: enable transmitter
  * input scratch layout:
  *	dword 0 - txpaddr
- *	dword 1 - bits to OR into csr6
+ *	dword 1 - csr6, including OM_ST
  */
 static udi_pio_trans_t shrk_tx_enable_pio[] = {
 #if defined(SHRK_PIO_DEBUG)
@@ -921,24 +940,19 @@ static udi_pio_trans_t shrk_tx_enable_pio[] = {
 	/* R2 = txpaddr (passed in scratch) */
 	{ UDI_PIO_LOAD+UDI_PIO_SCRATCH+UDI_PIO_R1, UDI_PIO_4BYTE, UDI_PIO_R2 },
 
-	/* R1 = csr6_bits offset */
+	/* R1 = csr6 offset */
 	{ UDI_PIO_LOAD_IMM+UDI_PIO_R1, UDI_PIO_2BYTE, 4 },
-	/* R3 = csr6_bits (passed in scratch) */
+	/* R3 = csr6 (passed in scratch) */
 	{ UDI_PIO_LOAD+UDI_PIO_SCRATCH+UDI_PIO_R1, UDI_PIO_4BYTE, UDI_PIO_R3 },
 
 	/* write txpaddr start to Transmit List Base Address register, CSR4 */
 	{ UDI_PIO_OUT+UDI_PIO_DIRECT+UDI_PIO_R2, UDI_PIO_4BYTE, SHRK_CSR4 },
 
-	/* OR bits into Operating Mode register, CSR6 */
-	/* R0 = read Operating Mode register */
-	{ UDI_PIO_IN+UDI_PIO_DIRECT+UDI_PIO_R0, UDI_PIO_4BYTE, SHRK_CSR6 },
-	{ UDI_PIO_OR+UDI_PIO_R0, UDI_PIO_4BYTE, UDI_PIO_R3 },
+	/* the mode bits must be set before the transmitter starts */
+	{ UDI_PIO_LOAD_IMM+UDI_PIO_R0, UDI_PIO_2BYTE, OM_ST },
+	{ UDI_PIO_XOR+UDI_PIO_R0, UDI_PIO_4BYTE, UDI_PIO_R3 },
 	{ UDI_PIO_OUT+UDI_PIO_DIRECT+UDI_PIO_R0, UDI_PIO_4BYTE, SHRK_CSR6 },
-
-	/* R1 = interrupt enable */
-	{ UDI_PIO_LOAD_IMM+UDI_PIO_R1, UDI_PIO_4BYTE, INT_ENAB_LO16 },
-	{ UDI_PIO_LOAD_IMM+UDI_PIO_R1, UDI_PIO_4BYTE, INT_ENAB_HI16 },
-	{ UDI_PIO_OUT+UDI_PIO_DIRECT+UDI_PIO_R1, UDI_PIO_4BYTE, SHRK_CSR7 },
+	{ UDI_PIO_OUT+UDI_PIO_DIRECT+UDI_PIO_R3, UDI_PIO_4BYTE, SHRK_CSR6 },
 
 	{ UDI_PIO_END_IMM, UDI_PIO_2BYTE, 0 },
 };
@@ -1074,53 +1088,16 @@ static udi_pio_trans_t shrk_intr_preproc_pio[] = {
 	{ UDI_PIO_END_IMM, UDI_PIO_2BYTE, 0 },
 };
 
-/* set bits in a csr
- * this trans list is mapped at csr to be written
- * scratch[0] contains 32 bit mask to "or" into mapped csr
+/* write a csr
+ * this trans list is mapped at the csr; scratch[0] contains the value
  */
-static udi_pio_trans_t shrk_or32_pio[] = {
+static udi_pio_trans_t shrk_out32_pio[] = {
 #if defined(SHRK_PIO_DEBUG)
 	{UDI_PIO_DEBUG, UDI_PIO_1BYTE, UDI_PIO_TRACE_DEV3},
 #endif
-	/* R0 = zero, bitmask memory offset  */
 	{ UDI_PIO_LOAD_IMM+UDI_PIO_R0, UDI_PIO_2BYTE, 0 },
-	/* R1 = bitmask */
 	{ UDI_PIO_LOAD+UDI_PIO_SCRATCH+UDI_PIO_R0, UDI_PIO_4BYTE, UDI_PIO_R1 },
-
-	/* R0 = current value of mapped csr */
-	{ UDI_PIO_IN+UDI_PIO_DIRECT+UDI_PIO_R0, UDI_PIO_4BYTE, 0 },
-
-	/* R0 |= R1 */
-	{ UDI_PIO_OR+UDI_PIO_R0, UDI_PIO_4BYTE, UDI_PIO_R1 },
-
-	/* write new value */
-	{ UDI_PIO_OUT+UDI_PIO_DIRECT+UDI_PIO_R0, UDI_PIO_4BYTE, 0 },
-
-	{ UDI_PIO_END_IMM, UDI_PIO_2BYTE, 0 },
-};
-
-/* clear bits in a csr
- * this trans list is mapped at csr to be written
- * scratch[0] contains 32 bit mask to "and" with mapped csr
- */
-static udi_pio_trans_t shrk_and32_pio[] = {
-#if defined(SHRK_PIO_DEBUG)
-	{UDI_PIO_DEBUG, UDI_PIO_1BYTE, UDI_PIO_TRACE_DEV3},
-#endif
-	/* R0 = zero, bitmask memory offset  */
-	{ UDI_PIO_LOAD_IMM+UDI_PIO_R0, UDI_PIO_2BYTE, 0 },
-	/* R1 = bitmask */
-	{ UDI_PIO_LOAD+UDI_PIO_SCRATCH+UDI_PIO_R0, UDI_PIO_4BYTE, UDI_PIO_R1 },
-
-	/* R0 = current value of mapped csr */
-	{ UDI_PIO_IN+UDI_PIO_DIRECT+UDI_PIO_R0, UDI_PIO_4BYTE, 0 },
-
-	/* R0 &= R1 */
-	{ UDI_PIO_AND+UDI_PIO_R0, UDI_PIO_4BYTE, UDI_PIO_R1 },
-
-	/* write new value */
-	{ UDI_PIO_OUT+UDI_PIO_DIRECT+UDI_PIO_R0, UDI_PIO_4BYTE, 0 },
-
+	{ UDI_PIO_OUT+UDI_PIO_DIRECT+UDI_PIO_R1, UDI_PIO_4BYTE, 0 },
 	{ UDI_PIO_END_IMM, UDI_PIO_2BYTE, 0 },
 };
 
@@ -1170,14 +1147,9 @@ static shrk_pio_map_args_t shrk_pio_args[SHRK_PIO_COUNT] = {
 		shrk_rx_enable_pio, NUM_EL(shrk_rx_enable_pio),
 		UDI_PIO_LITTLE_ENDIAN|UDI_PIO_STRICTORDER,
 		0, 0 },
-	{ SHRK_PIO_CSR6_OR32,
+	{ SHRK_PIO_SET_CSR6,
 		UDI_PCI_BAR_1, SHRK_CSR6, SHRK_CSR7-SHRK_CSR6,
-		shrk_or32_pio, NUM_EL(shrk_or32_pio),
-		UDI_PIO_LITTLE_ENDIAN|UDI_PIO_STRICTORDER,
-		0, 0 },
-	{ SHRK_PIO_CSR6_AND32,
-		UDI_PCI_BAR_1, SHRK_CSR6, SHRK_CSR7-SHRK_CSR6,
-		shrk_and32_pio, NUM_EL(shrk_and32_pio),
+		shrk_out32_pio, NUM_EL(shrk_out32_pio),
 		UDI_PIO_LITTLE_ENDIAN|UDI_PIO_STRICTORDER,
 		0, 0 },
 	{ SHRK_PIO_TX_POLL,
@@ -1467,36 +1439,14 @@ shrk_devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t mgmt_op, udi_ubit8_t pid)
 		flags = UDI_DMGMT_NONTRANSPARENT;
 		break;
 	case UDI_DMGMT_SUSPEND:
-		DEBUG01(("shrk_devmgmt_req(SUSPEND)\n"));
-		flags = UDI_DMGMT_NONTRANSPARENT;
-		dv->flags |= SHRK_SUSPENDED;
-		shrk_clean_ring(dv);
-		dv->cdi = dv->pdi = 0;
-
-		/* disable HW activity */
-		if (dv->pio_handles[SHRK_PIO_CSR6_AND32]
-						!= UDI_NULL_PIO_HANDLE) {
-		    *((udi_ubit32_t *)UDI_GCB(cb)->scratch) = ~(OM_SR|OM_ST);
-		    udi_pio_trans(shrk_disabled_pio, UDI_GCB(cb),
-				dv->pio_handles[SHRK_PIO_CSR6_AND32],
-							0, NULL, NULL);
-		}
-		break;
 	case UDI_DMGMT_SHUTDOWN:
-		DEBUG01(("shrk_devmgmt_req(SHUTDOWN)\n"));
-		dv->flags |= SHRK_REMOVED;
-		shrk_clean_ring(dv);
-		dv->cdi = dv->pdi = 0;
-
-		/* disable HW activity */
-		if (dv->pio_handles[SHRK_PIO_CSR6_AND32]
-						!= UDI_NULL_PIO_HANDLE) {
-		    *((udi_ubit32_t *)UDI_GCB(cb)->scratch) = ~(OM_SR|OM_ST);
-		    udi_pio_trans(shrk_disabled_pio, UDI_GCB(cb),
-				dv->pio_handles[SHRK_PIO_CSR6_AND32],
-							0, NULL, NULL);
-		}
-		break;
+		DEBUG01(("shrk_devmgmt_req(SUSPEND or SHUTDOWN)\n"));
+		dv->flags |= SHRK_SUSPENDED;
+		if (dv->pio_handles[SHRK_PIO_NIC_RESET] == UDI_NULL_PIO_HANDLE)
+			break;
+		dv->mgmt_cb = cb;	/* shrk_stopped acks */
+		shrk_ctl_run(dv);
+		return;
 	case UDI_DMGMT_PARENT_SUSPENDED:
 		DEBUG01(("shrk_devmgmt_req(PARENT_SUSPENDED)\n"));
 		dv->flags |= SHRK_SUSPENDED;
@@ -1504,7 +1454,8 @@ shrk_devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t mgmt_op, udi_ubit8_t pid)
 	case UDI_DMGMT_RESUME:
 		DEBUG01(("shrk_devmgmt_req(RESUME)\n"));
 		dv->flags &= ~SHRK_SUSPENDED;
-		/* TODO3 restart transmitter, receiver from current position */
+		dv->want |= SHRK_WANT_LINK;
+		shrk_ctl_run(dv);
 		break;
 	case UDI_DMGMT_UNBIND:
 		DEBUG01(("shrk_devmgmt_req(UNBIND)\n"));
@@ -1556,13 +1507,6 @@ DEBUG15(("shrk_final_cleanup_req: done freeing sdmah\n"));
 
 	udi_mem_free(dv->srom_contents);
 
-	if (dv->timer_cb) {
-		udi_timer_cancel(dv->timer_cb);
-	}
-	if (dv->flags & SHRK_SETUP) {
-		udi_timer_cancel(dv->setup_cb);
-	}
-
 	udi_final_cleanup_ack(cb);
 }
 
@@ -1601,7 +1545,7 @@ shrk_instance_attr_get(udi_cb_t *cb, udi_instance_attr_type_t type,
 					cb, type, length, dv, dv->index));
 
 	if (type == (udi_instance_attr_type_t) -1) {
-		dv->index = -1;
+		dv->index = (udi_ubit32_t)-1;
 	} else {
 		if (type != UDI_ATTR_NONE) {
 			udi_assert(shrk_attr_names[dv->index].attr_type == type);
@@ -1697,23 +1641,32 @@ shrk_gio_bind_req(udi_gio_bind_cb_t *cb)
  * shrk_gio_event_cb
  *	- primary region
  *
- * gio event cb allocated callback
- * save event request cb, then issue bind ack
+ * the control blocks of the control engine are allocated one after the other,
+ * then issue bind ack
  */
 void
 shrk_gio_event_cb(udi_cb_t *cb, udi_cb_t *new_cb)
 {
 	shrktx_rdata_t *dv = cb->context;
-	udi_gio_event_cb_t *event_cb = UDI_MCB(new_cb, udi_gio_event_cb_t);
 
 	DEBUG01(("shrk_gio_event_cb(cb %x new_cb %x) dv %x\n", cb, new_cb, dv));
-	
-	event_cb->event_code = SHRK_GIO_GIO_BIND;
 
-	udi_gio_event_ind(event_cb);
-	dv->gio_event_cb = NULL;
-
-	udi_gio_bind_ack(UDI_MCB(cb, udi_gio_bind_cb_t), 0, 0, UDI_OK);
+	if (dv->gio_event_cb == NULL) {
+		dv->gio_event_cb = UDI_MCB(new_cb, udi_gio_event_cb_t);
+		udi_cb_alloc(shrk_gio_event_cb, cb, SHRK_CTL_CB_IDX,
+			UDI_NULL_CHANNEL);
+		return;
+	}
+	if (dv->ctl_cb == NULL) {
+		dv->ctl_cb = new_cb;
+	} else if (dv->timer_cb == NULL) {
+		dv->timer_cb = new_cb;
+	} else {
+		dv->setup_cb = new_cb;
+		udi_gio_bind_ack(UDI_MCB(cb, udi_gio_bind_cb_t), 0, 0, UDI_OK);
+		return;
+	}
+	udi_cb_alloc(shrk_gio_event_cb, cb, SHRK_GCB_CB_IDX, UDI_NULL_CHANNEL);
 }
 
 /*
@@ -1748,6 +1701,11 @@ shrk_gio_xfer_req(udi_gio_xfer_cb_t *cb)
 		break;
 	case SHRK_GIO_TX_COMPLETE:
 		DEBUG15(("shrk_gio_xfer_req: GIO_TX_COMPLETE\n"));
+		if (params->status & ST_FBE) {
+			/* the chip stops after a bus error */
+			dv->want |= SHRK_WANT_RESET;
+			shrk_ctl_run(dv);
+		}
 		shrk_txcomplete(dv);
 		udi_gio_xfer_ack(cb);
 		break;
@@ -1766,78 +1724,42 @@ void
 shrk_gio_event_res(udi_gio_event_cb_t *cb)
 {
 	shrktx_rdata_t *dv = UDI_GCB(cb)->context;
-	udi_nic_info_cb_t *icb;
-	shrk_gio_event_params_t *evparams;
 
-	DEBUG01(("shrk_gio_event_res(cb %x) dv %x nic_state %x\n",
-		cb, dv, dv->nic_state));
+	DEBUG01(("shrk_gio_event_res(cb %x) dv %x nic_state %x event %x\n",
+		cb, dv, dv->nic_state, cb->event_code));
+
+	dv->gio_event_cb = cb;
 
 	switch (cb->event_code) {
-	case SHRK_GIO_GIO_BIND:
-		DEBUG03(("shrk_gio_event_res: GIO_GIO_BIND\n"));
-		break;
 	case SHRK_GIO_NIC_BIND:
-		DEBUG03(("shrk_gio_event_res: GIO_NIC_BIND\n"));
 		/* all NSR channels spawned/anchored, send bind_ack to NSR */
 		shrk_nd_bind_ack(dv, UDI_OK);
+		shrk_ctl_done(dv);
 		break;
 	case SHRK_GIO_NIC_ENABLE:
-		DEBUG03(("shrk_gio_event_res: GIO_NIC_ENABLE\n"));
-		if (dv->nic_state == ACTIVE) {
-			cb->event_code = SHRK_GIO_NIC_LINK_UP;
-			udi_gio_event_ind(cb);
-			return;
-		}
+		shrk_enabled(dv);
 		break;
 	case SHRK_GIO_NIC_LINK_UP:
-		DEBUG03(("shrk_gio_event_res: GIO_NIC_LINK_UP\n"));
-		dv->nic_state = ACTIVE;
-		*((udi_ubit32_t *)UDI_GCB(cb)->scratch) = dv->rxpaddr;
-		udi_pio_trans(shrk_rxenab_pio, UDI_GCB(cb),
+		*((udi_ubit32_t *)dv->ctl_cb->scratch) = dv->rxpaddr;
+		udi_pio_trans(shrk_rxenab_pio, dv->ctl_cb,
 			dv->pio_handles[SHRK_PIO_RX_ENABLE], 0, NULL, NULL);
-		return;
+		break;
 	case SHRK_GIO_NIC_LINK_DOWN:
-		DEBUG03(("shrk_gio_event_res: GIO_NIC_LINK_DOWN\n"));
+	case SHRK_GIO_NIC_DISABLE:
+		shrk_stopped(dv);
 		break;
 	case SHRK_GIO_NIC_INFO:
-		DEBUG03(("shrk_gio_event_res SHRK_GIO_NIC_INFO\n"));
-		icb = UDI_MCB(UDI_GCB(cb)->initiator_context, udi_nic_info_cb_t);
-		UDI_GCB(cb)->initiator_context = NULL;
-		udi_assert(icb);
-
-		evparams = (shrk_gio_event_params_t *)cb->event_params;
-
-		icb->tx_packets = dv->stats.tx_packets;
-		icb->tx_underrun = dv->stats.tx_underrun;
-		icb->tx_errors = dv->stats.tx_errors;
-		icb->collisions = dv->stats.collisions;
-		icb->tx_discards = dv->stats.tx_discards;
-		icb->rx_packets = evparams->rx_packets;
-		icb->rx_errors = evparams->rx_errors;
-		icb->rx_discards = evparams->rx_discards;
-		icb->rx_overrun = evparams->rx_overrun;
-
-		/* TODO3 read CSR8 to obtain rx_discards and rx_overrun */ 
-		udi_nsr_info_ack(icb);
-
-		if (dv->reset_stats) {
-			DEBUG03(("shrk_gio_event_res INFO reset_stats\n"));
-			udi_memset(&dv->stats, 0, sizeof(udi_nic_info_cb_t));
-		}
-
-		break;
-	case SHRK_GIO_NIC_DISABLE:
-		DEBUG03(("shrk_gio_event_res SHRK_GIO_NIC_DISABLE\n"));
+		shrk_info(dv, (shrk_gio_event_params_t *)cb->event_params);
 		break;
 	case SHRK_GIO_NIC_UNBIND:
-		DEBUG03(("shrk_gio_event_res SHRK_GIO_NIC_UNBIND\n"));
 		udi_nsr_unbind_ack(UDI_GCB(cb)->initiator_context, UDI_OK);
 		UDI_GCB(cb)->initiator_context = NULL;
 		dv->nic_state = UNBOUND;
+		shrk_ctl_done(dv);
 		break;
+	default:
+		udi_assert(0);
 	}
-
-	dv->gio_event_cb = cb;
 }
 
 /*
@@ -1856,10 +1778,24 @@ shrk_rxenab_pio(udi_cb_t *cb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t res)
 	DEBUG01(("shrk_rxenab_pio(cb %x buf %x st %x res %x) dv %x\n",
 		cb, buf, st, res, dv));
 
-	udi_cb_alloc(shrk_status_ind_cb, cb,
-		SHRK_NIC_STATUS_CB_IDX, dv->ctl_chan);
+	dv->nic_state = ACTIVE;
+	shrk_sked_xmit(dv);		   /* send any waiting packets */
+	shrk_status_ind(dv);
+}
 
-	dv->gio_event_cb = UDI_MCB(cb, udi_gio_event_cb_t);
+/*
+ * shrk_status_ind
+ *
+ * report the link state to the NSR; this ends an operation of the engine
+ */
+void
+shrk_status_ind(shrktx_rdata_t *dv)
+{
+	if (dv->tx_up)
+		udi_cb_alloc(shrk_status_ind_cb, dv->ctl_cb,
+			SHRK_NIC_STATUS_CB_IDX, dv->ctl_chan);
+	else
+		shrk_ctl_done(dv);
 }
 
 /*
@@ -1889,6 +1825,7 @@ shrk_status_ind_cb(udi_cb_t *cb, udi_cb_t *new_cb)
 	}
 
 	udi_nsr_status_ind(stat_cb);
+	shrk_ctl_done(dv);
 }
 
 /*
@@ -2115,7 +2052,7 @@ shrk_pio_map(udi_cb_t *cb, udi_pio_handle_t pio_handle)
 					cb, pio_handle, dv, dv->index));
 
 	if (pio_handle == UDI_NULL_PIO_HANDLE) {
-		dv->index = -1;
+		dv->index = (udi_ubit32_t)-1;
 	} else {
 		dv->pio_handles[shrk_pio_args[dv->index].rdata_idx]
 								= pio_handle;
@@ -2280,14 +2217,13 @@ shrk_mdio_read(udi_cb_t *cb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t res)
 		    dv->pio_handles[SHRK_PIO_MDIO_READ], 0, NULL, NULL);
 	} else {
 		DEBUG02(("shrk_mdio_read: no phy!\n"));
-		dv->phy_status = 0;
 
 		/* no MII; skip over MDIO */
 		dv->link_index = 0;
 		if (!shrk_check_link_index(dv))
 			shrk_new_link_index(dv);
 
-		shrk_nic_reset(cb);
+		shrk_nic_reset(dv, cb, shrk_reset_complete);
 	}
 }
 
@@ -2336,11 +2272,12 @@ shrk_mdio_write(udi_cb_t *cb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t res)
 
 	DEBUG01(("shrk_mdio_write(cb %x buf %x st %x res %x) dv %x\n",
 							cb, buf, st, res, dv));
+	dv->has_mii = TRUE;
 	dv->link_index = 0;
 	if (!shrk_check_link_index(dv))
 		shrk_new_link_index(dv);
 
-	shrk_nic_reset(cb);
+	shrk_nic_reset(dv, cb, shrk_reset_complete);
 }
 
 /*
@@ -2371,6 +2308,7 @@ shrkrx_gio_channel_event_ind(udi_channel_event_cb_t *cb)
 
 		rxdv->gio_chan = chan;
 		rxdv->nic_state = UNBOUND;
+		rxdv->max_desc = SHRK_RING_SIZE;
 
 		udi_cb_alloc(shrkrx_gio_bind_cb, UDI_GCB(cb),
 			SHRK_GIO_BIND_CB_IDX, chan);
@@ -2497,10 +2435,6 @@ shrkrx_gio_event_ind(udi_gio_event_cb_t *cb)
 		cb, rxdv, cb->event_code, rxdv->flags));
 
 	switch (cb->event_code) {
-	case SHRK_GIO_GIO_BIND:
-		DEBUG03(("shrkrx_gio_event_ind SHRK_GIO_GIO_BIND\n"));
-		rxdv->max_desc = SHRK_RING_SIZE;
-		break;
 	case SHRK_GIO_NIC_BIND:
 		DEBUG03(("shrkrx_gio_event_ind SHRK_GIO_NIC_BIND rx_chan: rxdv %x params %x\n",
 			rxdv->rx_chan, evparams->rx_chan));
@@ -2637,16 +2571,18 @@ shrkrx_gio_xfer_ack(udi_gio_xfer_cb_t *xcb)
  * shrkrx_tell_primary
  *	- secondary region
  *
- * pass a transmit interrupt on, now or as soon as the only xfer cb is back
+ * pass interrupts on that the primary region handles, now or as soon as the
+ * only xfer cb is back
  */
 void
 shrkrx_tell_primary(shrkrx_rdata_t *rxdv)
 {
 	udi_gio_xfer_cb_t *xcb = rxdv->gio_xfer_cb;
 
-	if (!rxdv->tx_complete || xcb == NULL)
+	if (rxdv->pend == 0 || xcb == NULL)
 		return;
-	rxdv->tx_complete = FALSE;
+	((shrk_gio_xfer_params_t *)xcb->tr_params)->status = rxdv->pend;
+	rxdv->pend = 0;
 	rxdv->gio_xfer_cb = NULL;
 	xcb->op = SHRK_GIO_TX_COMPLETE;
 	udi_gio_xfer_req(xcb);
@@ -2926,9 +2862,9 @@ shrkrx_intr_event_ind(udi_intr_event_cb_t *cb, udi_ubit8_t flags)
 	}
 	if (status & ST_TI) {
 		DEBUG13(("shrkrx_intr_event_ind: tx TI\n"));
-		rxdv->tx_complete = TRUE;
-		shrkrx_tell_primary(rxdv);
 	}
+	rxdv->pend |= status & (ST_TI | ST_FBE);
+	shrkrx_tell_primary(rxdv);
 #ifdef SHRK_DEBUG
 	if (status & ST_TU) {
 		DEBUG02(("shrkrx_intr_event_ind: tx TU\n"));
@@ -2939,29 +2875,10 @@ shrkrx_intr_event_ind(udi_intr_event_cb_t *cb, udi_ubit8_t flags)
 	}
 	if (status & ST_FBE) {
 		/* fatal bus error */
-		switch (status & ST_EB_MASK) {
-		case ST_EB_PARITY:
-			DEBUG02(("shrkrx_intr_event_ind: parity error\n"));
-			break;
-		case ST_EB_MABORT:
-			DEBUG02(("shrkrx_intr_event_ind: master abort\n"));
-			break;
-		case ST_EB_TABORT:
-			DEBUG02(("shrkrx_intr_event_ind: target abort\n"));
-			break;
-		default:
-			DEBUG02(("shrkrx_intr_event_ind: Fatal Bus Error %x\n",
-				status & ST_EB_MASK));
-			break;
-		}
+		DEBUG02(("shrkrx_intr_event_ind: Fatal Bus Error\n"));
 	}
 #endif /* SHRK_DEBUG */
 
-	if (status & ST_FBE) {
-		if ((status & ST_FBE) == ST_EB_PARITY) {
-			/* TODO - issue software reset */
-		}
-	}
 	if (status & ST_AIS) {
 		if (status & ST_UNF) {
 			/* transmit underflow */
@@ -2971,6 +2888,7 @@ shrkrx_intr_event_ind(udi_intr_event_cb_t *cb, udi_ubit8_t flags)
 		if (status & ST_RU) {
 			/* receive buffer unavailable */
 			rxdv->rx_desc_unavail++;
+			rxdv->rx_overrun++;
 			DEBUG13(("shrkrx_intr_event_ind: RU\n"));
 #ifdef SHRK_DEBUG
 			shrkrxd(rxdv);
@@ -3272,11 +3190,13 @@ shrk_nd_bind_req(udi_nic_bind_cb_t *cb, udi_index_t tx_idx, udi_index_t rx_idx)
 
 	dv->bind_cb = cb;
 
-	if ((!(dv->flags & SHRK_RUNNING)) || (dv->nic_state != UNBOUND)) {
+	if (!(dv->flags & SHRK_RUNNING) || dv->nic_state != UNBOUND
+				|| dv->ctl_op != SHRK_CTL_IDLE) {
 		shrk_nd_bind_ack(dv, UDI_STAT_INVALID_STATE);
 		return;
 	}
 
+	dv->ctl_op = SHRK_CTL_BIND;	/* until shrk_gio_event_res */
 	dv->nic_state = BINDING;
 	dv->ctl_chan = UDI_GCB(cb)->channel;
 	dv->tx_idx = tx_idx;
@@ -3300,22 +3220,14 @@ shrk_nd_unbind_req(udi_nic_cb_t *cb)
 
 	DEBUG01(("shrk_nd_unbind_req(cb %x) dv %x\n", cb, dv));
 
-	if ((dv->nic_state != BOUND) || (dv->gio_chan == UDI_NULL_CHANNEL)) {
+	if (dv->nic_state == UNBOUND || dv->nic_state == BINDING
+						|| dv->unbind_cb != NULL) {
 		udi_nsr_unbind_ack(cb, UDI_STAT_INVALID_STATE);
 		return;
 	}
-
-	if (dv->tx_chan != UDI_NULL_CHANNEL) {
-		udi_channel_close(dv->tx_chan);
-		dv->tx_chan = UDI_NULL_CHANNEL;
-	}
-
-	/* notify secondary region of unbind */
-	udi_assert(dv->gio_event_cb);
-	UDI_GCB(dv->gio_event_cb)->initiator_context = cb;
-	dv->gio_event_cb->event_code = SHRK_GIO_NIC_UNBIND;
-	udi_gio_event_ind(dv->gio_event_cb);
-	dv->gio_event_cb = NULL;
+	shrk_go_down(dv);
+	dv->unbind_cb = cb;
+	shrk_ctl_run(dv);
 }
 
 /*
@@ -3332,23 +3244,14 @@ shrk_nd_enable_req(udi_nic_cb_t *ncb)
 	DEBUG01(("shrk_nd_enable_req(ncb %x) dv %x tx_chan %x\n",
 						ncb, dv, dv->tx_chan));
 
-	if (dv->nic_state != BOUND) {
+	/* a disable may still be under way */
+	if (dv->tx_up || dv->enable_cb != NULL || dv->unbind_cb != NULL
+		|| dv->nic_state == UNBOUND || dv->nic_state == BINDING) {
 		udi_nsr_enable_ack(ncb, UDI_STAT_INVALID_STATE);
 		return;
 	}
-	if (!(dv->flags & SHRK_RUNNING)) {
-		udi_nsr_enable_ack(ncb, UDI_STAT_HW_PROBLEM);
-		return;
-	}
-	if (!udi_memcmp(dv->factaddr, shrk_broad, SHRK_MACADDRSIZE)) {
-		DEBUG02(("shrk_nd_enable_req: bad mac address\n"));
-		udi_nsr_enable_ack(ncb, UDI_STAT_HW_PROBLEM);
-		return;
-	}
-
-
-	udi_cb_alloc(shrk_probe_cb, UDI_GCB(ncb),
-		SHRK_PROBE_CB_IDX, UDI_NULL_CHANNEL);
+	dv->enable_cb = ncb;
+	shrk_ctl_run(dv);
 }
 
 /*
@@ -3364,51 +3267,21 @@ shrk_nd_disable_req(udi_nic_cb_t *cb)
 
 	DEBUG01(("shrk_nd_disable_req(cb %x) dv %x\n", cb, dv));
 
-	dv->nic_state = BOUND;
-	dv->tx_up = FALSE;
-
-	if (dv->timer_cb) {
-		udi_timer_cancel(dv->timer_cb);
-		dv->timer_cb = NULL;
-	}
-
-	/* disable HW activity */
-	*((udi_ubit32_t *)UDI_GCB(cb)->scratch) = ~(OM_SR|OM_ST);
-	udi_pio_trans(shrk_disabled_pio, UDI_GCB(cb),
-		dv->pio_handles[SHRK_PIO_CSR6_AND32], 0, NULL, NULL);
-
-	/*
-	 * TODO3 cancel pending async service calls such as udi_dma_buf_map
-	 * by storing state in cb scratch, if state is pending, cancel
-	 */
+	/* nd_disable_req is unacknowledged - free cb */
+	udi_cb_free(UDI_GCB(cb));
+	shrk_go_down(dv);
+	shrk_ctl_run(dv);
 }
 
-/*
- * shrk_disabled_pio
- *	- primary region
- *
- * transmit and receive have been disabled, send gio event to secondary region
- */
+/* from now on nothing more goes to the NSR; the engine stops the chip */
 void
-shrk_disabled_pio(udi_cb_t *cb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t r)
+shrk_go_down(shrktx_rdata_t *dv)
 {
-	shrktx_rdata_t *dv = cb->context;
-
-	DEBUG01(("shrk_disabled_pio(cb %x buf %x st %x r %x) dv %x\n",
-		cb, buf, st, r, dv));
-	udi_assert(dv->gio_event_cb);
-
-	/* nd_disable_req is unacknowledged - free cb */
-	udi_cb_free(cb);
-
-	shrk_clean_ring(dv);
-	dv->cdi = dv->pdi = 0;
-
-	udi_assert(dv->gio_event_cb);
-
-	dv->gio_event_cb->event_code = SHRK_GIO_NIC_DISABLE;
-	udi_gio_event_ind(dv->gio_event_cb);
-	dv->gio_event_cb = NULL;
+	if (!dv->tx_up)
+		return;
+	dv->tx_up = FALSE;
+	udi_timer_cancel(dv->timer_cb);
+	dv->want |= SHRK_WANT_DISABLE;
 }
 
 /*
@@ -3421,43 +3294,60 @@ void
 shrk_nd_info_req(udi_nic_info_cb_t *cb, udi_boolean_t reset_statistics)
 {
 	shrktx_rdata_t *dv = UDI_GCB(cb)->context;
-	shrk_gio_event_params_t *evparams;
+	udi_nic_info_cb_t **last = &dv->info_q;
 
 	DEBUG01(("shrk_nd_info_req(cb %x reset %x)\n", cb, reset_statistics));
 
-	cb->interface_is_active = FALSE;
-	if (dv->flags & SHRK_RUNNING) {
-		cb->interface_is_active = TRUE;
-	}
+	/* remember the argument in a field that shrk_info fills in later */
+	cb->interface_is_active = reset_statistics;
+
+	while (*last != NULL)
+		last = UDI_GCB(*last)->scratch;
+	*last = cb;
+	*(udi_nic_info_cb_t **)UDI_GCB(cb)->scratch = NULL;
+	shrk_ctl_run(dv);
+}
+
+/*
+ * shrk_info
+ *	- primary region
+ *
+ * the secondary region has added its counters: answer the oldest request
+ */
+void
+shrk_info(shrktx_rdata_t *dv, shrk_gio_event_params_t *evparams)
+{
+	udi_nic_info_cb_t *cb = dv->info_q;
+	udi_boolean_t reset_statistics = cb->interface_is_active;
+
+	dv->info_q = *(udi_nic_info_cb_t **)UDI_GCB(cb)->scratch;
+
+	cb->interface_is_active = dv->tx_up;
+	cb->link_is_active = FALSE;
+	cb->is_full_duplex = FALSE;
+	cb->link_mbps = 0;
 	if (dv->nic_state == ACTIVE) {
 		cb->link_is_active = TRUE;
-		cb->link_mbps = 100;
-		if (shrk_link_parms[dv->link_index].flags & SHRK_MEDIA_10) {
-			cb->link_mbps = 10;
-		}
-		cb->link_bps = cb->link_mbps * 1000000;
-
-		cb->is_full_duplex = TRUE;
-		if (shrk_link_parms[dv->link_index].flags & SHRK_MEDIA_HDX) {
-			cb->is_full_duplex = FALSE;
-		}
-	} else {
-		cb->link_is_active = FALSE;
-		cb->link_mbps = 0;
-		cb->link_bps = 0;
-		cb->is_full_duplex = FALSE;
+		cb->link_mbps = (dv->flags & SHRK_SPEED_100M) ? 100 : 10;
+		cb->is_full_duplex = (dv->flags & SHRK_DUPLEX_FULL) != 0;
 	}
+	cb->link_bps = cb->link_mbps * 1000000;
 
-	udi_assert(dv->gio_event_cb);
+	cb->tx_packets = dv->stats.tx_packets;
+	cb->tx_underrun = dv->stats.tx_underrun;
+	cb->tx_errors = dv->stats.tx_errors;
+	cb->collisions = dv->stats.collisions;
+	cb->tx_discards = dv->stats.tx_discards;
+	cb->rx_packets = evparams->rx_packets;
+	cb->rx_errors = evparams->rx_errors;
+	cb->rx_discards = evparams->rx_discards;
+	cb->rx_overrun = evparams->rx_overrun;
 
-	dv->gio_event_cb->event_code = SHRK_GIO_NIC_INFO;
-	UDI_GCB(dv->gio_event_cb)->initiator_context = cb;
+	if (reset_statistics)
+		udi_memset(&dv->stats, 0, sizeof(udi_nic_info_cb_t));
 
-	evparams = (shrk_gio_event_params_t *)dv->gio_event_cb->event_params;
-	dv->reset_stats = evparams->reset_stats = reset_statistics;
-
-	udi_gio_event_ind(dv->gio_event_cb);
-	dv->gio_event_cb = NULL;
+	udi_nsr_info_ack(cb);
+	shrk_ctl_done(dv);
 }
 
 /*
@@ -3470,6 +3360,7 @@ void
 shrk_nd_ctrl_req(udi_nic_ctrl_cb_t *cb)
 {
 	shrktx_rdata_t *dv = UDI_GCB(cb)->context;
+	udi_nic_ctrl_cb_t **last = &dv->ctrl_q;
 
 	DEBUG01(("shrk_nd_ctrl_req(cb %x) dv %x command %x\n",
 						cb, dv, cb->command));
@@ -3488,49 +3379,21 @@ shrk_nd_ctrl_req(udi_nic_ctrl_cb_t *cb)
 			SHRK_MACADDRSIZE, UDI_NULL_BUF_PATH);
 		break;
 	case UDI_NIC_ADD_MULTI:
-		DEBUG08(("shrk_nd_ctrl_req: UDI_NIC_ADD_MULTI\n"));
-		shrk_build_setup_frame(dv, cb);
-		if (dv->nic_state == ACTIVE)
-			shrk_send_setup_frame(UDI_GCB(cb), 0);
-		udi_nsr_ctrl_ack(cb, UDI_OK);
-		break;
 	case UDI_NIC_DEL_MULTI:
-		DEBUG08(("shrk_nd_ctrl_req: UDI_NIC_DEL_MULTI\n"));
-		shrk_build_setup_frame(dv, cb);
-		if (dv->nic_state == ACTIVE)
-			shrk_send_setup_frame(UDI_GCB(cb), 0);
-		udi_nsr_ctrl_ack(cb, UDI_OK);
-		break;
 	case UDI_NIC_SET_CURR_MAC:
-		DEBUG08(("shrk_nd_ctrl_req: UDI_NIC_SET_CURR_MAC\n"));
-		shrk_build_setup_frame(dv, cb);
-		if (dv->nic_state == ACTIVE)
-			shrk_send_setup_frame(UDI_GCB(cb), 0);
-		udi_nsr_ctrl_ack(cb, UDI_OK);
-		break;
 	case UDI_NIC_PROMISC_ON:
-		*((udi_ubit32_t *)UDI_GCB(cb)->scratch) = OM_PR;
-		udi_pio_trans(shrk_nsr_ctrl_ack, UDI_GCB(cb),
-			dv->pio_handles[SHRK_PIO_CSR6_OR32], 0, NULL, NULL);
-		break;
 	case UDI_NIC_PROMISC_OFF:
-		*((udi_ubit32_t *)UDI_GCB(cb)->scratch) = ~OM_PR;
-		udi_pio_trans(shrk_nsr_ctrl_ack, UDI_GCB(cb),
-			dv->pio_handles[SHRK_PIO_CSR6_AND32], 0, NULL, NULL);
-		break;
 	case UDI_NIC_ALLMULTI_ON:
-		*((udi_ubit32_t *)UDI_GCB(cb)->scratch) = OM_PM;
-		udi_pio_trans(shrk_nsr_ctrl_ack, UDI_GCB(cb),
-			dv->pio_handles[SHRK_PIO_CSR6_OR32], 0, NULL, NULL);
-		break;
 	case UDI_NIC_ALLMULTI_OFF:
-		*((udi_ubit32_t *)UDI_GCB(cb)->scratch) = ~OM_PM;
-		udi_pio_trans(shrk_nsr_ctrl_ack, UDI_GCB(cb),
-			dv->pio_handles[SHRK_PIO_CSR6_AND32], 0, NULL, NULL);
-		break;
 	case UDI_NIC_HW_RESET:
+		while (*last != NULL)
+			last = UDI_GCB(*last)->scratch;
+		*last = cb;
+		*(udi_nic_ctrl_cb_t **)UDI_GCB(cb)->scratch = NULL;
+		shrk_ctl_run(dv);
+		break;
 	case UDI_NIC_BAD_RXPKT:
-		/* TODO2 handle these ctrl requests */
+		/* TODO2 handle this ctrl request */
 		udi_nsr_ctrl_ack(cb, UDI_STAT_NOT_SUPPORTED);
 		break;
 	default:
@@ -3542,20 +3405,145 @@ shrk_nd_ctrl_req(udi_nic_ctrl_cb_t *cb)
 }
 
 /*
- * shrk_promisc_done
+ * shrk_ctrl
  *	- primary region
  *
- * promiscuous pio transaction completed
+ * execute the oldest queued control request
  */
 void
-shrk_nsr_ctrl_ack(udi_cb_t *cb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t res)
+shrk_ctrl(shrktx_rdata_t *dv)
 {
-	udi_nic_ctrl_cb_t *ccb = UDI_MCB(cb, udi_nic_ctrl_cb_t);
+	udi_nic_ctrl_cb_t *cb = dv->ctrl_q;
+	udi_boolean_t setup = FALSE;
+	shrkaddr_t ea;
 
-	DEBUG01(("shrk_nsr_ctrl_ack(cb %x buf %x st %x res %x)\n",
-		cb, buf, st, res));
+	switch (cb->command) {
+	case UDI_NIC_ADD_MULTI:
+	case UDI_NIC_DEL_MULTI:
+		shrk_set_mcast(dv, cb);
+		setup = TRUE;
+		break;
+	case UDI_NIC_SET_CURR_MAC:
+		if (cb->data_buf == NULL
+				|| cb->data_buf->buf_size < SHRK_MACADDRSIZE) {
+			shrk_ctrl_ack(dv, UDI_STAT_NOT_UNDERSTOOD);
+			return;
+		}
+		udi_buf_read(cb->data_buf, 0, SHRK_MACADDRSIZE, ea);
+		if (!shrk_station_addr(ea)) {
+			shrk_ctrl_ack(dv, UDI_STAT_NOT_UNDERSTOOD);
+			return;
+		}
+		udi_memcpy(dv->hwaddr, ea, SHRK_MACADDRSIZE);
+		setup = TRUE;
+		break;
+	case UDI_NIC_PROMISC_ON:
+		dv->flags |= SHRK_PROMISCUOUS;
+		break;
+	case UDI_NIC_PROMISC_OFF:
+		dv->flags &= ~SHRK_PROMISCUOUS;
+		break;
+	case UDI_NIC_ALLMULTI_ON:
+		dv->flags |= SHRK_MCA_ALL;
+		break;
+	case UDI_NIC_ALLMULTI_OFF:
+		dv->flags &= ~SHRK_MCA_ALL;
+		break;
+	case UDI_NIC_HW_RESET:
+		shrk_stop(dv);
+		return;
+	}
 
-	udi_nsr_ctrl_ack(ccb, UDI_OK);
+	if (dv->nic_state != ACTIVE)
+		shrk_ctrl_ack(dv, UDI_OK);	/* shrk_start sets it all up */
+	else if (setup)
+		shrk_send_setup_frame(dv);
+	else
+		shrk_set_csr6(dv);
+}
+
+/* a control request is done */
+void
+shrk_ctrl_ack(shrktx_rdata_t *dv, udi_status_t st)
+{
+	udi_nic_ctrl_cb_t *cb = dv->ctrl_q;
+
+	dv->ctrl_q = *(udi_nic_ctrl_cb_t **)UDI_GCB(cb)->scratch;
+	udi_nsr_ctrl_ack(cb, st);
+	shrk_ctl_done(dv);
+}
+
+/* TRUE for an address that one station can have */
+udi_boolean_t
+shrk_station_addr(const udi_ubit8_t *ea)
+{
+	return !(ea[0] & 1) && (ea[0] | ea[1] | ea[2] | ea[3] | ea[4] | ea[5]);
+}
+
+/*
+ * shrk_set_mcast
+ *
+ * The buffer holds the changed addresses, whose number is the indicator, and
+ * then all addresses that are wanted now.
+ */
+void
+shrk_set_mcast(shrktx_rdata_t *dv, udi_nic_ctrl_cb_t *cb)
+{
+	udi_size_t i, n = 0;
+
+	if (cb->data_buf != NULL)
+		n = cb->data_buf->buf_size / SHRK_MACADDRSIZE;
+	n = n > cb->indicator ? n - cb->indicator : 0;
+
+	dv->flags &= ~SHRK_MCA_MANY;
+	if (n > SHRK_MAX_MCA) {
+		/* more than a perfect filter takes: let all groups in */
+		dv->flags |= SHRK_MCA_MANY;
+		n = 0;
+	}
+	for (i = 0; i < n; i++)
+		udi_buf_read(cb->data_buf, (cb->indicator + i)
+			* SHRK_MACADDRSIZE, SHRK_MACADDRSIZE, dv->mca[i]);
+	dv->n_mca = (udi_ubit8_t)n;
+}
+
+/* CSR6 for the current link and filter, transmitter and receiver stopped */
+udi_ubit32_t
+shrk_csr6(shrktx_rdata_t *dv)
+{
+	udi_ubit32_t csr6 = shrk_link_parms[dv->link_index].csr6;
+
+	/* no pcs on 21143 */
+	if (dv->attr_values[SHRK_ATTR_PCI_DEVICE] == SHRK_DEV_DEC_21143) {
+		csr6 &= ~(OM_PCS|OM_SCR|OM_FD);
+		csr6 |= OM_PS;
+	}
+	if (dv->has_mii) {
+		if (!(dv->flags & SHRK_SPEED_100M))
+			csr6 |= OM_TTM;
+		if (dv->flags & SHRK_DUPLEX_FULL)
+			csr6 |= OM_FD;
+	}
+	if (dv->flags & SHRK_PROMISCUOUS)
+		csr6 |= OM_PR;
+	if (dv->flags & (SHRK_MCA_ALL | SHRK_MCA_MANY))
+		csr6 |= OM_PM;
+	return csr6;
+}
+
+/* change the filter bits while the chip runs, then ack the control request */
+void
+shrk_set_csr6(shrktx_rdata_t *dv)
+{
+	*((udi_ubit32_t *)dv->ctl_cb->scratch) = shrk_csr6(dv) | OM_ST | OM_SR;
+	udi_pio_trans(shrk_csr6_done, dv->ctl_cb,
+		dv->pio_handles[SHRK_PIO_SET_CSR6], 0, NULL, NULL);
+}
+
+void
+shrk_csr6_done(udi_cb_t *cb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t res)
+{
+	shrk_ctrl_ack(cb->context, st == UDI_OK ? UDI_OK : UDI_STAT_HW_PROBLEM);
 }
 
 /*
@@ -3870,16 +3858,9 @@ shrk_tx_cblist(udi_cb_t *cb, udi_cb_t *new_cblist)
 	dv->txrdy_cb = UDI_MCB(new_cblist, udi_nic_tx_cb_t);
 
 	/* pass the newly spawned channel to the rx region to anchor */
-	udi_assert(dv->gio_event_cb);
-	dv->gio_event_cb->event_code = SHRK_GIO_NIC_BIND;
 	params = (shrk_gio_event_params_t *)dv->gio_event_cb->event_params;
 	params->rx_chan = dv->rx_chan;
-
-	udi_gio_event_ind(dv->gio_event_cb);
-	dv->gio_event_cb = NULL;
-
-	/* initialize setup frame */
-	shrk_build_setup_frame(dv, NULL);
+	shrk_gio_event(dv, SHRK_GIO_NIC_BIND);
 }
 
 /*
@@ -3927,7 +3908,7 @@ shrk_nd_bind_ack(shrktx_rdata_t *dv, udi_status_t st)
 	bcb->max_pdu_size = SHRK_TXMAXSZ;
 	bcb->rx_hw_threshold = dv->attr_values[SHRK_ATTR_RX_BUFFERS];
 	bcb->capabilities = 0;
-	bcb->max_perfect_multicast = SHRK_SET_MAXPERF;
+	bcb->max_perfect_multicast = SHRK_MAX_MCA;
 	bcb->max_total_multicast = -1;
 
 	bcb->mac_addr_len = SHRK_MACADDRSIZE;
@@ -3939,93 +3920,105 @@ shrk_nd_bind_ack(shrktx_rdata_t *dv, udi_status_t st)
 
 /*
  *-----------------------------------------------------------------------------
- * Initialization happening during NIC meta enable request
- */
-
-/*
- * shrk_probe_cb
+ * Control engine
  *
- * allocated cb to use for pio_trans's during timeouts
- * return enable ack, continue thread with new cb
+ * Link changes, resets, filter changes, statistics, enable, disable and unbind
+ * need the same few resources: ctl_cb for PIO, gio_event_cb to tell the
+ * secondary region, and the setup frame.  They also must not overtake each
+ * other.  So they run one at a time.  A request is noted in dv->want, one of
+ * the cb pointers or one of the queues, and shrk_ctl_run picks the next one.
+ * Whatever ends an operation calls shrk_ctl_done.
  */
+
 void
-shrk_probe_cb(udi_cb_t *cb, udi_cb_t *new_cb)
+shrk_ctl_run(shrktx_rdata_t *dv)
 {
-	shrktx_rdata_t *dv = cb->context;
+	if (dv->ctl_op != SHRK_CTL_IDLE)
+		return;
 
-	DEBUG01(("shrk_probe_cb(cb %x new_cb %x) dv %x\n", cb, new_cb, dv));
+	if (dv->want & SHRK_WANT_DISABLE) {
+		dv->want = 0;
+		dv->ctl_op = SHRK_CTL_DISABLE;
+		shrk_stop(dv);
+	} else if (dv->unbind_cb != NULL) {
+		dv->ctl_op = SHRK_CTL_UNBIND;
+		shrk_nd_unbind(dv);
+	} else if (dv->mgmt_cb != NULL) {
+		dv->ctl_op = SHRK_CTL_SUSPEND;
+		shrk_stop(dv);
+	} else if (dv->enable_cb != NULL) {
+		dv->ctl_op = SHRK_CTL_ENABLE;
+		shrk_gio_event(dv, SHRK_GIO_NIC_ENABLE);
+	} else if (dv->want & SHRK_WANT_RESET) {
+		dv->want &= ~SHRK_WANT_RESET;
+		dv->ctl_op = SHRK_CTL_RESET;
+		shrk_stop(dv);
+	} else if (dv->ctrl_q != NULL) {
+		dv->ctl_op = SHRK_CTL_CTRL;
+		shrk_ctrl(dv);
+	} else if (dv->info_q != NULL) {
+		dv->ctl_op = SHRK_CTL_INFO;
+		((shrk_gio_event_params_t *)
+			dv->gio_event_cb->event_params)->reset_stats
+				= dv->info_q->interface_is_active;
+		shrk_gio_event(dv, SHRK_GIO_NIC_INFO);
+	} else if (dv->want & SHRK_WANT_LINK) {
+		dv->want &= ~SHRK_WANT_LINK;
+		if (dv->tx_up && !(dv->flags & SHRK_SUSPENDED)) {
+			dv->ctl_op = SHRK_CTL_LINK;
+			shrk_link(dv);
+		}
+	}
+}
 
-	dv->probe_cb = new_cb;
+void
+shrk_ctl_done(shrktx_rdata_t *dv)
+{
+	dv->ctl_op = SHRK_CTL_IDLE;
+	shrk_ctl_run(dv);
+}
 
-	udi_nsr_enable_ack(UDI_MCB(cb, udi_nic_cb_t), UDI_OK);
+/* tell the secondary region; shrk_gio_event_res continues */
+void
+shrk_gio_event(shrktx_rdata_t *dv, udi_ubit8_t event)
+{
+	udi_gio_event_cb_t *cb = dv->gio_event_cb;
 
-	/* notify secondary region of enable */
-	udi_assert(dv->gio_event_cb);
-	dv->gio_event_cb->event_code = SHRK_GIO_NIC_ENABLE;
-	udi_gio_event_ind(dv->gio_event_cb);
 	dv->gio_event_cb = NULL;
-
-	dv->nic_state = ENABLED;
-	dv->tx_up = TRUE;
-
-	/* pass transmit control blocks to NSR */
-	udi_nsr_tx_rdy(dv->txrdy_cb);
-	dv->txrdy_cb = NULL;
-
-	udi_cb_alloc(shrk_setup_timer_cb, new_cb,
-			SHRK_GCB_CB_IDX, UDI_NULL_CHANNEL);
+	cb->event_code = event;
+	udi_gio_event_ind(cb);
 }
 
 /*
- * shrk_setup_timer_cb
+ * shrk_enabled
+ *	- primary region
  *
+ * the secondary region knows about the enable; ack it and start the link timer
  */
 void
-shrk_setup_timer_cb(udi_cb_t *cb, udi_cb_t *new_cb)
+shrk_enabled(shrktx_rdata_t *dv)
 {
-	shrktx_rdata_t *dv = cb->context;
-
-	DEBUG01(("shrk_setup_timer_cb(cb %x new_cb %x) dv %x\n", cb, new_cb, dv));
-
-	dv->setup_cb = new_cb;
-
-	udi_cb_alloc(shrk_timer_cb, new_cb,
-			SHRK_GCB_CB_IDX, UDI_NULL_CHANNEL);
-}
-
-
-/*
- * shrk_timer_cb
- *
- * start link probe timer
- */
-void
-shrk_timer_cb(udi_cb_t *cb, udi_cb_t *new_cb)
-{
-	shrktx_rdata_t *dv = cb->context;
+	udi_nic_cb_t *ncb = dv->enable_cb;
+	udi_nic_tx_cb_t *txcb = dv->txrdy_cb;
 	udi_time_t time;
 
-	DEBUG01(("shrk_timer_cb(cb %x new_cb %x) dv %x\n", cb, new_cb, dv));
+	dv->enable_cb = NULL;
+	dv->nic_state = ENABLED;
+	dv->tx_up = TRUE;
+	udi_nsr_enable_ack(ncb, UDI_OK);
 
-	dv->timer_cb = new_cb;		/* save cb so we can cancel timer */
+	/* pass transmit control blocks to NSR */
+	dv->txrdy_cb = NULL;
+	shrk_tx_return(dv, txcb);
 
 	time.seconds = SHRK_TIMER_INTERVAL;
 	time.nanoseconds = 0;
-	udi_timer_start_repeating(shrk_timer, new_cb, time);
+	udi_timer_start_repeating(shrk_timer, dv->timer_cb, time);
 
 	/* see if we have link already */
 	dv->flags |= SHRK_ENABLING;
-	if (dv->phy_status) {
-		/* MII read of status register */
-		/* this cb is a nic standard cb with scratch */
-		*((udi_ubit32_t *)cb->scratch) =
-			(SHRK_MII_READ << 10) | (dv->phy << 5) | SHRK_BMSR;
-		udi_pio_trans(shrk_mii_link, dv->probe_cb,
-		    dv->pio_handles[SHRK_PIO_MDIO_READ], 0, NULL, NULL);
-	} else {
-		udi_pio_trans(shrk_gpreg_link, dv->probe_cb,
-			dv->pio_handles[SHRK_PIO_READ_GPREG], 0, NULL, NULL);
-	}
+	dv->want |= SHRK_WANT_LINK;
+	shrk_ctl_done(dv);
 }
 
 /*
@@ -4041,19 +4034,107 @@ shrk_timer(void *context, udi_ubit32_t nmissed)
 	DEBUG12(("shrk_timer(dv %x)\n", dv));
 
 	dv->flags &= ~SHRK_ENABLING;
-
-	if (dv->phy_status) {
-		/* MII read of status register */
-		*((udi_ubit32_t *)dv->probe_cb->scratch) =
-			(SHRK_MII_READ << 10) | (dv->phy << 5) | SHRK_BMSR;
-		udi_pio_trans(shrk_mii_link, dv->probe_cb,
-		    dv->pio_handles[SHRK_PIO_MDIO_READ], 0, NULL, NULL);
-	} else {
-		udi_pio_trans(shrk_gpreg_link, dv->probe_cb,
-			dv->pio_handles[SHRK_PIO_READ_GPREG], 0, NULL, NULL);
-	}
+	dv->want |= SHRK_WANT_LINK;
+	shrk_ctl_run(dv);
 }
 
+/*
+ * shrk_nd_unbind
+ *	- primary region
+ *
+ * the interface is down: free the transmit cbs, close the transmit channel and
+ * let the secondary region do the same with its own
+ */
+void
+shrk_nd_unbind(shrktx_rdata_t *dv)
+{
+	udi_nic_tx_cb_t *txcb;
+
+	while ((txcb = dv->txrdy_cb) != NULL) {
+		dv->txrdy_cb = txcb->chain;
+		udi_cb_free(UDI_GCB(txcb));
+	}
+	if (dv->tx_chan != UDI_NULL_CHANNEL) {
+		udi_channel_close(dv->tx_chan);
+		dv->tx_chan = UDI_NULL_CHANNEL;
+	}
+
+	UDI_GCB(dv->gio_event_cb)->initiator_context = dv->unbind_cb;
+	dv->unbind_cb = NULL;
+	shrk_gio_event(dv, SHRK_GIO_NIC_UNBIND);
+}
+
+/*
+ * shrk_stop
+ *	- primary region
+ *
+ * Stop the chip and take everything off both rings.  Packets that wait for a
+ * descriptor stay, unless the interface goes down.
+ */
+void
+shrk_stop(shrktx_rdata_t *dv)
+{
+	dv->link_lost = (dv->nic_state == ACTIVE);
+	if (dv->nic_state == ACTIVE)
+		dv->nic_state = ENABLED;
+	if (dv->ctl_op == SHRK_CTL_DISABLE)
+		dv->nic_state = BOUND;
+
+	/* a packet in udi_dma_buf_map or later must come back first */
+	dv->stop_wait = TRUE;
+	shrk_tx_idle(dv);
+}
+
+void
+shrk_tx_idle(shrktx_rdata_t *dv)
+{
+	if (!dv->stop_wait || dv->tx_pipe != NULL)
+		return;
+	dv->stop_wait = FALSE;
+	shrk_nic_reset(dv, dv->ctl_cb, shrk_stop_done);
+}
+
+void
+shrk_stop_done(udi_cb_t *cb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t res)
+{
+	shrktx_rdata_t *dv = cb->context;
+
+	shrk_clean_ring(dv);
+	dv->setup_busy = FALSE;
+	dv->tx_stuck = SHRK_NOT_HELD;
+	shrk_gio_event(dv, dv->ctl_op == SHRK_CTL_DISABLE ?
+			SHRK_GIO_NIC_DISABLE : SHRK_GIO_NIC_LINK_DOWN);
+}
+
+/* both rings are clean */
+void
+shrk_stopped(shrktx_rdata_t *dv)
+{
+	udi_nic_ctrl_cb_t *ccb;
+	udi_mgmt_cb_t *mcb;
+
+	switch (dv->ctl_op) {
+	case SHRK_CTL_SUSPEND:
+		mcb = dv->mgmt_cb;
+		dv->mgmt_cb = NULL;
+		udi_devmgmt_ack(mcb, UDI_DMGMT_NONTRANSPARENT, UDI_OK);
+		break;
+	case SHRK_CTL_CTRL:
+		/* a reset by request: start again at once */
+		ccb = dv->ctrl_q;
+		dv->ctrl_q = *(udi_nic_ctrl_cb_t **)UDI_GCB(ccb)->scratch;
+		udi_nsr_ctrl_ack(ccb, UDI_OK);
+		dv->want |= SHRK_WANT_LINK;
+		break;
+	default:
+		/* after a failure the link timer starts it again */
+		break;
+	}
+	if (dv->link_lost)
+		shrk_status_ind(dv);
+	else
+		shrk_ctl_done(dv);
+}
 
 /*
  *-----------------------------------------------------------------------------
@@ -4064,12 +4145,11 @@ shrk_timer(void *context, udi_ubit32_t nmissed)
  * shrk_nic_reset
  *	- primary region
  *
- * reset hardware to current mode
+ * reset hardware to current mode, transmitter and receiver stopped
  */
 void
-shrk_nic_reset(udi_cb_t *cb)
+shrk_nic_reset(shrktx_rdata_t *dv, udi_cb_t *cb, udi_pio_trans_call_t *callback)
 {
-	shrktx_rdata_t *dv = cb->context;
 	shrk_nic_reset_scratch_t *scratch =
 			(shrk_nic_reset_scratch_t *)(cb->scratch);
 
@@ -4077,21 +4157,16 @@ shrk_nic_reset(udi_cb_t *cb)
 						cb, dv, dv->link_index));
 
 	scratch->csr0 = dv->csr0;
-	scratch->csr6 = shrk_link_parms[dv->link_index].csr6;
+	scratch->csr6 = shrk_csr6(dv);
 
-	/* don't use gpreg or pcs on 21143 */
+	/* don't use gpreg on 21143 */
 	if (dv->attr_values[SHRK_ATTR_PCI_DEVICE] == SHRK_DEV_DEC_21143) {
-		scratch->csr6 &= ~(OM_PCS|OM_SCR|OM_FD);
-		scratch->csr6 |= OM_PS;
 		scratch->gpreg = 0;
 	} else {
 		scratch->gpreg = shrk_link_parms[dv->link_index].gpreg;
 	}
 
-	shrk_clean_ring(dv);
-	dv->cdi = dv->pdi = 0;
-
-	udi_pio_trans(shrk_reset_complete, cb,
+	udi_pio_trans(callback, cb,
 		dv->pio_handles[SHRK_PIO_NIC_RESET], 0, NULL, NULL);
 }
 
@@ -4099,8 +4174,7 @@ shrk_nic_reset(udi_cb_t *cb)
  * shrk_reset_complete
  *	- primary region
  *
- * nic is reset - callback for shrk_nic_reset_pio pio transaction
- * start timer to check link status if we're at gio bind time
+ * nic is reset during bus_bind_ack() - callback for shrk_nic_reset_pio
  */
 void
 shrk_reset_complete(udi_cb_t *cb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t res)
@@ -4109,17 +4183,49 @@ shrk_reset_complete(udi_cb_t *cb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t 
 
 	DEBUG01(("shrk_reset_complete(cb %x buf %x st %x res %x) dv %x flags %x\n", cb, buf, st, res, dv, dv->flags));
 
-	if (res) {
+	if (st != UDI_OK || res) {
 		/* no device present */
 		dv->flags &= ~SHRK_RUNNING;
 	} else {
 		dv->flags |= SHRK_RUNNING;
 	}
+	udi_gio_xfer_ack(UDI_MCB(cb, udi_gio_xfer_cb_t));
+}
 
-	/* check if called from bus_bind_ack() */
-	if (dv->nic_state == UNBOUND) {
-		udi_gio_xfer_ack(UDI_MCB(cb, udi_gio_xfer_cb_t));
+/*
+ * shrk_link
+ *	- primary region
+ *
+ * look at the link: start or stop the chip after a change
+ */
+void
+shrk_link(shrktx_rdata_t *dv)
+{
+	if (dv->has_mii) {
+		shrk_mii_read(dv, shrk_mii_link, SHRK_BMSR);
+	} else {
+		udi_pio_trans(shrk_gpreg_link, dv->ctl_cb,
+			dv->pio_handles[SHRK_PIO_READ_GPREG], 0, NULL, NULL);
 	}
+}
+
+/* read a register of the phy; the callback calls shrk_mii_value */
+void
+shrk_mii_read(shrktx_rdata_t *dv, udi_pio_trans_call_t *callback, udi_ubit32_t reg)
+{
+	*((udi_ubit32_t *)dv->ctl_cb->scratch) =
+		(SHRK_MII_READ << 10) | (dv->phy << 5) | reg;
+	udi_pio_trans(callback, dv->ctl_cb,
+		dv->pio_handles[SHRK_PIO_MDIO_READ], 0, NULL, NULL);
+}
+
+/* the value of the register; 0 if the phy did not drive the turnaround bit */
+udi_ubit32_t
+shrk_mii_value(udi_cb_t *cb, udi_status_t st)
+{
+	udi_ubit32_t value = *((udi_ubit32_t *)cb->scratch);
+
+	return (st != UDI_OK || (value & 0x10000)) ? 0 : value & 0xffff;
 }
 
 /*
@@ -4130,82 +4236,52 @@ void
 shrk_mii_link(udi_cb_t *cb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t res)
 {
 	shrktx_rdata_t *dv = cb->context;
-
-	dv->phy_status = *((udi_ubit32_t *)cb->scratch) & 0xffff;
+	udi_ubit32_t status = shrk_mii_value(cb, st);
 
 	DEBUG12(("shrk_mii_link(cb %x buf %x st %x res %x) dv %x status %x\n",
-					cb, buf, st, res, dv, dv->phy_status));
+					cb, buf, st, res, dv, status));
 
-	if ((dv->phy_status & SHRK_BMSR_LINK) == 0) {
-		if (dv->nic_state == ACTIVE) {
-			DEBUG03(("shrk_mii_link: no link; status 0x%x\n",
-							dv->phy_status));
-			dv->nic_state = ENABLED;
-			udi_cb_alloc(shrk_status_ind_cb, cb,
-				SHRK_NIC_STATUS_CB_IDX, dv->ctl_chan);
-			if (dv->flags & SHRK_ENABLING) {
-				/* don't reset if timer hasn't fired */
-				dv->flags &= ~SHRK_ENABLING;
-			} else {
-				/* shrk_new_link_index(dv); */
-				shrk_nic_reset(cb);
-			}
-		}
-	} else {
-		if (dv->nic_state == ENABLED) {
-			/* MII read of status register */
-			*((udi_ubit32_t *)cb->scratch) = (SHRK_MII_READ << 10)
-						| (dv->phy << 5) | SHRK_ANLPAR;
-			udi_pio_trans(shrk_mii_anlpar, cb,
-			    dv->pio_handles[SHRK_PIO_MDIO_READ], 0, NULL, NULL);
-		}
-	}
+	if ((status & SHRK_BMSR_LINK) == 0)
+		shrk_no_link(dv);
+	else if (dv->nic_state == ACTIVE)
+		shrk_link_same(dv);
+	else
+		shrk_mii_read(dv, shrk_mii_anlpar, SHRK_ANLPAR);
 }
 
 /*
  * shrk_mii_anlpar
  *	- primary region, mdio supported
+ *
+ * both ends use the best mode that they have in common
  */
 void
 shrk_mii_anlpar(udi_cb_t *cb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t res)
 {
 	shrktx_rdata_t *dv = cb->context;
-	udi_ubit32_t anlpar = *((udi_ubit32_t *)cb->scratch) & 0xffff;
-	shrk_txenab_scratch_t *scratch = cb->scratch;
+	udi_ubit32_t anlpar = shrk_mii_value(cb, st);
+	udi_ubit32_t full = SHRK_ANLPAR_10_FD;
 
 	DEBUG12(("shrk_mii_anlpar(cb %x buf %x st %x res %x) dv %x anlpar %x\n",
 					cb, buf, st, res, dv, anlpar));
 
-	scratch->txpaddr = dv->txpaddr;
-	scratch->csr6_bits = OM_ST;
-
-	if ((anlpar & SHRK_ANLPAR_TX_FD) || (anlpar & SHRK_ANLPAR_TX)) {
+	dv->flags &= ~(SHRK_SPEED_100M | SHRK_DUPLEX_FULL);
+	if (anlpar & (SHRK_ANLPAR_TX_FD | SHRK_ANLPAR_TX)) {
 		dv->flags |= SHRK_SPEED_100M;
-	} else {
-		dv->flags &= ~SHRK_SPEED_100M;
-		scratch->csr6_bits |= OM_TTM;
+		full = SHRK_ANLPAR_TX_FD;
 	}
-
-	if (((anlpar & SHRK_ANLPAR_TX_FD) || (anlpar & SHRK_ANLPAR_10_FD))
-		&& (shrk_link_parms[dv->link_index].flags & SHRK_MEDIA_FDX)) {
+	if ((anlpar & full)
+		&& (shrk_link_parms[dv->link_index].flags & SHRK_MEDIA_FDX))
 		dv->flags |= SHRK_DUPLEX_FULL;
-		scratch->csr6_bits |= OM_FD;
-	} else {
-		dv->flags &= ~SHRK_DUPLEX_FULL;
-	}
 
-	udi_pio_trans(shrk_txenab_pio, cb,
-		dv->pio_handles[SHRK_PIO_TX_ENABLE],
-					0, NULL, NULL);
+	shrk_start(dv);
 }
 
 /*
  * shrk_gpreg_link
  *	- primary region, mdio not supported
  *
- * - check result of GP reg poll
- * - send indication if warranted
- * - if link not detected, try new mode
+ * check result of GP reg poll
  *
  * (this can be fooled half the time by unplugging 10M and plugging in 100M)
  */
@@ -4213,64 +4289,94 @@ void
 shrk_gpreg_link(udi_cb_t *cb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t res)
 {
 	shrktx_rdata_t *dv = cb->context;
-	shrk_txenab_scratch_t *scratch = cb->scratch;
 
 	DEBUG12(("shrk_gpreg_link(cb %x buf %x st %x res %x) dv %x flags %x\n", cb, buf, st, res, dv, dv->flags));
 
-	switch (res) {
-	case 0:
-		DEBUG03(("shrk_gpreg_link: no link\n"));
-		if (dv->nic_state == ACTIVE) {
-			dv->nic_state = ENABLED;
-			udi_cb_alloc(shrk_status_ind_cb, cb,
-				SHRK_NIC_STATUS_CB_IDX, dv->ctl_chan);
-		}
-		if (dv->flags & SHRK_ENABLING) {
-			/* don't reset if timer hasn't fired */
-			dv->flags &= ~SHRK_ENABLING;
-		} else {
-			shrk_new_link_index(dv);
-			shrk_nic_reset(cb);
-		}
+	if (st != UDI_OK || res == 0) {
+		shrk_no_link(dv);
 		return;
-	case GP_OSI_LINK10M_L:
-		dv->flags &= ~SHRK_SPEED_100M;
-		if (shrk_link_parms[dv->link_index].flags & SHRK_MEDIA_FDX) {
-			dv->flags |= SHRK_DUPLEX_FULL;
-			DEBUG12(("shrk_gpreg_link: 10Mbps, FDX\n"));
-		} else {
-			dv->flags &= ~SHRK_DUPLEX_FULL;
-			DEBUG12(("shrk_gpreg_link: 10Mbps, HDX\n"));
-		}
-		if (dv->nic_state == ENABLED) {
-			scratch->txpaddr = dv->txpaddr;
-			scratch->csr6_bits = OM_ST;
-			udi_pio_trans(shrk_txenab_pio, cb,
-				dv->pio_handles[SHRK_PIO_TX_ENABLE],
-							0, NULL, NULL);
-		}
-		break;
-	case GP_OSI_SIGDET:
-		dv->flags |= SHRK_SPEED_100M;
-		if (shrk_link_parms[dv->link_index].flags & SHRK_MEDIA_FDX) {
-			dv->flags |= SHRK_DUPLEX_FULL;
-			DEBUG12(("shrk_gpreg_link: 100Mbps, FDX\n"));
-		} else {
-			dv->flags &= ~SHRK_DUPLEX_FULL;
-			DEBUG12(("shrk_gpreg_link: 100Mbps, HDX\n"));
-		}
-		if (dv->nic_state == ENABLED) {
-			scratch->txpaddr = dv->txpaddr;
-			scratch->csr6_bits = OM_ST;
-			udi_pio_trans(shrk_txenab_pio, cb,
-				dv->pio_handles[SHRK_PIO_TX_ENABLE],
-							0, NULL, NULL);
-		}
-		break;
-	default:
-		udi_assert(0);
-		break;
 	}
+	if (dv->nic_state == ACTIVE) {
+		shrk_link_same(dv);
+		return;
+	}
+
+	dv->flags &= ~(SHRK_SPEED_100M | SHRK_DUPLEX_FULL);
+	if (res == GP_OSI_SIGDET)
+		dv->flags |= SHRK_SPEED_100M;
+	if (shrk_link_parms[dv->link_index].flags & SHRK_MEDIA_FDX)
+		dv->flags |= SHRK_DUPLEX_FULL;
+	shrk_start(dv);
+}
+
+/*
+ * shrk_no_link
+ *
+ * the link is lost, or it is still down: then try the next mode of a card
+ * that has no phy to negotiate
+ */
+void
+shrk_no_link(shrktx_rdata_t *dv)
+{
+	if (dv->nic_state == ACTIVE) {
+		shrk_stop(dv);
+	} else if (!dv->has_mii && !(dv->flags & SHRK_ENABLING)) {
+		/* don't reset if timer hasn't fired */
+		shrk_new_link_index(dv);
+		shrk_nic_reset(dv, dv->ctl_cb, shrk_mode_set);
+	} else {
+		shrk_ctl_done(dv);
+	}
+}
+
+void
+shrk_mode_set(udi_cb_t *cb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t res)
+{
+	shrk_ctl_done(cb->context);
+}
+
+/*
+ * shrk_link_same
+ *
+ * The link is still up.  Give back buffers of packets that did not request an
+ * interrupt.  A descriptor that the chip has not finished since the last time
+ * means that the transmitter stands still.
+ */
+void
+shrk_link_same(shrktx_rdata_t *dv)
+{
+	udi_ubit32_t oldest;
+
+	shrk_txcomplete(dv);
+	oldest = (DSC_ALLCLEAN(dv) || dv->pdi == dv->tx_held) ?
+						SHRK_NOT_HELD : dv->pdi;
+	if (oldest != SHRK_NOT_HELD && oldest == dv->tx_stuck
+				&& dv->tx_done == dv->tx_stuck_done) {
+		shrk_log(dv, UDI_STAT_TIMEOUT, 302, "shrk_link_same");
+		dv->stats.tx_errors++;
+		dv->want |= SHRK_WANT_RESET | SHRK_WANT_LINK;
+	}
+	dv->tx_stuck = oldest;
+	dv->tx_stuck_done = dv->tx_done;
+	shrk_ctl_done(dv);
+}
+
+/*
+ * shrk_start
+ *	- primary region
+ *
+ * The link is up.  Start the transmitter, send the setup frame, then start the
+ * receiver.  Packets wait until all this is done.
+ */
+void
+shrk_start(shrktx_rdata_t *dv)
+{
+	shrk_txenab_scratch_t *scratch = dv->ctl_cb->scratch;
+
+	scratch->txpaddr = dv->txpaddr;
+	scratch->csr6 = shrk_csr6(dv) | OM_ST;
+	udi_pio_trans(shrk_txenab_pio, dv->ctl_cb,
+		dv->pio_handles[SHRK_PIO_TX_ENABLE], 0, NULL, NULL);
 }
 
 /*
@@ -4301,7 +4407,7 @@ void
 shrk_new_link_index(shrktx_rdata_t *dv)
 {
 	udi_ubit16_t orig_link_index = dv->link_index;
-	udi_ubit32_t link_type_count
+	udi_ubit16_t link_type_count
 		= sizeof(shrk_link_parms) / sizeof(shrk_link_parms_t);
 
 	DEBUG12(("shrk_new_link_index(dv %x) orig_index %d\n",
@@ -4324,13 +4430,7 @@ shrk_new_link_index(shrktx_rdata_t *dv)
 void
 shrk_txenab_pio(udi_cb_t *cb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t res)
 {
-	shrktx_rdata_t *dv = cb->context;
-
-	DEBUG01(("shrk_txenab_pio(cb %x buf %x st %x res %x) dv %x\n", cb, buf, st, res, dv));
-
-	shrk_sked_xmit(dv);		   /* send any waiting packets */
-
-	shrk_send_setup_frame(cb, TX_IC);  /* this thread enables receive */
+	shrk_send_setup_frame(cb->context);
 }
 
 /*
@@ -4338,116 +4438,34 @@ shrk_txenab_pio(udi_cb_t *cb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t res)
  *	- primary region
  *
  * build setup frame
- * -- if ccb is non-null, it contains a multicast filter request
+ *
+ * Use perfect address filtering of 16 addresses (including unicast MAC and
+ * broadcast addresses).  A setup frame is exactly 192 bytes and the format is
+ * as follows for ethernet address 00:01:02:03:04:05 where XX is don't care.
+ * Any valid address can be used to fill out the frame:
+ *   XXXXFFFF
+ *   XXXXFFFF
+ *   XXXXFFFF
+ *   XXXX0100
+ *   XXXX0302
+ *   XXXX0504
+ *   ...last 3 lines repeated until end of setup frame...
  */
 void
-shrk_build_setup_frame(shrktx_rdata_t *dv, udi_nic_ctrl_cb_t *ccb)
+shrk_build_setup_frame(shrktx_rdata_t *dv)
 {
-	udi_ubit32_t cnt, i;
-	shrkaddr_t *fill;
-	shrkaddr_t mca;
+	udi_ubit8_t *fill = dv->setup_mem;
+	udi_ubit32_t i;
 
-	DEBUG01(("shrk_build_setup_frame(dv %x ccb %x)\n", dv, ccb));
-
-	cnt = SHRK_SET_MINADDR;  /* two addrs: broadcast and unicast */
-	if (ccb != NULL) {
-		switch (ccb->command) {
-		case UDI_NIC_ADD_MULTI:
-		case UDI_NIC_ALLMULTI_OFF:
-		case UDI_NIC_DEL_MULTI:
-			cnt += SHRK_MCA_CNT(ccb);
-			break;
-		case UDI_NIC_SET_CURR_MAC:
-			udi_assert(ccb->indicator == SHRK_MACADDRSIZE);
-			udi_buf_read(ccb->data_buf, 0, SHRK_MACADDRSIZE,
-				&dv->hwaddr);
-			break;
-		default:
-			udi_assert(0);
-		}
+	for (i = 0; i < SHRK_SET_MAXPERF; i++) {
+		if (i == 0)
+			shrk_set_perfaddr(dv, fill, shrk_broad);
+		else if (i <= dv->n_mca)
+			shrk_set_perfaddr(dv, fill, dv->mca[i - 1]);
+		else
+			shrk_set_perfaddr(dv, fill, dv->hwaddr);
+		fill += SHRK_SET_SZ / SHRK_SET_MAXPERF;
 	}
-
-	/*
-	 * Use perfect address filtering if 16 addresses or less (including
-	 * unicast MAC and broadcast addresses) are being set.  A setup frame
-	 * is exactly 192 bytes and the format is as follows for ethernet
-	 * address 00:01:02:03:04:05 where XX is don't care.  Any valid
-	 * address can be used to fill out the frame:
-	 *   XXXXFFFF
-	 *   XXXXFFFF
-	 *   XXXXFFFF
-	 *   XXXX0100
-	 *   XXXX0302
-	 *   XXXX0504
-	 *   ...last 3 lines repeated until end of setup frame...
-	 */
-	if (cnt <= SHRK_SET_MAXPERF) {
-		DEBUG15(("shrk_build_setup_frame: perfect filtering cnt %d\n",
-			cnt));
-
-		fill = (shrkaddr_t *)dv->setup_mem;
-
-		/* clear imperfect filtering flag */
-		dv->flags &= ~SHRK_MCA_HASH;
-
-		/* add broadcast address */
-		shrk_set_perfaddr(dv, (udi_ubit8_t *)fill, shrk_broad);
-		fill += 2;  /* skip 6 unused bytes per address */
-
-		/* add unicast mac address */
-		shrk_set_perfaddr(dv, (udi_ubit8_t *)fill, dv->hwaddr);
-		fill += 2;  /* skip 6 unused bytes per address */
-
-		/* handle multicast addresses */
-		for (i = SHRK_SET_MINADDR; i < cnt; i++) {
-			udi_assert(ccb);
-			udi_buf_read(ccb->data_buf,
-				(ccb->indicator + i - SHRK_SET_MINADDR)
-				* SHRK_MACADDRSIZE, SHRK_MACADDRSIZE, mca);
-			DEBUG15(("mca off %d: %02x:%02x:%02x:%02x:%02x:%02x\n",
-				(ccb->indicator + i - SHRK_SET_MINADDR),
-				mca[0], mca[1], mca[2], mca[3], mca[4],
-				mca[5]));
-			shrk_set_perfaddr(dv, (udi_ubit8_t *)fill, mca);
-			fill += 2;  /* skip 6 unused bytes per address */
-		}
-
-		/* fill out setup frame with the unicast mac address */
-		while (cnt++ < SHRK_SET_MAXPERF) {
-			shrk_set_perfaddr(dv, (udi_ubit8_t *)fill, dv->hwaddr);
-			fill += 2;  /* skip 6 unused bytes per address */
-		}
-	} else {
-		DEBUG02(("shrk_build_setup_frame: imperfect filtering\n"));
-		dv->flags |= SHRK_MCA_HASH;
-
-		/* TODO2 handle imperfect multicasting */
-
-		return;
-	}
-}
-
-#define CRC32POLY        0xEDB88320UL  /* CRC-32 Poly - Little Endian */
-#define SHRK_HASH_BITS   9             /* Number of bits in hash */
-
-/*
- * shrk_crc32_mchash
- *	- primary region
- *
- * hash mac address for imperfect multicast addressing, return result
- */
-udi_ubit32_t
-shrk_crc32_mchash(udi_ubit8_t *mca)
-{
-	udi_ubit32_t idx, bit, data, crc=0xffffffffUL;
-
-	DEBUG01(("shrk_crc32_mchash(mca %08x)\n", mca));
-
-	for (idx = 0; idx < 6; idx++)
-		for (data = *mca++, bit = 0; bit < 8; bit++, data >>= 1)
-			crc = (crc >> 1) ^ (((crc ^ data) & 1) ? CRC32POLY : 0);
-
-	return(crc & ((1 << SHRK_HASH_BITS) - 1));  /* low bits for hash */
 }
 
 /*
@@ -4482,114 +4500,128 @@ shrk_set_perfaddr(shrktx_rdata_t *dv, udi_ubit8_t *s, const shrkaddr_t addr)
 }
 
 /*
- * shrk_send_setup
+ * shrk_send_setup_frame
  *
- * send previously created setup frame
+ * Send a new setup frame and wait until the chip has processed it.  The frame
+ * uses the transmit ring like any packet.  Only the control engine sends one,
+ * so setup_mem never changes under the chip.
  */
 void
-shrk_send_setup_frame(udi_cb_t *cb, udi_ubit32_t txflags)
+shrk_send_setup_frame(shrktx_rdata_t *dv)
 {
-	shrktx_rdata_t *dv = cb->context;
-	txd_t *txd, *stxd;
+	dv->setup_tries = 0;
+	shrk_setup_try(dv);
+}
 
-	DEBUG01(("shrk_send_setup_frame(cb %x txflags %x) cdi %d pdi %d\n",
-		cb, txflags, dv->cdi, dv->pdi));
+void
+shrk_setup_try(shrktx_rdata_t *dv)
+{
+	txd_t *txd, *stxd;
 
 	shrk_txcomplete(dv);  /* free up some transmit descriptors */
 	if (DSC_NAVAIL(dv) < SHRK_SET_NUMTXDS) {
-		DEBUG02(("shrk_setup_frame: no descriptors (cdi %d pdi %d)\n",
-							dv->cdi, dv->pdi));
-		/* TODO3 log this failure */
+		shrk_setup_wait(dv);
 		return;
 	}
-
-	/* save pointer to setup descriptor index */
-	dv->setup_cdi = dv->cdi;
+	shrk_build_setup_frame(dv);
 
 	/* skip 1 transmit descriptor; ensures correct setup frame processing */
 	stxd = DSC_CONS(dv);
+	dv->cdi = DSC_NEXT_CDI(dv);
 	stxd->cntrl &= SHRK_SWAP_DESC(dv, TX_TER);
 	stxd->cntrl |= SHRK_SWAP_DESC(dv, TX_SET);
 	stxd->paddr1 = stxd->paddr2 = 0;
 	stxd->tx_cb = NULL;
 	stxd->tx_sdmah = NULL;
 
-	/* increment txdesc consumer index past skipped transmit descriptor */
-	dv->cdi = DSC_NEXT_CDI(dv);
-
 	/* initialize setup transmit descriptor */
 	txd = DSC_CONS(dv);
+	dv->cdi = DSC_NEXT_CDI(dv);
 	DEBUG15(("shrk_setup_frame: txd %x paddr %x\n", txd, dv->setup_paddr));
 
-	if (dv->flags & SHRK_MCA_HASH) {
-		/* hash filtering plus one perfect address */
-		txflags |= TX_FT0;
-	}
 	txd->cntrl &= SHRK_SWAP_DESC(dv, TX_TER);
-	txd->cntrl |= SHRK_SWAP_DESC(dv, (txflags | TX_SET | SHRK_SET_SZ));
+	txd->cntrl |= SHRK_SWAP_DESC(dv, (TX_IC | TX_SET | SHRK_SET_SZ));
 	txd->paddr1 = SHRK_SWAP_DESC(dv, dv->setup_paddr);
 	txd->paddr2 = 0;
 	txd->tx_cb = NULL;
 	txd->tx_sdmah = NULL;
 
+	dv->setup_busy = TRUE;
 	txd->status = SHRK_SWAP_DESC(dv, TX_OWN);
-	/* set first OWN after second */
+	/* set first OWN after everything else */
+	udi_dma_mem_barrier(dv->txd_dmah);
 	stxd->status = SHRK_SWAP_DESC(dv, TX_OWN);
-
-	/* increment txdesc consumer index past setup frame */
-	dv->cdi = DSC_NEXT_CDI(dv);
+	udi_dma_mem_barrier(dv->txd_dmah);
 
 #ifdef SHRK_DEBUG
 	shrktxd(dv);
 #endif /* SHRK_DEBUG */
 
-	/* set backup timer for interrupt */
-	if (!(dv->flags & SHRK_SETUP)) {
-		udi_time_t time;
-
-		time.seconds = SHRK_SETUP_TIMEOUT;
-		time.nanoseconds = 0;
-		udi_timer_start(shrk_setup_timer, dv->setup_cb, time);
-		dv->flags |= SHRK_SETUP;
-	} else {
-		/* timer already running */
-	}
-
 	/* issue transmit poll to NIC */
-	udi_pio_trans(shrk_setup_poll_done, cb,
+	udi_pio_trans(shrk_setup_poll_done, dv->ctl_cb,
 		dv->pio_handles[SHRK_PIO_TX_POLL], 0, NULL, NULL);
 }
 
-/*
- * shrk_setup_poll_done
- *
- * no-op; waiting for either tx interrupt or timer fire
- */
 void
 shrk_setup_poll_done(udi_cb_t *cb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t r)
 {
-	DEBUG_VAR(shrktx_rdata_t *dv = cb->context;)
-	DEBUG01(("shrk_setup_poll_done(cb %x buf %x st %x res %x) dv %x\n",
-		cb, buf, st, r, dv));
+	shrk_setup_check(cb->context);
 }
 
-/*
- * shrk_setup_timer
- *
- * timeout waiting for tx complete interrupt for setup frame
- * -- check transmit ring
- */
+/* shrk_txcomplete clears setup_busy when it finds the frame done */
+void
+shrk_setup_check(shrktx_rdata_t *dv)
+{
+	shrk_txcomplete(dv);
+	if (dv->setup_busy)
+		shrk_setup_wait(dv);
+	else
+		shrk_setup_done(dv, UDI_OK);
+}
+
+/* look again a little later, but not forever */
+void
+shrk_setup_wait(shrktx_rdata_t *dv)
+{
+	udi_time_t time;
+
+	if (++dv->setup_tries > SHRK_SETUP_TRIES) {
+		shrk_log(dv, UDI_STAT_TIMEOUT, 303, "shrk_setup_wait");
+		shrk_setup_done(dv, UDI_STAT_HW_PROBLEM);
+		return;
+	}
+	time.seconds = 0;
+	time.nanoseconds = SHRK_SETUP_INTERVAL;
+	udi_timer_start(shrk_setup_timer, dv->setup_cb, time);
+}
+
 void
 shrk_setup_timer(udi_cb_t *cb)
 {
 	shrktx_rdata_t *dv = cb->context;
 
-	DEBUG01(("shrk_setup_timer(cb %x) setup_cdi %d\n", cb, dv->setup_cdi));
-
-	dv->flags &= ~SHRK_SETUP;
-
-	shrk_txcomplete(dv);
+	if (dv->setup_busy)
+		shrk_setup_check(dv);
+	else
+		shrk_setup_try(dv);
 }
+
+void
+shrk_setup_done(shrktx_rdata_t *dv, udi_status_t st)
+{
+	if (dv->ctl_op == SHRK_CTL_LINK) {
+		if (st == UDI_OK)
+			shrk_gio_event(dv, SHRK_GIO_NIC_LINK_UP);
+		else
+			shrk_stop(dv);
+	} else if (st == UDI_OK) {
+		shrk_set_csr6(dv);	/* the number of groups counts there */
+	} else {
+		dv->want |= SHRK_WANT_RESET;
+		shrk_ctrl_ack(dv, st);
+	}
+}
+
 /*
  * shrk_sked_xmit
  *
@@ -4702,6 +4734,7 @@ shrk_tx_buf_map(udi_cb_t *cb, udi_scgth_t *scgth, udi_boolean_t done, udi_status
 		if (!dv->tx_full)
 			shrk_tx_return(dv, txcb);
 		shrk_sked_xmit(dv);
+		shrk_tx_idle(dv);
 		return;
 	}
 
@@ -4798,6 +4831,7 @@ shrk_tx_done(udi_cb_t *cb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t res)
 
 	/* this also gets packets that did not request an interrupt */
 	shrk_txcomplete(dv);
+	shrk_tx_idle(dv);
 }
 
 /*
@@ -4837,8 +4871,9 @@ shrk_txcomplete(shrktx_rdata_t *dv)
 			shrk_tx_stats(dv, SHRK_SWAP_DESC(dv, txd->status));
 			shrk_tx_free(dv, txd, &ncb, &lcb);
 		}
-		if (txd->cntrl & SHRK_SWAP_DESC(dv, TX_SET)) {
-			shrk_setup_complete(dv, txd);
+		if ((txd->cntrl & SHRK_SWAP_DESC(dv, TX_SET))
+						&& txd->paddr1 != 0) {
+			dv->setup_busy = FALSE;
 		}
 		txd->paddr1 = 0;
 		txd->paddr2 = 0;
@@ -4846,6 +4881,7 @@ shrk_txcomplete(shrktx_rdata_t *dv)
 		txd->cntrl &= SHRK_SWAP_DESC(dv, TX_TER);
 
 		dv->pdi = DSC_NEXT_PDI(dv);
+		dv->tx_done++;
 		dv->tx_full = FALSE;
 	}
 
@@ -4856,21 +4892,6 @@ shrk_txcomplete(shrktx_rdata_t *dv)
 #endif /* SHRK_DEBUG */
 
 	shrk_sked_xmit(dv);	/* check for waiting packets */
-}
-
-void
-shrk_setup_complete(shrktx_rdata_t *dv, txd_t *txd)
-{
-	DEBUG15(("shrk_setup_complete(txd %x)\n", txd));
-
-	if ((txd->paddr1 != 0) && (txd->cntrl & SHRK_SWAP_DESC(dv, TX_IC))) {
-		/* IC == initialization */
-		if (dv->gio_event_cb) {
-			dv->gio_event_cb->event_code = SHRK_GIO_NIC_LINK_UP;
-			udi_gio_event_ind(dv->gio_event_cb);
-			dv->gio_event_cb = NULL;
-		}
-	}
 }
 
 /* free the buffer of a last descriptor and put its cb at the end of a list */

@@ -63,6 +63,8 @@ message 100 %s: event %p
 message 200 %s: status != UDI_OK
 message 300 %s: link down
 message 301 %s: link up %dM %s
+message 302 %s: transmitter stands still, reset
+message 303 %s: no answer to setup frame
 message 400 receive error; status 0x%x
 
 # custom parameters

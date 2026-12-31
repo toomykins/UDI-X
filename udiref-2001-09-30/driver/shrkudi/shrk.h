@@ -86,7 +86,7 @@ typedef struct shrkmacaddr {
 #define SHRK_BUS_INTR_EVENT_CB_IDX  13 /* bus interrupt attach control block */
 #define SHRK_BUS_INTR_DETACH_CB_IDX 14 /* bus interrupt detach control block */
 #define SHRK_GCB_CB_IDX 15	       /* generic control block */
-#define SHRK_PROBE_CB_IDX 16	       /* generic control block with scratch */
+#define SHRK_CTL_CB_IDX 16	       /* generic control block with scratch */
 
 #define SHRK_ATTR_LEN          5      /* enumeration attribute list length */
 
@@ -113,11 +113,10 @@ typedef const struct shrk_pio_map_args {
 #define SHRK_PIO_TX_ENABLE	6
 #define SHRK_PIO_TX_POLL	7
 #define SHRK_PIO_RX_ENABLE	8
-#define SHRK_PIO_CSR6_OR32	9
-#define SHRK_PIO_CSR6_AND32	10
-#define SHRK_PIO_ABORT		11
+#define SHRK_PIO_SET_CSR6	9
+#define SHRK_PIO_ABORT		10
 
-#define SHRK_PIO_COUNT		12
+#define SHRK_PIO_COUNT		11
 
 /* list of values for string options, and a code representing that value */
 typedef const struct shrk_option_values {
@@ -163,8 +162,7 @@ typedef const struct shrk_link_parms {
 #define SHRK_TXMAXSZ     (SHRK_MAXPACK - 4)  /* subtract crc length */
 
 /* Multicast address */
-#define SHRK_MCA(ea) (((caddr_t)(ea))[0] & 1)
-#define SHRK_MCA_CNT(c) (((c)->data_buf->buf_size / SHRK_MACADDRSIZE) - ((c)->indicator))
+#define SHRK_MAX_MCA     14        /* in a perfect filter, see SHRK_SET_MAXPERF */
 
 
 /*
@@ -321,7 +319,8 @@ typedef struct txd {
 #define SHRK_NOT_HELD    0xFFFFFFFFU             /* no descriptor index */
 
 #define SHRK_TIMER_INTERVAL 3		  /* timer for link detect */
-#define SHRK_SETUP_TIMEOUT  1		  /* backup timer for tx interrupt */
+#define SHRK_SETUP_INTERVAL 10000000	  /* ns between looks at setup frame */
+#define SHRK_SETUP_TRIES    100		  /* looks before it has failed */
 
 /* Primary (tx) region data structure - one allocated per ethernet port */
 typedef struct shrktx_rdata {
@@ -343,10 +342,19 @@ typedef struct shrktx_rdata {
 	udi_bus_bind_cb_t  *bus_cb;       /* bus bind control block */
 
 	udi_channel_t      gio_chan;      /* channel to secondary (rx) region */
-	udi_gio_xfer_cb_t  *gio_xfer_cb;  /* gio xfer req/ack control block */
 	udi_gio_event_cb_t *gio_event_cb; /* gio event control block */
 
-	udi_boolean_t      reset_stats;   /* nic info reset_statistics */
+	/* control engine: see shrk_ctl_run */
+	udi_ubit8_t        ctl_op;        /* SHRK_CTL_ operation under way */
+	udi_ubit8_t        want;          /* SHRK_WANT_ operations to do */
+	udi_cb_t           *ctl_cb;       /* its cb for pio and allocations */
+	udi_nic_cb_t       *enable_cb;    /* request to answer */
+	udi_nic_cb_t       *unbind_cb;    /* request to answer */
+	udi_mgmt_cb_t      *mgmt_cb;      /* request to answer */
+	udi_nic_ctrl_cb_t  *ctrl_q;       /* requests, linked by scratch */
+	udi_nic_info_cb_t  *info_q;       /* requests, linked by scratch */
+	udi_boolean_t      stop_wait;     /* shrk_stop waits for tx_pipe */
+	udi_boolean_t      link_lost;     /* shrk_stop ended an active link */
 
 	udi_ubit8_t	   *srom_contents;
 	udi_ubit8_t        factaddr[SHRK_MACADDRSIZE];
@@ -354,13 +362,10 @@ typedef struct shrktx_rdata {
 	shrkaddr_t         hwaddr;        /* current ethernet address */
 	udi_nic_info_cb_t  stats;         /* MAC statistics */
 
-	udi_sbit16_t	   index;	  /* general purpose recursion index */
-	udi_pio_handle_t   snooze_pio;
+	udi_ubit32_t	   index;	  /* general purpose recursion index */
 	udi_pio_handle_t   pio_handles[SHRK_PIO_COUNT]; /* pio handles */
 	udi_ubit32_t attr_values[SHRK_ATTR_COUNT]; /* translated attr values */
 	udi_ubit8_t attr_scratch[UDI_MAX_ATTR_SIZE]; /* untranslated attr val */
-
-	udi_nic_status_cb_t *stat_cb;     /* NSR status_ind control block */
 
 	udi_nic_tx_cb_t    *tx_cb;	  /* pending transmit control blocks */
 	udi_nic_tx_cb_t    *txrdy_cb;	  /* free transmit control blocks */
@@ -377,6 +382,9 @@ typedef struct shrktx_rdata {
 	udi_boolean_t	   tx_full;	  /* a packet waits for descriptors */
 	udi_nic_tx_cb_t	   *tx_pipe;	  /* cb used by map, sync or poll */
 	udi_ubit32_t	   tx_held;	  /* its first descriptor in the ring */
+	udi_ubit32_t	   tx_done;	  /* counts finished descriptors */
+	udi_ubit32_t	   tx_stuck;	  /* oldest busy one at the last poll */
+	udi_ubit32_t	   tx_stuck_done; /* tx_done at that time */
 	udi_ubit32_t       txpaddr;       /* phys addr of first tx descriptor */
 	udi_ubit32_t       rxpaddr;       /* phys addr of first rx descriptor */
 	udi_dma_constraints_t tx_cnst;    /* tx data DMA constraints */
@@ -387,17 +395,20 @@ typedef struct shrktx_rdata {
 	void               *setup_mem;    /* setup frame memory */
 	udi_ubit32_t       setup_paddr;   /* phys addr of setup frame memory */
 	udi_dma_handle_t   setup_dmah;    /* setup frame DMA handle */
-	udi_ubit32_t       setup_cdi;     /* setup descriptor index */
+	udi_boolean_t      setup_busy;    /* the chip has a setup frame */
+	udi_ubit32_t       setup_tries;   /* times that we looked for its end */
+	udi_ubit8_t        n_mca;         /* multicast addresses in mca */
+	shrkaddr_t         mca[SHRK_MAX_MCA];
 	udi_boolean_t      setup_swap;    /* driver must swap endianness */
 
 	udi_cb_t	   *log_cb;	  /* for async logging */
 	udi_cb_t	   *timer_cb;	  /* link probe timer */
-	udi_cb_t	   *probe_cb;     /* for pio_trans's in timer */
 	udi_cb_t	   *setup_cb;     /* timer for setup frame response */
 
 	udi_ubit32_t	   csr0;	  /* bus mode */
 	udi_ubit32_t	   phy;		  /* phy address */
-	udi_ubit32_t	   phy_status;	  /* phy status (register 1) */
+	udi_boolean_t	   has_mii;	  /* there is a phy */
+	udi_ubit32_t	   phy_status;	  /* its status (register 1) at bind */
 	udi_ubit32_t	   phy_id;	  /* phy ID (registers 2 and 3) */
 } shrktx_rdata_t;
 
@@ -410,7 +421,7 @@ typedef struct shrkrx_rdata {
 
 	udi_channel_t      gio_chan;      /* channel to primary region */
 	udi_gio_xfer_cb_t  *gio_xfer_cb;  /* gio xfer req/ack control block */
-	udi_boolean_t      tx_complete;   /* transmit interrupt to pass on */
+	udi_ubit32_t       pend;          /* CSR5 bits to pass on */
 
 	udi_index_t        bus_idx;       /* BUS rx region channel index */
 	udi_channel_t      bus_chan;      /* BUS rx region channel */
@@ -426,7 +437,7 @@ typedef struct shrkrx_rdata {
 	rxd_t              *desc;         /* receive descriptors list */
 	udi_ubit32_t       cdi;           /* rx consumer descriptor index */
 	udi_ubit32_t       pdi;           /* rx producer descriptor index */
-	udi_sbit16_t	   index;	  /* general purpose recursion index */
+	udi_ubit32_t	   index;	  /* general purpose recursion index */
 	udi_ubit32_t       max_desc;      /* maximum number rx descriptors */
 	udi_ubit32_t       rxpaddr;       /* phys addr of first rx descriptor */
 	udi_nic_rx_cb_t    *rxrdy_cb;     /* free receive control block chain */
@@ -458,16 +469,30 @@ typedef struct shrkrx_rdata {
 #define SHRK_INIT          0x00000001	/* received usage_ind */
 #define SHRK_ENABLING	   0x00000002	/* link timer hasn't fired yet */
 #define SHRK_RUNNING	   0x00000004	/* device is working */
-#define SHRK_SETUP	   0x00000008	/* setup watchdog timer is active */
 #define SHRK_MCA_ALL       0x00000010   /* all multicast address reception */
-#define SHRK_MCA_HASH      0x00000020   /* using imperfect address filtering */
+#define SHRK_MCA_MANY      0x00000020   /* too many groups for the filter */
 #define SHRK_PROMISCUOUS   0x00000040   /* receive all address mode */
 #define SHRK_SUSPENDED     0x00000100   /* NIC suspended */
-#define SHRK_REMOVED       0x00000200   /* NIC removed */
 #define SHRK_SPEED_100M    0x00000400   /* speed is 100 Mbps */
 #define SHRK_DUPLEX_FULL   0x00000800   /* full duplex */
 #define SHRK_BUS_UNBIND    0x00001000   /* handling bus_unbind */
 #define SHRK_INTR_DETACH   0x00002000   /* handling interrupt detach */
+
+/* operations of the control engine */
+#define SHRK_CTL_IDLE      0
+#define SHRK_CTL_BIND      1            /* nd_bind_req */
+#define SHRK_CTL_ENABLE    2            /* nd_enable_req */
+#define SHRK_CTL_DISABLE   3            /* nd_disable_req */
+#define SHRK_CTL_UNBIND    4            /* nd_unbind_req */
+#define SHRK_CTL_CTRL      5            /* nd_ctrl_req */
+#define SHRK_CTL_INFO      6            /* nd_info_req */
+#define SHRK_CTL_LINK      7            /* check the link, start or stop */
+#define SHRK_CTL_RESET     8            /* stop after a failure */
+#define SHRK_CTL_SUSPEND   9            /* suspend or shutdown */
+
+#define SHRK_WANT_DISABLE  0x01
+#define SHRK_WANT_RESET    0x02
+#define SHRK_WANT_LINK     0x04
 
 /* GIO xfer op definitions -- initiated by secondary region */ 
 #define SHRK_GIO_BUS_BIND    UDI_GIO_OP_CUSTOM     /* constraints from parent */
@@ -478,16 +503,18 @@ typedef struct shrk_gio_xfer_params {
 	/* bus bind parameters */
 	udi_dma_constraints_t parent_constraints;
 	udi_ubit32_t rxpaddr;
+	/* transmit complete parameter */
+	udi_ubit32_t status;
 } shrk_gio_xfer_params_t;
 
 static udi_layout_t shrk_gio_xfer_params_layout[] = {
 	UDI_DL_DMA_CONSTRAINTS_T, /* parent_constraints */
 	UDI_DL_UBIT32_T, 	  /* rxpaddr */
+	UDI_DL_UBIT32_T, 	  /* CSR5 bits */
 	UDI_DL_END
 };
 
 /* GIO event definitions -- initiated by primary region */ 
-#define SHRK_GIO_GIO_BIND      0x00   /* processing gio_bind_req */
 #define SHRK_GIO_NIC_BIND      0x01   /* processing nd_bind_req */
 #define SHRK_GIO_NIC_ENABLE    0x02   /* processing nd_enable_req */
 #define SHRK_GIO_NIC_LINK_UP   0x03   /* sent a link_up status */
@@ -535,7 +562,7 @@ typedef struct {
 
 typedef struct {
 	udi_ubit32_t txpaddr;
-	udi_ubit32_t csr6_bits;
+	udi_ubit32_t csr6;
 } shrk_txenab_scratch_t;
 
 typedef struct {
@@ -551,7 +578,7 @@ typedef union {
 typedef union {
 	shrk_nic_reset_scratch_t reset;
 	shrk_txenab_scratch_t txenab;
-} shrk_probe_scratch_t;
+} shrk_ctl_scratch_t;
 
 /* Per-device media definitions */
 #define SHRK_MEDIA_10    0x01           /* 10 Mbps */
@@ -713,19 +740,7 @@ typedef union {
 /* definitions for setup frames */
 #define SHRK_SET_SZ      192            /* size of the setup frame */
 #define SHRK_SET_MAXPERF 16             /* maximum perfect filtering addrs */
-#define SHRK_SET_MINADDR 2              /* minimum perfect filtering addrs */
-#define SHRK_SET_INIT    0              /* setup cmd initial setup frame */
-#define SHRK_SET_ADDR    1              /* setup cmd set mac addr */
-#define SHRK_SET_ENABMC  2              /* setup cmd enable multicast addr */
-#define SHRK_SET_DISABMC 3              /* setup cmd disable multicast addr */
 #define SHRK_SET_NUMTXDS 2              /* use two txdescs per setup frame */
-
-typedef struct imperfect {
-	udi_ubit16_t     hash;
-	udi_ubit16_t     dont_care;
-} imperfect_t;
-#define SHRK_HASH_SZ     (sizeof(udi_ubit16_t) * 8) 
-#define SHRK_HASH_OFF    156            /* unicast addr offset in setup buf */
 
 /* definitions for MII serial management */
 #define SHRK_MAX_PHY     32             /* maximum phy address (5 bit addr) */
@@ -837,7 +852,6 @@ udi_cb_alloc_call_t shrk_tx_cblist;
 udi_cb_alloc_call_t shrk_tx_cb;
 udi_channel_spawn_call_t shrk_rx_chan_spawned;
 udi_channel_spawn_call_t shrk_tx_chan_spawned;
-void shrk_nic_reset(udi_cb_t *);
 udi_boolean_t shrk_check_link_index(shrktx_rdata_t *);
 void shrk_new_link_index(shrktx_rdata_t *);
 udi_pio_trans_call_t shrk_mii_link;
@@ -846,12 +860,40 @@ udi_pio_trans_call_t shrk_gpreg_link;
 udi_timer_tick_call_t shrk_timer;
 udi_timer_expired_call_t shrk_setup_timer;
 udi_cb_alloc_call_t shrk_status_ind_cb;
-udi_cb_alloc_call_t shrk_probe_cb;
-udi_cb_alloc_call_t shrk_timer_cb;
-udi_cb_alloc_call_t shrk_setup_timer_cb;
 udi_cb_alloc_call_t shrk_gio_event_cb;
-udi_pio_trans_call_t shrk_disabled_pio;
-udi_pio_trans_call_t shrk_nsr_ctrl_ack;
+void shrk_ctl_run(shrktx_rdata_t *);
+void shrk_ctl_done(shrktx_rdata_t *);
+void shrk_gio_event(shrktx_rdata_t *, udi_ubit8_t);
+void shrk_status_ind(shrktx_rdata_t *);
+void shrk_enabled(shrktx_rdata_t *);
+void shrk_go_down(shrktx_rdata_t *);
+void shrk_nd_unbind(shrktx_rdata_t *);
+void shrk_info(shrktx_rdata_t *, shrk_gio_event_params_t *);
+void shrk_ctrl(shrktx_rdata_t *);
+void shrk_ctrl_ack(shrktx_rdata_t *, udi_status_t);
+udi_boolean_t shrk_station_addr(const udi_ubit8_t *);
+void shrk_set_mcast(shrktx_rdata_t *, udi_nic_ctrl_cb_t *);
+udi_ubit32_t shrk_csr6(shrktx_rdata_t *);
+void shrk_set_csr6(shrktx_rdata_t *);
+udi_pio_trans_call_t shrk_csr6_done;
+void shrk_stop(shrktx_rdata_t *);
+void shrk_tx_idle(shrktx_rdata_t *);
+udi_pio_trans_call_t shrk_stop_done;
+void shrk_stopped(shrktx_rdata_t *);
+void shrk_nic_reset(shrktx_rdata_t *, udi_cb_t *, udi_pio_trans_call_t *);
+void shrk_link(shrktx_rdata_t *);
+void shrk_mii_read(shrktx_rdata_t *, udi_pio_trans_call_t *, udi_ubit32_t);
+udi_ubit32_t shrk_mii_value(udi_cb_t *, udi_status_t);
+void shrk_no_link(shrktx_rdata_t *);
+udi_pio_trans_call_t shrk_mode_set;
+void shrk_link_same(shrktx_rdata_t *);
+void shrk_start(shrktx_rdata_t *);
+void shrk_build_setup_frame(shrktx_rdata_t *);
+void shrk_send_setup_frame(shrktx_rdata_t *);
+void shrk_setup_try(shrktx_rdata_t *);
+void shrk_setup_check(shrktx_rdata_t *);
+void shrk_setup_wait(shrktx_rdata_t *);
+void shrk_setup_done(shrktx_rdata_t *, udi_status_t);
 void shrk_ctrl_macaddr_written(udi_cb_t *, udi_buf_t *);
 void shrk_nd_ctrl_req(udi_nic_ctrl_cb_t *);
 udi_pio_trans_call_t shrk_rxenab_pio;
@@ -892,20 +934,14 @@ void shrkrx_clean_ring(shrkrx_rdata_t *);
 udi_pio_trans_call_t shrkrx_intr_complete_pio;
 void shrk_addrstr(shrkaddr_t, char *);
 udi_pio_trans_call_t shrk_addrs_setup;
-void shrk_build_setup_frame(shrktx_rdata_t *, udi_nic_ctrl_cb_t *);
-void shrk_send_setup_frame(udi_cb_t *, udi_ubit32_t);
 udi_pio_trans_call_t shrk_setup_poll_done;
-void shrk_nsr_enable_ack(udi_nic_cb_t *);
 udi_pio_trans_call_t shrk_txenab_pio;
-udi_pio_trans_call_t shrk_txenab_pio1;
 void shrk_txcomplete(shrktx_rdata_t *);
-void shrk_setup_complete(shrktx_rdata_t *, txd_t *);
 void shrk_tx_append(udi_nic_tx_cb_t **, udi_nic_tx_cb_t *);
 void shrk_tx_return(shrktx_rdata_t *, udi_nic_tx_cb_t *);
 void shrk_tx_stats(shrktx_rdata_t *, udi_ubit32_t);
 void shrk_tx_free(shrktx_rdata_t *, txd_t *,
 			udi_nic_tx_cb_t **, udi_nic_tx_cb_t **);
-udi_ubit32_t shrk_crc32_mchash(udi_ubit8_t *);
 void shrk_set_perfaddr(shrktx_rdata_t *, udi_ubit8_t *, const shrkaddr_t);
 /* debug functions */
 void shrktxset(void *);
