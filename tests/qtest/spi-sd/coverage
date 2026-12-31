@@ -1,0 +1,5 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    lm3s6965evb sifive_u
+package   udi_spisd
+category  Storage
+history   QEMU SD cards on SPI buses
