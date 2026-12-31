@@ -1,0 +1,6 @@
+# See groups/README.md. The PCI half of the driver is in the group testdevs.
+archs     x86_64
+variants  q35 absent masked
+package   udi_qtestdev
+category  Platform, serial and time
+history   QEMU registers, memory, IRQ
