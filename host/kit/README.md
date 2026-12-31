@@ -22,7 +22,7 @@ its tests, its limits and its files. **It was tested only in QEMU, on 64-bit and
     make check-kit-traffic      all data of disks and network cards, at each level
     make check-kit-mistakes     one kernel for each mistake: the right message must come
     make check-kit-replaced     a kernel's own function in place of a default
-    make check-kit-adapter      the example of an adapter, a clock
+    make check-kit-adapter      the two examples of adapters, a clock and a keyboard
     make check-kit-template     host.c as it is and filled in, and the names in udi.o
     make check-kit-guide        run the guide's commands, and boot its code stage by stage
     make check-kit-build        clang, AArch64 and RV64, build only
@@ -34,7 +34,7 @@ to `build/kit/`. What the kernel prints is not believed.
 [`test/outside.py`](test/outside.py) is on the other side of the devices: it compares the whole image
 of each disk with what must be on it, and it plays the network, where it compares every frame that
 the kernel sends or returns. `run.py` compares the bytes on the serial line, the wall clock, the
-date and the PCI devices.
+date, the keys that it types and the PCI devices.
 
 The traffic test runs the same kernel each time, with one thing changed:
 
@@ -60,10 +60,13 @@ It also has a disk that is write-protected and one with a block that cannot be r
   works that way if its device says whether it has interrupted. In a trial with the
   minikernel's tests and no interrupts, `udi_ipmi` over KCS and `udi_qtestdev` did not work,
   because their devices do not say so. `udi_hpet`, `udi_parport`, `udi_edu` and one SMBus test
-  failed too, and the reason is not known. With the kit itself only the eight drivers that the
-  guide names moved data.
-* Interrupts were tried with the two 8259 of a PC only: PCI interrupts, two of them shared, and that
-  of COM2. MSI is not supported.
+  failed too, and the reason is not known. With the kit itself only the nine drivers that the
+  guide names as tried moved data.
+* Interrupts were tried with the two 8259 of a PC only: PCI interrupts, two of them shared, and those
+  of COM2 and the keyboard. MSI is not supported.
+* `kit_cpu_halt()` halts x86 CPUs only. That it never misses an interrupt follows from its code. The
+  tests see that the CPU halts and that all data arrives, but they cannot force that moment.
+* The keyboard's lights and the mouse have no adapter.
 * Kernels with threads or several CPUs were not tried.
 * A write to a wrong address by your kernel can still end in anything. The kit looks at the
   marks of its heap and at its variables, not at every byte. A wrong address for
@@ -82,7 +85,7 @@ It also has a disk that is write-protected and one with a block that cannot be r
 | `serial.c`, `disk.c`, `net.c` | `kit_serial_*`, `kit_disk_*`, `kit_net_*` |
 | `check.c`, `timer_module.c`, `messages.c` | The checks and the messages |
 | `udi_osdep.h`, `kit.h`, `cpu.h` | The environment's view of this host, shared declarations, the processor |
-| `template/`, `example/` | Functions to fill in, a complete kernel, and an adapter |
+| `template/`, `example/` | Functions to fill in, a complete kernel, and two adapters |
 
 The environment, the bus, the DMA allocator and the clients are those of the other hosts, in
 place: `udiref-2001-09-30/env/common`, `mapper/common/bridge`, `env/linux-vfio/lvx_dma.c` and

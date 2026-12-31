@@ -30,11 +30,24 @@ on_tick(struct frame *f)
 	out8(0x20, 0x20);
 }
 
+void
+irq_acknowledge(unsigned irq)
+{
+	if (irq >= 8)
+		out8(0xA0, 0x20);
+	out8(0x20, 0x20);
+}
+
 /* What udikit.h asks for: mask it, acknowledge it, tell the kit. */
 static void
 from_device(unsigned irq)
 {
 	irq_count[irq]++;
+#ifdef GUIDE_HANDLER			/* the one that GUIDE.md shows */
+	extern void my_interrupt_handler(unsigned);
+	my_interrupt_handler(irq);
+	return;
+#endif
 #ifdef ACKNOWLEDGE_LAST			/* the order must not matter */
 	if (!irq_silent)
 		kit_irq(irq);
@@ -42,9 +55,7 @@ from_device(unsigned irq)
 	if (!irq_unmasked)
 		masked |= (uint16_t)(1U << irq);
 	set_masks();
-	if (irq >= 8)
-		out8(0xA0, 0x20);
-	out8(0x20, 0x20);
+	irq_acknowledge(irq);
 #ifndef ACKNOWLEDGE_LAST
 	if (!irq_silent)
 		kit_irq(irq);

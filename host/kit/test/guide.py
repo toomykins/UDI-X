@@ -19,9 +19,13 @@ static void put(char c) { char text[2] = { c, 0 }; print(text); }
 static __attribute__((unused)) void kernel_panic(const char *text) { print("guide: PANIC: "); print(text); end(1); }
 static __attribute__((unused)) void packet_came(const void *p, long size) { (void)p; (void)size; }
 """
+# irq.c has the rest: with GUIDE_HANDLER it calls my_interrupt_handler() and nothing else
 OWN_INTERRUPTS = """
-#include "udikit.h"
-void mask(unsigned irq), unmask(unsigned irq), acknowledge(unsigned irq), my_interrupt_handler(unsigned irq);
+#include "irq.h"
+#define mask(irq)	irq_mask(irq, 1)
+#define unmask(irq)	irq_mask(irq, 0)
+#define acknowledge(irq) irq_acknowledge(irq)
+void my_interrupt_handler(unsigned irq);
 """
 STAGES = range(1, 7)
 DRIVERS = {3: "udi_uart16550", 5: "udi_vioblk", 6: "udi_em"}	# the stage that adds each
@@ -70,10 +74,35 @@ class Guide:
             raise Wrong("the commands of the guide were not found")
         return f"{ran} blocks of commands, the output of {compared} compared"
 
-    def source(self, last):
+    def makefile(self, builder):
+        """The rule in a Makefile somewhere else: it builds, and the second time it does nothing."""
+        found = [text for _, language, text in self.blocks if language == "make"]
+        if len(found) != 1 or "UDIX = ../udi-x\n" not in found[0]:
+            raise Wrong("the rule for a Makefile is not there")
+        where = builder.output / "guide-make"
+        (where / "build").mkdir(parents=True, exist_ok=True)
+        (where / "build/udi.o").unlink(missing_ok=True)
+        rule = found[0].replace("UDIX = ../udi-x\n", f"UDIX = {self.root}\n")
+        (where / "Makefile").write_text("kernel: build/udi.o\n\tcp $< $@\n" + rule)
+        said = []
+        for turn in range(2):
+            done = subprocess.run(["make", "-C", where], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            said.append(done.stdout)
+            if done.returncode:
+                raise Wrong(done.stdout)
+        if "\ncp " not in said[0] or "\ncp " in said[1] or " 0 of them now" not in said[1]:
+            raise Wrong("make did not build once, or it built again:\n" + "".join(said))
+        return "built once"
+
+    def source(self, last, interrupts=False):
         """The kernel of a reader who has come to this stage"""
         outside, before, inside = [], [], []
+        if interrupts:
+            outside.append(OWN_INTERRUPTS)
+            before.append("irq_start(10000);\n")
         for heading, language, text in self.blocks:
+            if interrupts and text.startswith("/* for interrupts */"):
+                outside.append(text)
             stage = re.match(r"Stage (\d)", heading)
             if language != "c" or not stage or int(stage[1]) > last:
                 continue
@@ -96,13 +125,15 @@ class Guide:
         command = re.search(r"^timeout .*?(?= \|\| true$)", self.blocks[0][2], re.M | re.S)[0].replace("\\\n", " ")
         return shlex.split(command.replace("build/my/kernel", str(kernel)).replace("build/my/disk.img", str(disk)))
 
-    def stage(self, builder, bits, stage):
-        where = builder.output / f"guide{stage}-{bits}"
+    def stage(self, builder, bits, stage, interrupts=False):
+        name = f"guide{stage}{'irq' * interrupts}"
+        where = builder.output / f"{name}-{bits}"
         where.mkdir(parents=True, exist_ok=True)
         source, disk = where / "guide.c", where / "disk.img"
-        source.write_text(self.source(stage).replace('"../example', f'"{self.kit}/example')
-                          .replace('"udikit.h"', f'"{self.kit}/udikit.h"'))
-        kernel, text = builder.kernel(bits, f"guide{stage}", [source], (), [d for n, d in DRIVERS.items() if n <= stage])
+        source.write_text(self.source(stage, interrupts).replace('"../example', f'"{self.kit}/example')
+                          .replace('"udikit.h"', f'"{self.kit}/udikit.h"').replace('"irq.h"', f'"{self.kit}/test/irq.h"'))
+        kernel, text = builder.kernel(bits, name, [source] + [self.kit / "test/irq.c"] * interrupts,
+                                      ["GUIDE_HANDLER"] * interrupts, [d for n, d in DRIVERS.items() if n <= stage])
         if kernel is None:
             raise Wrong(text)
         disk.write_bytes(bytes(2 << 20))
@@ -115,20 +146,16 @@ class Guide:
             raise Wrong("the guide does not say what to expect")
         for text in self.promised(stage):
             self.compare(text, said)
+        if interrupts:
+            defaults = re.search(r"defaults:(.*)", said)[1]
+            if any(name in defaults for name in ("host_irq_on", "host_irq_off", "host_idle")):
+                raise Wrong(f"the guide's functions are not in use:\n{said}")
+            for bad in "is polled", "does not halt", "kit_irq(", "Is that number":
+                if bad in said:
+                    raise Wrong(f"the guide's code for interrupts does not work: {bad!r}\n{said}")
 
-    def words(self, builder, flags):
-        """The code for interrupts compiles, the messages are the kit's, and the links are good."""
-        found = [text for _, language, text in self.blocks if language == "c" and text.startswith("/* for interrupts */")]
-        builder.output.mkdir(parents=True, exist_ok=True)
-        source = builder.output / "guide-interrupts.c"
-        source.write_text(OWN_INTERRUPTS + "".join(found))
-        if len(found) != 1:
-            raise Wrong("the code for interrupts is not there")
-        done = subprocess.run(["gcc", *flags, f"-I{self.kit}", "-c", source, "-o", source.with_suffix(".o")],
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        if done.returncode:
-            raise Wrong(done.stdout)
-
+    def words(self):
+        """The messages are the kit's, and the links are good."""
         code = "".join(p.read_text() for p in sorted(self.kit.glob("*.c")))
         code = re.sub(r'"\s*(?:KIT_SAYS\s*)?"', "", code)		# one text in several pieces
         code = re.sub(r'fail\((\d), "', r'"KIT \1 FAIL: ', code)

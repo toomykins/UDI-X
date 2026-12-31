@@ -961,7 +961,10 @@ def main():
     if "guide" in options.what:
         text = guide.Guide(options.kit)
         jobs = [("guide, all commands", text.commands, ()),
-                ("guide, code for interrupts, messages and links", text.words, (builder, KERNEL)),
+                ("guide, messages and links", text.words, ()),
+                ("guide, rule for a Makefile", text.makefile, (builder,)),
+                *((f"guide, stage 6 with interrupts, {bits} bits", text.stage, (builder, bits, 6, True))
+                  for bits in all_bits),
                 *((f"guide, stage {n}, {bits} bits", text.stage, (builder, bits, n))
                   for bits in all_bits for n in guide.STAGES)]
         with concurrent.futures.ThreadPoolExecutor(options.j) as pool:

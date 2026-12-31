@@ -11,7 +11,7 @@
  * first line that the kit prints lists the defaults in use: if a function of yours is in
  * there, it is not linked, or its name is spelt differently.
  *
- * None of these functions may call a kit_* function, except kit_cpu_clock_us().
+ * None of these functions may call a kit_* function, except those with kit_cpu_.
  */
 #include "udikit.h"
 
@@ -72,8 +72,9 @@ host_time_us(void)
  *	};
  *	kit_add_device(&com2);
  *
- * After it, kit_check(3). You should see: KIT 3 PASS. Nothing else is to be written, but
- * if the port's registers are in memory, host_map() of stage 4 is needed here already.
+ * After it, kit_check(3). QEMU needs a second option -serial. You should see: KIT 3 PASS.
+ * Nothing else is to be written, but if the port's registers are in memory, host_map() of
+ * stage 4 is needed here already.
  */
 
 /* ==== Stage 4: PCI ====================================================================
@@ -81,16 +82,18 @@ host_time_us(void)
  * Add kit_check(4). You should see your PCI devices, and KIT 4 PASS.
  */
 
-/* Make `size' bytes of device registers at a physical address usable, not cached, and
- * return where they are. The address need not be at the start of a page: then what you
- * return is not either. Return NULL if you cannot. This is right if your kernel sees all
- * memory at its physical address.
+/* Make `size' bytes of device registers at a physical address usable, and return where they
+ * are. The address need not be at the start of a page: then what you return is not either.
+ * Return NULL if you cannot. This is right if your kernel sees the first 4 GiB at their
+ * physical addresses. On a PC an ordinary map will do. Elsewhere it must be one for devices,
+ * not cached: see udikit.h.
  * Default: the kit stops and says which device wanted what. */
 #if 0
 void *
 host_map(uint64_t physical, size_t size)
 {
-	(void)size;
+	if (physical + size > 0x100000000)
+		return NULL;
 	return (void *)(uintptr_t)physical;
 }
 #endif
@@ -154,19 +157,22 @@ host_more_memory(size_t size, size_t *got)
 }
 #endif
 
-/* Nothing to do before the time `until'. Run something else, or halt the CPU if an
- * interrupt will wake it in time. You may return early.
+/* Nothing to do before the time `until'. Run something else, or halt the CPU. You may return
+ * early. On x86 this line halts it whenever that is safe. The number is the time between two
+ * of your timer interrupts in microseconds, here for 100 Hz. The timer must already run.
+ * In your idle loop call kit_idle(), as kit_poll() never comes here.
  * Default: return at once, so the kit keeps the CPU busy while it waits. */
 #if 0
 void
 host_idle(uint64_t until)
 {
-	(void)until;
+	kit_cpu_halt(until, 10000);
 }
 #endif
 
 /* Let interrupt `irq' through, now and again after each one. Your handler must mask it,
- * acknowledge it and call kit_irq(irq). Return 1, or 0 if this one is not delivered.
+ * acknowledge it and call kit_irq(irq), all with interrupts off. Return 1, or 0 if this one
+ * is not delivered. So you can begin with one of them.
  * Default: 0, and the kit asks the devices again and again. */
 #if 0
 int

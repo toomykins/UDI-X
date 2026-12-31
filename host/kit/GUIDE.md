@@ -7,8 +7,9 @@ object, `udi.o`, link it, and write three short functions.
 **All of this was tried only in QEMU 8.2.2, on 64-bit and 32-bit x86.** Nobody has run the kit
 on real hardware. Try it with disk images that you can lose.
 
-You need Python 3, GCC or Clang, `ld` and `objcopy`, and QEMU for the example. Run all commands
-in the top directory of UDI-X.
+You need Python 3, GCC or Clang, `ld` and `objcopy`, and QEMU for the example. Run the commands
+of this guide in the top directory of UDI-X. `udi.o` with a driver for a serial port, a disk and a
+network card makes a kernel about 330 KiB larger, with its cleared memory.
 
 ## Try the example first
 
@@ -52,14 +53,32 @@ in your tools and not in your kernel.
 ## Build udi.o for your kernel
 
 ```sh
-python3 host/kit/build.py -o build/udi.o --cflags "-m64 -mcmodel=kernel"
+python3 host/kit/build.py -o build/udi.o --cflags "-m64"
 ```
 
-* `--cflags` is what your compiler needs for your processor: word size, code model, CPU. The kit
-  adds the rest. `--cc x86_64-elf-gcc` names another compiler.
+* `--cflags` is what your compiler needs for your processor, here 64 bits. Write
+  `--cflags "-m32 -march=i686"` for a 32-bit kernel, and `--cflags "-m64 -mcmodel=kernel"` for one
+  that is linked to an address at the top, such as `0xffffffff80000000`.
+* You need not add flags for the inside of a kernel. The kit always builds without a red zone and
+  without SSE or floating point, so interrupts can do it no harm.
+* `--cc x86_64-elf-gcc` names another compiler.
 * The drivers come last. Stages 1 and 2 need none.
 * Link `udi.o` like an object of your own. It shows only names with `kit_` and `host_`.
-* `--list` prints the commands instead, for your own build system.
+
+The command works from any directory, and a second run makes only what has changed. So a Makefile
+can call it each time. `UDIX` is where you have UDI-X:
+
+```make
+UDIX = ../udi-x
+DRIVERS = udi_uart16550
+
+build/udi.o: FORCE
+	python3 $(UDIX)/host/kit/build.py -o $@ --cc $(CC) --cflags "-m64" $(DRIVERS)
+FORCE:
+```
+
+Add `build/udi.o` to what your kernel is linked from, and `-I$(UDIX)/host/kit` to your own flags.
+For another build system, `--list` prints all commands instead of running them.
 
 You write the functions `host_*`, and you call the functions `kit_*`. [`udikit.h`](udikit.h) has
 the exact rules for each of them. [`template/host.c`](template/host.c) has all `host_*` functions,
@@ -99,7 +118,8 @@ udi-x kit: heap 1024 KiB, defaults: host_stop host_more_memory host_time_us ...
 KIT 1 PASS: a UDI driver wrote and read back 65536 bytes
 ```
 
-The kit runs on the stack of the caller. Give it 16 KiB.
+The kit runs on the stack of the caller. In the tests it used up to 5 KiB there. Your own functions
+and your interrupt handlers may need the same stack, so 16 KiB is a good size.
 
 ## Stage 2: time
 
@@ -124,7 +144,9 @@ KIT 2 PASS: the clock moves in steps of ... us, 50 ms took ... ms
 ## Stage 3: a serial port
 
 Add the driver `udi_uart16550` to the build command. The first serial port of a PC is often the
-output of the kernel, so this takes the second one, COM2. No bus reports it, so you name it:
+output of the kernel, so this takes the second one, COM2. **QEMU has it only if you give a second
+option `-serial`**, such as `-serial null`, or `-serial pty` to type something. No bus reports the
+port, so you name it:
 
 ```c
 /* before kit_start() */
@@ -141,8 +163,8 @@ kit_add_device(&com2);
 kit_check(3);
 ```
 
-The check sends a line, and then returns for five seconds what it receives. QEMU needs a second
-`-serial` option. With `-serial pty`, for example, you can type something.
+The check sends a line, and then returns for five seconds what it receives. When it has passed, you
+can take it out of your kernel again, to save the time.
 
 ```text
 KIT 3 PASS: port 0 (udi_uart) sent 26 bytes, returned ...
@@ -151,15 +173,22 @@ KIT 3 PASS: port 0 (udi_uart) sent 26 bytes, returned ...
 ## Stage 4: PCI
 
 ```c
-/* Make device registers usable, not cached. This is right only if your kernel sees all memory
- * at its physical address. Otherwise map the pages here. */
+/* Make device registers usable. This is right for a kernel that sees the first 4 GiB at their
+ * physical addresses. Otherwise map the pages here. */
 void *
 host_map(uint64_t physical, size_t size)
 {
-	(void)size;
+	if (physical + size > 0x100000000)
+		return NULL;		/* not mapped. The kit stops, and names the device */
 	return (void *)(uintptr_t)physical;
 }
 ```
+
+Put the end of your own map in place of 4 GiB. The CPU must not cache these registers. On a PC the
+firmware has already set that for the addresses that it gave to devices (in the MTRRs), and by
+Intel's manual this also counts where your page tables say "cached". So an ordinary map will do. If
+you map the pages yourself, set the bits PCD and PWT too. On other processors you must map them as
+device memory. QEMU has no cache here, so no test can show a mistake.
 
 ```c
 /* in the kernel */
@@ -245,18 +274,20 @@ KIT 6 PASS: card 0 (udi_em) 52:54:00:12:34:56, 10.0.2.2 is at 52:55:0a:00:02:02
 
 You send and receive whole Ethernet frames. Neither call waits. The kit has no TCP/IP.
 
+Drivers run only inside calls of the kit. If you make none for too long, the card runs out of
+buffers and drops frames. So this belongs into your idle loop, to be done again and again:
+
 ```c
 /* in the kernel */
 static unsigned char frame[1518];
 long size;
 
-kit_poll();
+kit_idle();
 while ((size = kit_net_receive(0, frame, sizeof frame)) > 0)
 	packet_came(frame, size);
 ```
 
-Call `kit_poll()` often, for example in your idle loop: drivers run only inside calls of the
-kit. If you wait too long, the card runs out of buffers and drops frames.
+If your kernel is busy with something else, call `kit_poll()` now and then. It never waits.
 
 ## Replace the shortcuts
 
@@ -265,13 +296,13 @@ does one thing at a time. You can replace each part alone, and the calls above s
 
 | Shortcut | What you write | What changes |
 |---|---|---|
-| Devices are asked in every round | `host_irq_on()`, `host_irq_off()`, and `kit_irq()` in your handler | Only a device that has interrupted is asked. It works for one interrupt at a time: return 0 for all others |
-| Waiting keeps the CPU busy | `host_idle()` | Halt, or run something else. Something must wake the CPU in time |
+| Devices are asked in every round | `host_irq_on()`, `host_irq_off()`, and `kit_irq()` in your handler | Only a device that has interrupted is asked |
+| Waiting keeps the CPU busy | `host_idle()` | The CPU halts, or runs something else |
 | The heap has a fixed size | `host_more_memory()` | The kit asks for more |
 | PCI through the ports of a PC | `host_pci_read()` and `host_pci_write()`, or a call of `kit_pci_ecam()` | Your functions are used |
 | One thread | One lock of yours around every call but `kit_irq()` | Threads can share the kit. Not tried |
 
-A handler must do three things, in this order:
+### Interrupts
 
 ```c
 /* for interrupts */
@@ -279,7 +310,7 @@ int
 host_irq_on(unsigned irq, int level)
 {
 	(void)level;
-	unmask(irq);
+	unmask(irq);			/* and see that my_interrupt_handler() gets it */
 	return 1;			/* 0: the kit goes on asking this device */
 }
 
@@ -294,16 +325,42 @@ my_interrupt_handler(unsigned irq)
 {
 	mask(irq);			/* the kit calls host_irq_on() when it may come again */
 	acknowledge(irq);
-	kit_irq(irq);			/* takes a note. The driver runs in the next kit_poll() */
+	kit_irq(irq);			/* takes a note. The driver runs in the next call of the kit */
 }
 ```
 
-[`test/irq.c`](test/irq.c) is a complete version for the two 8259 of a PC, with a safe halt.
+* All devices can have their interrupts at the same time, and several can share one. You can also
+  begin with a single one: return 0 for those that your kernel does not handle yet. The kit prints
+  which devices stay polled.
+* The handler must do all three things before interrupts are on again. The order does not matter. So
+  it is fine if your kernel acknowledges after the handler has returned.
+* [`test/irq.c`](test/irq.c) is a complete version for the two 8259 of a PC.
+
+### Halt the CPU
+
+```c
+/* for interrupts */
+void
+host_idle(uint64_t until)
+{
+	kit_cpu_halt(until, 10000);	/* your timer interrupt comes every 10000 us (100 Hz) */
+}
+```
+
+`kit_cpu_halt()` is for x86. Any interrupt ends the halt. It returns at once if something has just
+come in, or if your next timer interrupt would be too late for `until`. **While one device is polled,
+that is at most a millisecond away.** So with 100 Hz the CPU halts only if every device in use has its
+interrupt, and with 1000 Hz it always can. Your timer must already run.
+
+The kit calls `host_idle()` in `kit_idle()`, in `kit_run()`, and while it waits for a disk. It never
+does so in `kit_poll()`: a loop of only that keeps the CPU busy.
+
+### What it costs, and what is missing
 
 Not there yet: DMA without copies, several requests at once on a disk, and more than one serial
 port.
 
-What it costs, in instructions of the 64-bit kernel, as QEMU counts them. The least of 200 calls,
+These are the costs in instructions of the 64-bit kernel, as QEMU counts them. The least of 200 calls,
 with a virtio disk, an e1000 and no other device. This is no time on real hardware.
 
 | Call | Asking | With interrupts |
@@ -326,6 +383,7 @@ words of each message. More text follows, with the numbers.
 | Message | The usual cause |
 |---|---|
 | The linker: undefined reference to `host_write` | It is the one function that you must write |
+| The linker: relocation truncated to fit | Your kernel is at the top of the addresses. Add `-mcmodel=kernel` to `--cflags` |
 | `defaults:` names a function that you wrote | Its name is spelt differently, or its file is not linked |
 | `the kit's variables are not 0 at the start` | Your boot code does not clear `.bss` |
 | `the kit's variables do not have their values` | Your linker script or loader leaves out `.data` |
@@ -338,7 +396,8 @@ words of each message. More text follows, with the numbers.
 | `Its unit is wrong` | `host_time_us()` counts milliseconds or ticks, not microseconds |
 | `host_time_us() went back from` | The value has 32 bits and began again at 0. Use `uint64_t` |
 | `was called while` another call `was still running` | Two threads, or a call from an interrupt handler or a `host_*` function |
-| `KIT 3 FAIL: no driver found a serial port` | `kit_add_device()` was not called, or there is no port at that address |
+| `KIT 3 FAIL: no driver found a serial port` | The second sentence says which: `kit_add_device()` was not called, its numbers are wrong, or no port is there. In QEMU, a second `-serial` is missing |
+| `Some of the device may not work` | The driver wants a second interrupt. Add it to `irq[]` for `kit_add_device()` |
 | `The last three digits must be the same` | `host_map()` returned the start of the page. Add the offset in the page |
 | `If no device is there, it must return` all ones | `host_pci_read()` returns 0 for a device that is not there |
 | `no device for it was found` | QEMU lacks the device, or it has another number: compare with the list of stage 4 |
@@ -349,7 +408,11 @@ words of each message. More text follows, with the numbers.
 | `KIT 6 FAIL: card 0 has no link` | The cable, or in QEMU `set_link` |
 | `KIT 6 FAIL: nobody answered for 10.0.2.2` | You do not use `-netdev user`, or the bus address is wrong |
 | `has interrupted, but kit_irq(` | `host_irq_on()` returned 1, but your handler did not run or did not call `kit_irq()` |
-| `was not called so far, for` a device | The same, but the driver looked by itself. All works, only slowly |
+| `was not called so far, but` a device `was in use` | The same, but the driver looked by itself. All works, only slowly |
+| `times, and the drivers had no turn` | Your handler does not mask the interrupt |
+| `is polled:` | Your `host_irq_on()` returned 0 for this device, or nobody knows its interrupt. All works, but the CPU cannot halt for long |
+| `does not halt while a device is polled` | Look for the line above. Or let your timer interrupt come 1000 times a second |
+| `Is that number in microseconds?` | The second argument of `kit_cpu_halt()` is too small |
 
 If a function returns an error: `KIT_NONE` means that there is no such device, `KIT_BAD` that an
 argument cannot be right, `KIT_BUSY` that you should call `kit_poll()` and try again, `KIT_FAILED`
@@ -357,22 +420,41 @@ that the device reported an error, and `KIT_READ_ONLY` that writes are not allow
 
 ## Add another driver
 
-1. Find it in the [driver list](../../DRIVERS.md), and open `udiprops.txt` in its directory. The
-   lines `device` have the PCI numbers it knows. Compare them with the list of stage 4.
-2. The line `requires` tells you what you can do with it:
+1. Find it in the [driver list](../../DRIVERS.md), and ask what it wants:
 
-   | It requires | You use | Tried with the kit |
+   ```sh
+   python3 host/kit/build.py --about udi_i8042
+   ```
+
+   This prints the devices that it knows. Compare the PCI numbers with the list of stage 4. For a
+   device that is not on PCI, here the keyboard of a PC, it prints the numbers, ports and interrupts
+   for step 4.
+2. It also prints how your kernel can use the driver:
+
+   | Interface of the driver | You use | Tried with the kit |
    |---|---|---|
    | `udi_scsi` | `kit_disk_*` | `udi_vioblk`, `udi_ahci`, `udi_nvme` |
    | `udi_nic` | `kit_net_*` | `udi_em`, `udi_rtl8139`, `udi_vionet` |
    | `udi_x_serial` | `kit_serial_*` | `udi_uart16550` |
-   | Another one | An adapter: see below | `udi_rtc` |
+   | Another one | An adapter: see below | `udi_rtc`, `udi_i8042` (keyboard) |
 
 3. Add its name to the build command. If the driver has several property files, name one after a
    colon, as in `udi_uart16550:pci.txt`. A driver of your own is named by its directory, with a
    slash: `./my_driver`.
-4. A device that is not on PCI needs `kit_add_device()`, with the numbers of a `device` line. If the
-   kit stops because the driver wants another register set, put the address into that `reg[]`.
+4. A device that is not on PCI needs `kit_add_device()`. `reg[]` and `irq[]` are in the order that the
+   driver gives them. For the keyboard, port 0x60 to 0x64 is "register set 0", IRQ 1 is "interrupt 0",
+   and IRQ 12 (the mouse) is "interrupt 1":
+
+   ```c
+   static const struct kit_device ps2 = {
+   	.vendor = 0x5043, .device = 0x0303,
+   	.reg = { { .base = 0x60, .size = 5, .ports = 1 } },
+   	.irq = { 1, 12 },
+   };
+   ```
+
+   If a number is missing or wrong, the kit names the register set or the interrupt that the driver
+   wanted.
 
 Other drivers may work, but nobody tried. Some need real interrupts, as their device does not say
 whether it has interrupted. In a trial without interrupts, `udi_ipmi` over KCS and `udi_qtestdev`
@@ -383,29 +465,43 @@ these a `host_irq_on()`.
 
 The kit has functions for disks, network cards and serial ports. For any other class, such as
 clocks, sound or input, you write an adapter: a small UDI module that talks to the driver, and the
-functions that your kernel calls. [`example/rtc/`](example/rtc) is one for the clock of a PC. It
-has 200 lines, and most of them are the same in every adapter.
+functions that your kernel calls. There are two examples, with 200 lines each. Most of them are the
+same in every adapter.
+
+| Example | Driver | Your kernel calls | Copy it if |
+|---|---|---|---|
+| [`example/rtc/`](example/rtc) | `udi_rtc`, the clock of a PC | `kit_rtc_read()` | your kernel asks and the driver answers |
+| [`example/keys/`](example/keys) | `udi_i8042`, its keyboard | `kit_key_read()` | the driver sends by itself |
+
+This is how you build them, both at once here:
 
 ```sh
-python3 host/kit/build.py -o build/udi-rtc.o --cflags "-m64" --adapter host/kit/example/rtc udi_rtc
+python3 host/kit/build.py -o build/udi-more.o --cflags "-m64" --adapter host/kit/example/rtc \
+  --adapter host/kit/example/keys udi_rtc udi_i8042
 ```
 
-Your kernel can then call `kit_rtc_read()`. To write your own, copy the directory and change:
+To write your own, copy a directory and change:
 
 1. **`udiprops.txt`**: the name after `requires` and `meta`, and the `device` lines. These must match
-   what the driver says about its child: look for `identifier` in the driver, or in a client in
-   [`host/minikernel/mapper/`](../minikernel/mapper). Those clients are good models too.
+   what the driver says about its child. The easiest is to copy them from a client that has the same
+   `requires`, in [`host/minikernel/mapper/`](../minikernel/mapper). Otherwise look for `identifier` in
+   the driver. Those clients are good models too.
 2. **The header**: every `kit_*` function in it can be called by your kernel. All other names stay
    hidden.
-3. **The start**: `channel_event()` sends the bind request, and `bind_ack()` takes the answer and
-   allocates what you need for requests.
-4. **The requests**: your `kit_*` function starts with `kit_enter()`, queues a function that sends the
-   request, waits with `kit_wait_begin()` and `kit_wait_turn()` until the answer is there, and
-   ends with `kit_leave()`.
+3. **The start**: `channel_event()` sends the bind request, and `bind_ack()` takes the answer.
+4. **If your kernel asks**: allocate a control block for requests after `bind_ack()`. Your `kit_*`
+   function starts with `kit_enter()`, queues a function that sends the request, waits with
+   `kit_wait_begin()` and `kit_wait_turn()` until the answer is there, and ends with `kit_leave()`.
+5. **If the driver sends**: its function, `event_ind()` for a keyboard, puts the data into a queue
+   of yours. It must then give the control block back, with the call that ends in `_res`. The driver
+   has only a few, and without them it falls silent. Your `kit_*` function only takes from the queue.
+6. **The tables at the end**: `client` has your functions in the order of the interface's header.
+   `cbs[]` has the control blocks that your module makes itself, not those of the driver. `flags[]`
+   needs a 0 for each function, and the examples work out how many.
 
 The interface headers are in `udiref-2001-09-30/meta/`, and
 [META_CATALOGUE.md](../../META_CATALOGUE.md) describes those whose name begins with `udi_x_`.
-**These are drafts and can still change**, `udi_x_rtc` included.
+**These are drafts and can still change**, `udi_x_rtc` and `udi_x_input` included.
 
 ## Licence
 
