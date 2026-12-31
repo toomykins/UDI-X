@@ -23,8 +23,8 @@ verify() {
     return
   fi
   result 18
-  count "^udi_rtl8139: bind failed: (reset did not finish|no chip or no station address)\$" 8 "refusals in four loads"
-  count "^udi_rtl8139: bind failed: no interrupt\$" 8 "refusals without an interrupt"
+  count "^udi_rtl8139: bind failed: (reset did not finish|no chip or no station address)\$" 12 "refusals of an absent card"
+  count "^udi_rtl8139: bind failed: no interrupt\$" 12 "refusals without an interrupt"
   want "^PASS: user: .* [1-9][0-9]* interrupts\$" "interrupt"
   count "^udi_rtl8139: transmitter stalled\$" 1 "transmitter stalls"
   count "^udi_rtl8139: receiver stalled\$" 2 "receiver stalls"

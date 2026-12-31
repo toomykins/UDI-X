@@ -28,7 +28,6 @@
 #define CARD32(o)	(*(volatile mk_u32 *)(regs + (o)))
 #define RE_TE	0x0C		/* in the command register, 0x37 */
 #define RING	16384U
-#define LOST_REGIONS	4300UL	/* two */
 #define LOST_PATHS	320UL	/* two */
 
 static const mk_u8 user_mac[6] = { 0x52, 0x54, 0, 0x81, 0x39, 0x0A };
@@ -684,42 +683,58 @@ reload(void)
 	return mk_pass("both: driver, then client, unloaded and loaded, nothing leaked");
 }
 
-/* Load the driver four times while something is wrong with the card "wire".
- * The bind must fail within a short time. */
+/* Load the driver four times while something is wrong with "wire", or with both
+ * cards. A driver that refuses every card is unloaded again, and the load
+ * returns the status. If "user" is left, it has to work alone. */
 static int
 refused(const char *what, int want)
 {
-	unsigned long heap;
+	unsigned long heap = 0, now;
+	int left = want == UDI_OK;
 	mk_u64 took;
 	int st, k;
 
 	for (k = 0; k < 4; k++) {
-		heap = mk_udi_heap_used();
 		took = mk_ticks;
 		st = net_load("udi_rtl8139");
 		took = mk_ticks - took;
-		if (st != want || mk_bound("udi_rtl8139") || took > 2000)
-			return mk_fail("%s: status %x after %lu ms", what, st, took);
+		if (st != want || mk_bound("udi_rtl8139") != left || took > 2000)
+			return mk_fail("%s: status %x, %d bound after %lu ms", what, st,
+				       mk_bound("udi_rtl8139"), took);
 		mk_udi_run(20);
-		/* A load tries the bind twice, and the environment leaves the
-		 * region of a failed bind allocated: see README.md. Anything
-		 * that the driver leaves would come on top. The first time
-		 * the management agent's pool may grow. */
-		if (k > 0 && mk_udi_heap_used() > heap + LOST_REGIONS)
-			return mk_fail("%s: heap %lu -> %lu", what, heap,
-				       mk_udi_heap_used());
+		if (left) {
+			user = nic_with(user_mac);
+			if (user < 0 || nic_with(wire_mac) >= 0)
+				return mk_fail("%s: the wrong card is left", what);
+			if (!ping(500, 0x78))
+				return 0;
+			mk_udi_run(20);		/* the receive block goes back */
+			net_unload("udi_rtl8139");
+			if (mk_bound("udi_rtl8139") || mk_bound("netmap"))
+				return mk_fail("%s: not unloaded", what);
+			mk_udi_run(20);
+		}
+		now = mk_udi_heap_used();
+		/* The first load may leave a larger pool or a block of another
+		 * size behind. After that each load has to give back all. */
+		if (k == 1)
+			heap = now;
+		else if (k > 1 && now != heap)
+			return mk_fail("%s: heap %lu -> %lu", what, heap, now);
 	}
 	return 1;
 }
 
-/* First the card's registers are moved away: it reads as all ones, or as zeros
- * in QEMU's PC. Then it has no interrupt line. */
+/* First the registers are moved away: a card reads as all ones, or as zeros in
+ * QEMU's PC. Then there is no interrupt line. */
 static int
 broken_card(void)
 {
 	mk_u32 bar = mk_pci_read(wire_pci->bdf, 0x14, 4);
+	mk_u32 user_bar = mk_pci_read(user_pci->bdf, 0x14, 4);
 	mk_pci_dev_t *dev = (mk_pci_dev_t *)wire_pci;
-	int st, irq = dev->irq, ok;
+	mk_pci_dev_t *user_dev = (mk_pci_dev_t *)user_pci;
+	int st, irq = dev->irq, user_irq = user_dev->irq, ok;
 
 	mk_udi_run(20);
 	net_unload("udi_rtl8139");
@@ -728,12 +743,18 @@ broken_card(void)
 	mk_pci_write(wire_pci->bdf, 0x14, 4, bar + 0x100000);
 	if (CARD32(0) != 0xFFFFFFFFU && (CARD32(0) || CARD32(0x40)))
 		return mk_fail("broken card: something answers, %x", CARD32(0));
-	ok = refused("absent card", UDI_STAT_CANNOT_BIND);
+	ok = refused("absent card", UDI_OK);
+	mk_pci_write(user_pci->bdf, 0x14, 4, user_bar + 0x200000);
+	ok = ok && refused("absent cards", UDI_STAT_CANNOT_BIND);
+	mk_pci_write(user_pci->bdf, 0x14, 4, user_bar);
 	mk_pci_write(wire_pci->bdf, 0x14, 4, bar);
 	if (!ok)
 		return 0;
 	dev->irq = -1;
-	ok = refused("no interrupt line", UDI_STAT_RESOURCE_UNAVAIL);
+	ok = refused("no interrupt line", UDI_OK);
+	user_dev->irq = -1;
+	ok = ok && refused("no interrupt lines", UDI_STAT_RESOURCE_UNAVAIL);
+	user_dev->irq = user_irq;
 	dev->irq = irq;
 	if (!ok)
 		return 0;

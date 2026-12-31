@@ -33,8 +33,10 @@ checks:
 * The driver is unloaded and loaded four times, then its client alone three
   times. The heap must return to the same size.
 * The driver is loaded four times while one card's registers are moved away,
-  and four times while the card has no interrupt line. That card is refused.
-  Then both work again.
+  and four times while that card has no interrupt line. The card is refused,
+  and the other one answers a ping. Then the same with both cards: the load
+  fails with the right status. From the second load on, the heap must
+  return to the same size. Then both work again.
 * Unbind under load in both directions. `drive.py` checks that the card is
   off while frames keep coming.
 * The other card still answers a ping, then unbinds.
@@ -62,12 +64,6 @@ interface down and up, and driver loading.
 
 ## Known leaks
 
-They are the environment's, and the test allows for no more than these.
-
-Each failed bind leaves 2.1 KB allocated. It is the driver's region: the
-environment marks it for destruction while it runs, and
-`_udi_queue_callback_l()` in `udi_imc.c` does not look at that mark
-afterwards, as the other places do that run a region.
-
-Each new client of a card that stays bound gets a buffer path, which is freed
-only with the card's node.
+This one is the environment's, and the test allows for no more than it. Each
+new client of a card that stays bound gets a buffer path, which is freed only
+with the card's node.
