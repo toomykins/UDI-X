@@ -1599,8 +1599,14 @@ io_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 
 	(void)buf;
 	rd->io = IO_NONE;
-	if (st != UDI_OK)
+	if (st != UDI_OK) {
+		/* The list broke off, so the trans memory still has what an
+		 * earlier one left. Let it look like a device that is gone. */
 		result = 0xFFFF;
+		rd->mem[M_DB] = 0xFFFFFFFFUL;
+		rd->mem[M_INT] = INT_UNREAD;
+		rd->mem[M_END] = M_REPLY * 4;
+	}
 	if (was == IO_RUN)
 		ran(rd);
 	else if (was == IO_TM)
