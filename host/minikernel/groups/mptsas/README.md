@@ -44,5 +44,5 @@ The host also checks that the other eight images are unchanged.
 one failure and name the block.
 
 `dead` switches off the first adapter's memory space while reads are out. All
-commands fail after the driver has tried a reset for 30 s, the driver unbinds
+commands fail after the driver has tried a reset for 20 s, the driver unbinds
 and the second adapter works on.

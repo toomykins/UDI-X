@@ -83,7 +83,7 @@
 #define TM_MS		5000U	/* for the answer to a task management request */
 #define TM_TRIES	5
 #define SOFT_MS		5000U	/* message unit reset */
-#define HARD_MS		30000U	/* diagnostic reset: the firmware boots */
+#define HARD_MS		20000U	/* diagnostic reset: the firmware boots */
 #define REPLY_MS	15000U
 #define ENABLE_MS	60000U	/* port enable includes SAS discovery */
 
@@ -1388,7 +1388,7 @@ start_failed(rdata_t *rd, const char *why)
 static void
 wait_more(rdata_t *rd, const char *what)
 {
-	/* By the clock: 3000 timers of 10 ms can take much longer than 30 s. */
+	/* By the clock: 2000 timers of 10 ms can take much longer than 20 s. */
 	udi_time_t t = udi_time_since(rd->wait_from);
 
 	if (t.seconds * 1000 + t.nanoseconds / 1000000 >= rd->wait_ms)

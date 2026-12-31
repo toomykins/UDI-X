@@ -723,7 +723,7 @@ unbind(void)
 }
 
 /* The registers vanish while reads are out, as if the adapter had lost power.
- * The driver tries a reset for 30 s and then gives up. */
+ * The driver tries a reset for 20 s and then gives up. */
 static void
 dead(void)
 {
@@ -735,7 +735,7 @@ dead(void)
 	slow_reads(4, 8, 0);
 	mk_pci_write(hba->bdf, 4, 2, cmd & ~2U);
 	for (s = 0; s < 4; s++) {
-		finish(unit, s, &r, 45000);
+		finish(unit, s, &r, 30000);
 		good += r.status == UDI_OK;
 		failed += r.status == UDI_STAT_HW_PROBLEM;
 	}

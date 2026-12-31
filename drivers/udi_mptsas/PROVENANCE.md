@@ -27,7 +27,7 @@ management functions. The structure follows `udi_edu` and `udi_vioscsi`.
 * An adapter reset ends all commands at the IOC. Those that were not the
   reason get `UDI_SCSI_STAT_ABORTED_HD_BUS_RESET`. Waiting commands go on
   afterwards. A fault of the IOC and an answer that makes no sense lead there
-  too. If the reset does not work within 30 s, all commands fail and the
+  too. If the reset does not work within 20 s, all commands fail and the
   driver has to be unbound.
 * `udi_channel_op_abort()` and the control functions for task sets, units,
   targets and the bus are supported. CLEAR ACA is not.
