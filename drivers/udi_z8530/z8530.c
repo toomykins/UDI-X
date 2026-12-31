@@ -436,7 +436,9 @@ typedef struct port {
 					 * wait for its interrupt or the tick */
 	udi_boolean_t	tx_idle;	/* last seen: all has left */
 	udi_ubit32_t	t0;		/* ticks when a drain began */
-	unsigned	b_prio, b_q, b_n; /* the batch in mem */
+	unsigned	b_prio, b_q, b_n; /* the batch in mem: its priority
+					 * character as in tx_prio, queued
+					 * bytes, and all */
 
 	/* child */
 	int		child;
@@ -710,7 +712,8 @@ build_batch(port_t *p)
 	}
 	if (prio_allowed(p)) {
 		m[M_TX + n++] = (udi_ubit8_t)(p->tx_prio & mask);
-		p->b_prio = 1;
+		p->b_prio = p->tx_prio;
+		p->tx_prio = 0;		/* another may come meanwhile */
 	}
 	if (p->kind == P_SERIAL && tx_allowed(p)) {
 		off = p->tx_off;
@@ -788,10 +791,10 @@ tx_pop(port_t *p)
 static void
 tx_sent(port_t *p, unsigned n)
 {
-	if (p->b_prio && n > 0) {
-		p->tx_prio = 0;
+	if (p->b_prio && n > 0)
 		n--;
-	}
+	else if (p->tx_prio == 0)
+		p->tx_prio = p->b_prio;	/* the transmitter was full */
 	if (n > p->b_q)
 		n = p->b_q;		/* flushed meanwhile */
 	p->b_prio = p->b_q = 0;
@@ -813,7 +816,7 @@ tx_sent(port_t *p, unsigned n)
 static void
 tx_abort_all(port_t *p, udi_status_t st)
 {
-	p->b_q = 0;
+	p->b_q = p->b_prio = 0;
 	while (p->tx_len > 0) {
 		udi_ubit8_t sent = (udi_ubit8_t)p->tx_off;
 		udi_x_serial_data_cb_t *cb = tx_pop(p);
@@ -1312,7 +1315,8 @@ line_from(port_t *p, const udi_x_serial_ctrl_cb_t *cb)
 static udi_boolean_t
 tx_drained(port_t *p)
 {
-	return p->tx_len == 0 && p->tx_prio == 0 && p->tx_idle;
+	return p->tx_len == 0 && p->tx_prio == 0 && p->b_prio == 0 &&
+		p->tx_idle;
 }
 
 /* Start the next queued request, or move the current one along. */
