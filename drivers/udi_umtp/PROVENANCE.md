@@ -7,7 +7,7 @@ run on that.
 ## Sources
 
 The code is original. The binding, the endpoint handling and the unbinding
-follow this project's `udi_uccid`. Facts come from:
+follow this project's other USB class drivers. Facts come from:
 
 * The USB Still Image Capture Device Definition 1.0 with its errata of 2007,
   for the containers, the end of a data phase and the cancel request.
@@ -65,12 +65,18 @@ driver makes these checks on every device.
     more where the remainder is below 12
 * At full speed it cuts names if the ObjectInfo ends in certain ways. The
   driver appends zeros to it, which are empty strings.
+  With them QEMU does not notice a name that is longer than the dataset, and
+  reads the memory behind it, so the driver refuses such an ObjectInfo.
 * If it refuses a `SendObjectInfo`, for instance because the store is read
   only, it halts the endpoint instead of saying so. The client gets
   `UDI_STAT_HW_PROBLEM`.
-* It does not tell the USB controller about new events, and the xHCI model
-  then never asks again. The driver replaces the waiting interrupt transfer
-  five times a second.
+* It does not tell the USB controller about new events. The other controllers
+  ask it again all the time, but the xHCI model never does. At bind the driver
+  finds out which it is: a bulk IN transfer waits for the answer to a command
+  that is sent 20 ms later. If the answer does not come within a second, the
+  driver replaces the waiting interrupt transfer three to five times a second.
+  It must not do that with the others: an event that arrives while a transfer
+  is aborted is lost, as tests with UHCI and OHCI showed.
 * It reads operation parameters that were not sent, so the driver always sends
   five.
 
@@ -88,6 +94,9 @@ QEMU 8.2.2, behind xHCI, EHCI, UHCI and OHCI. See the
   does not ask for the device status after a cancel or a stall, as the class
   definition wants, because QEMU does not have that request. It does not know
   SendObjectPropList, which some devices need instead of SendObjectInfo.
-* Not tested, because QEMU's device never does it: timeouts, malformed
-  containers, a refused cancel request, a session that is already open, errors
-  on the interrupt endpoint and SuperSpeed.
+* Not tested, because QEMU's device never does it: timeouts, malformed containers, a
+  refused cancel request or one without an answer, a session that is already
+  open, errors on the interrupt endpoint, empty packets at the end of data in
+  either direction, and SuperSpeed.
+* Also not tested: a client whose control blocks have no `tr_params`, and the
+  device at full speed behind a hub on xHCI.

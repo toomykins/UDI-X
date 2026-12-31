@@ -20,7 +20,8 @@
  * default pipe, then both bulk endpoints are cleared.
  *
  * QEMU's device has rules of its own for data that it receives. See
- * qemu_tail() and qemu_info(). It is the only one that udiprops.txt lists.
+ * qemu_tail(), qemu_info() and probe(). It is the only one that udiprops.txt
+ * lists.
  */
 
 #define UDI_VERSION		0x101
@@ -52,7 +53,10 @@
 #define OWN_MS		5000	/* the driver's own transactions */
 #define LEAVE_MS	1000	/* those at unbind */
 #define CANCEL_MS	1000
-#define POLL_MS		200	/* see int_listen() */
+#define POLL_MS		100	/* see poll_expired() */
+#define POLLS		3
+#define PROBE_MS	1000	/* see probe() */
+#define PROBE_GAP_MS	20
 #define MAX_ERRORS	5	/* in a row on the interrupt endpoint */
 
 /* containers */
@@ -102,11 +106,11 @@ typedef struct {
 enum { K_NONE, K_BINDING, K_BOUND, K_LEAVING };
 /* the transaction: a message is made, sent, awaited, its data copied, the
  * answer to the client made. CLEAR: bulk OUT is halted, the response follows.
- * CANCEL and FIX: it has failed. */
+ * CANCEL and FIX: it has failed. PROBE: there is none, see probe(). */
 enum { T_IDLE, T_BUILD, T_SEND, T_CLEAR, T_LISTEN, T_STORE, T_REPLY, T_CANCEL,
-       T_FIX };
+       T_FIX, T_PROBE };
 /* the driver's own transactions. NONE: it is the client's */
-enum { S_NONE, S_RESET, S_INFO, S_OPEN, S_SHUT, S_UNDO, S_CLOSE };
+enum { S_NONE, S_RESET, S_PROBE, S_INFO, S_OPEN, S_SHUT, S_UNDO, S_CLOSE };
 
 #define PIPE_ABORT_OUT	0x01	/* carried out in this order */
 #define PIPE_ABORT_IN	0x02
@@ -147,7 +151,10 @@ typedef struct {
 	unsigned	pipe_want, pipe_now;	/* PIPE_* */
 	udi_boolean_t	int_busy;
 	udi_boolean_t	int_fix;	/* being cleared or aborted */
+	udi_boolean_t	asks_once;	/* the controller does, see probe() */
 	udi_boolean_t	polling;	/* poll_gcb's timer runs */
+	int		polls;		/* since int_x was sent */
+	udi_boolean_t	probe_in, probe_out;	/* not over yet */
 	int		int_errors;
 
 	/* the session */
@@ -207,6 +214,8 @@ typedef struct {
 static void run(rdata_t *rd);
 static void own_step(rdata_t *rd, udi_status_t st);
 static void begin(rdata_t *rd);
+static void poll_start(rdata_t *rd, udi_ubit32_t ms);
+static void probe_over(rdata_t *rd);
 
 static udi_ubit32_t
 get16(const udi_ubit8_t *p)
@@ -563,6 +572,12 @@ in_done(rdata_t *rd, udi_usbdi_xfer_cb_t *x)
 	}
 	if (x->result == UDI_USB_NO_DEVICE)
 		dev_dead(rd, "the device has gone");
+	if (rd->t == T_PROBE) {
+		rd->probe_in = FALSE;
+		rd->asks_once = x->result != UDI_USB_OK || n == 0;
+		probe_over(rd);
+		return;
+	}
 	if (!wanted(rd))
 		return;
 	if (x->result == UDI_USB_OK)
@@ -655,6 +670,11 @@ out_done(rdata_t *rd, udi_usbdi_xfer_cb_t *x)
 	x->data_buf = NULL;
 	if (result == UDI_USB_NO_DEVICE)
 		dev_dead(rd, "the device has gone");
+	if (rd->t == T_PROBE) {
+		rd->probe_out = FALSE;
+		probe_over(rd);
+		return;
+	}
 	if (!wanted(rd))
 		return;
 	if (result == UDI_USB_OK && x->actual < rd->now)
@@ -729,6 +749,49 @@ own_cancel(rdata_t *rd, int step)
 	cancel(rd, UDI_OK);
 }
 
+/*
+ * QEMU's device does not tell the controller when it has something for a
+ * transfer that waits. Most controllers ask it again all the time. The xHCI
+ * model does not, and then events would never arrive. poll_expired() can help,
+ * but at the risk of losing events elsewhere. So find out: let a transfer wait
+ * for the answer to a command that is sent later. What the device still has
+ * then is cancelled.
+ */
+static void
+probe(rdata_t *rd)
+{
+	rd->t = T_PROBE;
+	rd->probe_in = rd->probe_out = TRUE;
+	poll_start(rd, PROBE_GAP_MS);
+	rd->asked = rd->packet;
+	xfer_go(rd->in_x, rd->ep_in,
+		UDI_USBDI_XFER_IN | UDI_USBDI_XFER_SHORT_OK, NULL, rd->packet,
+		PROBE_MS);
+}
+
+static void
+probe_built(udi_cb_t *gcb, udi_buf_t *buf)
+{
+	rdata_t *rd = gcb->context;
+
+	xfer_go(rd->out_x, rd->ep_out, 0, buf, CON_HEADER, PROBE_MS);
+}
+
+static void
+probe_command(rdata_t *rd)
+{
+	put_header(rd->head, CON_HEADER, CON_COMMAND, MTP_GET_DEVICE_INFO, 0);
+	udi_buf_write(probe_built, rd->copy_gcb, rd->head, CON_HEADER, NULL, 0,
+		      0, rd->path);
+}
+
+static void
+probe_over(rdata_t *rd)
+{
+	if (!rd->probe_in && !rd->probe_out)
+		own_cancel(rd, S_PROBE);
+}
+
 static void
 bind_end(rdata_t *rd, const char *why)
 {
@@ -759,6 +822,15 @@ own_step(rdata_t *rd, udi_status_t st)
 	}
 	switch (rd->step) {
 	case S_RESET:
+		if (rd->qemu) {
+			probe(rd);
+			return;
+		}
+		/* FALLTHROUGH */
+	case S_PROBE:
+		if (rd->asks_once)
+			udi_debug_printf("umtp: the controller asks for events "
+					 "only once\n");
 		own(rd, S_INFO, MTP_GET_DEVICE_INFO, 0, 0, OWN_MS);
 		return;
 	case S_INFO:
@@ -976,29 +1048,50 @@ next(rdata_t *rd)
 
 /* ---- the endpoints ------------------------------------------------------- */
 
+/*
+ * If the controller asks QEMU's device only once, replace the transfer now and
+ * then. The device keeps its events until it is asked, so none is lost. With
+ * any other controller an event could arrive while the transfer is aborted.
+ *
+ * The one time is up to 64 ms after the transfer was sent. A processor that was
+ * held up can notice the timer before it notices the event. So abort only when
+ * the timer has expired once more after the first time that is surely later.
+ */
 static void
 poll_expired(udi_cb_t *gcb)
 {
 	rdata_t *rd = gcb->context;
 
 	rd->polling = FALSE;
+	if (rd->t == T_PROBE) {
+		probe_command(rd);
+		return;
+	}
 	if (!rd->int_busy || rd->int_fix || rd->dead || rd->stopping)
 		return;
+	if (++rd->polls < POLLS) {
+		poll_start(rd, POLL_MS);
+		return;
+	}
 	rd->int_fix = TRUE;
 	rd->pipe_want |= PIPE_ABORT_INT;
 	run(rd);
 }
 
-/*
- * QEMU's device does not say when it has an event for a transfer that waits.
- * Its xHCI controller asks the device once and then relies on that. So replace
- * the transfer now and then. No event is lost: the device keeps it.
- */
 static void
-int_listen(rdata_t *rd)
+poll_start(rdata_t *rd, udi_ubit32_t ms)
 {
 	udi_time_t t;
 
+	rd->polling = TRUE;
+	t.seconds = 0;
+	t.nanoseconds = ms * 1000000UL;
+	udi_timer_start(poll_expired, rd->poll_gcb, t);
+}
+
+static void
+int_listen(rdata_t *rd)
+{
 	if (!rd->running || rd->dead || rd->stopping || rd->int_busy ||
 	    rd->int_fix)
 		return;
@@ -1006,12 +1099,9 @@ int_listen(rdata_t *rd)
 	xfer_go(rd->int_x, rd->ep_int,
 		UDI_USBDI_XFER_IN | UDI_USBDI_XFER_SHORT_OK, NULL, INT_PACKET,
 		0);
-	if (rd->qemu && !rd->polling) {
-		rd->polling = TRUE;
-		t.seconds = 0;
-		t.nanoseconds = POLL_MS * 1000000UL;
-		udi_timer_start(poll_expired, rd->poll_gcb, t);
-	}
+	rd->polls = 0;
+	if (rd->asks_once && !rd->polling)
+		poll_start(rd, POLL_MS);
 }
 
 static void
@@ -1070,8 +1160,11 @@ int_done(rdata_t *rd, udi_usbdi_xfer_cb_t *x)
 		dev_dead(rd, "the device has gone");
 		return;
 	}
-	if (x->result == UDI_USB_ABORTED && rd->int_fix)
+	if (x->result == UDI_USB_ABORTED && rd->int_fix) {
+		if (n > 0)		/* it was almost done */
+			event_in(rd, p, (unsigned)n);
 		return;
+	}
 	udi_debug_printf("umtp: interrupt transfer failed (usb result %d)\n",
 			 (int)x->result);
 	if (++rd->int_errors > MAX_ERRORS) {

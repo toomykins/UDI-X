@@ -67,7 +67,7 @@ class Test:
     def closed(self):
         """The driver leaves no transaction and no session behind."""
         wire = self._wire()
-        self.guest.require(cancels(wire) == 2, f"{cancels(wire)} cancel requests")
+        self.guest.require(cancels(wire) == 3, f"{cancels(wire)} cancel requests")
         kind, code, number = containers(wire)[-1]
         self.guest.require((kind, code) == (RESPONSE, OK) and
                            containers(wire)[-2] == (COMMAND, CLOSE_SESSION, number),

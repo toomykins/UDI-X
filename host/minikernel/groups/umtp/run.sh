@@ -15,6 +15,7 @@ case $VARIANT in readonly) RO=on ;; *) RO=off ;; esac
 DEV="-device $HC,id=usb,bus=$BUS,addr=4"
 DEV="$DEV -device usb-mtp,id=mtp,bus=usb.0,rootdir=$RUN/files,readonly=$RO,pcap=usb.pcap"
 DRIVE=drive.py
+ONCE='^umtp: the controller asks for events only once$'
 [ "$VARIANT" != badfile ] || GUEST_FAILS=1
 
 # file <name> <seed> <bytes>: the names, seeds and sizes are also in test.c.
@@ -45,6 +46,11 @@ verify() {
   bindings "$BOUND" 1
   bindings udi_umtp 1
   bindings giomap 1
+  # QEMU's xHCI model is the only one that does not ask again.
+  case $BOUND in
+    udi_xhci) want "$ONCE" "report of a controller that asks only once" ;;
+    *) reject "$ONCE" "replacement of interrupt transfers" ;;
+  esac
   reject "^umtp: (bind failed|too many|the device refuses)" "driver complaint"
   case $VARIANT in
     badfile)

@@ -45,7 +45,7 @@ static int full_speed;
 static mk_u8 buf[UMTP_HEADER + ROOM];
 static unsigned long got;		/* bytes in the last answer */
 static unsigned param[5];		/* its response parameters */
-static unsigned cancels = 1;		/* cancel requests so far, one at bind */
+static unsigned cancels = 2;		/* cancel requests so far, two at bind */
 #define data	(buf + UMTP_HEADER)
 
 /* ---- helpers ------------------------------------------------------------- */
