@@ -1215,8 +1215,8 @@ brk_timer(udi_cb_t *gcb)
 	eng_kick(p);
 }
 
-/* SET_LINE's settings into p. FALSE if the chip cannot do them. */
-static udi_boolean_t
+/* SET_LINE's settings into p, or why the chip cannot do them. */
+static udi_status_t
 line_from(port_t *p, const udi_x_serial_ctrl_cb_t *cb)
 {
 	static const udi_ubit8_t parity[] = {	/* by UDI_X_SERIAL_PARITY_* */
@@ -1225,15 +1225,16 @@ line_from(port_t *p, const udi_x_serial_ctrl_cb_t *cb)
 	unsigned i;
 	udi_ubit8_t stop;
 
+	if (cb->data_bits == 9 || (cb->flow & ~(UDI_X_SERIAL_FLOW_RTS_CTS |
+						UDI_X_SERIAL_FLOW_XON_XOFF)))
+		return UDI_STAT_NOT_SUPPORTED;
 	for (i = 0; i < NELEM(baud_table) && baud_table[i].baud != cb->baud; i++)
 		;
 	if (i == NELEM(baud_table) || cb->data_bits < 5 || cb->data_bits > 8 ||
 	    cb->parity >= NELEM(parity) ||
-	    (cb->flow & ~(UDI_X_SERIAL_FLOW_RTS_CTS |
-			  UDI_X_SERIAL_FLOW_XON_XOFF)) ||
 	    cb->xoff_limit > RING || cb->xon_limit > RING ||
 	    (cb->xoff_limit != 0 && cb->xon_limit >= cb->xoff_limit))
-		return FALSE;
+		return UDI_STAT_INVALID_STATE;
 	/* With 5 data bits the chip adds half a bit to the codes 0 to 7, and
 	 * 0 is 1.06 bits. */
 	if (cb->stop_bits == UDI_X_SERIAL_STOP_2)
@@ -1243,7 +1244,7 @@ line_from(port_t *p, const udi_x_serial_ctrl_cb_t *cb)
 	else if (cb->stop_bits == UDI_X_SERIAL_STOP_1_5 && cb->data_bits == 5)
 		stop = MR2_STOP1;
 	else
-		return FALSE;
+		return UDI_STAT_INVALID_STATE;
 
 	p->baud = baud_table[i].baud;
 	p->csr = (udi_ubit8_t)(baud_table[i].code << 4 | baud_table[i].code);
@@ -1266,7 +1267,7 @@ line_from(port_t *p, const udi_x_serial_ctrl_cb_t *cb)
 	p->r_low = cb->xon_limit != 0 ? cb->xon_limit : RING_LOW;
 	if (p->r_low >= p->r_high)
 		p->r_low = p->r_high / 2;
-	return TRUE;
+	return UDI_OK;
 }
 
 /* everything queued has left the wire */
@@ -1283,6 +1284,7 @@ ctrl_next(port_t *p)
 	udi_x_serial_ctrl_cb_t *cb;
 	udi_ubit32_t limit;
 	udi_time_t t;
+	udi_status_t st;
 
 	for (;;) {
 		if (p->card->suspended)
@@ -1308,8 +1310,9 @@ ctrl_next(port_t *p)
 		case K_NONE:
 			switch (cb->op) {
 			case UDI_X_SERIAL_CTRL_SET_LINE:
-				if (!line_from(p, cb)) {
-					ctrl_ack(p, UDI_STAT_INVALID_STATE);
+				st = line_from(p, cb);
+				if (st != UDI_OK) {
+					ctrl_ack(p, st);
 					continue;
 				}
 				p->k = K_LINE_DRAIN;
