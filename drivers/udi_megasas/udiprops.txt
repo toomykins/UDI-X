@@ -6,7 +6,7 @@
 # child per logical disk, per disk the firmware exposes directly, and per
 # other physical device.  Read-only unless the controller is QEMU's, the
 # instance attribute %megasas_writes is nonzero or the driver is built with
-# -DMEGASAS_ALLOW_WRITES.
+# -DMEGASAS_ALLOW_WRITES.  With -DMEGASAS_READ_ONLY it never writes.
 properties_version 0x101
 message 1 UDI-X
 message 2 https://github.com/toomykins/udi-x

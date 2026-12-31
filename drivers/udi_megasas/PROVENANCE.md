@@ -20,7 +20,7 @@ Specification.
   commands, and all those to physical devices, are passed through as CDBs.
 * Writes are refused, with sense data, unless the controller is QEMU's, the
   instance attribute `%megasas_writes` is nonzero or the driver is built with
-  `-DMEGASAS_ALLOW_WRITES`.
+  `-DMEGASAS_ALLOW_WRITES`. A build with `-DMEGASAS_READ_ONLY` never writes.
 * Late commands are aborted. If that fails, or the firmware restarts or
   faults, the controller is initialized again and commands to disks are sent
   again, at most twice each. A SAS1078 has no reset for the host, so a
@@ -28,7 +28,9 @@ Specification.
 * ABORT TASK SET and CLEAR TASK SET work. Resets and queue depth requests get
   `UDI_STAT_NOT_SUPPORTED`.
 * Unbind ends requests with `UDI_STAT_TERMINATED`, flushes the caches and shuts
-  the controller down.
+  the controller down. If the firmware does not do that, the driver asks it to
+  become READY, waits up to 10 s and frees its memory in any case. Only the
+  PCI bus driver could then stop a controller that still uses it.
 
 ## Limitations
 
@@ -46,7 +48,7 @@ Specification.
 
 Tested with QEMU 8.2.2, `megasas` and `megasas-gen2` with `scsi-hd` and
 `scsi-cd`, on x86-64, RV64 and AArch64, also with `use_jbod=on` and
-`max_cmds=4`. The [test group](../../host/minikernel/groups/megasas/README.md)
+`max_cmds=4,max_sge=16`. The [test group](../../host/minikernel/groups/megasas/README.md)
 lists the checks. The driver recognizes QEMU by the firmware's package version
 and then does three things differently:
 
@@ -64,7 +66,7 @@ exposed in RAID mode and completes other commands while it aborts one.
 * Any real controller.
 * The path from a busy firmware to READY (handshake, boot messages, a
   controller left OPERATIONAL), as QEMU is READY at once.
-* An abort that has no effect, INIT failures, the retry limits and the removal
-  of the controller.
-* The refusal of writes on other controllers has no automatic test. It was
-  checked once with a driver that ignored QEMU's identity for this.
+* An abort that has no effect, INIT failures, the retry limits, limits that
+  change at a reset, and the removal of a controller in use.
+* `%megasas_writes`. The test of refused writes uses the read-only build, which
+  shares all but the decision with the default for other controllers.

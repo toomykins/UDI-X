@@ -1611,7 +1611,9 @@ info_got(ms_rdata_t *rd, udi_ubit8_t status)
 	for (i = 0; i <= CI_PACKAGE_LEN - (int)(sizeof tag - 1); i++)
 		if (udi_memcmp(d + CI_PACKAGE + i, tag, sizeof tag - 1) == 0)
 			rd->is_qemu = TRUE;
-#ifdef MEGASAS_ALLOW_WRITES
+#if defined(MEGASAS_READ_ONLY)
+	rd->writable = FALSE;
+#elif defined(MEGASAS_ALLOW_WRITES)
 	rd->writable = TRUE;
 #else
 	rd->writable = rd->is_qemu || rd->attr_writes;
