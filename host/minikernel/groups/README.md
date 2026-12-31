@@ -70,6 +70,7 @@ One field per line: a key, blanks, the value. `#` starts a comment.
 |---|---|
 | `archs` | Required. Where the group runs: some of `x86_64 rv64 arm64` |
 | `variants` | More boots with the same image, run after the plain one |
+| `variants-x86_64`, `variants-rv64`, `variants-arm64` | Further ones for one architecture alone |
 | `targets` | More `make` targets to join, such as `check-usb`. `check-NAME` and `check` are automatic. The suffixes `-rv64` and `-arm64` are added |
 | `package` | A driver this group really exercises. Repeat it, with the keys below, for each. The two in `ELSEWHERE` in `tools/driver_matrix.py`, `shrkudi` and `ne2000`, take none of these keys. A group that tests the kernel or a helper has none |
 | `category` | Required for a driver that `tools/driver_matrix.py` does not list yet: one of its section titles, exactly |
@@ -182,6 +183,8 @@ services, `osdep/mk_udi.h` those of the UDI host.
 | `mk_pci_by_id(vendor, device, n)` | The nth such function: `bdf`, `irq`, `bar[]` |
 | `mk_pci_read`, `mk_pci_write` | Configuration space, for instance to switch off INTx (bit 10 of the command register) as a fault |
 | `mk_plat_by_compatible(string, n)` | The nth device from the device tree: `name`, `reg[]`, `irq[]` |
+| `mk_plat_fb(fb, tree)`, `mk_boot_fb()` | A framebuffer as a device, and the one that the boot loader has described, see below |
+| `mk_pages_reserve(pa, len)` | Keeps RAM out of the allocator that somebody else uses. 0 if a part is in use |
 | `mk_irq_count(line)` | Interrupts taken on `irq` |
 | `mk_mmio_map(pa, len)` | Device memory, for a check behind the driver's back |
 | `mk_pattern(seed, i)` | Byte `i` of a test stream. The host can make the same one |
@@ -313,6 +316,27 @@ in slot 31, which the PCI scan leaves out, and the board's UART is the first
 [`plat-ns16550`](plat-ns16550/README.md). `drive.py` works in the same way.
 Semihosting was no alternative, as reading from it stops the guest.
 
+## A framebuffer that is there already
+
+[`fwfb`](fwfb/README.md) is the example. `mk_plat_fb(&fb, 0)` in `.setup` puts a node with
+`compatible` `simple-framebuffer` on the platform bus, on every architecture, and
+`mk_plat_fb(0, tree)` takes the first such node of a device tree. A later call replaces the
+description, and `mk_plat_fb(0, 0)` removes it. The bus sees a change when it is loaded again:
+unload `plat_map`, call `mk_plat_fb`, then `mk_load("plat_map")`.
+
+`mk_boot_fb()` is what the boot loader has said, or 0. QEMU's `-kernel` says nothing.
+
+## Boots from firmware
+
+`BOOT` in `run.sh` holds QEMU arguments that replace `-kernel`. `uefi_image.py` makes disks from which
+OVMF, SeaBIOS or AAVMF start the kernel, for x86-64 by GRUB and for AArch64 by
+`kernel/arm64/efi.c`. See `prepare()` in [`fwfb`](fwfb/run.sh).
+
+An image for a machine without QEMU has no `fw_cfg`. With the words `group=NAME` and
+`variant=NAME` on the kernel's command line the kernel asks for none. It then looks for no PCI
+devices, waits only a second for a serial port, and halts at the end. `mk_write_too` can point to a
+function that gets the log as well, for a screen. x86-64 only.
+
 ## run.sh
 
 `run-group.sh` sources it. Set the devices, define `verify`, done.
@@ -330,6 +354,8 @@ Semihosting was no alternative, as reading from it stops the guest.
 | `DRIVE` | `drive.py`, to run that next to the guest |
 | `GUEST_FAILS` | Failures the guest must report, for a negative variant. Default 0 |
 | `LOG` | `pci` frees the UART of the RV64 and AArch64 boards, see above |
+| `BOOT` | QEMU arguments instead of `-kernel`, for a boot from firmware |
+| `SUCCESS` | QEMU's exit status after a good run. Only for a `drive.py` that ends QEMU with `quit`: 0 |
 | `MK_TIMEOUT` | Seconds for the whole boot. Default and limit 120 |
 | `prepare()` | Optional. Called before QEMU, for images |
 | `verify()` | Required. Called after QEMU. It must call `result` |
