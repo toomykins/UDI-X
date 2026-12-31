@@ -20,7 +20,8 @@
 #define TWI_DATA	0x08
 #define TWI_CNTR	0x0c
 #define TWI_STAT	0x10
-#define TWI_LOST	0x38		/* a status: another master was faster */
+#define TWI_ERROR	0x00		/* a status: bus error */
+#define TWI_LOST	0x38		/* another master was faster */
 
 #define A31_I2C		"allwinner,sun6i-a31-i2c"
 #define A10_I2C		"allwinner,sun4i-a10-i2c"

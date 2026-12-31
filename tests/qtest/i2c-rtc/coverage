@@ -1,0 +1,5 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    orangepi-pc cubieboard
+package   udi_ds1307
+category  Platform, serial and time
+history   QEMU DS1338 clock reads and settings, M41T80 clock reads
