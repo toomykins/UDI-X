@@ -7,9 +7,9 @@ that the port authors wrote. Imported material keeps its own terms: see this
 guide and the notices in each file. This policy does not assign a license to
 unmarked legacy files.
 
-`boot.c`, `queues.h` and `station.h` in `drivers/udi_rt3070usb` are still under
-[BSD-2-Clause](LICENSES/BSD-2-Clause.txt). Parts of them follow OpenBSD's
-`if_run.c`, which has an ISC notice.
+`boot.c`, `filter.h`, `queues.h` and `station.h` in `drivers/udi_rt3070usb` are
+still under [BSD-2-Clause](LICENSES/BSD-2-Clause.txt). Parts of them follow
+OpenBSD's `if_run.c`, which has an ISC notice.
 
 Other copyright holders may have their own notices, even when the license
 names match.
