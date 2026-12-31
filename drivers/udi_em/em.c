@@ -2764,10 +2764,10 @@ mcast_set(em_rdata_t *rd, udi_nic_ctrl_cb_t *cb)
 	udi_size_t n, i;
 
 	n = cb->data_buf != NULL ? cb->data_buf->buf_size / 6 : 0;
+	if (cb->indicator > n)
+		return UDI_STAT_INVALID_STATE;	/* the old set stays */
 	udi_memset(rd->mta, 0, 4 * EM_MTA_MAX);
 	rd->mc_overflow = FALSE;
-	if (cb->indicator > n)
-		return UDI_STAT_INVALID_STATE;
 	if (n - cb->indicator > EM_MAX_MCAST) {
 		rd->mc_overflow = TRUE;
 		return UDI_OK;
@@ -2821,7 +2821,8 @@ em_nd_ctrl_req(udi_nic_ctrl_cb_t *cb)
 		st = UDI_STAT_NOT_SUPPORTED;
 		break;
 	}
-	if (st == UDI_OK && rd->enabled)
+	/* a bring-up on its way may have taken the old settings already */
+	if (st == UDI_OK && (rd->enabled || rd->enable_cb != NULL))
 		ctrl_request(rd, REQ_FILTER);
 	udi_nsr_ctrl_ack(cb, st);
 }
