@@ -1,0 +1,8 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    orangepi-pc cubieboard bpim2u
+package   udi_at24
+category  Storage
+history   QEMU EEPROM reads and page writes
+package   udi_i2cbus
+category  Platform, serial and time
+history   QEMU EEPROM, sensor and I/O expander on one bus
