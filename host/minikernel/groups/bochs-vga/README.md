@@ -52,4 +52,5 @@ sees the next. `screen_hold()` therefore keeps the driver from running while
 requests, and the unbind, pile up in front of it.
 
 `screenmap.c` is a display client for several displays and requests at a time.
-`viogpu-vga` uses it too, along with `scene.h` and `scene.py`.
+`viogpu-vga` uses it too, along with `scene.h` and `scene.py`. The checks in
+`checks.h` also serve [`vga-isa`](../vga-isa/README.md).
