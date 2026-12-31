@@ -17,4 +17,8 @@ extern const struct qt_device gpio_cut, gpio_wide, gpio_small;
 void timer_run(void), timer_days(void), timer_pair(void), timer_choice(void), timer_line(void);
 extern struct qt_device timer_fickle;
 extern const struct qt_device timer_on_shared_line;
+
+/* rng.c */
+void rng_run(void), rng_errors(void), rng_choice(void);
+extern const struct qt_device rng_cut, rng_deaf;
 #endif

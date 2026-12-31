@@ -4,3 +4,5 @@ package   udi_nrf51_gpio
 category  Platform, serial and time
 package   udi_nrf51_timer
 category  Platform, serial and time
+package   udi_nrf51_rng
+category  Platform, serial and time

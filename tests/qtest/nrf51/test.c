@@ -21,5 +21,11 @@ const struct qt_case qt_cases[] = {
 	{ .name = "timer-shared", .board = &microbit, .devices = QT_DEVICES(&timer_on_shared_line), .run = timer_line,
 	  .max_step_us = 50 },
 	{ .name = "timer-choice", .board = &microbit, .devices = QT_DEVICES(&timer_fickle), .run = timer_choice },
+	{ .name = "rng", .board = &microbit, .devices = QT_DEVICES(&microbit_rng), .run = rng_run,
+	  .args = QT_LIST("-seed", "0x1234567") },
+	{ .name = "rng-errors", .board = &microbit, .devices = QT_DEVICES(&microbit_rng), .run = rng_errors,
+	  .args = QT_LIST("-seed", "0x1234567") },
+	{ .name = "rng-choice", .board = &microbit, .devices = QT_DEVICES(&rng_cut, &rng_deaf, &microbit_rng),
+	  .run = rng_choice },
 	{0}
 };
