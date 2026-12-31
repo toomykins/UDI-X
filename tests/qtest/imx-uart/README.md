@@ -24,10 +24,13 @@ UART 1 of each board gets all of these checks:
 * A break from QEMU is reported. Framing errors, parity errors and an overrun are
   injected into the registers, reported and counted.
 * A break of 100 ms sets and clears its control bit, and data waits for its end.
+* A DRAIN, a waiting BREAK, one that is under way and a request that has not
+  started are taken back one by one, and nothing else is.
 * DTR and RTS change their register bits. With RTS/CTS and with XON/XOFF, each
   end stops the other and nothing is lost.
 * FLUSH returns queued output, ends a DRAIN and leaves input alone. If characters
   are in the FIFO the driver resets the UART and restores the line.
+* A character that a client leaves in the FIFO does not reach the next client.
 * DRAIN times out behind an XOFF. Unbind then returns all queued requests and
   turns the interrupts off.
 
@@ -47,5 +50,5 @@ The model has no baud rate, sends each character at once and never fills its
 FIFO. The full FIFO, the characters left in it, the withdrawn CTS and all receive
 errors except the break are injected here. The model interrupts for every
 character, so the driver's use of the aging timer is not tested. Neither are
-suspend, resume, the abort of a single request and two UARTs at a time: the test
-client takes only one.
+suspend and resume, which this host does not have, a register access that fails
+on the bus, and two UARTs at a time: the test client takes only one.

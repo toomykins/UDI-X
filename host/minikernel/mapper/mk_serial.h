@@ -60,6 +60,11 @@ int mk_serial_set_line(unsigned slot, const struct mk_serial_line *line);
 int mk_serial_ctrl_done(unsigned slot, enum mk_serial_status *status);
 const struct mk_serial_reply *mk_serial_reply(unsigned slot);
 
+/* udi_channel_op_abort() on the request in a slot, or on the last one that
+ * mk_serial_write() queued. 0 if it was not answered yet. */
+int mk_serial_abort(unsigned slot);
+int mk_serial_abort_write(void);
+
 int mk_serial_get_counters(void);	/* 0 if queued */
 int mk_serial_counters_done(struct mk_serial_counters *c);
 

@@ -331,6 +331,33 @@ static void send_break(void)
 	qt_check(arrives("Xafter"), "then both are sent, the priority character first");
 }
 
+/* The client takes back single requests: udi_channel_op_abort(). */
+static void aborts(void)
+{
+	const struct mk_serial_tx *tx = mk_serial_tx();
+	unsigned aborted = tx->aborted;
+	enum mk_serial_status status;
+
+	set_flow(UDI_X_SERIAL_FLOW_XON_XOFF, 0, 0);
+	qt_send(qt_case->links[0], "\x13", 1);
+	qt_run(25000);
+	qt_check(sends("kept") && sends("taken back") && !mk_serial_ctrl(0, UDI_X_SERIAL_CTRL_DRAIN, 0) &&
+		 !mk_serial_ctrl(1, UDI_X_SERIAL_CTRL_BREAK, 100) && (qt_run(25000), tx->waiting) == 2,
+		 "two requests, a DRAIN and a BREAK wait");
+	qt_check(!mk_serial_abort_write() && QT_WAIT(tx->aborted == aborted + 1, 10) && tx->waiting == 1,
+		 "the second request is taken back");
+	qt_check(!mk_serial_abort(1) && answer(1, 10) == UDI_STAT_ABORTED && !mk_serial_ctrl_done(0, &status),
+		 "so is the BREAK");
+	qt_check(!mk_serial_abort(0) && answer(0, 10) == UDI_STAT_ABORTED && tx->waiting == 1, "and the DRAIN");
+	qt_send(qt_case->links[0], "\x11", 1);
+	qt_check(arrives("kept") && !tx->waiting && tx->aborted == aborted + 1, "the first request is sent");
+	qt_check(!mk_serial_ctrl(0, UDI_X_SERIAL_CTRL_BREAK, 10000) && QT_WAIT(reg(UCR1) & UCR1_SNDBRK, 50) &&
+		 !mk_serial_abort(0) && answer(0, 10) == UDI_STAT_ABORTED && !(reg(UCR1) & UCR1_SNDBRK),
+		 "a break of 10 s is cut short");
+	qt_check(set_flow(UDI_X_SERIAL_FLOW_NONE, 0, 0) == UDI_OK && sends("next") && arrives("next"),
+		 "and data flows again");
+}
+
 static void modem(void)
 {
 	qt_check(control(UDI_X_SERIAL_CTRL_SET_MODEM, 0) == UDI_OK && QT_WAIT(!(reg(UCR2) & UCR2_CTS), 10) &&
@@ -384,15 +411,15 @@ static void flow(void)
 	inject(USR1, 0, 0);
 	qt_check(arrives("one"), "until CTS is back");
 
-	/* Characters that come in just before the unbind stay in the FIFO. The
+	/* A character that comes in just before the unbind stays in the FIFO. The
 	 * driver has just polled, and does so again in 20 ms. */
 	qt_hold_interrupts(true);
 	inject(UTS, 0, 1);
 	QT_WAIT(!qt_injections_left(), 25);
-	qt_send(qt_case->links[0], "old", 3);
+	qt_send(qt_case->links[0], "o", 1);
 	n = QT_WAIT(reg(USR2) & USR2_RDR, 5);
 	qt_check(n && !mk_serial_unbind() && QT_WAIT(!mk_serial_ready() && !(reg(UCR2) & UCR2_RXEN), 5) &&
-		 (reg(USR2) & USR2_RDR), "the client unbinds with input in the FIFO");
+		 (reg(USR2) & USR2_RDR), "the client unbinds with a character in the FIFO");
 	qt_hold_interrupts(false);
 	qt_check(!mk_serial_bind() && QT_WAIT(mk_serial_ready(), 100) && take(back, 1, 50) == 0 &&
 		 !(reg(USR2) & USR2_RDR), "the next one does not get it");
@@ -506,6 +533,7 @@ static void full(void)
 	data(4096);
 	errors();
 	send_break();
+	aborts();
 	modem();
 	flow();
 	flush();

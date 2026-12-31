@@ -40,6 +40,7 @@ static udi_ubit8_t ring[RING];
 static unsigned head, tail, rx_flags;
 static udi_x_serial_data_cb_t *held[N_HELD];
 static unsigned n_held;
+static udi_x_serial_data_cb_t *last_tx;	/* until it is answered */
 static struct {
 	int busy, done;
 	enum mk_serial_status status;
@@ -94,6 +95,7 @@ mk_serial_write(const void *p, unsigned long len)
 		cb->flags = 0;
 		done += n;
 		tx.waiting++;
+		last_tx = cb;
 		region_callback(UDI_GCB(cb), send_data);
 	}
 	return done;
@@ -209,6 +211,29 @@ mk_serial_ctrl_done(unsigned slot, enum mk_serial_status *status)
 	*status = ctrl[slot].status;
 	ctrl[slot].busy = 0;
 	return 1;
+}
+
+static int
+abort_op(udi_cb_t *gcb)
+{
+	udi_channel_op_abort(UDI_GCB(port->bind)->channel, gcb);
+	return 0;
+}
+
+int
+mk_serial_abort(unsigned slot)
+{
+	if (!mk_serial_ready() || slot >= MK_SERIAL_CTRLS || !ctrl[slot].busy || ctrl[slot].done)
+		return -1;
+	return abort_op(UDI_GCB(port->ctrl[slot]));
+}
+
+int
+mk_serial_abort_write(void)
+{
+	if (!mk_serial_ready() || last_tx == NULL)
+		return -1;
+	return abort_op(UDI_GCB(last_tx));
 }
 
 static void
@@ -416,6 +441,8 @@ tx_ack(udi_x_serial_data_cb_t *cb, udi_status_t status)
 	serial_region_t *r = UDI_GCB(cb)->context;
 
 	tx.waiting--;
+	if (cb == last_tx)
+		last_tx = NULL;
 	tx.bytes += cb->count;
 	if (status == UDI_OK)
 		tx.ok++;
