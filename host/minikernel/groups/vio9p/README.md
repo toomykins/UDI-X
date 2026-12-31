@@ -11,7 +11,7 @@ The first boot has three devices: `virtio-9p-pci` with a read-write share,
 `virtio-9p-pci-non-transitional` with security model `mapped-file`.
 
 * Each share is found by its mount tag, and a 100000-byte file in it matches
-  the host's pattern. Interrupts arrive.
+  the host's pattern. Interrupts arrive from each device.
 * The guest writes a file, makes a directory, renames a file and removes one.
   The launcher checks all four in the host's directory.
 * 150 directory entries arrive once each, in several replies.
@@ -27,15 +27,19 @@ The first boot has three devices: `virtio-9p-pci` with a read-write share,
 * Three drivers unbind, two of them with six requests outstanding each, and
   free their memory.
 
-The `slow` boot limits a share to 600 bytes a second, so requests stay in the
-device. It takes about 35 seconds, and uses the q35 machine on x86-64.
+The `slow` boot limits a share to 300 bytes a second, so requests stay in the
+device. It takes about a minute, and uses the q35 machine on x86-64.
 
 * `Tflush` cancels a read in the device, which then has no reply.
-* A read times out after 20 seconds. Others work meanwhile, and its late
-  reply is dropped.
+* Another request works while a read hangs.
+* Four reads in the device and one that waits time out after 20 seconds. The
+  next request gets a slot only when the device returns one, and the four late
+  replies are dropped.
 * With all slots taken, `Tflush` still gets through and removes a request
   that waits in the driver.
-* The driver unbinds with four reads in the device.
+* A second `Tflush`, for which there is no slot, goes before the reads that
+  wait and cancels its read.
+* The driver unbinds with four reads in the device and one that waits.
 
 The `corrupt` boot shows that the comparison can fail. One byte of the
 read-only file is wrong, and the guest must report exactly this byte.

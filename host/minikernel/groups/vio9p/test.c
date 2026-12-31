@@ -136,30 +136,17 @@ make_getattr(unsigned tag, mk_u32 fid)
 /* ---- the checks of the ordinary boot -------------------------------------------------- */
 
 static int
-reads(void)
+reads(share_t *s)
 {
-	mk_u64 irqs = mk_irq_count(rw.pci->irq);
+	mk_u64 irqs = mk_irq_count(s->pci->irq);
 
-	if (!attach(&rw) || !open(&rw, 1, "data.bin", 0) ||
-	    !compare(&rw, 1, "data.bin", rw.seed, FILE_SIZE))
+	if (!attach(s) || !open(s, 1, "data.bin", 0) ||
+	    !compare(s, 1, "data.bin", s->seed, FILE_SIZE))
 		return 0;
-	irqs = mk_irq_count(rw.pci->irq) - irqs;
+	irqs = mk_irq_count(s->pci->irq) - irqs;
 	if (irqs < FILE_SIZE / MAX_READ)
-		return mk_fail("reads: %lu interrupts on line %d", irqs, rw.pci->irq);
-	return mk_pass("reads: %u bytes from the read-write share, %lu interrupts",
-		       FILE_SIZE, irqs);
-}
-
-static int
-other_reads(void)
-{
-	if (!attach(&map) || !open(&map, 1, "data.bin", 0) ||
-	    !compare(&map, 1, "data.bin", map.seed, FILE_SIZE))
-		return 0;
-	mk_pass("reads: %u bytes from the mapped share", FILE_SIZE);
-	return attach(&ro) && open(&ro, 1, "data.bin", 0) &&
-	       compare(&ro, 1, "data.bin", ro.seed, FILE_SIZE) &&
-	       mk_pass("reads: %u bytes from the read-only share", FILE_SIZE);
+		return mk_fail("%s: %lu interrupts on line %d", s->tag, irqs, s->pci->irq);
+	return mk_pass("reads: %u bytes from %s, %lu interrupts", FILE_SIZE, s->tag, irqs);
 }
 
 static int
@@ -480,9 +467,9 @@ unbind(void)
 	return mk_pass("three drivers unbound, %d requests terminated", 2 * (V9P_ACTIVE + 2));
 }
 
-/* ---- the slow share: 600 bytes a second, whatever the file has ------------------------- */
+/* ---- the slow share: 300 bytes a second, whatever the file has ------------------------- */
 
-/* Read count bytes. The next read then has to wait for count / 600 seconds. */
+/* Read count bytes. The next read then has to wait for count / 300 seconds. */
 static int
 use_up(mk_u32 count)
 {
@@ -523,7 +510,7 @@ slow(void)
 
 	/* A cancelled request has no reply. The reply to the Tflush is later. */
 	start = mk_ticks;
-	if (!use_up(2400) || !read_small(1, 200))
+	if (!use_up(1200) || !read_small(1, 200))
 		return;
 	mk_udi_run(200);
 	if (!flush(2, 301) || !landed(&rw, 1, UDI_STAT_ABORTED, 8000) ||
@@ -535,24 +522,41 @@ slow(void)
 	}
 	mk_pass("a Tflush cancels a read in the device");
 
-	/* 25 seconds are too long for the driver. */
+	/* 36 seconds are too long for the driver. The margin is for guests on a
+	 * busy host, whose clock runs late. Four reads fill the device. */
 	start = mk_ticks;
-	if (!use_up(15000) || !read_small(1, 100))
+	if (!use_up(10800) || !read_small(1, 100))
 		return;
-	if (!landed(&rw, 1, UDI_STAT_TIMEOUT, (V9P_TIMEOUT + 4) * 1000UL))
+	mk_udi_run(200);
+	make_getattr(20, 2);
+	st = p9_call(rw.unit);
+	if (st != 0 || p9_get(p9_msg + 56, 8) != 100 || mk_ticks - start > 10000) {
+		mk_fail("next to a read that hangs: error %x after %lu ms", st, mk_ticks - start);
 		return;
+	}
+	mk_pass("other requests work while a read hangs");
+	for (k = 2; k <= V9P_ACTIVE + 1; k++)
+		if (!read_small(k, 100))
+			return;
+	for (k = 1; k <= V9P_ACTIVE + 1; k++)
+		if (!landed(&rw, k, UDI_STAT_TIMEOUT, (V9P_TIMEOUT + 4) * 1000UL))
+			return;
 	if (mk_ticks - start < V9P_TIMEOUT * 1000UL - 500) {
 		mk_fail("timeout after %lu ms", mk_ticks - start);
 		return;
 	}
-	mk_pass("a read times out after %d seconds", V9P_TIMEOUT);
-	make_getattr(20, 2);
-	st = p9_call(rw.unit);
-	if (st != 0 || p9_get(p9_msg + 56, 8) != 100) {
-		mk_fail("after the timeout: error %x", st);
+	mk_pass("reads in the device and one that waits time out after %d seconds", V9P_TIMEOUT);
+	start = mk_ticks;
+	make_getattr(21, 2);
+	if (!launch(&rw, 6) || !landed(&rw, 6, UDI_OK, 19000))
+		return;
+	if (many[6][4] != TGETATTR + 1 || p9_get(many[6] + 56, 8) != 100 ||
+	    mk_ticks - start < 500) {
+		mk_fail("after the timeout: reply type %u after %lu ms", many[6][4],
+			mk_ticks - start);
 		return;
 	}
-	mk_pass("other requests work while the device still has that read");
+	mk_pass("a slot is used again when the device has returned it, not before");
 	if (!read_small(3, 100) || !landed(&rw, 3, UDI_OK, 8000))
 		return;				/* it came after the late reply */
 	for (k = 0; k < 100 && many[3][11 + k] == mk_pattern(4, k); k++)
@@ -561,14 +565,14 @@ slow(void)
 		mk_fail("after the late reply: byte %d is wrong", k);
 		return;
 	}
-	mk_pass("reads work after the late reply");
+	mk_pass("reads work after the late replies");
 
-	/* Four reads hang and two wait. A Tflush has its own slot and takes one
+	/* Four reads hang and three wait. A Tflush has its own slot and takes one
 	 * of those that wait away, so its reply comes at once. */
-	if (!use_up(3000))
+	if (!use_up(1500))
 		return;
-	for (k = 0; k < V9P_ACTIVE + 2; k++)
-		if (!read_small(k, 100))
+	for (k = 0; k < V9P_ACTIVE + 3; k++)
+		if (!read_small(k, 300))
 			return;
 	start = mk_ticks;
 	if (!flush(9, 300 + V9P_ACTIVE) || !landed(&rw, 9, UDI_OK, 1000) ||
@@ -577,14 +581,27 @@ slow(void)
 	mk_pass("a Tflush passes full slots and cancels a read that waits, in %lu ms",
 		mk_ticks - start);
 
+	/* The first of these keeps the Tflush slot until its read ends. The
+	 * second has to go before the two reads that wait, or its own read
+	 * ends without it. */
+	if (!flush(9, 300) || !flush(10, 301) || !landed(&rw, 0, UDI_STAT_ABORTED, 10000) ||
+	    !landed(&rw, 9, UDI_OK, 1000) || !landed(&rw, 1, UDI_STAT_ABORTED, 5000) ||
+	    !landed(&rw, 10, UDI_OK, 1000))
+		return;
+	mk_pass("a Tflush that waits goes before the reads that wait");
+
+	/* The two reads have the free slots now, and one more waits. */
+	if (!read_small(V9P_ACTIVE, 100))
+		return;
+	(void)mk_udi_poll();
 	if (!mk_unbind("vio9p", 20000)) {
 		mk_fail("unbind did not finish");
 		return;
 	}
-	for (k = 0; k < V9P_ACTIVE + 2; k++)
-		if (k != V9P_ACTIVE && !landed(&rw, k, UDI_STAT_TERMINATED, 0))
+	for (k = 2; k < V9P_ACTIVE + 3; k++)
+		if (!landed(&rw, k, UDI_STAT_TERMINATED, 0))
 			return;
-	mk_pass("unbound with %d reads in the device", V9P_ACTIVE);
+	mk_pass("unbound with %d reads in the device and one that waits", V9P_ACTIVE);
 }
 
 static void
@@ -598,7 +615,7 @@ test(void)
 	if (!find(&rw) || !find(&ro) || !find(&map))
 		return;
 	mk_pass("three shares found by their mount tags");
-	(void)(reads() && other_reads() && writes() && names() && directory() && owners() &&
+	(void)(reads(&rw) && reads(&map) && reads(&ro) && writes() && names() && directory() && owners() &&
 	       server_errors() && refusals() && queue() && broken() && unbind());
 }
 

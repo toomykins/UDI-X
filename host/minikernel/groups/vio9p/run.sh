@@ -3,7 +3,7 @@
 #
 # QEMU shares three directories in $RUN, where it also runs: rw as it is, ro
 # read-only, and map with owners and modes in extra files. Each has another
-# device type. The slow variant limits one share to 600 bytes a second, so that
+# device type. The slow variant limits one share to 300 bytes a second, so that
 # requests stay in the device. On x86-64 it also is the one on a PCIe bus.
 [ "$VARIANT" != slow ] || [ "$ARCH" != x86_64 ] || MACHINE=q35
 case $MACHINE in virt*|q35) BUS=pcie.0 ;; *) BUS=pci.0 ;; esac
@@ -14,7 +14,7 @@ share() {
   DEV="$DEV -device $2,bus=$BUS,addr=$3,fsdev=$1,mount_tag=$1-share"
 }
 if [ "$VARIANT" = slow ]; then
-  share rw virtio-9p-pci 5 security_model=none,throttling.bps-read=600
+  share rw virtio-9p-pci 5 security_model=none,throttling.bps-read=300
 else
   share rw virtio-9p-pci 5 security_model=none
   share ro virtio-9p-pci-transitional 6 security_model=none,readonly=on
@@ -45,10 +45,11 @@ same() { pattern "$1" "$2" | cmp - "$RUN/$3" || fail "$3 differs"; }
 
 verify() {
   if [ "$VARIANT" = slow ]; then
-    result 6
+    result 8
     bindings vio9p 1
-    count '^vio9p: type 116, tag [0-9]+ timed out$' 1 "requests that timed out"
-    count '^vio9p: late reply to tag [0-9]+ dropped$' 1 "late replies"
+    count '^vio9p: type 116, tag [0-9]+ timed out$' 4 "requests that timed out in the device"
+    count '^vio9p: a waiting request timed out$' 1 "requests that timed out waiting"
+    count '^vio9p: late reply to tag [0-9]+ dropped$' 4 "late replies"
     want '^vio9p: released after ' "driver unbind"
     return
   fi
@@ -64,7 +65,7 @@ verify() {
     return
   fi
   result 14
-  want '^PASS: reads: .* [1-9][0-9]* interrupts$' "reads with interrupts"
+  count '^PASS: reads: .* [1-9][0-9]* interrupts$' 3 "reads with interrupts"
   want '^vio9p: [1-9] replies without an interrupt$' "replies found by the timer"
   count '^vio9p: device needs a reset ' 1 "device failure"
   count '^vio9p: released after ' 3 "drivers unbound"
