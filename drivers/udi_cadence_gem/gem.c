@@ -102,6 +102,7 @@
 #define R2	UDI_PIO_R2
 #define R3	UDI_PIO_R3
 #define R4	UDI_PIO_R4
+#define R5	UDI_PIO_R5
 #define R6	UDI_PIO_R6
 #define IMM(r, v)	{ UDI_PIO_LOAD_IMM + (r), B2, (v) }
 #define ANDI(r, v)	{ UDI_PIO_AND_IMM + (r), B4, (v) }
@@ -175,15 +176,20 @@ static udi_pio_trans_t reg_list[] = {
 	END(0),
 
 	/* Both directions stop at once and the transmitter goes back to the
-	 * start of its ring. A burst on the bus still ends. */
+	 * start of its ring. A burst on the bus still ends. All interrupts go
+	 * off, those that only firmware uses as well. One that is pending
+	 * stays so until ISR is cleared, and the line may be shared. */
 	LABEL(L_STOP),
 	WRITE(NWCTRL, NWCTRL_MDEN),
-	WRITE(IDR, 0xFFFF),
-	FROM_MEM(R3, M_QUEUES), IMM(R4, 0), IMM(R1, 0xFFFF),
+	IMM(R1, 0), DEC(R1), OUT(R1, IDR),
+	FROM_MEM(R5, M_ISR_WC),
+	IN(R0, ISR), SKIPZ(R5), OUT(R0, ISR),
+	FROM_MEM(R3, M_QUEUES), IMM(R4, 0),
 	LABEL(10),
 	SKIPNZ(R3), BR(12),
 	COPY(R0, R3), ANDI(R0, 1), SKIPNZ(R0), BR(11),
 	COPY(R2, R4), ADDI(R2, Q1_IDR), OUTAT(R1, R2),
+	COPY(R2, R4), ADDI(R2, Q1_ISR), INAT(R0, R2), SKIPZ(R5), OUTAT(R0, R2),
 	LABEL(11),
 	ADDI(R4, 4), SHR(R3, 1), BR(10),
 	LABEL(12),

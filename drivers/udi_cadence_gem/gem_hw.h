@@ -62,6 +62,7 @@
 #define DCFG1_BUS_SHIFT	25
 #define DCFG6		0x294		/* bit N: queue N exists */
 /* of queue 1; the next queues follow */
+#define Q1_ISR		0x400
 #define Q1_TXQBASE	0x440
 #define Q1_RXQBASE	0x480
 #define Q1_IDR		0x620
