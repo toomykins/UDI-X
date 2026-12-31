@@ -328,7 +328,7 @@ tx_lose(vs_port_t *p, udi_status_t st)
 	}
 	if (n != 0)
 		udi_debug_printf("vioserial: port %d: the device kept %d "
-				 "buffer(s) of a closed port\n", (int)p->id, n);
+				 "buffer(s)\n", (int)p->id, n);
 }
 
 /* ---- DRAIN --------------------------------------------------------------- */
@@ -813,8 +813,9 @@ dev_failed(vs_rdata_t *rd)
 		return;
 	rd->failed = TRUE;
 	udi_debug_printf("vioserial: device %s\n", rd->v.gone ? "gone" : "failed");
+	/* (the client of an unplugged port has heard it already) */
 	for (i = 0; i < rd->n_port; i++)
-		if (rd->port[i] != NULL)
+		if (rd->port[i] != NULL && rd->port[i]->state == P_LIVE)
 			port_fail(rd->port[i]);
 }
 

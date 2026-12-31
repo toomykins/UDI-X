@@ -55,6 +55,6 @@ verify() {
   result 12
   want "^PASS: .* at once, [1-9][0-9]* interrupts\$" "interrupt count"
   # QEMU's leak, for which the driver has spare slots
-  count "^vioserial: port 1: the device kept 1 buffer\(s\) of a closed port\$" 3 "buffers kept by QEMU"
+  count "^vioserial: port 1: the device kept 1 buffer\(s\)\$" 3 "buffers kept by QEMU"
   want "^vioserial: unbound \([1-9][0-9]* interrupts\)\$" "driver unbind"
 }
