@@ -1599,6 +1599,8 @@ nd_enable_req(udi_nic_cb_t *cb)
 	}
 	rd->enabled = TRUE;
 	rd->enable_cb = cb;
+	if (rd->unsafe)
+		rd->live = TRUE;	/* the reset has failed: once more */
 	control(rd);
 }
 
