@@ -479,7 +479,8 @@ typedef struct {
 	udi_ubit32_t	child_ID;
 } o_chan_t;
 
-enum { C_NONE, C_BINDING, C_BOUND, C_UNBINDING };
+/* C_CLOSED: gone while it was binding, and an allocation is still out */
+enum { C_NONE, C_BINDING, C_BOUND, C_UNBINDING, C_CLOSED };
 /* control request in progress */
 enum { K_NONE, K_LINE_DRAIN, K_LINE, K_DRAIN, K_BREAK_DRAIN, K_BREAK_ON,
        K_BREAK_WAIT, K_BREAK_OFF, K_DONE };
@@ -1459,7 +1460,8 @@ op_abort(port_t *p, udi_cb_t *orig)
 	unsigned before;
 
 	if (p->cur != NULL && UDI_GCB(p->cur) == orig) {
-		if (p->k == K_DRAIN || p->k == K_BREAK_DRAIN) {
+		if (p->k == K_DRAIN || p->k == K_BREAK_DRAIN ||
+		    p->k == K_BREAK_ON) {
 			ctrl_ack(p, UDI_STAT_ABORTED);
 			ctrl_next(p);
 		} else if (p->k == K_BREAK_WAIT) {
@@ -1600,7 +1602,7 @@ abort_timer(udi_cb_t *gcb)
 static void
 child_closed(port_t *p)
 {
-	if (p->child == C_NONE)
+	if (p->child == C_NONE || p->child == C_CLOSED)
 		return;
 	abort_stop(p);
 	while (p->tx_len > 0)
@@ -1620,7 +1622,7 @@ child_closed(port_t *p)
 		udi_timer_cancel(p->brk_gcb);
 	p->brk_timing = p->breaking = FALSE;
 	if (p->child == C_BINDING) {
-		p->child = C_NONE;	/* rx_got finishes the job */
+		p->child = C_CLOSED;	/* rx_got finishes the job */
 		return;
 	}
 	while (p->n_rx_free > 0)
@@ -1689,10 +1691,11 @@ rx_got(udi_cb_t *gcb, udi_cb_t *new_cb)
 			UDI_MCB(new_cb, udi_x_serial_data_cb_t);
 		p->n_rx++;
 	}
-	if (p->child == C_NONE) {	/* the client went meanwhile */
+	if (p->child == C_CLOSED) {	/* the client went meanwhile */
 		while (p->n_rx_free > 0)
 			udi_cb_free(UDI_GCB(p->rx_free[--p->n_rx_free]));
 		p->n_rx = 0;
+		p->child = C_NONE;
 		udi_cb_free(gcb);
 		if (p->card->unbind_mgmt != NULL)
 			teardown_try(p->card);
@@ -1791,7 +1794,8 @@ o_ser_unbind_req(udi_x_serial_bind_cb_t *cb)
 		ser_ctrl_ack(p, ctrl, UDI_STAT_TERMINATED);
 	}
 	/* A break ends now. What the chip is working on finishes. */
-	if (p->k == K_DRAIN || p->k == K_BREAK_DRAIN || p->k == K_LINE_DRAIN) {
+	if (p->k == K_DRAIN || p->k == K_BREAK_DRAIN || p->k == K_BREAK_ON ||
+	    p->k == K_LINE_DRAIN) {
 		ctrl_ack(p, UDI_STAT_TERMINATED);
 	} else if (p->k == K_BREAK_WAIT) {
 		if (p->brk_timing)
@@ -2577,11 +2581,14 @@ o_devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t op, udi_ubit8_t parent_id)
 	case UDI_DMGMT_UNBIND:
 		if (c->unbind_mgmt != NULL || c->bind_cb == NULL)
 			break;
-		c->unbind_mgmt = cb;
 		c->suspended = FALSE;
 		for (i = 0; i < N_PORT; i++)
-			if (c->port[i] != NULL)	/* normally unbound by now */
-				child_closed(c->port[i]);
+			if (c->port[i] != NULL) {
+				child_closed(c->port[i]); /* normally unbound */
+				/* what a SUSPEND held back */
+				eng_kick(c->port[i]);
+			}
+		c->unbind_mgmt = cb;
 		teardown_try(c);
 		return;
 	default:		/* PREPARE_TO_SUSPEND, SHUTDOWN, ... */
