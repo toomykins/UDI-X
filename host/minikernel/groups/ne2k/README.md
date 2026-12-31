@@ -34,7 +34,8 @@ frame it receives and compares every frame it sends.
 * The driver is unloaded and loaded six times. A leak of one block per load
   would fail.
 * One card's registers are moved away. Its bind is refused within two
-  seconds, in three loads. Then both cards work again.
+  seconds, in three loads. If the environment keeps the driver for the other
+  card, that one answers a ping. Then both cards work again.
 * Unbind under load in both directions. The card is stopped, its write
   position stands still and it raises no interrupt while frames keep coming.
 * The other card still answers a ping, then unbinds.

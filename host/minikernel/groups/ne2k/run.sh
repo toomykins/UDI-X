@@ -21,7 +21,11 @@ verify() {
     return
   fi
   result 15
-  count "^ne2000: no usable card " 6 "refusals in three loads"
+  # An environment that gives up the driver tries the card twice in each load.
+  case $(grep -Ec "^ne2000: no usable card " "$RUN/log") in
+  3 | 6) ;;
+  *) fail "not 3 or 6 refusals in three loads" ;;
+  esac
   count "^ne2000: bad receive header, reset\$" 4 "lost places in the ring"
   count "^ne2000: transmitter stands still, reset\$" 1 "transmitter stalls"
   want "^PASS: user: .* [1-9][0-9]* interrupts\$" "interrupt"

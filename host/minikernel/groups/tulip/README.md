@@ -32,7 +32,8 @@ frame it receives and compares every frame it sends.
 * The driver is unloaded and loaded six times. A leak of one block per load
   would fail.
 * One card's registers are moved away. Its bind is refused within two
-  seconds, in three loads. Then both cards work again.
+  seconds, in three loads. If the environment keeps the driver for the other
+  card, that one answers a ping. Then both cards work again.
 * Unbind under load in both directions. The card is stopped and raises no
   interrupt while frames keep coming.
 * The other card still answers a ping, then unbinds.
@@ -57,4 +58,5 @@ A bind that fails leaves up to 2.5 KB allocated: the environment's region, and
 its list entry if the driver has a second one. Each load tries twice. The
 region is marked for destruction while it runs, and `_udi_queue_callback_l()`
 in `udi_imc.c` does not look at that mark afterwards. The test allows 5000
-bytes per load. The driver's own memory would come on top.
+bytes per load. An environment that keeps the driver for the other card must
+leave nothing behind. The driver's own memory would come on top.

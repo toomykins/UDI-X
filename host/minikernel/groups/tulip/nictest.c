@@ -35,7 +35,8 @@ nic_with(const mk_u8 *mac)
 }
 
 int wire_up(void) { return mk_nic_link(wire) == 1; }
-static int both_up(void) { return mk_nic_link(user) == 1 && wire_up(); }
+static int user_up(void) { return mk_nic_link(user) == 1; }
+static int both_up(void) { return user_up() && wire_up(); }
 
 int
 send_out(int nic, unsigned len)
@@ -462,6 +463,23 @@ reload(void)
 	return mk_pass("both: driver unloaded and loaded six times, nothing leaked");
 }
 
+/* The environment may unload a driver that refuses one card, or keep it for the
+ * other one, which must then work. */
+static int
+one_card(int st)
+{
+	if (st == UDI_STAT_CANNOT_BIND)
+		return (!mk_bound(nic_driver) && !mk_bound("netmap")) ||
+		       mk_fail("absent card: bound after status %x", st);
+	user = nic_with(user_mac);
+	if (st != UDI_OK || mk_bound(nic_driver) != 1 || mk_bound("netmap") != 1 ||
+	    user < 0 || nic_with(wire_mac) >= 0)
+		return mk_fail("absent card: status %x, %d drivers, user is %d", st,
+			       mk_bound(nic_driver), user);
+	return (mk_wait(user_up, MS) || mk_fail("absent card: no link on the other")) &&
+	       ping(1000, 0x78);
+}
+
 /* With its registers moved away, the card reads as all ones, or as zeros in
  * QEMU's PC. The bind must fail soon and leave nothing behind. */
 int
@@ -482,10 +500,11 @@ absent_card(void)
 		took = mk_ticks;
 		st = net_load(nic_driver);
 		took = mk_ticks - took;
-		if (st != UDI_STAT_CANNOT_BIND || mk_bound(nic_driver) || took > 2000)
+		if (took > 2000)
 			return mk_fail("absent card: status %x after %lu ms", st, took);
-		mk_udi_run(20);
-		if (mk_udi_heap_used() > heap + FAILED_BIND)
+		if (!one_card(st) || !unloaded())
+			return 0;
+		if (mk_udi_heap_used() > heap + (st == UDI_OK ? HEAP_SLACK : FAILED_BIND))
 			return mk_fail("absent card: heap %lu -> %lu", heap,
 				       mk_udi_heap_used());
 	}

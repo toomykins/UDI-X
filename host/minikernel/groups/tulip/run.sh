@@ -23,5 +23,9 @@ verify() {
   result 15
   want "^PASS: user: .* [1-9][0-9]* interrupts\$" "interrupt"
   count "^shrk_link_same: transmitter stands still, reset\$" 1 "transmitter stalls"
-  count "^shrkudi: no usable device\$" 6 "refusals in three loads"
+  # An environment that gives up the driver tries the card twice in each load.
+  case $(grep -Ec "^shrkudi: no usable device\$" "$RUN/log") in
+  3 | 6) ;;
+  *) fail "not 3 or 6 refusals in three loads" ;;
+  esac
 }
