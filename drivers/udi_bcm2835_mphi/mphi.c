@@ -226,7 +226,8 @@ plat_dev_intr(plat_dev_t *d, udi_ubit16_t result)
 	rdata_t *rd = (rdata_t *)d;
 	udi_ubit8_t i;
 
-	rd->seen |= result;
+	if (rd->child[0].bound)
+		rd->seen |= result;
 	for (i = 0; i < SWIRQ_GIO_SIGNALS; i++)
 		if (result >> i & 1)
 			gio_events_send(&rd->e, i);
