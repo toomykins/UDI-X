@@ -1317,7 +1317,7 @@ from_db(int v, udi_sbit32_t db)
 static void
 ctl_values(rdata_t *rd, udi_x_audio_control_cb_t *cb)
 {
-	int i, v = cb->id / 2;
+	int i, v = cb->id / 2, first = cb->op == UDI_X_AUDIO_CTL_INFO ? 0 : cb->first_channel;
 
 	for (i = 0; i < UDI_X_AUDIO_CH_MAX; i++)
 		cb->value[i] = 0;
@@ -1326,8 +1326,9 @@ ctl_values(rdata_t *rd, udi_x_audio_control_cb_t *cb)
 	else if (cb->id % 2)
 		cb->value[0] = rd->mute[v];
 	else
-		for (i = 0; i < 2; i++)
-			cb->value[i] = volumes[v].top - (udi_sbit32_t)rd->att[v][i] * STEP;
+		for (i = first; i < 2; i++)
+			cb->value[i - first] = volumes[v].top -
+					       (udi_sbit32_t)rd->att[v][i] * STEP;
 }
 
 static void
@@ -1374,8 +1375,8 @@ ctl_set(rdata_t *rd, udi_x_audio_control_cb_t *cb)
 	else if (cb->id % 2)
 		rd->mute[v] = cb->value[0] != 0;
 	else
-		for (i = 0; i < 2; i++)
-			rd->att[v][i] = from_db(v, cb->value[i]);
+		for (i = cb->first_channel; i < 2; i++)
+			rd->att[v][i] = from_db(v, cb->value[i - cb->first_channel]);
 	codec_values(rd);
 }
 
@@ -1870,7 +1871,9 @@ control_req(udi_x_audio_control_cb_t *cb)
 		st = UDI_STAT_TERMINATED;
 	else if (cb->op > UDI_X_AUDIO_CTL_SET)
 		st = UDI_STAT_NOT_SUPPORTED;
-	else if (cb->id >= CONTROLS || (cb->op != UDI_X_AUDIO_CTL_INFO && cb->first_channel != 0))
+	else if (cb->id >= CONTROLS ||
+		 (cb->op != UDI_X_AUDIO_CTL_INFO && cb->first_channel != 0 &&
+		  (cb->first_channel > 1 || cb->id == CTL_INPUT || cb->id % 2)))
 		st = UDI_STAT_NOT_UNDERSTOOD;
 	else if (cb->op == UDI_X_AUDIO_CTL_SET) {
 		if (cb->id == CTL_INPUT &&

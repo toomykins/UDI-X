@@ -189,12 +189,18 @@ good(const struct client_ack *a, unsigned tag, unsigned frames, unsigned long at
 }
 
 static udi_status_t
-control(unsigned op, unsigned id, udi_x_audio_control_cb_t *cb)
+control_from(unsigned op, unsigned id, unsigned first_channel, udi_x_audio_control_cb_t *cb)
 {
 	cb->op = (mk_u8)op;
 	cb->id = (mk_u16)id;
-	cb->first_channel = 0;
+	cb->first_channel = (mk_u8)first_channel;
 	return ask(CLIENT_CONTROL, cb);
+}
+
+static udi_status_t
+control(unsigned op, unsigned id, udi_x_audio_control_cb_t *cb)
+{
+	return control_from(op, id, 0, cb);
 }
 
 /* Set a control, and see what it became. */
@@ -344,6 +350,18 @@ codec(void)
 		if (control(UDI_X_AUDIO_CTL_SET, INPUT, &c) != UDI_STAT_NOT_UNDERSTOOD)
 			return mk_fail("es1370: input %d accepted", i ? 5 : 0);
 	}
+	/* The right channel alone. There is no third, and a mute has only one. */
+	c.value[0] = 12 * 256;
+	if (control_from(UDI_X_AUDIO_CTL_SET, DAC1_VOLUME, 1, &c) != UDI_OK ||
+	    c.value[0] != 12 * 256 || c.value[1] != 0 ||
+	    control(UDI_X_AUDIO_CTL_GET, DAC1_VOLUME, &c) != UDI_OK ||
+	    c.value[0] != 12 * 256 || c.value[1] != 12 * 256 ||
+	    !set(DAC1_VOLUME, 0, -50 * 256, 0, -50 * 256) ||
+	    control_from(UDI_X_AUDIO_CTL_GET, DAC1_VOLUME, 1, &c) != UDI_OK ||
+	    c.value[0] != -50 * 256 ||
+	    control_from(UDI_X_AUDIO_CTL_SET, DAC1_VOLUME, 2, &c) != UDI_STAT_NOT_UNDERSTOOD ||
+	    control_from(UDI_X_AUDIO_CTL_SET, DAC1_MUTE, 1, &c) != UDI_STAT_NOT_UNDERSTOOD)
+		return mk_fail("es1370: controls by channel");
 	if (control(UDI_X_AUDIO_CTL_GET, CONTROLS, &c) != UDI_STAT_NOT_UNDERSTOOD ||
 	    control(3, 0, &c) != UDI_STAT_NOT_SUPPORTED)
 		return mk_fail("es1370: bad control request accepted");
