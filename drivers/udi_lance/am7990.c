@@ -990,6 +990,7 @@ bus_bind_ack(udi_bus_bind_cb_t *cb, udi_dma_constraints_t constraints,
 
 	(void)endianness;
 	if (st != UDI_OK) {
+		udi_cb_free(UDI_GCB(cb));	/* an unbind will not see it */
 		bind_fail(rd, "no bus", st);
 		return;
 	}
