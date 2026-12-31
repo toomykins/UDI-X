@@ -1113,6 +1113,7 @@ bus_bind_ack(udi_bus_bind_cb_t *cb, udi_dma_constraints_t constraints,
 
 	(void)endianness;
 	if (st != UDI_OK) {
+		udi_cb_free(UDI_GCB(cb));
 		bind_fail(rd, "no bus", st);
 		return;
 	}
@@ -1606,7 +1607,10 @@ nd_ctrl_req(udi_nic_ctrl_cb_t *cb)
 			      rd->path);
 		return;
 	case UDI_NIC_HW_RESET:
-		rd->restart = rd->enabled;
+		if (rd->enabled) {
+			rd->restart = TRUE;
+			rd->dead = FALSE;	/* try again */
+		}
 		udi_nsr_ctrl_ack(cb, UDI_OK);
 		ctrl_sched(rd);
 		return;
