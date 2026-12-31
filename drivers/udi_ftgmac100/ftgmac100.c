@@ -292,6 +292,7 @@ struct rdata {
 	udi_boolean_t	link_up, link_told, telling;
 	udi_boolean_t	retry;		/* restart at the next tick */
 	udi_boolean_t	restarted;	/* for a bus error since the last tick */
+	udi_boolean_t	early_error;	/* a bus error before `up' */
 
 	/* transmit: descriptors from cons to own are the MAC's, those up to
 	 * prod filled in */
@@ -717,6 +718,10 @@ started(rdata_t *rd, udi_status_t st)
 		rd->retry = TRUE;
 	}
 	rd->up = st == UDI_OK && rd->enabled && wanted;
+	if (rd->up && rd->early_error) {	/* since rings_synced() */
+		rd->up = FALSE;
+		rd->retry = TRUE;
+	}
 	if (rd->up) {
 		rx_run(rd);
 		tx_run(rd);
@@ -758,6 +763,7 @@ start_mac(rdata_t *rd, udi_status_t st)
 	}
 	tx_release(rd, FALSE);
 	rings_reset(rd);
+	rd->early_error = FALSE;
 	udi_dma_sync(rings_synced, rd->gcb[G_OP], rd->page[0].dmah, 0, PAGE,
 		     UDI_DMA_OUT);
 }
@@ -1307,6 +1313,8 @@ intr_event_ind(udi_intr_event_cb_t *cb, udi_ubit8_t flags)
 
 	(void)flags;
 	if (!rd->up) {
+		if (why & FT_INT_BUS_ERR)
+			rd->early_error = TRUE;		/* for started() */
 		udi_intr_event_rdy(cb);
 		return;
 	}
