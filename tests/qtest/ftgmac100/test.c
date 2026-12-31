@@ -423,6 +423,9 @@ static void damage(void)
 		{ "no end", FD_LAST, 0 },
 		{ "a bad checksum", 0, 1u << 19 },
 		{ "a receive error", 0, 1u << 18 },
+		{ "an odd nibble", 0, 1u << 22 },
+		{ "the mark for too long", 0, 1u << 20 },
+		{ "the mark for a runt and 63 bytes", FD_LENGTH, FD_RX_RUNT | 63 },
 	};
 	const struct qt_device *d = qt_case->devices[0];
 	const uint8_t *mac = mac_of(0);
@@ -445,6 +448,16 @@ static void damage(void)
 			 cases[k].what);
 	}
 	qt_check(info_of(0).rx_packets == k, "the others arrived");
+
+	/* The chip marks some short frames with a VLAN tag as runts. */
+	qt_hold_interrupts(true);
+	nic_send("wire1", mac, 60, 300);
+	if (!QT_WAIT(reg(d, FT_ISR) & FT_INT_RX, 100))
+		qt_fatal("no frame arrived");
+	status = received(d);
+	*status |= FD_RX_RUNT;
+	qt_hold_interrupts(false);
+	qt_check(nic_in(mac, 60, 300, 0) && info_of(0).rx_errors == k, "64 bytes are not a runt, whatever the mark says");
 	qt_unbind("ftgmac100");
 }
 

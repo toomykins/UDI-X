@@ -53,6 +53,7 @@
 #define  FT_MACCR_GIGA		0x00000200UL
 #define  FT_MACCR_ADD_CRC	0x00000400UL
 #define  FT_MACCR_LINK_LEVEL	0x00000800UL	/* PHY link input is a level */
+#define  FT_MACCR_RX_RUNT	0x00001000UL	/* deliver and mark them */
 #define  FT_MACCR_RX_ALL	0x00004000UL
 #define  FT_MACCR_RX_HASH	0x00008000UL
 #define  FT_MACCR_RX_MULTI	0x00010000UL
@@ -98,6 +99,7 @@
 #define FD_TX_OWN	0x80000000UL	/* set: the MAC's */
 #define FD_TX_INT	0x80000000UL	/* word 1: interrupt when sent */
 #define FD_RX_READY	0x80000000UL	/* set: the driver's */
+#define FD_RX_RUNT	0x00200000UL
 /* odd nibble, runt, too long, bad CRC, receive error */
 #define FD_RX_ERRORS	0x007c0000UL
 

@@ -526,7 +526,7 @@ run_bits(rdata_t *rd)
 {
 	udi_ubit32_t v = FT_MACCR_TXDMA | FT_MACCR_RXDMA | FT_MACCR_TXMAC |
 		FT_MACCR_RXMAC | FT_MACCR_ADD_CRC | FT_MACCR_LINK_LEVEL |
-		FT_MACCR_RX_BROAD | speed_bits(rd);
+		FT_MACCR_RX_RUNT | FT_MACCR_RX_BROAD | speed_bits(rd);
 
 	if (rd->full)
 		v |= FT_MACCR_FULL_DUPLEX;
@@ -1255,6 +1255,9 @@ rx_look(udi_cb_t *gcb)
 		return;
 	}
 	len = status & FD_LENGTH;
+	/* The MAC takes some short frames with a VLAN tag for runts. */
+	if (len >= MIN_FRAME + FCS)
+		status &= ~FD_RX_RUNT;
 	if ((status & FD_RX_ERRORS) || !(status & FD_FIRST) || !(status & FD_LAST) ||
 	    len < HEADER + FCS || len > MAX_RX) {
 		rd->rx_errors++;
