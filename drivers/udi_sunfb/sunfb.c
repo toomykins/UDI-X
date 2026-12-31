@@ -963,7 +963,12 @@ mark_read(rdata_t *rd, udi_status_t st)
 static void
 resume_picture(rdata_t *rd, udi_status_t st)
 {
-	if (st != UDI_OK || !rd->lit) {
+	if (st != UDI_OK) {			/* no timing: stay dark */
+		rd->light_done = resumed;
+		light_end(rd, st);
+		return;
+	}
+	if (!rd->lit) {
 		set_control(rd, resumed);
 		return;
 	}

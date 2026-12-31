@@ -76,6 +76,8 @@ warnings for the targets of `tests/freestanding.sh`.
 - The masks and the command register of the RAMDAC stay as the PROM set them.
 - After a loss of power, the timing registers of a TCX and the RAMDAC's control registers would
   need the PROM. The driver restores only what is listed above.
+- A register access that fails outright, as opposed to one that returns a wrong value. The
+  host cannot make one.
 - A client that leaves during a flush: the driver then ends the flush early. The qtest host
   finishes a flush first, so this was not seen.
 
