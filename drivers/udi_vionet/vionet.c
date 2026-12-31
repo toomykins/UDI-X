@@ -121,6 +121,7 @@ static void link_report(vnet_rdata_t *rd);
 static void rx_kick(vnet_rdata_t *rd);
 static void tx_start(vnet_rdata_t *rd);
 static void tx_reclaim(vnet_rdata_t *rd);
+static void broken_check(vnet_rdata_t *rd);
 
 #define RD(v)		((vnet_rdata_t *)(v))
 #define SLOT_VA(rd, s)	((udi_ubit8_t *)(rd)->pg[(s) / 2].va + \
@@ -236,6 +237,7 @@ vn_nd_rx_rdy(udi_nic_rx_cb_t *cb)
 		cb = cb->chain;
 	rd->rx_tail = cb;
 	rx_kick(rd);
+	broken_check(rd);
 }
 
 static void
@@ -344,6 +346,7 @@ vn_nd_tx_req(udi_nic_tx_cb_t *cb)
 	}
 	tx_reclaim(rd);
 	tx_start(rd);
+	broken_check(rd);
 }
 
 static void
@@ -405,6 +408,14 @@ vn_config_changed(vio_dev_t *v)
 			   link_status_got);
 }
 
+/* vio_vq_used found an error of the device: no more frames, so no link */
+static void
+broken_check(vnet_rdata_t *rd)
+{
+	if (rd->v.broken && rd->link_up)
+		link_status_got(&rd->v, UDI_STAT_HW_PROBLEM);
+}
+
 static void
 vn_queue_intr(vio_dev_t *v)
 {
@@ -413,6 +424,7 @@ vn_queue_intr(vio_dev_t *v)
 	tx_reclaim(rd);
 	tx_start(rd);
 	rx_kick(rd);
+	broken_check(rd);
 }
 
 static void
