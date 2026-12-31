@@ -2301,7 +2301,7 @@ detach_cb_got(udi_cb_t *gcb, udi_cb_t *new_cb)
 /*
  * UNBIND, after the flushes: set nIEN on each channel, detach the
  * interrupt and unbind from the bridge.  Whatever is still in flight
- * (a Status read, the unmask) calls again when it is over.
+ * (a Status read, the unmask, the detach) calls again when it is over.
  */
 static void
 unbind_quiet(ata_rdata_t *rd)
@@ -2317,14 +2317,23 @@ unbind_quiet(ata_rdata_t *rd)
 		ch_run(ch, ch->ctl, 1, unbind_quieted);
 		return;
 	}
-	if (rd->ub_ch > ATA_NCH || rd->masked || rd->cfg_busy)
+	if (rd->masked || rd->cfg_busy)
+		return;
+	if (rd->ub_ch == ATA_NCH) {
+		rd->ub_ch++;
+		if (rd->intr_attached) {
+			udi_cb_alloc(detach_cb_got, rd->bind_gcb,
+				     ATA_CB_INTR_DETACH,
+				     rd->bind_gcb->channel);
+			return;
+		}
+	}
+	/* an event sent before the detach may have come in between */
+	if (rd->ub_ch > ATA_NCH + 1 || rd->intr_attached ||
+	    rd->ch[0]->busy || rd->ch[1]->busy)
 		return;
 	rd->ub_ch++;
-	if (rd->intr_attached)
-		udi_cb_alloc(detach_cb_got, rd->bind_gcb, ATA_CB_INTR_DETACH,
-			     rd->bind_gcb->channel);
-	else
-		udi_bus_unbind_req(UDI_MCB(rd->bind_gcb, udi_bus_bind_cb_t));
+	udi_bus_unbind_req(UDI_MCB(rd->bind_gcb, udi_bus_bind_cb_t));
 }
 
 static void
@@ -2808,7 +2817,7 @@ ata_intr_detach_ack(udi_intr_detach_cb_t *cb)
 
 	udi_cb_free(UDI_GCB(cb));
 	rd->intr_attached = FALSE;
-	udi_bus_unbind_req(UDI_MCB(rd->bind_gcb, udi_bus_bind_cb_t));
+	unbind_quiet(rd);
 }
 
 /* ---- init tables ----------------------------------------------------------- */
