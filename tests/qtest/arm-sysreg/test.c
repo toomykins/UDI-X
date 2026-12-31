@@ -272,6 +272,9 @@ static void older(void)
 		right += value(0, SYSREG_GIO_CLOCK, 0, i) == clock[i].hz && !qt_injections_left();
 	}
 	qt_check(right == 5, "%u of 5 oscillators have their frequency", right);
+	qt_inject("sysreg", 0, 0x0c, 1u << 16 | 0 << 9 | 511, 1);
+	value(0, SYSREG_GIO_CLOCK, 0, 0);
+	qt_check(status == UDI_STAT_HW_PROBLEM && !qt_injections_left(), "none has 12 GHz");
 	value(0, SYSREG_GIO_CLOCK, 0, 5);
 	qt_check(status == UDI_STAT_NOT_UNDERSTOOD && set_value(0, SYSREG_GIO_CLOCK, 0, 4, 25000000) == UDI_STAT_NOT_SUPPORTED,
 		 "there is no sixth, and they are only to be read");

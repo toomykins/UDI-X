@@ -369,14 +369,18 @@ static void
 osc_answer(rdata_t *rd, udi_ubit32_t n, udi_ubit32_t raw)
 {
 	const udi_ubit8_t *od = ON_SYS(rd->b) ? od_307 : od_525;
+	udi_ubit32_t v = (raw & 0x1FF) + 8, r = (raw >> 9 & 0x7F) + 2;
 
 	/* No oscillator runs with this. QEMU's boards have only zeroes. */
 	if (raw == 0 || raw == 0xFFFFFFFFUL)
 		finish(rd, UDI_STAT_HW_PROBLEM);
-	else if (ON_SYS(rd->b) || n == SYSREG_GIO_CM_AUX)
-		reply_word(rd, osc_hz((raw & 0x1FF) + 8, (raw >> 9 & 0x7F) + 2,
-				      od[raw >> 16 & 7]));
-	else {
+	else if (ON_SYS(rd->b) || n == SYSREG_GIO_CM_AUX) {
+		/* Nor at some GHz, which would not fit in 32 bits either. */
+		if (v / r >= 0xFFFFFFFFUL / (2 * REFERENCE))
+			finish(rd, UDI_STAT_HW_PROBLEM);
+		else
+			reply_word(rd, osc_hz(v, r, od[raw >> 16 & 7]));
+	} else {
 		if (n == SYSREG_GIO_CM_MEMORY)
 			raw >>= 12;
 		reply_word(rd, osc_hz((raw & 0xFF) + 8, R_FIXED, od[raw >> 8 & 7]));
