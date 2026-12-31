@@ -402,6 +402,17 @@ static void narrow(void)
 	qt_send("b", "\xe5\x5f", 2);
 	qt_check(take(1, got, 2, 100) == 2 && got[0] == 0x05 && got[1] == 0x1f, "five bits in");
 	set_line(1, &plain);
+
+	/* A character is still on its way: neither buffer nor shifter is empty. */
+	inject(1, 0, ~0u);
+	qt_check(!qt_serial_set_line(port[1], 1, &five) &&
+		 control(1, UDI_X_SERIAL_CTRL_SET_MODEM, UDI_X_SERIAL_DTR) == UDI_OK &&
+		 QT_WAIT(!(wr(1, 5) & 2), 10) && wr(1, 5) == 0xe8 && !qt_serial_reply(port[1], 1),
+		 "new settings wait for the last character, also if RTS changes");
+	inject(1, 0, 0);
+	qt_check(answer(1, 1, 100)->status == UDI_OK && wr(1, 5) == 0x88, "and are used after it");
+	control(1, UDI_X_SERIAL_CTRL_SET_MODEM, UDI_X_SERIAL_DTR | UDI_X_SERIAL_RTS);
+	set_line(1, &plain);
 }
 
 /*

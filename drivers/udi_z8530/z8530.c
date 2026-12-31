@@ -1258,9 +1258,9 @@ brk_timer_stop(port_t *p)
 	p->brk_timing = FALSE;
 }
 
-/* SET_LINE's settings into p, or why not */
+/* Can SET_LINE's settings be used? If so and with apply, they go into p. */
 static udi_status_t
-line_from(port_t *p, const udi_x_serial_ctrl_cb_t *cb)
+line_from(port_t *p, const udi_x_serial_ctrl_cb_t *cb, udi_boolean_t apply)
 {
 	udi_ubit32_t tc, rate = 0;
 	udi_ubit8_t mode = WR4_X16;
@@ -1287,6 +1287,8 @@ line_from(port_t *p, const udi_x_serial_ctrl_cb_t *cb)
 		mode |= WR4_STOP_1_5;
 	else
 		return UDI_STAT_INVALID_STATE;
+	if (!apply)
+		return UDI_OK;
 
 	p->wr4 = mode;
 	p->bits = cb->data_bits;
@@ -1351,7 +1353,7 @@ ctrl_next(port_t *p)
 		case K_NONE:
 			switch (cb->op) {
 			case UDI_X_SERIAL_CTRL_SET_LINE:
-				st = line_from(p, cb);
+				st = line_from(p, cb, FALSE);
 				if (st != UDI_OK) {
 					ctrl_ack(p, st);
 					continue;
@@ -1388,6 +1390,8 @@ ctrl_next(port_t *p)
 			if (p->busy)
 				return;
 			p->k = K_DONE;
+			/* not earlier: SET_MODEM writes WR5 from our copy */
+			(void)line_from(p, cb, TRUE);
 			line_run(p);
 			return;
 		case K_DRAIN:
