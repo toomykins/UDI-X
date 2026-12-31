@@ -75,15 +75,17 @@ verify() {
     unchanged "$RUN/disk3.img"
     want "^udi_ufs: version [34]\.[0-9], 1 request slots\$" "single request slot"
     count "^udi_ufs: out of service: it keeps all request slots\$" 1 "failures"
-    count "^udi_ufs: switched off, but it keeps slots 00000001\$" 1 "lost slots at unbind"
+    count "^udi_ufs: bind failed: it keeps all request slots\$" 2 "refusals by the driver"
+    count "^udi_ufs: switched off, but it keeps slots 00000001\$" 3 "lost slots at unbind"
+    reject "^udi_ufs: .*, trying again\$" "use of a slot that is still occupied"
     want "^udi_ufs: unbound: [0-9]+ commands, 1 aborts, 0 resets, 1 lost slots, " \
       "driver unbind"
     return ;;
   esac
-  result 14
+  result 15
   written 2 21 8 500
   written 3 22 300 16
-  count "^udi_ufs: version [34]\.[0-9], 32 request slots\$" 2 "controllers with 32 slots"
+  count "^udi_ufs: version [34]\.[0-9], 32 request slots\$" 6 "controllers with 32 slots, bound three times"
   count "^udi_ufs: controller reset\$" 3 "controller resets"
   reject "^udi_ufs: switched off, but" "lost slots at unbind"
   want "^udi_ufs: unbound: [0-9]+ commands, [1-9][0-9]* aborts, 3 resets, [1-9][0-9]* lost slots, [1-9][0-9]* interrupts\$" \

@@ -6,9 +6,11 @@
  * and resets. run.sh lists the units. */
 #define UDI_VERSION		0x101
 #define UDI_SCSI_VERSION	0x101
-#include <udi.h>
+#include <udi_env.h>
 #include <udi_scsi.h>
+#include <udi_std_sprops.h>
 #include "group.h"
+#include "mk_modules.h"
 #include "mk_udi.h"
 #include "smap_disk.h"
 #include "pd.h"
@@ -32,6 +34,12 @@
 #define S_FIRST	300U
 #define S_COUNT	8U			/* in aborts(), and again in unbind() */
 #define S_SEED	22
+
+/* DMA memory of a controller: eight buffers of 64 KiB and three pages */
+#define BUFFERS	((8 * 16 + 3) * MK_PAGE)
+/* The allocator may round the same requests differently, by a few bytes. Every
+ * object of a driver is larger. */
+#define ROUNDING	128
 
 static mk_u8 buf[SMAP_MAX_XFER + BLOCK] __attribute__((aligned(16)));
 static mk_u8 many[PD_SLOTS][SMAP_MAX_XFER];
@@ -206,21 +214,21 @@ start_many(unsigned count)
 
 /* ---- the checks, in order ----------------------------------------------- */
 
-/* QEMU gives all units the same name. */
+/* QEMU gives all units the same name. Units that went still have a size. */
 static int
 find(mk_u32 blocks, unsigned *unit)
 {
 	mk_u32 bs, lo, hi;
 
 	for (*unit = 0; *unit < smap_units(); ++*unit)
-		if (smap_info(*unit, &bs, &lo, &hi, 0) == 0 && bs == BLOCK && hi == 0 &&
-		    lo == blocks)
+		if (smap_ready(*unit) && smap_info(*unit, &bs, &lo, &hi, 0) == 0 && bs == BLOCK &&
+		    hi == 0 && lo == blocks)
 			return 1;
 	return mk_fail("ufs: no unit with %u blocks", blocks);
 }
 
 static int
-units(void)
+units(mk_u32 power_on)
 {
 	static const mk_u8 luns[] = { 0, 1, 5, 6, 31 };
 	static const mk_u8 report[12] = { 0xA0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 0, 0 };
@@ -232,8 +240,8 @@ units(void)
 		return 0;
 	if (!pd_bound())
 		return mk_fail("ufs: no slow disk");
-	/* scsimap took this from the others: power on */
-	if (!tur(&r) || r.sense != 0x062900 || !tur(&r) || r.status != UDI_OK)
+	/* the unit attention of a power-on, which scsimap took from the others */
+	if (!tur(&r) || r.sense != power_on || !tur(&r) || r.status != UDI_OK)
 		return mk_fail("ufs: slow disk: status %x/%x, sense %06x", r.status,
 			       r.scsi_status, r.sense);
 	/* a list that is shorter than the CDB allows */
@@ -246,8 +254,7 @@ units(void)
 	return read_ok("units", rd_unit, 1, 0, 1) && read_ok("units", wr_unit, 2, 0, 1) &&
 	       read_ok("units", bad_unit, 4, 0, 1) &&
 	       read_ok("units", last_unit, 5, N_LAST - CHUNK, CHUNK) &&
-	       slow_ok("units", 0) &&
-	       mk_pass("ufs: five logical units, 0 to 31, blocks of %u bytes", BLOCK);
+	       slow_ok("units", 0);
 }
 
 /* Every block, and every READ. */
@@ -692,33 +699,91 @@ static int
 unbind(void)
 {
 	unsigned long heap = mk_udi_heap_used();
-	int k, busy = !mk_variant()[0];
 	unsigned ended = 0;
 	pd_result_t r;
+	int k;
 
 	/* reads, and a write that has to finish */
-	for (k = 0; busy && k < PD_SLOTS; k++)
+	for (k = 0; k < PD_SLOTS; k++)
 		if (!(k == 3 ? start_write(k, 1) : start_read(k, (mk_u32)k * 8, 8, 30000)))
 			return mk_fail("ufs unbind: command %d not sent", k);
 	(void)mk_udi_poll();
-	/* the lost slot of the other boot takes 10 s */
 	if (!mk_unbind("udi_ufs", 2 * MS))
 		return mk_fail("ufs unbind did not finish");
-	for (k = 0; busy && k < PD_SLOTS; k++) {
+	for (k = 0; k < PD_SLOTS; k++) {
 		if (!pd_done(k, &r) || (r.status != UDI_OK &&
 					(r.status != UDI_STAT_TERMINATED || k == 3)))
 			return mk_fail("ufs unbind: command %d: status %x", k, r.status);
 		ended += r.status == UDI_STAT_TERMINATED;
 	}
-	/* eight buffers of 64 KiB and three pages */
-	if ((busy && ended <= PD_SLOTS - 8) || mk_bound("udi_ufs") != busy ||
-	    mk_bound("scsimap") != busy || pd_bound() || smap_ready(rd_unit) ||
-	    mk_udi_heap_used() + (8 * 16 + 3) * MK_PAGE > heap)
+	if (ended <= PD_SLOTS - 8 || mk_bound("udi_ufs") != 1 || mk_bound("scsimap") != 1 ||
+	    pd_bound() || smap_ready(rd_unit) || mk_udi_heap_used() + BUFFERS > heap)
 		return mk_fail("ufs unbind: %u terminated, %d bound, heap %lu -> %lu", ended,
 			       mk_bound("udi_ufs"), heap, mk_udi_heap_used());
-	return (!busy || read_ok("second controller", other_unit, 6, 0, CHUNK)) &&
-	       mk_pass("ufs unbound with %d commands out, %u terminated",
-		       busy ? PD_SLOTS : 0, ended);
+	return read_ok("second controller", other_unit, 6, 0, CHUNK) &&
+	       mk_pass("ufs unbound with %d commands out, %u terminated", PD_SLOTS, ended);
+}
+
+/* Unbind and unload the driver, then load it and offer it the controllers. */
+static unsigned
+reload(void)
+{
+	const mk_module_t *m = mk_modules;
+	_OSDEP_DRIVER_T props;
+
+	_udi_MA_destroy_driver_by_name("udi_ufs");
+	while (udi_strcmp(m->name, "udi_ufs") != 0)
+		m++;
+	props.sprops = udi_std_sprops_parse((char *)m->sprops, (int)m->sprops_len, NULL);
+	return _udi_MA_install_driver(_udi_MA_driver_load(m->name, (udi_init_t *)m->info,
+							  props));
+}
+
+/* A bind and its unbind free all they took. */
+static int
+rebind(void)
+{
+	unsigned long heap[2];
+	unsigned st;
+	int k;
+
+	for (k = 0; k < 2; k++) {
+		st = reload();
+		if (st != UDI_OK || mk_bound("udi_ufs") != 2)
+			return mk_fail("ufs bound again: status %x, %d controllers", st,
+				       mk_bound("udi_ufs"));
+		/* scsimap gives its units new numbers */
+		if (!units(0) || !read_ok("bound again", wr_unit, 2, 0, W_FIRST) ||
+		    !read_ok("bound again", other_unit, 6, 0, CHUNK))
+			return 0;
+		mk_udi_run(200);
+		heap[k] = mk_udi_heap_used();
+	}
+	if (heap[1] > heap[0] + ROUNDING)
+		return mk_fail("ufs bound again: heap %lu -> %lu", heap[0], heap[1]);
+	return mk_pass("ufs bound again, twice, without a leak");
+}
+
+/* The controller still keeps its only slot. The unbind waits 10 s for it, and
+ * then the driver cannot bind again. */
+static int
+refused(void)
+{
+	unsigned long before = mk_udi_heap_used(), heap[2];
+	unsigned st;
+	int k;
+
+	for (k = 0; k < 2; k++) {
+		st = reload();
+		if (st != UDI_STAT_CANNOT_BIND || mk_bound("udi_ufs") || mk_bound("scsimap") ||
+		    pd_bound() || smap_ready(rd_unit))
+			return mk_fail("ufs refusal: status %x, %d bound", st,
+				       mk_bound("udi_ufs"));
+		heap[k] = mk_udi_heap_used();
+	}
+	if (heap[1] > heap[0] + ROUNDING || heap[0] + BUFFERS > before)
+		return mk_fail("ufs refusal: heap %lu -> %lu -> %lu", before, heap[0], heap[1]);
+	return mk_pass("ufs: unbound without its slot, and two binds that fail free everything");
 }
 
 static void
@@ -730,15 +795,17 @@ test(void)
 		mk_fail("ufs: no controller");
 		return;
 	}
-	if (!units() || !read_all())
+	if (!units(0x062900) ||
+	    !mk_pass("ufs: five logical units, 0 to 31, blocks of %u bytes", BLOCK) ||
+	    !read_all())
 		return;
 	if (mk_variant()[0] == 's') {
-		(void)(write_disk() && parallel() && lost_controller() && unbind());
+		(void)(write_disk() && parallel() && lost_controller() && refused());
 		return;
 	}
 	(void)(shared_line() && lengths() && write_disk() && read_only() && bad_sector() && parallel() &&
 	       aborts() && deadline() && controls() && no_interrupt() && refusals() &&
-	       unbind());
+	       rebind() && unbind());
 }
 
 MK_GROUP = { .name = "ufs", .test = test };

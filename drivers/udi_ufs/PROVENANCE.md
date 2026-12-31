@@ -64,7 +64,8 @@ device, boot, RPMB) are not reported.
   driver cannot prevent that. It only protects the memory: unbind waits up to
   ten seconds for such slots.
 * If it cannot read a request from memory, the slot stays occupied for good. If
-  that is still so after the ten seconds, unbind frees the memory anyway.
+  that is still so after the ten seconds, unbind frees the memory anyway. A
+  later bind does without the slots that are still occupied.
 * It swaps the bytes of the data segment length in SCSI responses. The driver
   uses the length of the sense data instead.
 * It calculates the residual from the length of the segment list. The driver
@@ -85,7 +86,10 @@ device, boot, RPMB) are not reported.
   error interrupts, a failed link startup, a device that is slow to initialize, a
   unit that is disabled, and overall command status values other than success and
   1.
-* Untested: failed allocations, a failed bind and a controller that disappears.
+* The test has a bind that fails because no slot is free. A bus that refuses the
+  bind, a refused interrupt and unsuitable DMA memory were only tried by hand,
+  with errors put into the test host. Failed mappings and a controller that
+  disappears are untested.
 * INTx only. No multi-circular queues (UFSHCI 4.0), which QEMU 8.2.2 does not
   have either, no interrupt aggregation, power management, write booster, RPMB
   or inline encryption.
