@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **244 driver packages** and 17 additional property files.
-The public suite runs code from **235 packages**. The scope ranges from
+This tree has **248 driver packages** and 17 additional property files.
+The public suite runs code from **239 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 62 |
 | QEMU on x86-64 only | 24 |
 | QEMU on other architectures | 11 |
-| QEMU device model without a guest CPU (qtest) | 128 |
+| QEMU device model without a guest CPU (qtest) | 132 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -278,6 +278,9 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_mcf_timer`](drivers/udi_mcf_timer/udiprops.txt) · [notes](drivers/udi_mcf_timer/PROVENANCE.md)<br>ColdFire timer driver | **QEMU qtest** | — | — | — |
 | [`udi_mcf_uart`](drivers/udi_mcf_uart/udiprops.txt) · [notes](drivers/udi_mcf_uart/PROVENANCE.md)<br>ColdFire UART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_mv64xxx_i2c`](drivers/udi_mv64xxx_i2c/udiprops.txt) · [notes](drivers/udi_mv64xxx_i2c/PROVENANCE.md)<br>Allwinner I2C controller driver | **QEMU qtest** | — | — | — |
+| [`udi_opentitan_spi`](drivers/udi_opentitan_spi/udiprops.txt) · [notes](drivers/udi_opentitan_spi/PROVENANCE.md)<br>OpenTitan SPI host | **QEMU qtest** | — | — | — |
+| [`udi_opentitan_timer`](drivers/udi_opentitan_timer/udiprops.txt) · [notes](drivers/udi_opentitan_timer/PROVENANCE.md)<br>OpenTitan timer | **QEMU qtest** | — | — | — |
+| [`udi_opentitan_uart`](drivers/udi_opentitan_uart/udiprops.txt) · [notes](drivers/udi_opentitan_uart/PROVENANCE.md)<br>OpenTitan UART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_parport`](drivers/udi_parport/udiprops.txt) · [notes](drivers/udi_parport/PROVENANCE.md)<br>PC parallel port driver | **QEMU x86-64** | QEMU printer output on three ports | — | — |
 | [`udi_pca954x`](drivers/udi_pca954x/udiprops.txt) · [notes](drivers/udi_pca954x/PROVENANCE.md)<br>PCA954x I2C multiplexer driver | **QEMU qtest** | — | — | — |
 | [`udi_pca95xx`](drivers/udi_pca95xx/udiprops.txt) · [notes](drivers/udi_pca95xx/PROVENANCE.md)<br>MAX7310 and PCA9552 I/O expander driver | **QEMU qtest** | — | — | — |
@@ -298,6 +301,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_sbsa_gwdt`](drivers/udi_sbsa_gwdt/udiprops.txt) · [notes](drivers/udi_sbsa_gwdt/PROVENANCE.md)<br>Arm SBSA Generic Watchdog driver | **QEMU qtest** | — | — | `udi_x_wdt` |
 | [`udi_sh_sci`](drivers/udi_sh_sci/udiprops.txt) · [notes](drivers/udi_sh_sci/PROVENANCE.md)<br>SuperH SCIF | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_sh_tmu`](drivers/udi_sh_tmu/udiprops.txt) · [notes](drivers/udi_sh_tmu/PROVENANCE.md)<br>SuperH TMU driver | **QEMU qtest** | — | — | — |
+| [`udi_shakti_uart`](drivers/udi_shakti_uart/udiprops.txt) · [notes](drivers/udi_shakti_uart/PROVENANCE.md)<br>SHAKTI UART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_sifive_gpio`](drivers/udi_sifive_gpio/udiprops.txt) · [notes](drivers/udi_sifive_gpio/PROVENANCE.md)<br>SiFive GPIO driver | **QEMU qtest** | — | — | — |
 | [`udi_sifive_otp`](drivers/udi_sifive_otp/udiprops.txt) · [notes](drivers/udi_sifive_otp/PROVENANCE.md)<br>SiFive OTP memory driver | **QEMU qtest** | — | — | — |
 | [`udi_sifive_pdma`](drivers/udi_sifive_pdma/udiprops.txt) · [notes](drivers/udi_sifive_pdma/PROVENANCE.md)<br>SiFive PDMA driver | **QEMU qtest** | — | — | — |
@@ -524,6 +528,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`i2cbus`](tests/qtest/i2cbus/README.md) | ast2600-evb, orangepi-pc | `udi_i2cbus` |
 | [`i8237`](tests/qtest/i8237/README.md) | 40p, clipper | `udi_i8237` |
 | [`i8255x`](tests/qtest/i8255x/README.md) | pc, sun4u, g3beige | `udi_i8255x` |
+| [`ibex`](tests/qtest/ibex/README.md) | opentitan, shakti_c | `udi_opentitan_spi`, `udi_opentitan_timer`, `udi_opentitan_uart`, `udi_shakti_uart` |
 | [`imx-gpio`](tests/qtest/imx-gpio/README.md) | sabrelite, mcimx6ul-evk, mcimx7d-sabre, imx25-pdk, kzm | `udi_imx_gpio` |
 | [`imx-i2c`](tests/qtest/imx-i2c/README.md) | sabrelite, mcimx6ul-evk, mcimx7d-sabre, kzm, imx25-pdk, mpc8544ds, ppce500 | `udi_imx_i2c` |
 | [`imx-spi`](tests/qtest/imx-spi/README.md) | sabrelite, mcimx6ul-evk, mcimx7d-sabre | `udi_imx_spi` |
