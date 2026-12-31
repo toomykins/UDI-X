@@ -410,6 +410,41 @@ bool qt_injected(const struct qt_mapping *m, uint32_t offset, uint32_t *value)
 	return false;
 }
 
+/* ---- recorded writes --------------------------------------------------------------- */
+
+static struct {
+	const struct qt_child *child;
+	unsigned regset;
+	uint32_t offset;
+	uint8_t *bytes;
+	size_t size, count;
+} record;
+
+void qt_record(const char *device, unsigned regset, uint32_t offset, uint8_t *bytes, size_t size)
+{
+	record.child = named(device);
+	record.regset = regset;
+	record.offset = offset;
+	record.bytes = bytes;
+	record.size = size;
+	record.count = 0;
+}
+
+size_t qt_recorded(void)
+{
+	record.child = NULL;
+	return record.count;
+}
+
+void qt_written(const struct qt_mapping *m, uint32_t offset, uint8_t low)
+{
+	if (record.child == NULL || m->child != record.child || m->regset != record.regset || offset != record.offset)
+		return;
+	if (record.count < record.size)
+		record.bytes[record.count] = low;
+	record.count++;
+}
+
 /* ---- interrupts ---------------------------------------------------------------------- */
 
 const struct qt_irq *qt_child_irq(const struct qt_child *c, unsigned index)

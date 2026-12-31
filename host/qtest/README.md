@@ -129,6 +129,7 @@ still bound and checks, for every test:
 | The far end of a serial line or NIC | `.links`, `{link:NAME}` in `.args`, `qt_send`, `qt_receive`, `qt_send_frame`, `qt_receive_frame` |
 | Interrupts seen, kept back | `qt_interrupts`, `qt_hold_interrupts` |
 | Device errors | `qt_inject`, `qt_inject_also`: the next reads of a register return a given value. `qt_inject_skip`: not the very next |
+| What a driver sends through a data register | `qt_record`, `qt_recorded` |
 | QEMU's monitor and events | `qt_qmp`, `qt_qmp_event` |
 | An input line, such as a button | `qt_set_line` |
 | An output line, such as a GPIO pin | `qt_line_level`, with the device in `.intercept` |

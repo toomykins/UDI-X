@@ -46,6 +46,7 @@ const char *qt_child_name(const struct qt_child *c);
 int qt_map(const struct qt_child *c, unsigned regset, struct qt_mapping *m);
 void qt_mapped_access(const struct qt_mapping *m, uint32_t offset, uint8_t *bytes, unsigned width, bool write);
 bool qt_injected(const struct qt_mapping *m, uint32_t offset, uint32_t *value);
+void qt_written(const struct qt_mapping *m, uint32_t offset, uint8_t low);
 const struct qt_irq *qt_child_irq(const struct qt_child *c, unsigned index);
 bool qt_irq_asserted(const struct qt_child *c, const struct qt_irq *irq);
 int64_t qt_child_dma_offset(const struct qt_child *c);

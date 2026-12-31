@@ -228,6 +228,12 @@ void qt_inject_also(const char *device, unsigned regset, uint32_t offset, uint32
 unsigned qt_injections_left(void);
 /* After qt_inject or qt_inject_also: let so many of its reads through first. */
 void qt_inject_skip(unsigned reads);
+/* Record what the driver writes at this offset of a register set, the lowest 8
+ * bits of each write: for what a data register sends and QEMU does not check.
+ * qt_recorded ends it and returns the number of writes, which may be above size.
+ * Then the rest was not stored. */
+void qt_record(const char *device, unsigned regset, uint32_t offset, uint8_t *bytes, size_t size);
+size_t qt_recorded(void);
 unsigned long qt_dma_in_use(void);
 
 /* ---- the hardware, past the driver ------------------------------------------- */

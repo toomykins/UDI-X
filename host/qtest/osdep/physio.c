@@ -205,6 +205,7 @@ static void access(udi_ubit32_t offset, void *data, udi_size_t size, _udi_pio_ha
 		unit = m->range.widths & 8 ? 8 : 4;
 	if (write) {
 		memcpy(value, data, size);
+		qt_written(m, pio->offset + offset, value[0]);
 		for (i = 0; i < size; i++)
 			raw[i] = value[pio->flags & _UDI_PIO_DO_SWAP ? size - 1 - i : i];
 	}
