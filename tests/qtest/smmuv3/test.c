@@ -383,9 +383,12 @@ static void domains(void)
 		 copies(FAR, IOVA, page(20), IOVA + 3 * PAGE, page(23)), "both move to the other domain, status %x", st);
 	qt_check(map(3, R, IOVA, PAGE, page(0)) == VIOMMU_STAT(VIOMMU_S_NOENT) && qt_dma_in_use() + 4 * PAGE <= with,
 		 "the empty domain has ended: %lu bytes, then %lu", with, qt_dma_in_use());
+	/* The driver gives it the tag of the old one. The SMMU has cached a page
+	 * of that, to which the card could write. */
 	st = attach(3, NEAR);
-	qt_check(st == UDI_OK && stopped(NEAR, IOVA, page(20)) &&
-		 fault_is(VIOMMU_FAULT_MAPPING, STOPPED_WRITE, NEAR, IOVA), "a new one with its number is empty");
+	qt_check(st == UDI_OK && stopped(NEAR, IOVA + PAGE, page(8)) &&
+		 fault_is(VIOMMU_FAULT_MAPPING, STOPPED_WRITE, NEAR, IOVA + PAGE),
+		 "a new one with its number is empty");
 	qt_check(no_fault(), "no other faults");
 }
 
