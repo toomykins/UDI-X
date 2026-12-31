@@ -13,7 +13,7 @@ No code was taken from Linux or QEMU.
 
 ## Tested
 
-With QEMU 8.2.2, in guests on x86-64, RV64 and AArch64, except for the last line:
+With QEMU 8.2.2, in guests on x86-64, RV64 and AArch64, except where the table says so:
 
 | Device | Test |
 |---|---|
@@ -21,6 +21,7 @@ With QEMU 8.2.2, in guests on x86-64, RV64 and AArch64, except for the last line
 | `virtio-tablet-pci` | `make check-virtio`, boot `viotablet` |
 | `virtio-multitouch-pci`, with and without the event index | [`make check-viomultitouch`](../../host/minikernel/groups/viomultitouch/README.md) |
 | `virtio-multitouch-device` on virtio-MMIO, register versions 1 and 2, and `virtio-keyboard-device` for its LED requests | `make check-qtest GROUP=viomultitouch`, on Arm `virt` without a guest |
+| `virtio-keyboard-device`, `virtio-mouse-device` and `virtio-tablet-device` on virtio-MMIO, register versions 1 and 2 | The group [`virtio-mmio-io`](../../host/minikernel/groups/virtio-mmio-io/README.md) on RV64 and AArch64, and `make check-qtest GROUP=virtio-mmio` without a guest on other boards |
 
 ## Limitations
 
@@ -41,8 +42,8 @@ With QEMU 8.2.2, in guests on x86-64, RV64 and AArch64, except for the last line
   send them, so this is untested.
 - `UDI_X_INPUT_DROPPED` means that two reports were merged, or that the device
   sent `SYN_DROPPED`, which QEMU does not.
-- On virtio-MMIO only touch and LEDs are tested. The test does not see whether
-  QEMU's keyboard changed its LEDs, only that it took the request.
+- The LED test on virtio-MMIO does not see whether QEMU's keyboard changed its
+  LEDs, only that it took the request.
 - No test covers a virtio-MMIO slot that is empty or has another device, which
   the first MMIO match line also finds.
 - Suspend and resume are acknowledged but do nothing.

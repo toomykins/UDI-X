@@ -19,11 +19,17 @@ follows the queue and teardown conventions of [udi_vioblk](../udi_vioblk/).
 * No task management, aborts, hot-plug, capacity change events or
   protection information. A command that times out takes the adapter out of
   service until it is unbound.
-* virtio-PCI only. The device must use the default sense and CDB sizes
+* The device must use the default sense and CDB sizes
   (96 and 32), as it does after a reset.
 * A READ needs a buffer of exactly the size its CDB asks for. With a larger
   one, QEMU reports an impossible (negative) residual, and the driver fails the
   command with `UDI_STAT_HW_PROBLEM`.
 
-Tested with QEMU's `virtio-scsi-pci`, `scsi-hd` and `scsi-cd` on x86-64, RV64 and AArch64.
+Tested with QEMU 8.2.2:
+
+* `virtio-scsi-pci`, `scsi-hd` and `scsi-cd` on x86-64, RV64 and AArch64.
+* `virtio-scsi-device` on virtio-MMIO, register versions 1 and 2: the group
+  [`virtio-mmio-io`](../../host/minikernel/groups/virtio-mmio-io/README.md) on RV64 and
+  AArch64, and `make check-qtest GROUP=virtio-mmio` without a guest on other boards.
+
 The timeout and device removal paths have not been exercised.

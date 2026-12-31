@@ -22,7 +22,6 @@ order of [udi_vioinput](../udi_vioinput/). The mode uses the VESA DMT
 - Suspend and resume are acknowledged but do nothing. A device that loses
   its state needs a rebind.
 - Unbinding the driver resets the device, which blanks the display.
-- PCI only (1af4:1050).
 - `virtio-vga` is also a VGA.  The driver does not touch that side.  QEMU
   shows it until the first modeset.  When the driver has reset the device,
   QEMU 8.2.2 shows a notice instead of the VGA picture until the VGA side
@@ -38,4 +37,7 @@ QEMU 8.2.2:
   `virtio-vga` on x86-64 and RV64, also with `page-per-vq`, `hostmem` and
   two outputs, with a device that runs out of memory and with one whose
   interrupts are lost.  QEMU has no `virtio-vga` for AArch64.
+- `virtio-gpu-device` on virtio-MMIO, register versions 1 and 2: the group
+  [`virtio-mmio-io`](../../host/minikernel/groups/virtio-mmio-io/README.md) on RV64 and
+  AArch64, and `make check-qtest GROUP=virtio-mmio` without a guest on other boards.
 - Not tested: the GL and vhost-user variants, and blob resources.

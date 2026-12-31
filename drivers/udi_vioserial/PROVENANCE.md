@@ -46,7 +46,9 @@ QEMU 8.2.2 on x86-64, RV64 and AArch64.
   default. The queues of all eight are set up at the bind, before any port
   is known: 72 KiB of rings.
 - The console size and emergency write are not negotiated.
-- PCI only (1af4:1003 and 1af4:1043). There is no virtio,mmio match line.
+- On virtio-MMIO (`virtio-serial-device`, register versions 1 and 2) one port is
+  tested, by the group [`virtio-mmio-io`](../../host/minikernel/groups/virtio-mmio-io/README.md)
+  and `make check-qtest GROUP=virtio-mmio`.
 - No line settings, break, flow characters or RS-485, and no modem lines on
   a console port. These requests return NOT_SUPPORTED. The baud range is 0.
 - While the host has a port closed, requests wait in the driver, as QEMU

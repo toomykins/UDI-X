@@ -1,0 +1,8 @@
+# Read by the Makefile, build.sh, run-group.sh, tools/driver_matrix.py and
+# tools/export_source.py. The format is in groups/README.md.
+archs     rv64 arm64
+variants  modern corrupt
+package   udi_vioscsi
+package   udi_vioserial
+package   udi_vioinput
+package   udi_viogpu
