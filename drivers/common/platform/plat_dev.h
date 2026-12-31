@@ -31,7 +31,7 @@ typedef struct {
 	udi_pio_trans_t	*regs;		/* its labels are the driver's */
 	udi_ubit16_t	n_regs;
 	udi_ubit32_t	size;		/* bytes of register set 0 to map */
-	/* Preprocessing of interrupt 0, NULL: not used. The device may still
+	/* Preprocessing of the interrupt, NULL: not used. The device may still
 	 * have none: see plat_dev_t.n_irq. */
 	udi_pio_trans_t	*intr;
 	udi_ubit16_t	n_intr;
@@ -45,6 +45,7 @@ typedef struct {
 	char		compatible[UDI_MAX_ATTR_SIZE];
 	udi_ubit32_t	clock;		/* Hz, 0: not known */
 	udi_ubit32_t	n_irq;
+	udi_index_t	irq;		/* which one: plat_dev_kind() may change it */
 	/* and from plat_dev_ready() on */
 	void		*mem;
 	udi_buf_path_t	path;

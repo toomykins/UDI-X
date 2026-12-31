@@ -195,7 +195,7 @@ got_attach_cb(udi_cb_t *gcb, udi_cb_t *new_cb)
 	udi_intr_attach_cb_t *a = UDI_MCB(new_cb, udi_intr_attach_cb_t);
 
 	new_cb->context = d;
-	a->interrupt_idx = 0;
+	a->interrupt_idx = d->irq;
 	a->min_event_pend = PLAT_DEV_EVENTS;
 	a->preprocessing_handle = d->intr_regs;
 	d->intr_regs = UDI_NULL_PIO_HANDLE;
@@ -219,7 +219,7 @@ plat_dev_bound(plat_dev_t *d, udi_status_t st)
 	if (st != UDI_OK || UDI_HANDLE_IS_NULL(d->intr_regs, udi_pio_handle_t))
 		end_bind(d, st);
 	else
-		udi_channel_spawn(got_intr_channel, gcb, gcb->channel, 0,
+		udi_channel_spawn(got_intr_channel, gcb, gcb->channel, d->irq,
 				  PLAT_OPS_INTR, d);
 }
 
@@ -330,7 +330,7 @@ got_detach_cb(udi_cb_t *gcb, udi_cb_t *new_cb)
 	udi_intr_detach_cb_t *detach = UDI_MCB(new_cb, udi_intr_detach_cb_t);
 
 	new_cb->context = gcb->context;
-	detach->interrupt_idx = 0;
+	detach->interrupt_idx = ((plat_dev_t *)gcb->context)->irq;
 	udi_intr_detach_req(detach);
 }
 
