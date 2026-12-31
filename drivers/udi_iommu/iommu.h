@@ -96,8 +96,10 @@ typedef struct {
 	udi_ubit32_t	refs;	/* endpoints */
 } domain_t;
 
-/* The hardware's numbers. Some hardware has only 16. 0 is reserved, and also
- * stands for endpoints that are stopped. */
+/* The hardware's numbers. Some hardware has only 16. 0 stands for endpoints
+ * that are stopped, or on AMD without a domain. VT-d units in caching mode
+ * remember under this number that an entry was not present (section 6.1). */
+#define DID_NONE	0
 #define DID_BYPASS	1
 #define DID_FIRST	2
 #define MAX_DOMAINS	14

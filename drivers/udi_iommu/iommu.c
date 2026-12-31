@@ -627,7 +627,7 @@ attach_new(rdata_t *rd, udi_status_t st)
 	}
 	rd->dom->refs++;
 	rd->hw->attach(rd, rd->ep, rd->dom);
-	rd->hw->forget_endpoint(rd, rd->ep, DID(rd, rd->dom));
+	rd->hw->forget_endpoint(rd, rd->ep, DID_NONE);
 	rd->hw->forget_domain(rd, DID(rd, rd->dom));
 	submit(rd, finish);
 }
@@ -667,7 +667,8 @@ detached(rdata_t *rd, udi_status_t st)
 	release_old(rd);
 	/* back to the others, which pass */
 	rd->hw->release(rd, rd->ep);
-	rd->hw->forget_endpoint(rd, rd->ep, DID_BYPASS);
+	rd->hw->forget_endpoint(rd, rd->ep, DID_NONE);
+	rd->hw->forget_domain(rd, DID_BYPASS);
 	submit(rd, finish);
 }
 
@@ -675,7 +676,7 @@ detached(rdata_t *rd, udi_status_t st)
 static void
 take_out(rdata_t *rd, then_t *then)
 {
-	udi_ubit32_t did = rd->old != NULL ? DID(rd, rd->old) : DID_BYPASS;
+	udi_ubit32_t did = rd->hw->get_did(rd, rd->ep);
 
 	rd->hw->block(rd, rd->ep);
 	rd->hw->forget_endpoint(rd, rd->ep, did);
