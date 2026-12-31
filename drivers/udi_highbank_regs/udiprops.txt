@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# The system registers of the Calxeda ECX-1000 and ECX-2000 on the platform bus:
+# register set 0. A provider of clocks (udi_x_clk, four consumer slots, numbers in
+# highbank_clocks.h) and of power-off and reset (udi_gio, operations in
+# ../udi_syscon_power/syscon_power_gio.h). See PROVENANCE.md.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Calxeda system register driver
+supplier 1
+contact 2
+name 3
+shortname highbank_regs
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_gio 0x101
+requires udi_x_clk 0x091
+
+meta 1 udi_bridge
+meta 2 udi_x_clk
+meta 3 udi_gio
+
+parent_bind_ops 1 0 1 1	# platform bus: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# clock consumers
+child_bind_ops 3 0 3	# power
+
+message 101 Calxeda system registers
+device 101 1 bus_type string platform compatible string calxeda,hb-sregs
+
+module highbank_regs
+region 0
+
+source_files highbank_regs.c highbank_clocks.h ../udi_syscon_power/syscon_power_gio.h
