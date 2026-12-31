@@ -235,8 +235,8 @@
  *   1  service: gone check, modem status, drain up to M_RXLIM characters to
  *      M_RX (count M_RXN), acknowledge, write up to M_TXN bytes from M_TX
  *      (count M_TXDONE), status to M_FSTAT and M_TRSTAT, mask M_INTM
- *   2  line: disable, format, divisor, reset both FIFOs, trigger levels,
- *      modem control, clear the status, CON, mask M_INTM
+ *   2  line: disable, format, divisor, FCON = M_FCON, wait for a FIFO reset
+ *      in it, modem control, clear the status, CON, mask M_INTM
  *   3  CON = M_CON if M_CONW, FCON = M_FCON, wait for a FIFO reset in it,
  *      MCON, mask M_INTM
  *   4  probe: mask, disable, reset the FIFOs, read FSTAT, write the divisor
@@ -304,7 +304,7 @@ static udi_pio_trans_t su_list[] = {
 	WRM(R_LCON, M_LCON),
 	WRM(R_BRDIV, M_BRDIV),
 	WRM(R_FRACVAL, M_FRACVAL),
-	WRI(R_FCON, FCON_SETUP | FCON_RXRES | FCON_TXRES),
+	WRM(R_FCON, M_FCON),
 	IMM(R5, 256),
 	LABEL(20),
 	IN(R1, R_FCON), ANDI(R1, FCON_RXRES | FCON_TXRES),
@@ -313,7 +313,8 @@ static udi_pio_trans_t su_list[] = {
 	SKIPZ(R5), BR(20),
 	LABEL(21),
 	WRM(R_MCON, M_MCON),
-	IN(R1, R_ERSTAT),
+	LDM(R1, M_FCON), ANDI(R1, FCON_RXRES),
+	SKIPZ(R1), IN(R1, R_ERSTAT),		/* of what is gone now */
 	WRI(R_TRSTAT, TRSTAT_TIMEOUT),
 	WRI(R_INTP, INT_ALL),
 	WRM(R_CON, M_CON),
@@ -1050,10 +1051,18 @@ tick(void *context, udi_ubit32_t nmissed)
 		ctrl_next(rd);
 }
 
+/* the interrupts for after a write: a service that is due unmasks later */
+static udi_ubit32_t
+intm_now(su_rdata_t *rd)
+{
+	return intm(rd->svc_due ? 0 : rd->ier);
+}
+
 /* mem for L_LINE from rd. It ends a break. */
 static void
 line_mem(su_rdata_t *rd)
 {
+	mset(rd, M_FCON, FCON_SETUP | rd->rst);
 	rd->rst = 0;
 	rd->con_due = FALSE;
 	mset(rd, M_LCON, rd->lcon);
@@ -1061,7 +1070,7 @@ line_mem(su_rdata_t *rd)
 	mset(rd, M_FRACVAL, rd->div % 16);
 	mset(rd, M_CON, rd->con);
 	mset(rd, M_MCON, rd->mcon);
-	mset(rd, M_INTM, intm(rd->ier));
+	mset(rd, M_INTM, intm_now(rd));
 }
 
 /*
@@ -1077,8 +1086,7 @@ cr_mem(su_rdata_t *rd)
 	mset(rd, M_FCON, FCON_SETUP | rd->rst);
 	rd->rst = 0;
 	mset(rd, M_MCON, rd->mcon);
-	/* a service that is due unmasks when it is done */
-	mset(rd, M_INTM, intm(rd->svc_due ? 0 : rd->ier));
+	mset(rd, M_INTM, intm_now(rd));
 }
 
 static void
@@ -1356,6 +1364,9 @@ ctrl_next(su_rdata_t *rd)
 			if (rd->eng != E_IDLE)
 				return;
 			rd->k = K_DONE;		/* SET_LINE */
+			/* characters may wait in the FIFO, held by RTS, and
+			 * L_LINE clears their interrupt */
+			rd->svc_due = TRUE;
 			line_mem(rd);
 			run(rd, L_LINE);
 			return;
@@ -1767,6 +1778,8 @@ rx_got(udi_cb_t *gcb, udi_cb_t *new_cb)
 	line.parity = UDI_X_SERIAL_PARITY_NONE;
 	line.flow = UDI_X_SERIAL_FLOW_NONE;
 	(void)line_from(rd, &line);	/* SU_MIN_CLOCK makes it possible */
+	/* what the FIFOs hold is not this client's */
+	rd->rst = FCON_RXRES | FCON_TXRES;
 	rd->child = C_BOUND;
 	rd->ier = want_ier(rd, FALSE);
 	rd->pending = 0;
@@ -2455,6 +2468,7 @@ su_devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t op, udi_ubit8_t parent_id)
 			 */
 			rd->suspended = FALSE;
 			if (!rd->gone) {
+				rd->rst = FCON_RXRES | FCON_TXRES;
 				rd->pending |= W_LINE;
 				rd->svc_due = TRUE;
 				rd->tx_wait = FALSE;

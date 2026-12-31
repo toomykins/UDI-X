@@ -331,6 +331,37 @@ static void errors(void)
 		 QT_WAIT(reg(UMCON) == RTS, 10), "RTS goes on");
 }
 
+/* The client takes back single requests: udi_channel_op_abort(). */
+static void aborts(void)
+{
+	static const struct mk_serial_line xon = { 115200, 8, NONE, STOP_1, XON_XOFF, 0, 0 },
+		plain = { 115200, 8, NONE, STOP_1, 0, 0, 0 };
+	const struct mk_serial_tx *tx = mk_serial_tx();
+	unsigned aborted = tx->aborted;
+	enum mk_serial_status status;
+	uint8_t got[16];
+
+	qt_check(set_line(&xon) == UDI_OK, "XON and XOFF");
+	qt_send(line(), "\x13", 1);
+	qt_run(25000);
+	qt_check(put("kept", 4) && put("taken back", 10) && !mk_serial_ctrl(0, UDI_X_SERIAL_CTRL_DRAIN, 0) &&
+		 !mk_serial_ctrl(1, UDI_X_SERIAL_CTRL_BREAK, 100) && (qt_run(25000), tx->waiting) == 2,
+		 "two requests, a DRAIN and a BREAK wait");
+	qt_check(!mk_serial_abort_write() && QT_WAIT(tx->aborted == aborted + 1, 10) && tx->waiting == 1,
+		 "the second request is taken back");
+	qt_check(!mk_serial_abort(1) && answer(1, 10) == UDI_STAT_ABORTED && !mk_serial_ctrl_done(0, &status),
+		 "so is the BREAK");
+	qt_check(!mk_serial_abort(0) && answer(0, 10) == UDI_STAT_ABORTED && tx->waiting == 1, "and the DRAIN");
+	qt_send(line(), "\x11", 1);
+	qt_check(qt_receive(line(), got, sizeof got, 50) == 4 && !memcmp(got, "kept", 4) && !tx->waiting &&
+		 tx->aborted == aborted + 1, "the first request is sent, and nothing else");
+	qt_check(!mk_serial_ctrl(0, UDI_X_SERIAL_CTRL_BREAK, 10000) && QT_WAIT(reg(UCON) & SBREAK, 50) &&
+		 !mk_serial_abort(0) && answer(0, 10) == UDI_STAT_ABORTED && !(reg(UCON) & SBREAK),
+		 "a break of 10 s is cut short");
+	qt_check(set_line(&plain) == UDI_OK && put("next", 4) && qt_receive(line(), got, 4, 100) == 4 &&
+		 !memcmp(got, "next", 4), "and data flows again");
+}
+
 /* The model has no CTS input. */
 static void modem(void)
 {
@@ -350,6 +381,7 @@ static void modem(void)
 static void flow(void)
 {
 	static const struct mk_serial_line rts = { 115200, 8, NONE, STOP_1, RTS_CTS, 0, 0 },
+		slower = { 57600, 8, NONE, STOP_1, RTS_CTS, 0, 0 },
 		xon = { 115200, 8, NONE, STOP_1, XON_XOFF, 0, 0 }, plain = { 115200, 8, NONE, STOP_1, 0, 0, 0 };
 	static uint8_t want[16384], got[16384];
 	const struct mk_serial_tx *tx = mk_serial_tx();
@@ -368,12 +400,27 @@ static void flow(void)
 	qt_check(sent < sizeof want && waiting() == fifo_size() - 1 && (reg(UINTM) & 1) &&
 		 control(UDI_X_SERIAL_CTRL_GET_MODEM, 0) == UDI_OK && !(mk_serial_reply(0)->modem & UDI_X_SERIAL_RTS),
 		 "the driver stops reading after %zu bytes", sent);
+	qt_check(set_line(&slower) == UDI_OK && reg(UBRDIV) == 25 && waiting() == fifo_size() - 1,
+		 "a new rate leaves the characters in the FIFO");
 	for (n = take(got, sent, 2000); sent < sizeof want && n == sent; n += take(got + n, sent - n, 1000))
 		sent += feed(want + sent, sizeof want - sent);
 	qt_check(n == sizeof got && !memcmp(got, want, sizeof got) && !counters().sw_overruns,
 		 "it reads on and loses none of %zu bytes", n);
 	qt_check(control(UDI_X_SERIAL_CTRL_GET_MODEM, 0) == UDI_OK &&
 		 (mk_serial_reply(0)->modem & UDI_X_SERIAL_RTS), "RTS is on again");
+
+	/* FLUSH drops what the driver and the FIFO hold, not what the client has. */
+	for (sent = 0, idle = 0; sent < sizeof want && idle < 30; sent += n) {
+		n = feed(want + sent, sizeof want - sent);
+		idle = n ? 0 : idle + 1;
+	}
+	n = waiting();
+	qt_check(n == fifo_size() - 1 && control(UDI_X_SERIAL_CTRL_FLUSH, UDI_X_SERIAL_FLUSH_RX) == UDI_OK &&
+		 QT_WAIT(!waiting(), 10), "FLUSH empties the FIFO");
+	n = take(got, sent, 100);
+	qt_check(n <= sent - 768 - (fifo_size() - 1) && !memcmp(got, want, n) &&
+		 (qt_send(line(), "new", 3), take(got, 3, 1000)) == 3 && !memcmp(got, "new", 3),
+		 "and the driver's buffer: %zu of %zu bytes, then new ones", n, sent);
 
 	qt_check(set_line(&xon) == UDI_OK && reg(UMCON) == RTS, "XON and XOFF");
 	for (sent = 0; sent < sizeof want && !qt_available(line()); )
@@ -469,6 +516,7 @@ static void run(void)
 	data();
 	full();
 	errors();
+	aborts();
 	modem();
 	flow();
 	rebind();

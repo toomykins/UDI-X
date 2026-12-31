@@ -29,7 +29,9 @@ was taken from the sources below.
   that trigger levels are eighths of the FIFO, and the timeout field of UCON.
 * No copy of the Exynos 4210 manual was available. These are assumptions
   that nothing here checks: that the automatic flow control's RTS level scales
-  with the FIFO as the S3C2416's does, and that bits 31:25 of UFSTAT read as zero.
+  with the FIFO as the S3C2416's does, that bits 31:25 of UFSTAT read as zero, and
+  that the FIFOs keep their characters while UCON disables both directions, as it
+  does for a change of the line settings.
 
 ## Tested
 
@@ -55,7 +57,7 @@ checks and what the model leaves out. No real board has run this driver.
   baud clock (`clk_uart_baud0` in the device tree, its second clock, not the first).
 * Other SoCs with this block (`samsung,s5pv210-uart` with another fraction
   register, later Exynos with 32-bit data registers) are not matched.
-* SUSPEND, RESUME and `udi_channel_op_abort` are carried over and untested.
+* SUSPEND, RESUME and a register access that fails on the bus are untested.
 
 QEMU 8.2.2 loses the content of a receive FIFO when the last entry is filled:
 its count wraps to 0. A guest cannot prevent this.
