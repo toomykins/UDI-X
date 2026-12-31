@@ -255,7 +255,7 @@ check(rdata_t *rd)
 	if (rd->op != SPI_GIO_OP_READ_FLASH)
 		return UDI_OK;
 	/* The controller knows the dummy bytes of the commands that it takes. */
-	if ((rd->flash_how & SPI_FLASH_ADDR4) || (command != 0x03 && command != 0x0B) ||
+	if (!rd->has_window || (rd->flash_how & SPI_FLASH_ADDR4) || (command != 0x03 && command != 0x0B) ||
 	    SPI_FLASH_DUMMIES(rd->flash_how) != (command == 0x0B))
 		return UDI_STAT_NOT_SUPPORTED;
 	return UDI_OK;
@@ -308,7 +308,7 @@ const kind_t zq_spi = {
 };
 /* A faster clock needs the feedback clock pin, which boards may not have. */
 const kind_t zq_qspi = {
-	"xlnx,zynq-qspi-1.0", K_FLASH_OPS | K_WINDOW, LINEAR_SIZE, MODES,
+	"xlnx,zynq-qspi-1.0", K_FLASH_OPS | K_WINDOW | K_NO_WINDOW, LINEAR_SIZE, MODES,
 	1, REG_SIZE, 2, 256, 40000000UL, R_ID, 0x00FF0000UL, 0x00090000UL, saved, 2,
 	intr_list, NELEM(intr_list), check, start, reset
 };

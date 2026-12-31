@@ -11,6 +11,7 @@ together, also on the Versal, whose controller makes whole commands only.
 |---|---|
 | `zynq-spi0` | 2 of 16 MiB on an SPI controller of the Zynq-7000 |
 | `zynq-qspi` | 1 of 16 MiB on its Quad-SPI controller |
+| `zynq-qspi-dt` | The same without its window, as device trees describe it |
 | `zcu102-spi0` | 1 of 1 MiB on an SPI controller of the ZynqMP |
 | `zcu102-gqspi` | 4 of 64 MiB on its Quad-SPI controller |
 | `versal-ospi` | 4 of 128 MiB on the Octal-SPI controller of the Versal |

@@ -42,8 +42,11 @@ One `udi_gio` child per chip select, with the drafts (version 0.9) in
 The parent is the platform bus: register set 0 is the registers with those of the DMA
 engines, interrupt 0 is required, `plat_clock_frequency` is the reference clock.
 `spi_num_cs`, `spi_cs<N>_compatible` and `spi_cs<N>_max_hz` are as in `spi_gio.h`.
-Register set 1 of `xlnx,zynq-qspi-1.0` and `xlnx,versal-ospi-1.0` is the window onto the
-flash memory. The Versal's DMA engine takes its address, `plat_reg1_base`.
+Register set 1 of `xlnx,versal-ospi-1.0` is the window onto the flash memory. The DMA
+engine takes its address, `plat_reg1_base`. Register set 1 of `xlnx,zynq-qspi-1.0` is the
+same, at 0xFC000000, but the device tree binding has no such set and Linux's device trees
+do not give it. Without it the driver works and does not offer `READ_FLASH`. A board
+description may add it for faster reads.
 
 On the ZynqMP, chip selects 0 and 1 are the two on the lower data bus, 2 and 3 those on
 the upper.

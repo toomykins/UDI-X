@@ -111,6 +111,7 @@ static void run(void)
 const struct qt_case qt_cases[] = {
 	CASE("zynq-spi0", zynq, spi7000_0, MTD(0, 0), MTD(1, 1)),
 	CASE("zynq-qspi", zynq_a64, qspi7000, ON_QSPI),
+	CASE("zynq-qspi-dt", zynq, qspi7000_dt, ON_QSPI),
 	CASE("zcu102-spi0", zcu102, spi_mp_0, MTD(0, 0)),
 	CASE("zcu102-gqspi", zcu102, gqspi, ON_GQSPI),
 	{ .name = "versal-ospi", .board = &versal, .devices = QT_DEVICES(&ospi), .prepare = prepare, .run = run,

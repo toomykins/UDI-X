@@ -48,6 +48,7 @@ struct controller {
 static const struct controller
 	c_spi7000 = { SPI, &n25q128, 4, MODES | SPI_GIO_NO_CS, 651041, 41666666 },
 	c_qspi7000 = { QSPI, &n25q128, 1, MODES | SPI_GIO_NO_CS | SPI_LIM_F_FLASH, 781250, 40 * MHZ },
+	c_qspi7000_dt = { QSPI, &n25q128, 1, MODES | SPI_GIO_NO_CS, 781250, 40 * MHZ },
 	c_spi_mp = { SPI, &sst25, 1, MODES | SPI_GIO_NO_CS, 781250, 50 * MHZ },
 	c_gqspi = { GQSPI, &n25q512, 4, MODES | SPI_LIM_F_HALF | SPI_LIM_F_FLASH, 488281, 40 * MHZ },
 	c_ospi = { OSPI, &mt35, 4, MODES | SPI_LIM_F_HALF | SPI_LIM_F_FLASH | SPI_LIM_F_COMMAND, 6250000, 25 * MHZ };
@@ -57,6 +58,7 @@ static const struct controller *ctl(void)
 	const struct qt_device *d = qt_case->devices[0];
 
 	return d == &spi7000_0 || d == &spi7000_1 ? &c_spi7000 : d == &qspi7000 ? &c_qspi7000 :
+	       d == &qspi7000_dt ? &c_qspi7000_dt :
 	       d == &spi_mp_0 || d == &spi_mp_1 ? &c_spi_mp : d == &gqspi ? &c_gqspi : &c_ospi;
 }
 
@@ -479,9 +481,10 @@ static void refused(void)
 		{ SPI_GIO_OP_XFER, 0, MHZ * 10, 65537, UDI_STAT_NOT_UNDERSTOOD, "too many bytes" },
 		{ UDI_GIO_OP_READ, 0, 0, 1, UDI_STAT_NOT_SUPPORTED, "another operation" },
 		{ SPI_GIO_OP_LIMITS, 0, 0, SPI_LIMITS_SIZE - 1, UDI_STAT_NOT_UNDERSTOOD, "a short buffer for the limits" },
-	}, no_flash[] = {
+	}, both_only[] = {
 		{ SPI_GIO_OP_SEND, 0, MHZ * 10, 1, UDI_STAT_NOT_SUPPORTED, "one direction" },
 		{ SPI_GIO_OP_RECEIVE, 0, MHZ * 10, 1, UDI_STAT_NOT_SUPPORTED, "the other" },
+	}, no_flash[] = {
 		{ SPI_GIO_OP_READ_FLASH, 0, READ3, 1, UDI_STAT_NOT_SUPPORTED, "a flash read" },
 	}, with_flash[] = {
 		{ SPI_GIO_OP_READ_FLASH, 0, 0, 1, UDI_STAT_NOT_UNDERSTOOD, "a flash read without a command" },
@@ -512,7 +515,9 @@ static void refused(void)
 		REFUSE(with_flash);
 	else
 		REFUSE(no_flash);
-	if (ctl()->kind == QSPI)
+	if (ctl()->kind == SPI)
+		REFUSE(both_only);
+	if (ctl() == &c_qspi7000)
 		REFUSE(window);
 	if (ctl()->flags & SPI_LIM_F_HALF)
 		REFUSE(half);
@@ -552,7 +557,7 @@ static void refused(void)
 		qt_check(xfer(0, SPI_GIO_NO_CS, id, 4) == UDI_OK && memcmp(id + 1, ctl()->chip->id, 3) && selected(-1),
 			 "clocks for nobody are heard by nobody");
 	}
-	if (ctl()->flags & SPI_LIM_F_FLASH && ctl()->kind == QSPI) {
+	if (ctl()->kind == QSPI) {
 		c = 0x9f;
 		qt_check(send(0, HOLD, &c, 1) == UDI_OK && receive(0, 0, id, 3) == UDI_OK &&
 			 !memcmp(id, ctl()->chip->id, 3), "it takes SEND and RECEIVE too");
@@ -794,7 +799,7 @@ static void probe(void)
 		qt_check(!qt_bound("zynqspi") && !mk_gio_units(), "%s is refused", wrong[i].what);
 		*attr = saved;
 	}
-	if (ctl()->kind == QSPI || ctl()->kind == OSPI) {
+	if (ctl()->kind == OSPI) {
 		memset(&d->regs[1], 0, sizeof window);
 		qt_rescan();
 		qt_check(!qt_bound("zynqspi"), "a controller without its window is refused");
@@ -978,6 +983,7 @@ const struct qt_case qt_cases[] = {
 	CASE("zynq-spi1", zynq_a64, spi7000_1, every, ON_SPI1),
 	CASE("zynq-qspi", zynq, qspi7000, every, ON_QSPI),
 	CASE("zynq-qspi-a64", zynq_a64, qspi7000, every, ON_QSPI),
+	CASE("zynq-qspi-dt", zynq, qspi7000_dt, every, ON_QSPI),
 	CASE("zcu102-spi0", zcu102, spi_mp_0, every, MTD(0, 0)),
 	CASE("zcu102-spi1", zcu102, spi_mp_1, every, MTD(1, 0)),
 	CASE("zcu102-gqspi", zcu102, gqspi, every, ON_GQSPI),
@@ -991,6 +997,7 @@ const struct qt_case qt_cases[] = {
 	CASE("ospi-clocks", versal, ospi, clocks, ON_OSPI),
 	CASE("spi-refused", zynq, spi7000_0, refused, ON_SPI0),
 	CASE("qspi-refused", zynq, qspi7000, refused, ON_QSPI),
+	CASE("qspi-dt-refused", zynq, qspi7000_dt, refused, ON_QSPI),
 	CASE("gqspi-refused", zcu102, gqspi, refused, ON_GQSPI),
 	CASE("ospi-refused", versal, ospi, refused, ON_OSPI),
 	CASE("spi-errors", zynq, spi7000_0, errors, ON_SPI0),

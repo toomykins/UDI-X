@@ -148,10 +148,11 @@ typedef struct {
 
 #define K_FLASH_OPS	0x01	/* SEND and RECEIVE */
 #define K_DMA		0x02
-#define K_WINDOW	0x04	/* needs register set 1, and where it is */
+#define K_WINDOW	0x04	/* uses register set 1, and where it is */
 #define K_LINEAR_DIV	0x08	/* the clock's divisor is any even number, not
 				 * a power of two */
 #define K_MUX		0x10	/* may have register set 2, see ospi.c */
+#define K_NO_WINDOW	0x20	/* works without it, but not READ_FLASH */
 
 extern const kind_t zq_spi, zq_qspi, zq_gqspi, zq_ospi;
 
@@ -194,6 +195,7 @@ struct rdata {
 
 	udi_ubit32_t	clock;
 	udi_ubit32_t	window_size;
+	udi_boolean_t	has_window;
 	udi_boolean_t	has_mux;
 	udi_ubit32_t	saved_mux;
 	udi_ubit32_t	trigger;	/* ospi.c: the window's address */

@@ -503,7 +503,8 @@ limits(rdata_t *rd, udi_ubit32_t n)
 	udi_ubit32_t flags = rd->kind->can, max = fastest(rd, n);
 	udi_ubit32_t least = rd->clock / rd->kind->min_div;
 
-	if (rd->kind->flags & K_FLASH_OPS)
+	if ((rd->kind->flags & K_FLASH_OPS) &&
+	    (rd->has_window || !(rd->kind->flags & K_WINDOW)))
 		flags |= SPI_LIM_F_FLASH;
 	put32(rd->bytes + SPI_LIM_FLAGS, flags);
 	put32(rd->bytes + SPI_LIM_LENGTH, XFER_MAX);
@@ -814,8 +815,10 @@ got_attr(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t len)
 		if (type == UDI_ATTR_ARRAY8 && len == 8 &&
 		    (b[4] | b[5] | b[6] | b[7]) == 0)
 			rd->trigger = UDI_ATTR32_GET(b);
-		if ((rd->kind->flags & K_WINDOW) &&
-		    (rd->window_size < rd->kind->min_window || rd->trigger == 0)) {
+		rd->has_window = (rd->kind->flags & K_WINDOW) && rd->trigger != 0 &&
+				 rd->window_size >= rd->kind->min_window;
+		if ((rd->kind->flags & (K_WINDOW | K_NO_WINDOW)) == K_WINDOW &&
+		    !rd->has_window) {
 			bind_fail(rd, "no window", UDI_STAT_CANNOT_BIND);
 			return;
 		}
@@ -887,7 +890,7 @@ identified(rdata_t *rd)
 	}
 	for (i = 0; i < rd->kind->n_saved; i++)
 		rd->saved[i] = GOT(rd, 1 + i);
-	if (!(rd->kind->flags & K_WINDOW)) {
+	if (!rd->has_window) {
 		map_mux(rd);
 		return;
 	}

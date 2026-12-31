@@ -19,10 +19,12 @@
 	}
 #define REGS(at, len)	{ .base = (at), .size = (len), .widths = 4 }
 
-/* As in Linux's device trees */
+/* As in Linux's device trees, except that these do not have the window of the
+ * Zynq-7000's Quad-SPI controller. qspi7000_dt is without. */
 NODE(spi7000_0, "xlnx,zynq-spi-r1p6", 26, 166666666, 4, REGS(0xe0006000, 0x1000));
 NODE(spi7000_1, "xlnx,zynq-spi-r1p6", 49, 166666666, 4, REGS(0xe0007000, 0x1000));
 NODE(qspi7000, "xlnx,zynq-qspi-1.0", 19, 200 * MHZ, 1, REGS(0xe000d000, 0x1000), REGS(0xfc000000, 32 * MIB));
+NODE(qspi7000_dt, "xlnx,zynq-qspi-1.0", 19, 200 * MHZ, 1, REGS(0xe000d000, 0x1000));
 NODE(spi_mp_0, "cdns,spi-r1p6", 19, 200 * MHZ, 1, REGS(0xff040000, 0x1000));
 NODE(spi_mp_1, "cdns,spi-r1p6", 20, 200 * MHZ, 1, REGS(0xff050000, 0x1000));
 NODE(gqspi, "xlnx,zynqmp-qspi-1.0", 15, 125 * MHZ, 4, REGS(0xff0f0000, 0x1000), REGS(0xc0000000, 128 * MIB));
