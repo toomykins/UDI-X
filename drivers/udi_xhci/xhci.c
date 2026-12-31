@@ -1340,7 +1340,8 @@ ring_idx(xhci_rdata_t *rd, xhci_ep_t *ep, udi_ubit32_t bus,
 {
 	udi_ubit32_t b = blk_bus(rd, ep->ring);
 
-	if (hi != blk_hi(rd, ep->ring) || bus < b || bus >= b + (udi_ubit32_t)ep->ntrb * TRB_SIZE ||
+	if (hi != blk_hi(rd, ep->ring) || bus < b ||
+	    bus - b >= (udi_ubit32_t)ep->ntrb * TRB_SIZE ||
 	    (bus & (TRB_SIZE - 1)) != 0)
 		return 0xFFFF;
 	return (udi_ubit16_t)((bus - b) / TRB_SIZE);
@@ -1358,10 +1359,9 @@ ring_deq(xhci_rdata_t *rd, xhci_ep_t *ep)
 static void
 db_step(xhci_rdata_t *rd, udi_status_t st)
 {
-	if (st != UDI_OK) {
+	/* (an unbind may wait for this engine, whatever the outcome) */
+	if (st != UDI_OK)
 		hc_error(rd, "doorbell write failed");
-		return;
-	}
 	db_kick(rd);
 	unbind_continue(rd);
 	if (rd->td == TD_STOP)
@@ -1439,6 +1439,7 @@ cmd_issue(xhci_rdata_t *rd, udi_ubit32_t p0, udi_ubit32_t p1,
 	wr32(t + 0, p0);
 	wr32(t + 4, p1);
 	wr32(t + 8, 0);
+	pg_bar(rd, XHCI_PG_CMD);	/* the cycle bit goes last (§4.9.2) */
 	wr32(t + 12, (ctl & ~TRB_C) | (rd->cmd_cycle ? TRB_C : 0));
 	rd->cmd_bus = rd->pg[XHCI_PG_CMD].bus +
 		(udi_ubit32_t)rd->cmd_enq * TRB_SIZE;
@@ -3662,6 +3663,8 @@ events(xhci_rdata_t *rd)
 		ctl = rd32(t + 12);
 		if ((ctl & TRB_C) != (udi_ubit32_t)rd->evt_cycle)
 			break;
+		/* the rest, and the data it tells of, only after the cycle bit */
+		pg_bar(rd, XHCI_PG_EVT);
 		p0 = rd32(t + 0);
 		p1 = rd32(t + 4);
 		st = rd32(t + 8);
