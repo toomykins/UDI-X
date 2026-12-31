@@ -91,7 +91,7 @@ static void wrong_requests(int unit, unsigned channels, bool limits)
 		 request(unit, UDI_GIO_OP_READ, 0, 0, d, 1) == UDI_STAT_NOT_SUPPORTED, "wrong requests are refused");
 }
 
-/* A chip that does not acknowledge its address. */
+/* A chip that does not acknowledge its address, and a bus that is lost. */
 static void no_answer(int unit)
 {
 	int32_t d[2];
@@ -99,6 +99,14 @@ static void no_answer(int unit)
 	qt_inject("i2c", 0, 0x10, 2, 1);
 	qt_check(request(unit, HWMON_GIO_OP_READ, 0, 0, d, 2) == UDI_STAT_HW_PROBLEM && value(unit, 0) != NO_VALUE,
 		 "a chip that does not answer, and then does");
+
+	/* Another master wins the bus, once and then always. */
+	qt_inject("i2c", 0, 0x10, 8, 1);
+	qt_check(value(unit, 0) != NO_VALUE && !qt_injections_left(), "a transfer that loses the bus is repeated");
+	qt_inject("i2c", 0, 0x10, 8, 1000);
+	qt_check(request(unit, HWMON_GIO_OP_READ, 0, 0, d, 2) == UDI_STAT_HW_PROBLEM, "but not forever");
+	qt_inject("i2c", 0, 0x10, 0, 0);
+	qt_check(value(unit, 0) != NO_VALUE, "and the next works");
 }
 
 static int offset(int by) { return qt_fault("wrong-value") ? by : 0; }

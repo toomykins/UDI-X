@@ -20,7 +20,7 @@ what a client gets.
 
 What the models cannot do comes from bytes that the test puts in the place of those that the
 controller receives. The cases with one kind of sensor also check a chip that does not
-answer, unbind with requests in the queue and one on the wire, that the configuration is
+answer, a bus that another master wins, unbind with requests in the queue and one on the wire, that the configuration is
 back afterwards, and a new bind.
 
 `make check-qtest-faults GROUP=i2c-clients` sets another value than the test expects, or
