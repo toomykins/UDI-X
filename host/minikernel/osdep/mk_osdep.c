@@ -504,6 +504,38 @@ check_names(const char *list)
 	}
 }
 
+/* Give the bridge's children the attributes that the group has for them. No
+ * driver is loaded yet that could bind to them. */
+static void
+describe(_udi_driver_t *bridge)
+{
+	const mk_attr_t *a = mk_group() != NULL ? mk_group()->attrs : NULL;
+	udi_queue_t *e, *t, *e2, *t2;
+	const mk_pci_dev_t *d;
+	_udi_dev_node_t *child;
+	int found;
+
+	for (; a != NULL && a->name != NULL; a++) {
+		found = 0;
+		UDI_QUEUE_FOREACH(&bridge->node_list, e, t)
+			UDI_QUEUE_FOREACH(&UDI_BASE_STRUCT(e, _udi_dev_node_t,
+					  drv_node_list)->child_list, e2, t2) {
+				child = UDI_BASE_STRUCT(e2, _udi_dev_node_t, sibling);
+				d = mk_pci_find((mk_u32)mk_udi_node_bdf(child));
+				if (d == NULL || d->vendor != a->vendor ||
+				    d->device != a->device)
+					continue;
+				found = 1;
+				_OSDEP_ASSERT(_udi_instance_attr_set(child, a->name,
+						a->value, udi_strlen(a->value) + 1,
+						UDI_ATTR_STRING, FALSE) == UDI_OK);
+			}
+		if (!found)
+			mk_panic("group %s: no device %04x:%04x for %s", mk_group()->name,
+				 a->vendor, a->device, a->name);
+	}
+}
+
 int
 mk_udi_start(void)
 {
@@ -536,6 +568,8 @@ mk_udi_start(void)
 				 * agent has unloaded it. */
 				if (mk_group() == NULL)
 					return -1;
+			} else if (udi_strcmp(m->name, "brdg_map") == 0) {
+				describe(drv);
 			}
 		}
 	}

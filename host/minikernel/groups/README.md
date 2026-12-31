@@ -152,6 +152,7 @@ services, `osdep/mk_udi.h` those of the UDI host.
 | `.use`, `.skip` | Optional module lists, see above |
 | `.isa` | Optional. x86-64: devices at fixed addresses, see below |
 | `.compatible` | Optional. RV64 and AArch64: devices from the device tree, see below |
+| `.attrs` | Optional. String attributes for PCI functions and ISA devices, which a real host would take from the firmware's tables. A list of `{ vendor, device, name, value }`, ended by an empty entry. [`ipmi-ssif`](ipmi-ssif/README.md) describes the slaves of an SMBus controller |
 
 | Function | |
 |---|---|

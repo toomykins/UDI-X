@@ -8,6 +8,13 @@
 
 #include "mk.h"
 
+/* A string attribute for a PCI function or ISA device: what a host would take
+ * from the firmware's tables. A list ends with name 0. */
+typedef struct {
+	mk_u16	vendor, device;
+	const char *name, *value;
+} mk_attr_t;
+
 typedef struct mk_group {
 	const char *name;		/* the directory name */
 	void	(*test)(void);		/* reports with mk_pass and mk_fail */
@@ -21,6 +28,7 @@ typedef struct mk_group {
 	const char *compatible;		/* 0, or devices of the virt boards:
 					 * device tree names, separated by
 					 * spaces */
+	const mk_attr_t *attrs;		/* 0, or attributes of PCI functions */
 } mk_group_t;
 
 /* MK_GROUP = { .name = "edu", .test = test }; once per group. */
