@@ -94,13 +94,18 @@ struct kit_known *kit_device_of(struct _udi_dev_node *node);
 int kit_run_interrupts(void);
 int kit_attached(void), kit_polled(void);	/* how many devices */
 int kit_find_lost_interrupts(void);		/* when nothing goes on: 1 if there was one */
-void kit_name_silent_interrupts(void);		/* after a device was in use */
+void kit_name_silent_interrupt(const struct kit_known *d);	/* after it was in use */
+int kit_interrupt_waits(void);			/* for the next kit_pass() */
 
 /* modules.c */
 void kit_load_modules(void);
 const char *kit_binding(void);			/* the module that is being started */
 const char *kit_driver_of(const struct kit_known *d);
 const char *kit_parent_of(const char *client);	/* the driver that a client is bound to */
+/* The PCI device behind the n-th child that a client is bound to, or NULL */
+const struct kit_known *kit_device_behind(const char *client, int n);
+/* A driver of this interface that had a device and did not accept it, or NULL */
+const char *kit_refused(const char *interface);
 
 /* timer_module.c: a UDI driver without a device, for the check of stage 2 */
 void kit_timer_start(unsigned milliseconds);

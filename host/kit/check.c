@@ -131,6 +131,27 @@ stage_2(void)
 
 #define ECHO_US	5000000U
 
+/* Which of three things is missing: the call, the right numbers, or the port itself? */
+static int
+no_serial_port(void)
+{
+	const struct kit_known *d;
+
+	for (d = kit_devices; d != NULL; d = d->next)
+		if (!kit_is_pci(d) && d->vendor != KIT_TEST_VENDOR && kit_driver_of(d) == NULL)
+			break;
+	if (d == NULL)
+		return fail(3, "no driver found a serial port. Your kernel did not name one: call\n"
+			    "  kit_add_device() before kit_start()");
+	kit_print("KIT 3 FAIL: no driver found a serial port. Your kernel named %s,\n  ", kit_name_of(d));
+	if (kit_refused("udi_x_serial") != NULL)
+		kit_print("but no serial port answers there. QEMU has COM2 only with a second option -serial.\n");
+	else
+		kit_print("but no driver in udi.o knows this vendor and device. Compare them with the lines\n"
+			  "  `device' in the driver's udiprops.txt.\n");
+	return 1;
+}
+
 static int
 stage_3(void)
 {
@@ -143,7 +164,7 @@ stage_3(void)
 	if (!kit_serial_linked())
 		return fail(3, "udi.o has no driver for a serial port. Add udi_uart16550 to the build command");
 	if (kit_serial_count() == 0)
-		return fail(3, "no driver found a serial port. Did your kernel call kit_add_device()?");
+		return no_serial_port();
 	if (kit_serial_speed(0, 115200) != 0)
 		return fail(3, "the port does not take 115200 baud");
 	if (kit_serial_write(0, line, sizeof line - 1) != (long)sizeof line - 1)
@@ -294,8 +315,13 @@ stage_5(void)
 		return fail(5, "no driver found a disk. kit_check(4) shows which devices are there. If the\n"
 			    "  driver has its device: is the bus address right that kit_dma_memory() got?");
 	data = kit_alloc(BYTES);
-	for (disk = 0; disk < kit_disk_count(); disk++)
+	for (disk = 0; disk < kit_disk_count(); disk++) {
+		const struct kit_known *d = kit_device_behind("scsimap", disk);
+
 		failed |= check_disk(disk, data);
+		if (disk == 0 || d != kit_device_behind("scsimap", disk - 1))
+			kit_name_silent_interrupt(d);
+	}
 	kit_free(data);
 	return failed;
 }
@@ -371,6 +397,7 @@ stage_6(void)
 			  "%02x:%02x:%02x:%02x:%02x:%02x\n", kit_net_driver(0), us[0], us[1], us[2], us[3], us[4],
 			  us[5], frame[22], frame[23], frame[24], frame[25], frame[26], frame[27]);
 	kit_free(frame);
+	kit_name_silent_interrupt(kit_device_behind("netmap", 0));
 	if (done)
 		return 0;
 	fail(6, "nobody answered for 10.0.2.2. That address is QEMU's own with -netdev user. In another\n"
@@ -395,8 +422,6 @@ kit_check(int stage)
 	failed = checks[stage - 1]();
 	kit_print(KIT_SAYS "at most %s of %s KiB of the heap were in use so far\n",
 		  kit_number((kit_heap_most() + 1023) >> 10), kit_number(kit_heap_size() >> 10));
-	if (stage >= 5)
-		kit_name_silent_interrupts();
 	if (stage >= 5 && kit_dma_size() != 0)
 		kit_print(KIT_SAYS "%s of %s KiB for DMA are in use\n",
 			  kit_number((kit_dma_used() + 1023) >> 10), kit_number(kit_dma_size() >> 10));

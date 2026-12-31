@@ -81,19 +81,14 @@ void host_irq_off(unsigned irq) { irq_mask(irq, 1); }
 
 #ifdef WITH_HALT
 #define TICK	1000U
-static unsigned long halts;
 static uint64_t halted;
 void
 host_idle(uint64_t until)
 {
 	uint64_t now = host_time_us();
 
-	if (until < now + TICK)			/* the tick would come too late */
-		return;
-	if (irq_halt()) {
-		halts++;
-		halted += host_time_us() - now;
-	}
+	kit_cpu_halt(until, TICK);		/* it returns at once if it must not halt */
+	halted += host_time_us() - now;
 }
 #endif
 
@@ -441,7 +436,6 @@ kernel_main(void)
 		uint64_t start = host_time_us(), before = halted;
 
 		kit_run(1000);			/* nothing to do */
-		line("test: halts ", halts);
 		line("test: of 1000 us halted ", (unsigned long)(uint32_t)(halted - before) /
 		     ((unsigned long)(uint32_t)(host_time_us() - start) / 1000));
 	}

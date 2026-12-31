@@ -111,6 +111,7 @@ run_regions(void)
 static uint64_t wait_started, next_notice;
 static const char *waiting_for;
 static int nothing;			/* the last round had no work */
+static int news;			/* some round had, since the last kit_idle() */
 
 int
 kit_pass(void)
@@ -128,12 +129,30 @@ kit_pass(void)
 	did |= run_regions();
 	inside = 0;
 	nothing = !did;
+	news |= did;
 	return did;
 }
 
 /* ---- waiting ---- */
 
-#define NOTICE	10000000U		/* us */
+#define SECOND	1000000U		/* us */
+#define NOTICE	(10 * SECOND)
+
+/* There is nothing to do. The kernel can have the CPU until the next timer, or until `end',
+ * or until it is time to look at the polled devices again. */
+static void
+rest(uint64_t end)
+{
+	uint64_t until = next_timer(), now = kit_now();
+
+	if (until > end)
+		until = end;
+	if (until > now + 1000 && kit_polled())
+		until = now + 1000;
+	cpu_pause();
+	if (until > now)
+		host_idle(until);
+}
 
 void
 kit_wait_begin(const char *what)
@@ -173,26 +192,19 @@ void
 kit_wait_idle(void)
 {
 	const char *busy = kit_binding();
-	uint64_t until = next_timer(), now;
 
 	if (!nothing)
 		return;
-	if (until == ~(uint64_t)0 && kit_attached() == 0) {
+	if (next_timer() == ~(uint64_t)0 && kit_attached() == 0) {
 		kit_heap_give_up();
 		kit_stop("the kit waits for %s%s, but nothing can end that: no timer runs and no driver\n"
 			 "  has an interrupt. This is a fault in a driver or in the kit.",
 			 busy ? busy : waiting_for, busy ? ", which is starting" : "");
 	}
-	cpu_pause();
-	if (!kit_has_time())
-		return;
-	now = kit_now();
-	if (until > now + 1000 && kit_polled())
-		until = now + 1000;		/* look at the devices again */
-	else if (until > now + 1000000)
-		until = now + 1000000;
-	if (until > now)
-		host_idle(until);
+	if (kit_has_time())
+		rest(kit_now() + SECOND);
+	else
+		cpu_pause();
 }
 
 void
@@ -230,23 +242,60 @@ kit_poll(void)
 void
 kit_run(unsigned milliseconds)
 {
-	uint64_t end, now;
+	uint64_t end;
 
 	kit_enter("kit_run");
 	end = kit_now() + (uint64_t)milliseconds * 1000;
-	while ((now = kit_now()) < end) {
-		uint64_t until = next_timer();
-
-		if (!kit_pass()) {
-			if (until > end)
-				until = end;
-			if (until > now + 1000 && kit_polled())
-				until = now + 1000;
-			cpu_pause();
-			if (until > now)
-				host_idle(until);
-		}
+	while (kit_now() < end) {
+		if (!kit_pass())
+			rest(end);
 		kit_watch_clock();
 	}
 	kit_leave();
+}
+
+/* If something has come in since the last call, also in another kit_* function, the kernel
+ * may not have looked yet. So it gets a turn before the CPU rests. */
+void
+kit_idle(void)
+{
+	kit_enter("kit_idle");
+	(void)kit_pass();
+	if (!news && kit_has_time())
+		rest(kit_now() + SECOND);
+	news = 0;
+	kit_leave();
+}
+
+/* ---- a halt for host_idle() ---- */
+
+/* An interrupt can come between the kit's last look and the halt. Then a halt would wait for
+ * the next one. So look with interrupts off, and let the CPU turn them on as it halts. */
+void
+kit_cpu_halt(uint64_t until, unsigned tick_us)
+{
+	static unsigned late, said;
+	uint64_t now = kit_now(), took;
+	unsigned tick;
+
+	if (tick_us == 0)
+		kit_stop("kit_cpu_halt(until, 0): the second argument is the time between two of your timer\n"
+			 "  interrupts, in microseconds. Without such an interrupt nothing may end the halt.");
+	/* A tick that comes a little too late is good enough. */
+	tick = tick_us - tick_us / 4;
+	if (tick > 1000 && kit_polled() && !said++)
+		kit_print(KIT_SAYS "kit_cpu_halt() does not halt while a device is polled, as that must happen each\n"
+			  "  millisecond, and a timer interrupt every %u us is too late for it.\n"
+			  "  Write host_irq_on(), or let the timer interrupt come more often.\n",
+			  (udi_ubit32_t)tick_us);
+	if (until <= now || until - now < tick || cpu_interrupts() != 1)
+		return;
+	if (!cpu_halt_unless(kit_interrupt_waits))
+		return;
+	took = kit_now() - now;
+	late = took / 4 > (uint64_t)tick_us + 500 ? late + 1 : 0;
+	if (late == 8)
+		kit_print(KIT_SAYS "the CPU halted for %s us, though kit_cpu_halt() was told that a timer\n"
+			  "  interrupt comes every %u us. Is that number in microseconds?\n",
+			  kit_number(took), (udi_ubit32_t)tick_us);
 }

@@ -56,12 +56,13 @@ class Case:
     for each run, from the directory of the kernel: see outside.py."""
 
     def __init__(self, name, *texts, use=None, define=(), drivers=(), qemu=(), status=BAD, hangs=False,
-                 never=(), look=None, bits=(64, 32), disks=(), cards=(), monitor=None, source="cases.c"):
+                 never=(), look=None, bits=(64, 32), disks=(), cards=(), monitor=None, typed=(), source="cases.c"):
         self.name, self.texts = name, texts
         self.use = [name] if use is None else use
         self.define, self.drivers, self.qemu = list(define), tuple(drivers), list(qemu)
         self.status, self.hangs, self.never, self.look = status, hangs, never, look
         self.bits, self.disks, self.cards, self.monitor, self.source = bits, disks, cards, monitor, source
+        self.typed = typed		# on QEMU's keyboard, after "test: type now"
 
 
 def checked(stage):
@@ -133,13 +134,17 @@ MISTAKES = [
     # an added device
     Case("no_driver", "KIT 3 FAIL: udi.o has no driver for a serial port. Add udi_uart16550", use=[],
          define=checked(3)),
-    Case("no_device", "udi_uart: no device for it was found", "KIT 3 FAIL: no driver found a serial port", use=[],
-         define=checked(3), drivers=[PORT]),
+    Case("no_device", "udi_uart: no device for it was found",
+         "KIT 3 FAIL: no driver found a serial port. Your kernel did not name one", use=[], define=checked(3),
+         drivers=[PORT]),
+    Case("device_unknown", "KIT 3 FAIL: no driver found a serial port. Your kernel named the added device 5043:0502",
+         "no driver in udi.o knows this vendor and device", define=checked(3), drivers=[PORT]),
     Case("device_empty", "STOP: kit_add_device(), device 5043:501: it has no registers", drivers=[PORT]),
     Case("device_short", "STOP: the driver of the added device 5043:0501", "which has only 4", "kit_add_device()",
          drivers=[PORT]),
     Case("device_twice", "STOP: kit_add_device(), device 5043:501: another device has the same", drivers=[PORT]),
-    Case("device_wrong", "KIT 3 FAIL: no driver found a serial port", define=checked(3), drivers=[PORT]),
+    Case("device_wrong", "KIT 3 FAIL: no driver found a serial port. Your kernel named the added device 5043:0501 "
+         "at port 0x2e8", "no serial port answers there", define=checked(3), drivers=[PORT]),
     Case("device_high", "STOP: kit_add_device(), device 5043:501: I/O ports go up to 0xffff", drivers=[PORT]),
     # PCI and registers
     Case("no_map", "STOP: host_map() is missing. PCI 00:05.0 (8086:100e) has 131072 bytes of registers at",
@@ -196,9 +201,16 @@ MISTAKES = [
     *(Case(f"{why}_disk", "has interrupted, but kit_irq(10) was not called", "The kit now polls the device",
            "KIT 5 PASS", use=[why, "dma"], define=checked(5), drivers=["udi_vioblk"], status=GOOD,
            disks=[disk("virtio-blk-pci,drive=DISK,addr=5")]) for why in ("irq_silent", "irq_cli", "irq_masked")),
-    *(Case(f"{why}_card", "KIT 6 PASS", "kit_irq(10) was not called so far, for PCI 00:06.0", use=[why, "dma"],
+    *(Case(f"{why}_card", "KIT 6 PASS", "kit_irq(10) was not called so far, but PCI 00:06.0", use=[why, "dma"],
            define=checked(6), drivers=["udi_em"], status=GOOD, cards=[talks("e1000,addr=6")])
       for why in ("irq_silent", "irq_cli", "irq_masked")),
+    # a handler that does not mask, and a halt with a wrong tick
+    Case("irq_unmasked", "STOP: kit_irq(10) was called 20000 times", "must mask the interrupt", use=["irq_unmasked", "dma"],
+         drivers=["udi_vioblk"], define=checked(5), disks=[disk("virtio-blk-pci,drive=DISK,addr=5")]),
+    Case("halt_zero", "STOP: kit_cpu_halt(until, 0)"),
+    Case("halt_unit", "the CPU halted for", "was told that a timer", "every 10 us", "test: end", status=GOOD),
+    Case("halt_polled", "kit_cpu_halt() does not halt while a device is polled", "test: end", define=["WITH_PORT"],
+         drivers=[PORT], status=GOOD),
     # the check of a stage that is not there
     Case("no_stage", "KIT 7 FAIL: the stages are 1 to 6", use=[], define=checked(7)),
 ]
@@ -236,6 +248,17 @@ def look_at_idle(run):
         raise Wrong("host_idle() was not called, or with a wrong time")
 
 
+def look_at_idle_loop(run):
+    look_at_idle(run)
+    if number_of(run.text, "host_idle calls of kit_poll") or number_of(run.text, "host_idle calls after a write"):
+        raise Wrong("host_idle() was called when it must not be")
+    calls, loops = number_of(run.text, "host_idle calls of kit_idle"), number_of(run.text, "test: loops")
+    # The port is polled, so each rest is a millisecond. All but a few loops must have one.
+    if not 20 < calls <= loops <= 1.5 * calls + 20:
+        raise Wrong(f"{loops} loops with kit_idle() called host_idle() {calls} times")
+    run.note = f"{calls} rests in {loops} loops"
+
+
 def look_at_interrupts(run):
     look_at_serial(run)
     if number_of(run.text, "serial interrupts") < 2:
@@ -260,6 +283,9 @@ def look_at_poll(run):
         raise Wrong("kit_poll() waits")
 
 
+TWO = {"define": checked(5), "drivers": ["udi_vioblk", "udi_rtl8139"], "status": GOOD,
+       "disks": [disk("virtio-blk-pci,drive=DISK,addr=5")], "cards": [talks("rtl8139,addr=7")]}
+
 REPLACED = [
     # no mistake at all: nothing of the above may be seen
     Case("nothing_wrong", "KIT 1 PASS", use=[], define=["CHECK=1"], status=GOOD, never=("STOP", "FAIL", "went back")),
@@ -268,6 +294,12 @@ REPLACED = [
     Case("more", "KIT 1 PASS", define=checked(1), status=GOOD, look=look_at_more),
     Case("ticks", "KIT 2 PASS: the clock moves in steps of 10000 us", define=checked(2), status=GOOD),
     Case("idle", "KIT 2 PASS", define=checked(2), status=GOOD, look=look_at_idle),
+    Case("idle_loop", "test: end", define=["WITH_PORT"], drivers=[PORT], status=GOOD, look=look_at_idle_loop),
+    # one interrupt for the disk, and the card is polled
+    Case("irq_some", "PCI 00:07.0 (10ec:8139) is polled: host_irq_on() returned 0", "KIT 5 PASS", use=["irq_some", "dma"],
+         never=("(1af4:1001) is polled", "kit_irq("), **TWO),
+    # Nobody has used the card yet, so there is nothing to say about its interrupt.
+    Case("irq_good", "KIT 5 PASS", use=["irq_good", "dma"], never=("is polled", "kit_irq("), **TWO),
     Case("pci_own", "KIT 4 PASS", define=checked(4), status=GOOD, look=look_at_calls),
     Case("ecam", "PCI 00:00.0 (8086:29c0)", "PCI 00:1f.2 (8086:2922)", "KIT 4 PASS", define=checked(4), status=GOOD,
          qemu=["-M", "q35"]),
@@ -327,7 +359,7 @@ def look_at_level(run):
         if min(times.values()) < 20:
             raise Wrong(f"too few interrupts: {times}")
         run.note += f", interrupts {times}"
-    if "test: halts" in text:
+    if "of 1000 us halted" in text:
         if number_of(text, "of 1000 us halted") < 500:
             raise Wrong("the CPU was not halted while there was nothing to do")
         run.note += f", {number_of(text, 'of 1000 us halted') / 10:.0f}% of an idle second halted"
@@ -359,6 +391,7 @@ TRAFFIC = [
     moves("virtio_e1000_irq", *FIRST, "WITH_IRQ"),
     moves("ahci_rtl8139_irq", *SECOND, "WITH_IRQ", qemu=ON_AHCI),
     moves("nvme_virtio_irq", *THIRD, "WITH_IRQ"),
+    moves("virtio_e1000_order", *FIRST, "WITH_IRQ", "ACKNOWLEDGE_LAST"),
     moves("virtio_e1000_halt", *FIRST, "WITH_IRQ", "WITH_HALT"),
     moves("virtio_e1000_more", *FIRST, "WITH_MORE"),
     moves("virtio_e1000_pci", *FIRST, "WITH_OWN_PCI"),
@@ -408,8 +441,41 @@ def look_at_clock(run):
     run.note = f"{first}, then {second}"
 
 
+# What is typed: QEMU's name, the key's number in the HID usage tables, and its character
+TYPED = [("h", 11, "h"), ("shift-e", 8, "E"), ("1", 30, "1"), ("shift-1", 30, "!"), ("spc", 44, " "), ("slash", 56, "/"),
+         ("f1", 58, "\0"), ("backslash", 49, "\\"), ("0", 39, "0"), ("shift-2", 31, "@"), ("ret", 40, "\n")]
+LEFT_SHIFT = 0xE1
+
+
+def look_at_keys(run):
+    """Each key goes down once and up once, in the order in which it was typed."""
+    got = [tuple(map(int, k)) for k in re.findall(r"^test: key (\d+) (\d) (\d+)$", run.text, re.M)]
+    down = [(usage, chr(text)) for usage, pressed, text in got if pressed]
+    wanted = []
+    for name, usage, text in TYPED:
+        wanted += [(LEFT_SHIFT, "\0")] * name.startswith("shift-") + [(usage, text)]
+    if down != wanted:
+        raise Wrong(f"these keys came: {down}\nand not {wanted}")
+    if sorted(u for u, pressed, _ in got if not pressed) != sorted(u for u, _ in wanted):
+        raise Wrong("not every key that was pressed was released")
+    run.note = f"{len(down)} keys compared"
+    if "test: interrupts" in run.text:
+        came, halted = number_of(run.text, "test: interrupts"), number_of(run.text, "of 100 us halted")
+        if came < 2 * len(wanted) or halted < 50:
+            raise Wrong(f"{came} interrupts, and the CPU was halted for only {halted}% of the time")
+        run.note += f", {came} interrupts, {halted}% of the time halted"
+
+
+KEYS = {"drivers": ["udi_i8042", "--adapter=KIT/example/keys"], "source": "keys.c", "status": GOOD}
 RTC = ["udi_rtc", "--adapter=KIT/example/rtc"]
 ADAPTER = [
+    Case("adapter_keys", "test: at the start 0", "test: end", use=[], typed=[t[0] for t in TYPED], look=look_at_keys,
+         **KEYS),
+    Case("adapter_keys_irq", "test: at the start 0", "test: end", use=[], define=["WITH_IRQ"],
+         typed=[t[0] for t in TYPED], look=look_at_keys, never=("is polled", "does not halt"), **KEYS),
+    Case("adapter_keys_one_irq", "has a use for 2 interrupts, and irq[1] is 0", "test: at the start 0", "test: end",
+         use=["one_irq"], typed=[t[0] for t in TYPED], look=look_at_keys, **KEYS),
+    Case("adapter_no_keys", f"test: at the start {-NONE}", "test: end", use=["no_keyboard"], **KEYS),
     Case("adapter_rtc", "udi_rtc drives the added device 434d:4f44 at port 0x70", "test: end", use=[], drivers=RTC,
          source="clock.c", status=GOOD, look=look_at_clock, qemu=["-rtc", f"base={START.isoformat()}"]),
     Case("adapter_nothing", f"test: clock {-NONE} 0 0 0 0 0 0", "test: end", use=["no_clock_device"], drivers=RTC,
@@ -535,8 +601,9 @@ class Run:
                 fds = [theirs.fileno(), monitor.fileno(),
                        *(c.theirs.fileno() for c in self.cards if isinstance(c, Network))]
                 more = [o for d in self.disks + self.cards for o in d.options()]
-                if case.monitor:		# what somebody types there right at the start
+                if case.monitor or case.typed:
                     more += ["-chardev", f"socket,id=monitor,fd={monitor.fileno()}", "-mon", "chardev=monitor"]
+                if case.monitor:		# what somebody types there right at the start
                     operator.sendall(case.monitor.encode() + b"\n")
                 self.child = subprocess.Popen(
                     ["timeout", str(limit), "qemu-system-x86_64", "-nodefaults", "-display", "none", "-no-reboot",
@@ -549,7 +616,7 @@ class Run:
             other = threading.Thread(target=self.answer, args=(ours,))
             other.start()
             try:
-                self.read(case)
+                self.read(case, operator)
             finally:
                 if self.child.poll() is None:
                     self.child.terminate()		# only this one: timeout passes it on to its QEMU
@@ -558,10 +625,13 @@ class Run:
                 for card in self.cards:
                     card.stop()
 
-    def read(self, case):
+    def read(self, case, operator):
         for raw in self.child.stdout:
             self.times.append((time.monotonic(), raw.decode("ascii", "replace")))
             self.text += self.times[-1][1].replace("\r", "")
+            if raw.startswith(b"test: type now"):
+                for keys in case.typed:		# QEMU keeps each down for 100 ms
+                    operator.sendall(f"sendkey {keys}\n".encode())
             if case.hangs and all(t in self.text for t in case.texts):
                 time.sleep(1)			# it must stay where it is
                 if self.child.poll() is not None:
@@ -697,6 +767,15 @@ REFUSED = [
     (["udi_uart"], "there is no driver udi_uart. Did you mean"),
     (["udi_uart16550:none.txt"], "cannot read"),
     (["udi_uart16550", "udi_uart16550:pci.txt"], "is already in use"),
+    (["--about"], "--about wants the name of a driver"),
+    (["--about", "udi_i8024"], "there is no driver udi_i8024"),
+]
+ABOUT = [
+    ("udi_i8042", [".vendor = 0x5043, .device = 0x0303", "ports 0x60..0x64", "adapter for udi_x_input",
+                   "kit_add_device()"]),
+    ("udi_uart16550", [".vendor = 0x5043, .device = 0x0501", "kit_serial_*", "pci-multi.txt"]),
+    ("udi_em", ["PCI 8086:100e", "kit_net_*"]),
+    ("udi_nvme", ["PCI class 010802", "kit_disk_*"]),
 ]
 
 
@@ -718,6 +797,32 @@ def test_build(builder, tell):
     for words, wanted in REFUSED:
         status, text = command([*build, "-o", place / "none.o", *words])
         tell(f"build.py {' '.join(words)}", None if status and wanted in text and "Traceback" not in text else text)
+    # It works from any directory, tells the size, and does nothing the second time.
+    for turn, wanted in enumerate((r"steps, [1-9]\d* of them now\. It has \d+ KiB of code", r"steps, 0 of them now$")):
+        if not turn:
+            shutil.rmtree(place / "away", ignore_errors=True)
+            (place / "away").mkdir()
+        status, text = command([*build, "-o", "udi.o", "--cflags", "-m64", PORT], place / "away")
+        good = not status and re.search(wanted, text.strip()) and (place / "away/udi.o").exists()
+        tell(f"build.py from another directory, turn {turn + 1}", None if good else text)
+    # A kernel at the top of the addresses needs -mcmodel=kernel, and the linker says so without it.
+    empty = place / "write.c"
+    empty.write_text("void host_write(const char *t, unsigned long n) { (void)t; (void)n; }\n")
+    must(["gcc", "-m64", "-mcmodel=kernel", *KERNEL, "-c", empty, "-o", place / "write.o"])
+    must([*build, "-o", place / "top.o", "--cflags", "-m64 -mcmodel=kernel", PORT])
+    for name, wanted in ((place / "away/udi.o", "relocation truncated to fit"), (place / "top.o", "")):
+        status, text = command(["ld", "-m", "elf_x86_64", "--no-warn-rwx-segments", "-Ttext=0xffffffff80000000", "-e",
+                                "host_write", "-o", place / "top.elf", place / "write.o", name])
+        good = wanted in text if wanted and status else not wanted and not status
+        tell(f"a kernel at the top links{' not' if wanted else ''} with {name.name}", None if good else text)
+    for driver, wanted in ABOUT:
+        status, text = command([*build, "--about", driver])
+        missing = [w for w in wanted if w not in text]
+        tell(f"build.py --about {driver}", f"{missing} not in:\n{text}" if status or missing else None)
+    # Every driver has something to say, and none is too much for it.
+    everybody = sorted(p.parent.name for p in (ROOT / "drivers").glob("*/udiprops.txt"))
+    status, text = command([*build, "--about", *everybody])
+    tell(f"build.py --about for {len(everybody)} drivers", text[-2000:] if status or "Traceback" in text else None)
 
 
 # ---- faults ----
@@ -759,6 +864,16 @@ FAULTS = [
     ("interrupts.c", "handlers[i].came = handlers[i].ever = 1;", "handlers[i].ever = 1;", "traffic",
      "traffic_virtio_e1000_irq"),
     ("interrupts.c", "handlers[i].polled = 1;\n\t\tif (kit_is_pci", "if (kit_is_pci", "mistakes", "irq_silent_disk"),
+    ("interrupts.c", "if (++handlers[i].again == STORM", "if (0 && ++handlers[i].again == STORM", "mistakes",
+     "irq_unmasked"),
+    ("check.c", "kit_name_silent_interrupt(d);",
+     "for (d = kit_devices; d != NULL; d = d->next)\n\t\t\t\tkit_name_silent_interrupt(d);", "replaced", "irq_good"),
+    # the idle loop, the halt, and the adapter for keys
+    ("loop.c", "if (!news && kit_has_time())", "if (kit_has_time())", "replaced", "idle_loop"),
+    ("loop.c", "rest(kit_now() + SECOND);\n\tnews = 0;", "news = 0;", "replaced", "idle_loop"),
+    ("cpu.h", "sti; hlt", "sti; nop", "adapter", "adapter_keys_irq"),
+    ("example/keys/keys.c", "udi_x_input_event_res(cb);		/* never forget this */", "", "adapter", "adapter_keys"),
+    ("example/keys/keys.c", "!@#$%^&*()", "!\\\"#$%^&*()", "adapter", "adapter_keys"),
 ]
 
 
@@ -869,7 +984,7 @@ def main():
                 error, note = job.result()
                 tell(f"fault in {file}, seen by {name}", error, note)
     print(f"host/kit: {done} tests, {failed} failed")
-    return 1 if failed else 0
+    return 1 if failed or not done else 0
 
 
 if __name__ == "__main__":

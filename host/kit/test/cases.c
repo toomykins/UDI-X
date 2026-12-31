@@ -199,8 +199,11 @@ host_irq_on(unsigned irq, int level)
 void host_irq_off(unsigned irq) { say("test: host_irq_off ", irq); }
 #endif
 
-/* It says yes, and then no interrupt gets to the kit. */
-#if defined(CASE_irq_silent) || defined(CASE_irq_cli) || defined(CASE_irq_masked)
+/* It says yes, and then no interrupt gets to the kit. Or, in the last three, all is well for
+ * the first one, for all of them, or for as long as the handler masks them. */
+#if defined(CASE_irq_silent) || defined(CASE_irq_cli) || defined(CASE_irq_masked) || \
+	defined(CASE_irq_some) || defined(CASE_irq_good) || defined(CASE_irq_unmasked)
+#define DEVICE_IRQS
 int
 host_irq_on(unsigned irq, int level)
 {
@@ -208,6 +211,10 @@ host_irq_on(unsigned irq, int level)
 #ifdef CASE_irq_masked
 	(void)irq;
 #else
+#ifdef CASE_irq_some
+	if (irq != 10)
+		return 0;
+#endif
 	irq_mask(irq, 0);
 #endif
 	return 1;
@@ -215,7 +222,16 @@ host_irq_on(unsigned irq, int level)
 void host_irq_off(unsigned irq) { irq_mask(irq, 1); }
 #endif
 
-#ifdef CASE_idle
+/* The CPU halts with a tick of 100 Hz. The kernel can say that wrongly. */
+#if defined(CASE_halt_zero)
+void host_idle(uint64_t until) { kit_cpu_halt(until, 0); }
+#elif defined(CASE_halt_unit)
+void host_idle(uint64_t until) { kit_cpu_halt(until, 10); }
+#elif defined(CASE_halt_polled)
+void host_idle(uint64_t until) { kit_cpu_halt(until, 10000); }
+#endif
+
+#if defined(CASE_idle) || defined(CASE_idle_loop)
 static unsigned long idle_calls, idle_wrong;
 void
 host_idle(uint64_t until)
@@ -335,6 +351,9 @@ kernel_main(void)
 #ifdef CASE_device_wrong
 	add_port(0x2E8, 8, 1, 0x0501);		/* nothing is there */
 #endif
+#ifdef CASE_device_unknown
+	add_port(0x2F8, 8, 1, 0x0502);		/* the port is there, but it has another number */
+#endif
 #ifdef CASE_device_high
 	{
 		struct kit_device d = { .vendor = 0x5043, .device = 0x0501,
@@ -363,11 +382,17 @@ kernel_main(void)
 #if defined(CASE_ticks_no_handler)
 	irq_start(0);				/* interrupts are on, but the tick is not */
 #endif
-#if defined(CASE_irq_silent) || defined(CASE_irq_cli) || defined(CASE_irq_masked)
+#ifdef DEVICE_IRQS
 	irq_start(0);
+#endif
+#if defined(CASE_halt_zero) || defined(CASE_halt_unit) || defined(CASE_halt_polled)
+	irq_start(10000);
 #endif
 #ifdef CASE_irq_silent
 	irq_silent = 1;
+#endif
+#ifdef CASE_irq_unmasked
+	irq_unmasked = 1;
 #endif
 #if defined(CASE_ticks_off) || defined(CASE_irq_cli)
 	__asm__ __volatile__("cli");
@@ -395,6 +420,33 @@ kernel_main(void)
 	print("test: two seconds begin\n");
 	kit_run(2000);
 	print("test: two seconds end\n");
+#endif
+#if defined(CASE_halt_zero) || defined(CASE_halt_unit) || defined(CASE_halt_polled)
+	kit_run(500);
+#endif
+#ifdef CASE_idle_loop
+	{
+		static const char text[100];
+		uint64_t until = host_time_us() + 200000;
+		unsigned long before, loops = 0;
+
+		/* kit_poll() must never wait, and kit_idle() must when nothing happens */
+		before = idle_calls;
+		while (host_time_us() < until)
+			(void)kit_poll();
+		say("test: host_idle calls of kit_poll ", idle_calls - before);
+		before = idle_calls;
+		for (until = host_time_us() + 200000; host_time_us() < until; loops++)
+			kit_idle();
+		say("test: loops ", loops);
+		say("test: host_idle calls of kit_idle ", idle_calls - before);
+		/* The write made work, so the kernel gets a turn first. */
+		if (kit_serial_write(0, text, sizeof text) != sizeof text)
+			failed = 1;
+		before = idle_calls;
+		kit_idle();
+		say("test: host_idle calls after a write ", idle_calls - before);
+	}
 #endif
 #ifdef CASE_poll
 	{
@@ -429,7 +481,7 @@ kernel_main(void)
 		say("test: bytes of stack used ", (unsigned long)(stack_top - p));
 	}
 #endif
-#ifdef CASE_idle
+#if defined(CASE_idle) || defined(CASE_idle_loop)
 	say("test: host_idle calls ", idle_calls);
 	say("test: wrong times ", idle_wrong);
 #endif

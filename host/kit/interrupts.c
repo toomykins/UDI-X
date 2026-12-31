@@ -19,6 +19,7 @@ static struct {
 	int polled;
 	volatile unsigned char came;		/* kit_irq() writes this at any time */
 	volatile unsigned char ever;		/* this too, and it stays */
+	unsigned again;				/* and this: how often since the kit looked */
 } handlers[HANDLERS];
 
 static int
@@ -68,6 +69,10 @@ osdep_register_isr(int (*handler)(void *), udi_cb_t *gcb, void *context, void *c
 	int i;
 
 	/* The first interrupt can be unknown, as the device is polled then. */
+	if (which > 0 && which < 4 && d->irq[which] == 0 && !kit_is_pci(d))
+		kit_print(KIT_SAYS "the driver of %s\n"
+			  "  has a use for %u interrupts, and irq[%u] is 0. Some of the device may not work.\n",
+			  kit_name_of(d), (udi_ubit32_t)which + 1, (udi_ubit32_t)which);
 	if (which >= 4 || (which > 0 && d->irq[which] == 0))
 		return UDI_STAT_RESOURCE_UNAVAIL;
 	for (i = 0; i < HANDLERS && handlers[i].device != NULL; i++)
@@ -78,10 +83,15 @@ osdep_register_isr(int (*handler)(void *), udi_cb_t *gcb, void *context, void *c
 	handlers[i].context = context;
 	handlers[i].irq = d->irq[which];
 	handlers[i].came = handlers[i].ever = 0;
+	handlers[i].again = 0;
 	handlers[i].polled = 1;
 	handlers[i].device = d;
 	((osdep_intr_t *)attachment)->slot = i;
 	let_through(i);
+	/* One polled device is enough to keep a CPU from halting for long. So name each. */
+	if (handlers[i].polled && host_irq_on != kit_no_irq_on)
+		kit_print(KIT_SAYS "%s is polled: %s\n", kit_name_of(d), handlers[i].irq == 0 ?
+			  "the number of its interrupt is not known" : "host_irq_on() returned 0");
 	return UDI_OK;
 }
 
@@ -116,6 +126,7 @@ kit_run_interrupts(void)
 			continue;
 		ran[i] = !handlers[i].polled;
 		handlers[i].came = 0;
+		handlers[i].again = 0;
 		if (!(handlers[i].handler(&slot) & UDI_INTR_UNCLAIMED))
 			did = 1;
 	}
@@ -155,28 +166,49 @@ kit_find_lost_interrupts(void)
 }
 
 /* Many drivers look at their device from time to time without an interrupt. Then all works,
- * only slowly, and nothing is left for the function above to find. So after a disk or a card
- * has worked, this names the PCI devices for which kit_irq() was never called. */
+ * only slowly, and nothing is left for the function above to find. So after a PCI device has
+ * worked, this says if kit_irq() was never called for it. */
 void
-kit_name_silent_interrupts(void)
+kit_name_silent_interrupt(const struct kit_known *d)
 {
 	int i;
 
 	for (i = 0; i < HANDLERS; i++)
-		if (handlers[i].device != NULL && !handlers[i].polled && !handlers[i].ever &&
-		    kit_is_pci(handlers[i].device))
-			kit_print(KIT_SAYS "kit_irq(%u) was not called so far, for %s. If that device was in use,\n"
-				  "  its interrupt does not arrive, and all is slower than without interrupts.\n",
-				  (udi_ubit32_t)handlers[i].irq, kit_name_of(handlers[i].device));
+		if (d != NULL && handlers[i].device == d && !handlers[i].polled && !handlers[i].ever &&
+		    kit_is_pci(d))
+			kit_print(KIT_SAYS "kit_irq(%u) was not called so far, but %s was in use.\n"
+				  "  Its interrupt does not arrive, and all is slower than without interrupts.\n",
+				  (udi_ubit32_t)handlers[i].irq, kit_name_of(d));
 }
 
-/* The only function that may run at any time, and it touches nothing else. */
+/* 1 if kit_irq() took a note that no kit_pass() has seen yet */
+int
+kit_interrupt_waits(void)
+{
+	int i;
+
+	for (i = 0; i < HANDLERS; i++)
+		if (handlers[i].device != NULL && handlers[i].came)
+			return 1;
+	return 0;
+}
+
+/* The only function that may run at any time, and it touches nothing else. A PCI interrupt
+ * that the handler does not mask comes again at once, for ever, and nothing else runs any
+ * more. Only here can somebody say so. */
+#define STORM	20000U
+
 void
 kit_irq(unsigned irq)
 {
 	int i;
 
 	for (i = 0; i < HANDLERS; i++)
-		if (handlers[i].device != NULL && handlers[i].irq == irq)
+		if (handlers[i].device != NULL && handlers[i].irq == irq) {
 			handlers[i].came = handlers[i].ever = 1;
+			if (++handlers[i].again == STORM && kit_is_pci(handlers[i].device))
+				kit_stop("kit_irq(%u) was called %u times, and the drivers had no turn. Your handler\n"
+					 "  must mask the interrupt before it returns. The kit calls host_irq_on(%u) when\n"
+					 "  it may come again.", (udi_ubit32_t)irq, (udi_ubit32_t)STORM, (udi_ubit32_t)irq);
+		}
 }

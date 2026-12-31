@@ -44,6 +44,19 @@ static inline int cpu_interrupts(void)
 	return flags >> 9 & 1;
 }
 
+/* Halt until an interrupt, unless `came' says that there was one. 1: it halted. The CPU takes
+ * no interrupt between sti and the instruction after it. */
+static inline int cpu_halt_unless(int (*came)(void))
+{
+	__asm__ __volatile__("cli" : : : "memory");
+	if (came()) {
+		__asm__ __volatile__("sti" : : : "memory");
+		return 0;
+	}
+	__asm__ __volatile__("sti; hlt" : : : "memory");
+	return 1;
+}
+
 /* 1: there is a counter that always runs. CPUs before the Pentium have none. */
 static inline int cpu_has_counter(void)
 {
@@ -84,6 +97,8 @@ static inline int cpu_interrupts(void)
 	__asm__ __volatile__("mrs %0, daif" : "=r"(daif));
 	return !(daif >> 7 & 1);
 }
+/* Not written yet, as nobody could try it. The CPU stays busy. */
+static inline int cpu_halt_unless(int (*came)(void)) { (void)came; return 0; }
 static inline int cpu_has_counter(void) { return 1; }
 static inline uint64_t cpu_counter(void)
 {
@@ -108,6 +123,8 @@ static inline void cpu_register_barrier(void) { cpu_fence(); }
 static inline void cpu_pause(void) { __asm__ __volatile__("nop" : : : "memory"); }
 /* Whether sstatus or mstatus counts depends on the mode, which a program cannot read. */
 static inline int cpu_interrupts(void) { return -1; }
+/* For the same reason. The CPU stays busy. */
+static inline int cpu_halt_unless(int (*came)(void)) { (void)came; return 0; }
 static inline uint64_t cpu_time(void)
 {
 #if __riscv_xlen == 64

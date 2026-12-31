@@ -7,8 +7,8 @@
 void irq_start(unsigned microseconds);
 uint64_t tick_time(void);		/* ticks counted by the handler, in microseconds */
 void irq_mask(unsigned irq, int off);
-int irq_halt(void);			/* until an interrupt. 0: there was one just now */
 extern volatile unsigned irq_count[16];	/* of the devices */
 extern int irq_silent;			/* a mistake: the handler does not call kit_irq() */
+extern int irq_unmasked;		/* another: it does not mask the interrupt */
 
 #endif

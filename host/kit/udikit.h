@@ -12,7 +12,7 @@
  *  - Only one kit_* call may run at a time. If your kernel has threads or several
  *    CPUs, take one lock around every call. kit_irq() is the only exception.
  *  - Do not call the kit from an interrupt handler, except for kit_irq(), nor from
- *    a host_* function.
+ *    a host_* function, except for the two kit_cpu_*().
  *  - Give it 16 KiB of stack. The tests on x86 used up to 5.
  */
 #ifndef UDIKIT_H
@@ -52,15 +52,21 @@ void *host_more_memory(size_t size, size_t *got);
 uint64_t host_time_us(void);
 
 /* Optional. There is nothing to do before the time `until', or before an interrupt.
- * You may run something else, and return early for any reason. Halt the CPU only if
- * an interrupt of yours is sure to end that in time. While a device is polled,
- * `until' is at most a millisecond away.
- * Default: return at once. */
+ * You may run something else, and return early for any reason. To halt the CPU, call
+ * kit_cpu_halt() here, which does it only if that is safe. While a device is polled,
+ * `until' is at most a millisecond away, else at most a second.
+ * The kit calls this while it waits, in kit_run() and in kit_idle(). kit_poll() never
+ * waits and never calls it. Default: return at once. */
 void host_idle(uint64_t until);
 
 /* Stage 4. Make `size' bytes of device registers at a physical address accessible
- * and return where they are. Not cached. The kit never gives them back, and asks
- * only once for the same registers. Return NULL if you cannot.
+ * and return where they are. The kit never gives them back, and asks only once for the
+ * same registers. Return NULL if you cannot, also for an address above those that your
+ * kernel has mapped.
+ * The accesses must not be cached. On a PC the firmware has told the CPU so for the
+ * addresses that it gave to devices (in the MTRRs), and that counts for a normal mapping
+ * too. If you map the pages yourself, set the bits PCD and PWT. Other processors always
+ * need a mapping for devices.
  * Default: the kit stops and says which device wanted what. */
 void *host_map(uint64_t physical, size_t size);
 
@@ -73,8 +79,11 @@ void host_pci_write(unsigned address, unsigned offset, unsigned width, uint32_t 
 
 /* Later, optional. Let interrupt `irq' through, now and each time that the drivers
  * have dealt with one. `level' is 1 if it is level triggered, as for PCI. Return 1,
- * or 0 if you do not deliver this one: then the kit polls the device.
- * Your handler must mask the interrupt, acknowledge it, and call kit_irq().
+ * or 0 if you do not deliver this one: then the kit polls the device. So you can begin
+ * with one interrupt, and any number of them can be in use together.
+ * Your handler must mask the interrupt, acknowledge it, and call kit_irq(). The order
+ * does not matter as long as interrupts are off in the handler, but all three must be
+ * done before they are on again.
  * Default: 0, so everything is polled. */
 int host_irq_on(unsigned irq, int level);
 
@@ -90,8 +99,10 @@ void host_irq_off(unsigned irq);
  * Without it, the kit stops when a driver first asks for DMA. */
 void kit_dma_memory(void *memory, uint64_t bus, size_t size);
 
-/* A device that no bus reports, such as a PC's serial port. The numbers are those in
- * the `device' lines of the driver's property file. The kit makes a copy. */
+/* A device that no bus reports, such as a PC's serial port. The driver's property file
+ * says which numbers it wants: `build.py --about DRIVER' prints that. reg[] and irq[]
+ * are numbered as the driver numbers its register sets and interrupts. The kit makes a
+ * copy. */
 struct kit_device {
 	uint16_t vendor, device;
 	struct {
@@ -113,11 +124,16 @@ void kit_pci_ecam(uint64_t physical, unsigned buses);
  * Returns the number of devices that have a driver. */
 unsigned kit_start(void *memory, size_t size);
 
-/* Let the drivers work: due timers, polled devices, interrupts since the last call.
- * Call it often, for example in your idle loop. Returns 0 if there was nothing to do. */
+/* For your idle loop: let the drivers work. If nothing has happened since the last call,
+ * call host_idle() once, so that the CPU can rest. After it, look for frames, keys and so
+ * on, and call it again. */
+void kit_idle(void);
+
+/* Let the drivers work, and never wait: due timers, polled devices, interrupts since the
+ * last call. For a loop that has other work to do. Returns 0 if there was nothing to do. */
 int kit_poll(void);
 
-/* The same for some time. */
+/* Let the drivers work for some time. While they have nothing to do, call host_idle(). */
 void kit_run(unsigned milliseconds);
 
 /* From your interrupt handler. It only takes a note, for the next kit_poll(). */
@@ -128,6 +144,14 @@ void kit_irq(unsigned irq);
  * RISC-V: the timer register. On RISC-V, `hz' is the timebase-frequency of the device
  * tree. The others ignore it. */
 uint64_t kit_cpu_clock_us(unsigned long hz);
+
+/* For host_idle() on x86: halt the CPU until the next interrupt. `tick_us' is the time
+ * between two of your timer interrupts in microseconds: 10000 for 100 Hz. It must already
+ * come, as nothing else may end the halt. This returns at once if that would be too late
+ * for `until', if kit_irq() has just taken a note, or if interrupts are off. So a tick of
+ * 100 Hz allows a halt only if no device is polled, and the kit says so once.
+ * On other processors it always returns at once, for now. */
+void kit_cpu_halt(uint64_t until, unsigned tick_us);
 
 /* Run the check of a stage and print a line with KIT, its number and PASS or FAIL.
  * Returns 0 if it passed. The stages are 1 to 6. No check writes to a disk. */
@@ -171,7 +195,7 @@ int kit_disk_flush(int disk);
 int kit_disk_allow_writes(int disk);
 
 /* Network cards. Whole Ethernet frames of 14 to 1514 bytes, without the checksum. Neither
- * call waits: frames go out and come in while the kit works, so call kit_poll() often. If
+ * call waits: frames go out and come in while the kit works, so call kit_idle() often. If
  * you do not, the card drops frames when its buffers are full.
  * Give kit_net_receive() a buffer of 1518 bytes or more, as a frame can have a VLAN tag.
  * Look at the first 6 bytes: some cards also give you what is for other addresses. */

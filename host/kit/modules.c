@@ -114,18 +114,55 @@ kit_parent_of(const char *client)
 	return driver != NULL ? driver : "?";
 }
 
+const struct kit_known *
+kit_device_behind(const char *client, int n)
+{
+	_udi_driver_t *d = _udi_driver_lookup_by_name(client);
+	udi_queue_t *e, *next;
+
+	if (d != NULL)
+		UDI_QUEUE_FOREACH(&d->node_list, e, next)
+			if (n-- == 0) {
+				_udi_dev_node_t *node = UDI_BASE_STRUCT(e, _udi_dev_node_t, drv_node_list);
+
+				return node->parent_node == NULL ? NULL : kit_device_of(node->parent_node);
+			}
+	return NULL;
+}
+
 /* ---- loading ---- */
+
+static int
+requires(const mk_module_t *m, const char *interface)
+{
+	const char *p = m->sprops, *end = p + m->sprops_len;
+	udi_size_t n = udi_strlen(interface);
+
+	for (; p < end; p += udi_strlen(p) + 1)
+		if (udi_strncmp(p, "requires ", 9) == 0 && udi_strncmp(p + 9, interface, n) == 0 &&
+		    p[9 + n] == ' ')
+			return 1;
+	return 0;
+}
 
 /* 1 if a driver binds to devices of the bus, and not to what other drivers offer */
 static int
 for_devices(const mk_module_t *m)
 {
-	const char *p = m->sprops, *end = p + m->sprops_len;
+	return requires(m, "udi_bridge") && udi_strcmp(m->name, "brdg_map") != 0;
+}
 
-	for (; p < end; p += udi_strlen(p) + 1)
-		if (udi_strncmp(p, "requires udi_bridge ", 20) == 0)
-			return udi_strcmp(m->name, "brdg_map") != 0;
-	return 0;
+static unsigned char *refused;			/* one for each module */
+
+const char *
+kit_refused(const char *interface)
+{
+	unsigned i;
+
+	for (i = 0; i < mk_nmodules; i++)
+		if (refused[i] && requires(&mk_modules[i], interface))
+			return mk_modules[i].name;
+	return NULL;
 }
 
 static void
@@ -156,6 +193,7 @@ kit_load_modules(void)
 {
 	unsigned i;
 
+	refused = kit_alloc(mk_nmodules);
 	for (i = 1; i < mk_nmodules; i++) {
 		const mk_module_t *m = &mk_modules[i];
 		_udi_driver_t *driver;
@@ -171,6 +209,7 @@ kit_load_modules(void)
 				kit_stop("the driver %s could not be loaded", m->name);
 			status = _udi_MA_install_driver(driver);
 			binding = NULL;
+			refused[i] = status != UDI_OK;
 			if (status == UDI_OK)
 				report(m);
 			else
