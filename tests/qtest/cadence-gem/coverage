@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    xilinx-zynq-a9 xlnx-zcu102 xlnx-versal-virt sifive_u microchip-icicle-kit
+package   udi_cadence_gem
+category  Networking and radio
