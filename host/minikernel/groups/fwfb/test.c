@@ -171,6 +171,41 @@ drawing(unsigned seed)
 		       s.id, w, h, now.bpp);
 }
 
+/* Flushes with a good first rectangle and something wrong behind it, or on a
+ * connector that does not exist */
+static int
+bad_seconds(void)
+{
+	const udi_ubit16_t w = (udi_ubit16_t)now.width, h = (udi_ubit16_t)now.height;
+	const unsigned pixel = s.bpp;
+	const struct { udi_x_display_rect_t r; unsigned size, connector; } bad[] = {
+		{ { w, 0, 1, 1 }, 2 * pixel, 0 },
+		{ { 1, 0, w, 1 }, (w + 1U) * pixel, 0 },
+		{ { 0, h, 1, 1 }, 2 * pixel, 0 },
+		{ { 0, (udi_ubit16_t)(h - 1), 1, 2 }, 3 * pixel, 0 },
+		{ { 0, 65535, 1, 65535 }, 2 * pixel, 0 },
+		{ { 1, 0, 0, 1 }, 2 * pixel, 0 },
+		{ { 1, 0, 1, 1 }, pixel, 0 },		/* pixels for one of the two */
+		{ { 1, 0, 2, 1 }, 3 * pixel - 1, 0 },
+		{ { 1, 0, 1, 1 }, 2 * pixel, 1 }
+	};
+	screen_cb_t cb;
+	unsigned i, st;
+
+	scene_fill(scene_buf, 98, 0, (w + 1UL) * pixel);
+	for (i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+		memset(&cb, 0, sizeof cb);
+		cb.flush.connector = (udi_ubit8_t)bad[i].connector;
+		cb.flush.n_rects = 2;
+		cb.flush.rect[0].w = cb.flush.rect[0].h = 1;
+		cb.flush.rect[1] = bad[i].r;
+		st = screen_request(s.unit, UDI_X_DISPLAY_FLUSH_CB_NUM, &cb, scene_buf, bad[i].size);
+		if (st != UDI_STAT_NOT_UNDERSTOOD)
+			return mk_fail("%s: bad second rectangle %u: status %x", s.id, i, st);
+	}
+	return 1;
+}
+
 /* What this hardware cannot do, and what is wrong */
 static int
 refusals(void)
@@ -202,7 +237,7 @@ refusals(void)
 		if (st != bad[i].st)
 			return mk_fail("%s: bad mode %u: status %x, not %x", s.id, i, st, bad[i].st);
 	}
-	if (!bad_flushes(&s, native ? UDI_OK : UDI_STAT_NOT_SUPPORTED))
+	if (!bad_flushes(&s, native ? UDI_OK : UDI_STAT_NOT_SUPPORTED) || !bad_seconds())
 		return 0;
 	memset(&cb, 0, sizeof cb);
 	cb.conn.connector = 1;
@@ -543,6 +578,11 @@ limits(void)
 		bytes = d.bpp / 8;
 		line = d.width * bytes;
 		used = d.stride * ((mk_u64)d.height - 1) + line;
+		/* the last pixel around the last address, which chance would hardly hit */
+		if (d.have_base && (r >> 22 & 3) == 0) {
+			d.base_hi = ~0U;
+			d.base_lo = 0U - (mk_u32)used + (r >> 24 & 7) * 4 - 16;
+		}
 		good = d.size && d.width && d.height && d.width <= 0x7FFF && d.height <= 0x7FFF &&
 		       d.stride >= line && (bytes == 3 || d.stride % bytes == 0) && used <= d.size &&
 		       (!d.have_base || ((bytes == 3 || d.base_lo % bytes == 0) &&

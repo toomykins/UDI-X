@@ -2,7 +2,7 @@
 archs     x86_64 rv64 arm64
 variants  fault
 variants-arm64   uefi
-variants-x86_64  uefi uefi-800 bios24 bios16 usb
+variants-x86_64  uefi uefi-800 uefi-ramfb bios24 bios16 usb
 targets   check-display
 package   udi_fwfb
 category  Display, sound and input

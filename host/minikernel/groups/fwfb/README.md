@@ -12,6 +12,7 @@ its own picture and compares every pixel with a screendump.
 | `uefi` | x86-64 | OVMF, 1024x768 in 32 bits on `bochs-display` |
 | `uefi` | AArch64 | AAVMF, 800x600 in 32 bits on `ramfb` |
 | `uefi-800` | x86-64 | OVMF, 800x600 in 32 bits |
+| `uefi-ramfb` | x86-64 | OVMF, 800x600 in 32 bits on `ramfb`, in RAM that the memory map calls reserved |
 | `bios24` | x86-64 | SeaBIOS with VBE, 1280x1024 in 24 bits on `VGA` |
 | `bios16` | x86-64 | SeaBIOS with VBE, 1024x768 in 16 bits on `VGA` |
 | `usb` | x86-64 | OVMF, from the image for a real PC, see below |
@@ -53,7 +54,7 @@ as a boot loader would and partly in a small device tree with a
 
 The first check compares the description with the device's registers, or with what `ramfb` was
 told. Drawing, refusals, suspend, queue, rebind and handover follow as above, with a guard area
-behind the picture. AAVMF's `ramfb` lies in RAM, where only the rest of a page is left as a guard,
+behind the picture. `ramfb` lies in RAM, where only the rest of a page is left as a guard,
 and the group has no second driver for it, so the handover ends with the unbind.
 
 On x86-64 GRUB loads the kernel and passes on the description in multiboot's fields. On AArch64
@@ -88,7 +89,7 @@ a second disk. The machine's own system and its firmware settings stay as they a
 
 What it needs: an x86-64 PC with UEFI, and Secure Boot switched off, because nothing here is signed. The kernel
 uses the old interrupt controller and timer (8259 and 8254). Some new machines have none. It
-then says `no interrupt from the timer` and stops.
+then says `no interrupt from the timer` and stops, as it does in QEMU with `pit=off,hpet=off`.
 
 1. Write the image to a USB drive with any program that writes raw images. **This erases the
    drive.** With `dd`, look up the name of the drive with `lsblk` first, as a wrong

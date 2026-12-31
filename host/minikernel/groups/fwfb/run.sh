@@ -13,6 +13,8 @@ case $VARIANT in
     # AAVMF draws on ramfb, but not on bochs-display. acpi=off: it hands over the device tree.
     [ "$ARCH" != arm64 ] || DEV="-vga none -device ramfb,id=fb" MACHINE="$MACHINE,acpi=off" ;;
   uefi-800) FIRMWARE=uefi MODE=800x600x32 ;;
+  # This picture is in RAM, which the memory map has as reserved.
+  uefi-ramfb) FIRMWARE=uefi MODE=800x600x32 DEV="-vga none -device ramfb,id=fb" ;;
   # bochs-display is no VGA, and the BIOS needs one.
   bios24) FIRMWARE=bios MODE=1280x1024x24 DEV="-vga none -device VGA,id=fb" ;;
   bios16) FIRMWARE=bios MODE=1024x768x16 DEV="-vga none -device VGA,id=fb" ;;
@@ -98,6 +100,9 @@ verify() {
         want "^udi_fwfb: unbound after [0-9]+ flushes, 1 stopped\$" "flush stopped by the handover"
         count "^screenmap: the driver has lost the mode\$" 1 "events after a resume" ;;
   esac
-  [ "$VARIANT$ARCH" = uefiarm64 ] || want "^bochs: 1234:1111 " "native driver"
+  case $VARIANT:$ARCH in
+    uefi:arm64|uefi-ramfb:*) ;;		# nothing takes over from ramfb here
+    *) want "^bochs: 1234:1111 " "native driver" ;;
+  esac
   reject "memory lost" "loss of memory"
 }
