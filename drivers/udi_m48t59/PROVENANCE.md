@@ -45,7 +45,7 @@ Open questions:
 ## Behaviour
 
 * The clock is refused unless its control register keeps the READ bit and
-  releases it. That happens again at each reading. Nothing short of a write would
+  releases it, which plain RAM would do too. That happens again at each reading. Nothing short of a write would
   show whether a DS1225Y is present, so that one always binds.
 * A time that was set is read back, and an error if it is more than 5 seconds off.
 * Setting the time clears the STOP, frequency test and century enable bits. The
@@ -77,4 +77,7 @@ Differences between QEMU's model and the chip that the driver has to live with:
   twice.
 * Each register that is written takes effect at once, and 31 February becomes 3
   March. The driver writes the day as 1 before the month.
+* The clock goes on while the registers are written. The driver writes the seconds as 0
+  first and with their value last, so that no minute is carried in between.
+* The WRITE bit has no effect and always reads as 1.
 * Bit 4 of the calibration reads as 1 and its sign as 0 after any write.

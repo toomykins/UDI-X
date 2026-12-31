@@ -133,9 +133,10 @@ enum {
  * are the same both times, nothing was carried in between.
  *
  * The chip takes the new time when it is released, in any order. The model
- * takes each register at once, corrects a day that the month does not have,
- * and moves the time when the stop bit changes. So the day goes through 1 and
- * the seconds are written again at the end.
+ * takes each register at once, and its clock goes on in between. It corrects a
+ * day that the month does not have, and moves the time when the stop bit
+ * changes. So the day goes through 1. The seconds go through 0, or the minute
+ * could be carried before the last register is written.
  */
 #define CHIP_LIST(GET, PUT) { \
 	LABEL(L_CLOCK_READ), \
@@ -150,7 +151,7 @@ enum {
 	ENDI(TR_OK), \
 	LABEL(L_CLOCK_WRITE), \
 	HOLD(GET, PUT, CONTROL_WRITE), \
-	FILL(PUT, R_SEC, M_SEC), FILL(PUT, R_MIN, M_MIN), \
+	IMM(R7, R_SEC), IMM(R0, 0), PUT(R0), FILL(PUT, R_MIN, M_MIN), \
 	FILL(PUT, R_HOUR, M_HOUR), \
 	IMM(R7, R_DATE), IMM(R0, 1), PUT(R0), \
 	FILL(PUT, R_YEAR, M_YEAR), FILL(PUT, R_MONTH, M_MONTH), \
@@ -344,8 +345,8 @@ decode(rdata_t *rd, udi_x_rtc_time_t *t)
 	return ok;
 }
 
-/* The control register keeps the read bit, which nothing but a clock does at
- * this address: an empty one gives the same value twice. */
+/* The control register keeps the read bit and releases it. An address where no
+ * chip is gives the same value twice. Plain RAM would pass. */
 static udi_boolean_t
 answers(const rdata_t *rd)
 {
