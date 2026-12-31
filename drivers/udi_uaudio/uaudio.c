@@ -204,6 +204,8 @@ struct rdata {
 
 	/* the client */
 	int		child;
+	udi_boolean_t	lost;		/* it went without an unbind */
+	udi_channel_t	child_chan;	/* unless CH_NONE */
 	udi_x_audio_bind_cb_t *child_cb;	/* its bind or unbind */
 	udi_cb_t	*job_q[MAX_REQ], *job;
 	udi_boolean_t	is_control[MAX_REQ], job_control;
@@ -281,6 +283,9 @@ ev_xrun(rdata_t *rd, udi_ubit32_t frames)
 
 /* ---- answers ------------------------------------------------------------ */
 
+/* Nobody is there to answer once the client is `lost'. Its control blocks are
+ * freed instead. */
+
 static void
 data_ack(rdata_t *rd, udi_x_audio_data_cb_t *cb, udi_status_t status,
 	 udi_ubit32_t frames, udi_boolean_t gap)
@@ -290,7 +295,12 @@ data_ack(rdata_t *rd, udi_x_audio_data_cb_t *cb, udi_status_t status,
 	cb->pos_hi = rd->st.pos_hi;
 	cb->pos_lo = rd->st.pos_lo;
 	cb->pos_time.sec = cb->pos_time.nsec = 0;	/* no clock */
-	udi_x_audio_data_ack(cb, status);
+	if (rd->lost) {
+		if (cb->buf != NULL)
+			udi_buf_free(cb->buf);
+		udi_cb_free(UDI_GCB(cb));
+	} else
+		udi_x_audio_data_ack(cb, status);
 }
 
 static void
@@ -305,7 +315,10 @@ stream_ack(rdata_t *rd, udi_x_audio_stream_cb_t *cb, udi_status_t status)
 	cb->start_time.sec = cb->start_time.nsec = 0;
 	cb->ring_region = UDI_X_REGION_NONE;
 	cb->ring_bytes = cb->pos_region_off = 0;
-	udi_x_audio_stream_ack(cb, status);
+	if (rd->lost)
+		udi_cb_free(UDI_GCB(cb));
+	else
+		udi_x_audio_stream_ack(cb, status);
 }
 
 static void
@@ -768,10 +781,12 @@ job_done(rdata_t *rd, udi_status_t status)
 	udi_cb_t *cb = rd->job;
 
 	rd->job = NULL;
-	if (rd->job_control)
-		udi_x_audio_control_ack(UDI_MCB(cb, udi_x_audio_control_cb_t), status);
-	else
+	if (!rd->job_control)
 		stream_ack(rd, UDI_MCB(cb, udi_x_audio_stream_cb_t), status);
+	else if (rd->lost)
+		udi_cb_free(cb);
+	else
+		udi_x_audio_control_ack(UDI_MCB(cb, udi_x_audio_control_cb_t), status);
 }
 
 static const struct {
@@ -1156,13 +1171,17 @@ wind_up(rdata_t *rd)
 		send_event(rd, UDI_X_AUDIO_EV_GONE, 0, 0, 0);
 	}
 	if (rd->child == CH_UNBINDING) {
-		if (rd->ev_n < EVENT_CBS)
+		if (rd->ev_n < EVENT_CBS && !rd->lost)
 			return;			/* until event_res */
 		while (rd->ev_n > 0)
 			udi_cb_free(UDI_GCB(rd->ev[--rd->ev_n]));
 		rd->child = CH_NONE;
 		rd->child_cb = NULL;
-		udi_x_audio_unbind_ack(cb);
+		if (!rd->lost)
+			udi_x_audio_unbind_ack(cb);
+		else if (cb != NULL)
+			udi_cb_free(UDI_GCB(cb));
+		rd->lost = FALSE;
 	}
 	if (rd->unbind == NULL || rd->child != CH_NONE || rd->leaving)
 		return;
@@ -1728,9 +1747,31 @@ rdata_of(udi_cb_t *gcb)
 	return ((chan_t *)gcb->context)->rdata;
 }
 
+/*
+ * The client has gone without an unbind request: its end of the channel is
+ * closed, or the management agent, which always unbinds children first, has
+ * come to this driver. The stream ends as in an unbind.
+ */
+static void
+child_lost(rdata_t *rd)
+{
+	if (rd->child == CH_NONE || rd->lost)
+		return;
+	rd->lost = TRUE;
+	if (rd->child == CH_BOUND)
+		rd->child = CH_UNBINDING;
+}
+
 static void
 audio_channel_event_ind(udi_channel_event_cb_t *cb)
 {
+	rdata_t *rd = rdata_of(UDI_GCB(cb));
+
+	if (cb->event == UDI_CHANNEL_CLOSED && rd->child != CH_NONE &&
+	    UDI_GCB(cb)->channel == rd->child_chan) {
+		child_lost(rd);
+		pump(rd);
+	}
 	udi_channel_event_complete(cb, UDI_OK);
 }
 
@@ -1744,6 +1785,11 @@ got_event_cb(udi_cb_t *gcb, udi_cb_t *new_cb)
 	rd->ev[rd->ev_n++] = UDI_MCB(new_cb, udi_x_audio_event_cb_t);
 	if (rd->ev_n < EVENT_CBS) {
 		udi_cb_alloc(got_event_cb, gcb, CB_AUDIO_EVENT, gcb->channel);
+		return;
+	}
+	if (rd->lost) {
+		rd->child = CH_UNBINDING;
+		pump(rd);
 		return;
 	}
 	rd->child = CH_BOUND;
@@ -1779,6 +1825,7 @@ audio_bind_req(udi_x_audio_bind_cb_t *cb)
 		return;
 	}
 	rd->child = CH_BINDING;
+	rd->child_chan = UDI_GCB(cb)->channel;
 	rd->child_cb = cb;
 	udi_cb_alloc(got_event_cb, UDI_GCB(cb), CB_AUDIO_EVENT, UDI_GCB(cb)->channel);
 }
@@ -1788,6 +1835,11 @@ audio_unbind_req(udi_x_audio_bind_cb_t *cb)
 {
 	rdata_t *rd = rdata_of(UDI_GCB(cb));
 
+	if (rd->child != CH_BOUND) {
+		/* a client whose bind was refused may send this too */
+		udi_x_audio_unbind_ack(cb);
+		return;
+	}
 	rd->child = CH_UNBINDING;
 	rd->child_cb = cb;
 	pump(rd);
@@ -2068,6 +2120,7 @@ devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t op, udi_ubit8_t parent_id)
 		if (rd->bind_cb == NULL || rd->unbind != NULL)
 			break;
 		rd->unbind = cb;
+		child_lost(rd);
 		pump(rd);
 		return;
 	case UDI_DMGMT_PREPARE_TO_SUSPEND:
