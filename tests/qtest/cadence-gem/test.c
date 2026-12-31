@@ -11,6 +11,12 @@
 
 #define DRIVER	"udi_cadence_gem"
 
+#define IMR	0x030		/* a bit is set if the interrupt is off */
+#define ALL_INTS 0x7ffffffu
+#define Q1_IER	0x600
+#define Q1_IMR	0x640
+#define Q1_INTS	0xce6		/* those that a further queue has */
+
 static const uint8_t mac0[6] = { 0x52, 0x54, 0x00, 0x12, 0x34, 0x56 };
 
 static uint32_t reg(unsigned offset)
@@ -67,8 +73,8 @@ static bool again(unsigned number)
 
 static void check_off(void)
 {
-	qt_check(!(reg(NWCTRL) & (NWCTRL_RXEN | NWCTRL_TXEN)) && (reg(0x30) & INT_ALL) == INT_ALL,
-		 "receiver, transmitter and interrupts are off");
+	qt_check(!(reg(NWCTRL) & (NWCTRL_RXEN | NWCTRL_TXEN)), "receiver and transmitter are off");
+	qt_check((reg(IMR) & ALL_INTS) == ALL_INTS && !reg(ISR), "every interrupt is off, and none is pending");
 }
 
 /* ---- every board ------------------------------------------------------------ */
@@ -307,7 +313,9 @@ static unsigned ten_out(unsigned number, unsigned ms)
 	}
 	for (i = 0; i < 10; i++) {
 		nic_frame(f, nic_peer, mac0, 800 + i, number + i);
-		good += qt_receive_frame("wire", got, sizeof got, ms) == 800 + i && !memcmp(got, f, 800 + i);
+		if (qt_receive_frame("wire", got, sizeof got, ms) != 800 + i || memcmp(got, f, 800 + i))
+			return good;
+		good++;
 	}
 	return qt_receive_frame("wire", got, sizeof got, 100) ? 0 : good;
 }
@@ -325,6 +333,9 @@ static void recovery(void)
 	 * driver must stop, deliver what is there and start again. */
 	for (i = 0; i < 3; i++) {
 		qt_run(1100000);
+		/* Only a new start writes this register. */
+		set_reg(SA2LO, 0x5a5a5a5a);
+		qt_check(passes(690 + 2 * i) && reg(SA2LO) == 0x5a5a5a5a, "no new start without an error");
 		inject(ISR, errors[i].isr, 1);
 		for (k = good = 0; k < 5; k++)
 			nic_send("wire", mac0, 400, 700 + 10 * i + k);
@@ -332,6 +343,7 @@ static void recovery(void)
 			good += nic_in(mac0, 400, 700 + 10 * i + k, 0);
 		qt_check(good == 5 && !qt_injections_left() && passes(740 + 2 * i), "%s: %u of 5 frames arrive",
 			 errors[i].name, good);
+		qt_check(!reg(SA2LO), "the MAC was started again");
 	}
 
 	/* Someone else switches the MAC off. The model then starts at the head of
@@ -422,10 +434,18 @@ static void binding(void)
 	qt_rescan();
 	qt_check(!qt_injections_left() && !qt_bound(DRIVER), "nor to nothing");
 
-	/* What firmware left running must not disturb. */
+	/* What firmware left running must not disturb. Its rings are empty, so
+	 * interrupts are pending in both queues that nobody has asked for. */
+	memcpy(qt_ram(0x100, 4), "\1\0\0", 4);
 	set_reg(RXQBASE, 0x100);
-	set_reg(IER, 0x7ffffff);
+	set_reg(Q1_RXQBASE, 0x100);
+	set_reg(IER, ALL_INTS);
+	set_reg(Q1_IER, Q1_INTS);
 	set_reg(NWCTRL, NWCTRL_RXEN | NWCTRL_TXEN);
+	qt_rescan();
+	qt_check(qt_bound(DRIVER) == 1 && (reg(IMR) & ALL_INTS) == (ALL_INTS & ~INT_ALL) &&
+		 (reg(Q1_IMR) & Q1_INTS) == Q1_INTS && !reg(Q1_ISR), "firmware's interrupts are off, masks %08x and %08x",
+		 reg(IMR), reg(Q1_IMR));
 	qt_check(again(1100), "bound after firmware has used it, frames pass");
 
 	/* No PHY answers. The speed that firmware has set is used. */
