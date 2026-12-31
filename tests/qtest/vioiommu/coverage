@@ -1,0 +1,5 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    virt
+package   udi_vioiommu
+category  Platform, serial and time
+history   QEMU address translation
