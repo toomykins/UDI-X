@@ -37,6 +37,11 @@ udi_boolean_t gio_events_refuse(gio_events_t *e, gio_children_t *g);
 /* After each call of gio_children_done() from outside gio_children_start(). */
 void gio_events_settle(void *rdata);
 
+/* Instead of gio_children_reply(), with the same rules. The answer may have to
+ * wait for memory, so gio_events_settle() is part of it. */
+void gio_events_reply(void *rdata, const void *bytes, udi_size_t size,
+		      udi_buf_path_t path);
+
 /* The end of gio_events_quiet(). */
 void gio_events_stopped(void *rdata);
 

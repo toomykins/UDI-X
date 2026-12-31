@@ -60,6 +60,26 @@ gio_events_settle(void *rdata)
 	gio_events_quiet(rdata);
 }
 
+static void
+replied(udi_cb_t *gcb, udi_buf_t *buf)
+{
+	void *rdata = rdata_of(gcb);
+	gio_children_t *g = gio_children_of(rdata);
+
+	g->req->data_buf = buf;
+	gio_children_done(g, UDI_OK);
+	gio_events_settle(rdata);
+}
+
+void
+gio_events_reply(void *rdata, const void *bytes, udi_size_t size, udi_buf_path_t path)
+{
+	udi_gio_xfer_cb_t *cb = gio_children_of(rdata)->req;
+
+	udi_buf_write(replied, UDI_GCB(cb), bytes, size, cb->data_buf, 0,
+		      cb->data_buf != NULL ? cb->data_buf->buf_size : 0, path);
+}
+
 void
 gio_events_stopped(void *rdata)
 {

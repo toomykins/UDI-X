@@ -298,7 +298,7 @@ gio_children_start(void *rdata)
 	case TIMER_GIO_OP_LIMITS:
 		put_time(rd, rd->bytes, shortest(rd));
 		put_time(rd, rd->bytes + 8, LONGEST);
-		gio_children_reply(&rd->g, rd->bytes, TIMER_GIO_LIMITS_SIZE, rd->d.path);
+		gio_events_reply(rd, rd->bytes, TIMER_GIO_LIMITS_SIZE, rd->d.path);
 		return;
 	case TIMER_GIO_OP_START:
 		udi_buf_read(cb->data_buf, 0, TIMER_GIO_START_SIZE, rd->bytes);
@@ -340,7 +340,7 @@ have_read(rdata_t *rd)
 	put32(rd->bytes + 4, expired);
 	put_time(rd, rd->bytes + 8, ticks);
 	put_time(rd, rd->bytes + 16, rd->period);
-	gio_children_reply(&rd->g, rd->bytes, TIMER_GIO_READ_SIZE, rd->d.path);
+	gio_events_reply(rd, rd->bytes, TIMER_GIO_READ_SIZE, rd->d.path);
 }
 
 void
@@ -368,7 +368,6 @@ plat_dev_done(plat_dev_t *d, udi_status_t st, udi_ubit16_t result)
 	case READ:
 		if (st == UDI_OK) {
 			have_read(rd);
-			gio_events_settle(rd);
 			return;
 		}
 		break;

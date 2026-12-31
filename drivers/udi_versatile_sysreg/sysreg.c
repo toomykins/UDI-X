@@ -293,8 +293,7 @@ static void
 reply(rdata_t *rd, udi_size_t size)
 {
 	rd->doing = NOTHING;
-	gio_children_reply(&rd->g, rd->bytes, size, rd->d.path);
-	gio_events_settle(rd);
+	gio_events_reply(rd, rd->bytes, size, rd->d.path);
 }
 
 static void
@@ -705,8 +704,8 @@ gio_children_start(void *rdata)
 			put32(rd->bytes + 8, rd->processor);
 			put32(rd->bytes + 12, rd->b->leds);
 			put32(rd->bytes + 16, rd->b->switches);
-			gio_children_reply(&rd->g, rd->bytes, SYSREG_GIO_INFO_SIZE,
-					   rd->d.path);
+			gio_events_reply(rd, rd->bytes, SYSREG_GIO_INFO_SIZE,
+					 rd->d.path);
 			return;
 		case SYSREG_GIO_OP_STATE:
 			state_request(rd);
