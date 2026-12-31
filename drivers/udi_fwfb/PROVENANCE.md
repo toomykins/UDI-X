@@ -33,7 +33,8 @@ memory, from the first pixel on. Seven attributes describe the picture. All are
 | `fb_red_mask`, `fb_green_mask`, `fb_blue_mask` | The bits of each colour in a pixel, read from memory as a little-endian number |
 
 The bus adds `plat_reg0_size`, which is required, and `plat_reg0_base`, which is used if it is there.
-`plat_firmware` is `boot` for a description that did not come from a device tree. An OS that has
+`plat_firmware` is `boot` for a description that did not come from a device tree. The draft of the
+platform bus names only `dt` and `acpi`, so this third value is open to review. An OS that has
 no platform bus can offer a `udi_bridge` child with these attributes and one register set. It
 needs no interrupt and no DMA.
 
@@ -53,8 +54,9 @@ An OS gets the values from whatever started it:
   values before `ExitBootServices`, as the protocol is gone afterwards. The memory stays.
 - VBE before 3.0 has `BytesPerScanLine` and `RedMaskSize` without `Lin`. The mode must have
   been set with a linear framebuffer (bit 14).
-- VBE and multiboot do not tell the size of the memory, only what follows from the picture.
-  A host that knows the size of the PCI BAR can check the product against it.
+- A VBE mode and multiboot do not tell the size of the memory, only what follows from the picture.
+  VBE's controller information has the size of all video memory (`TotalMemory`, in units of 64 KiB). A
+  host can check the product against that or against the size of the PCI BAR.
 - Multiboot 1: only `framebuffer_type` 1 is a linear picture with colours. The specification's
   table puts the six colour bytes at offset 110. Its header file and GRUB put them at 112, with two
   unused bytes before them. A size of 0 at 111 tells the two apart.
@@ -66,6 +68,10 @@ An OS gets the values from whatever started it:
 [`plat_fb.c`](../../udiref-2001-09-30/mapper/common/platform/plat_fb.h) writes the attributes from a
 structure or from a device tree node. It is OS-neutral and checks nothing, as the driver must do that
 anyway.
+
+The columns for multiboot 1, for the device tree and for GOP's `BlueGreenRed` are exercised by the tests. The
+others were written without the documents at hand and nothing here runs them: check them
+against the text before you rely on them.
 
 ## Checks
 
@@ -144,7 +150,7 @@ No metalanguage is needed for this: unbind, enumeration and bind are all there i
 screendumps:
 
 - Framebuffers that real firmware made, described by GRUB or our own UEFI program: OVMF on
-  x86-64 with 1024x768 and 800x600 (BGRx), SeaBIOS on x86-64 with 1280x1024 in 24 bits and 1024x768
+  x86-64 with 1024x768 and 800x600 (BGRx), in video memory and in reserved RAM, SeaBIOS on x86-64 with 1280x1024 in 24 bits and 1024x768
   in 5:6:5, and AAVMF on AArch64 with 800x600 (BGRx).
 - Framebuffers that the test kernel made, on x86-64, RV64 and AArch64: strides longer than the line, a picture in the
   middle of the memory, RGBx, both 24-bit orders and 5:6:5.
