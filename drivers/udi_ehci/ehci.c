@@ -4708,6 +4708,15 @@ ehci_hc_ep_req(udi_usbhc_ep_cb_t *cb)
 		return;
 	}
 	/* CLOSE or ABORT */
+	if (cb->op == UDI_USBHC_EP_CLOSE && ep->ep_cb != NULL &&
+	    ep->ep_cb->op == UDI_USBHC_EP_ABORT) {
+		/* The device was unplugged while an ABORT waits. Refused, the
+		 * CLOSE would not come again and the endpoint stay open. */
+		udi_usbhc_ep_cb_t *a = ep->ep_cb;
+
+		ep->ep_cb = NULL;
+		udi_usbhc_ep_ack(a, UDI_OK);
+	}
 	if (ep->ep_cb != NULL) {
 		udi_usbhc_ep_ack(cb, UDI_STAT_BUSY);
 		return;
