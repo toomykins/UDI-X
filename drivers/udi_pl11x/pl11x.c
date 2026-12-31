@@ -325,7 +325,8 @@ latch_check(rdata_t *rd)
 		latch_end(rd, UDI_STAT_HW_PROBLEM);
 	} else if (rd->latch_seen & INT_LNBU) {
 		latch_end(rd, UDI_OK);
-	} else if (rd->child_unbind != NULL) {
+	} else if (rd->child_unbind != NULL && rd->serving) {
+		/* not a resume, which the leaving client does not concern */
 		latch_end(rd, UDI_STAT_TERMINATED);
 	} else if (rd->latch_ms >= LATCH_MS) {
 		udi_debug_printf("pl11x: no new frame for %u ms\n",

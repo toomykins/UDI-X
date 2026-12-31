@@ -729,6 +729,24 @@ static void client_leaves(const struct mode *m)
 	expect_dark("unbound again");
 }
 
+static void start_unbind(void) { qt_unbind_start("pl11x"); }
+
+/* The client leaves while the driver resumes. That does not stop the resume. */
+static void resume_and_unbind(const struct mode *m)
+{
+	unsigned st;
+
+	qt_rescan();
+	find_memory(m);
+	qt_check(qt_display_power(0, 0) == UDI_OK, "suspend");
+	/* The driver pauses for 20 ms and then waits for a frame. */
+	qt_after(25000, start_unbind);
+	st = qt_display_power(0, 1);
+	qt_check(st == UDI_OK, "the resume ends well (0x%x)", st);
+	qt_check(QT_WAIT(qt_unbound(), 1000), "then the driver unbinds");
+	expect_dark("unbound after a resume");
+}
+
 /* ---- the cases -------------------------------------------------------------------------------------- */
 
 static void run_versatile(void)
@@ -752,6 +770,7 @@ static void run_versatile(void)
 	unbind(&by2_800);
 	inherited(&by2_800);
 	client_leaves(&by2_800);
+	resume_and_unbind(&by2_800);
 }
 
 static void run_integrator(void)
@@ -771,6 +790,7 @@ static void run_integrator(void)
 	unbind(&bypass_640);
 	inherited(&bypass_640);
 	client_leaves(&bypass_640);
+	resume_and_unbind(&bypass_640);
 }
 
 /* Two controllers, each with its driver. The screen is the first one's. */
