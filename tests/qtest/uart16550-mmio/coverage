@@ -1,0 +1,3 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    ppce500 ast2500-evb ast2600-evb microchip-icicle-kit orangepi-pc virt petalogix-ml605 malta
+package   udi_uart16550

@@ -47,6 +47,14 @@ The tegra cases in run-dt-tests.sh exercise this policy over QEMU's
 Orange Pi 16550 model. They do not validate actual Tegra FIFO behaviour,
 break handling, clock routing or pad access.
 
+## Memory-mapped UARTs
+
+`make check-qtest GROUP=uart16550-mmio` runs the driver against QEMU 8.2.2's
+`serial-mm` and `mchp.pfsoc.uart` on nine boards: strides of 1, 4 and 8 bytes, 8-
+and 32-bit access, both byte orders. The 13 further registers of the PolarFire
+UART are not used. QEMU's `hw/char/mchp_pfsoc_mmuart.c` was read for their
+number and addresses.
+
 ## PCI cards with several ports
 
 `pci-multi.txt` binds QEMU's `pci-serial-2x` (1b36:0003) and `pci-serial-4x`
