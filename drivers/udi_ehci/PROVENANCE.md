@@ -19,9 +19,9 @@ QEMU 8.2.2 on x86-64, RV64 and AArch64:
 
 | Function | PCI ID | Where |
 |---|---|---|
-| `usb-ehci` (ICH4, no companions) | 8086:24cd | `make check-ehci` |
-| `ich9-usb-ehci1` | 8086:293a | `make check-usb`, and with three UHCI companions `make check-ehci` |
-| `ich9-usb-ehci2` | 8086:293c | `make check-ehci`, alone and with three UHCI companions |
+| `usb-ehci` (ICH4, no companions) | 8086:24cd | `make check-group GROUP=ehci` |
+| `ich9-usb-ehci1` | 8086:293a | `make check-usb`, and with three UHCI companions `make check-group GROUP=ehci` |
+| `ich9-usb-ehci2` | 8086:293c | `make check-group GROUP=ehci`, alone and with three UHCI companions |
 
 The tests cover bulk and interrupt transfers at high speed, handing full-speed
 devices to the companions and taking the port back, controllers that SeaBIOS

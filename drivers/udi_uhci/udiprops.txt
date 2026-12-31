@@ -1,11 +1,11 @@
 # drivers/udi_uhci: UDI driver for Intel UHCI USB 1.1 host controllers
-# (PIIX3, PIIX4, ICH7, ICH9).  Provider of the udi_usbhc metalanguage; the USB
-# bus driver (udi_usbd) binds to it as its child.  Ported from OpenBSD
-# uhci(4); see PROVENANCE.md.
+# (PIIX3, PIIX4, ICH7, ICH9) and VIA's.  Provider of the udi_usbhc
+# metalanguage; the USB bus driver (udi_usbd) binds to it as its child.
+# Ported from OpenBSD uhci(4); see PROVENANCE.md.
 properties_version 0x101
 message 1 UDI-X
 message 2 https://github.com/toomykins/udi-x
-message 3 Intel UHCI USB host controller driver
+message 3 UHCI USB host controller driver
 supplier 1
 contact 2
 name 3
@@ -36,6 +36,7 @@ message 109 Intel ICH7 USB UHCI #2
 message 110 Intel ICH7 USB UHCI #3
 message 111 Intel ICH7 USB UHCI #4
 message 112 Intel 82371AB PIIX4 USB UHCI
+message 113 VIA USB UHCI
 device 101 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x7020
 device 102 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x2934
 device 103 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x2935
@@ -48,6 +49,7 @@ device 109 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit3
 device 110 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x27ca
 device 111 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x27cb
 device 112 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x7112
+device 113 1 bus_type string pci pci_vendor_id ubit32 0x1106 pci_device_id ubit32 0x3038
 
 module udi_uhci
 region 0

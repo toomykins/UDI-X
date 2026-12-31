@@ -85,8 +85,9 @@ references for the tests, not for the driver.
 | Function | PCI ID | Where |
 |---|---|---|
 | `piix3-usb-uhci` | 8086:7020 | `make check-usb`, hub and hot-plug |
-| `piix4-usb-uhci` | 8086:7112 | `make check-uhci` |
-| `ich9-usb-uhci1` to `6` | 8086:2934 to 2939 | `make check-uhci`, and as EHCI companions `make check-ehci` |
+| `piix4-usb-uhci` | 8086:7112 | `make check-group GROUP=uhci` |
+| `ich9-usb-uhci1` to `6` | 8086:2934 to 2939 | `make check-group GROUP=uhci`, and as EHCI companions `make check-group GROUP=ehci` |
+| `vt82c686b-usb-uhci` | 1106:3038 | `make check-qtest GROUP=via-uhci`, on the `amigaone` board without a guest kernel |
 
 The tests cover control, bulk and interrupt transfers at full speed, shared
 interrupts, operation without interrupts, removal during a transfer, a halted
@@ -97,8 +98,8 @@ Not tested:
 - Low speed: QEMU 8.2.2 has no low-speed device.
 - Isochronous transfers.
 - The ICH7 IDs 8086:27c8 to 27cb: QEMU has no such model.
-- `vt82c686b-usb-uhci`, 1106:3038. It exists only on MIPS and PowerPC boards of
-  QEMU and is not matched here.
+- Later VIA south bridges, which use the ID 1106:3038 too. With the VT82C686B
+  only reads, an unplugged disk and unbind are tested.
 
 Limits:
 
