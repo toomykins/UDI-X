@@ -302,6 +302,9 @@ ctrl_ack(udi_x_display_ctrl_cb_t *cb, udi_status_t status)
 static void
 event_ind(udi_x_display_event_cb_t *cb)
 {
+	/* for run.sh to count */
+	if (cb->flags & UDI_X_DISPLAY_EVF_STATE_LOST)
+		mk_printf("screenmap: the driver has lost the mode\n");
 	udi_x_display_event_res(cb);
 }
 

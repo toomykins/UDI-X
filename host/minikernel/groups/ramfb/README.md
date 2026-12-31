@@ -21,11 +21,16 @@ compares every pixel with a screendump. The plain boot checks:
 * DPMS off is black, and on shows the picture with what was drawn meanwhile.
 * While the driver is suspended the screen is black and a flush waits.
   After the resume it is done and the picture is back.
+* The guest's kernel writes a picture of its own to `etc/ramfb` during a suspend, as
+  firmware may. The resume brings back the driver's: the picture, or black after
+  DPMS off and after mode off.
 * Mode off is black.
 * The driver is unloaded and bound again twice, with the same heap in use. The
   screen has the firmware's picture again each time, pixel for pixel. RV64 and
   AArch64 have none. There only the size is checked, 16x16, as the driver has
   freed that memory and others write to it.
+* The driver finds a picture that the device refuses, 20000 pixels wide. After
+  its unbind the screen is 16x16 and not the driver's last picture.
 * Of a flip and ten flushes at once eight are done in order and three are
   turned away.
 * `udi_fwcfg` is unbound with a flip in progress and seven flushes behind it.
@@ -37,6 +42,7 @@ compares every pixel with a screendump. The plain boot checks:
 | `size` | A file with the device's name and 27 bytes. The driver refuses to bind |
 | `readonly` | A file with the right name and size that QEMU lets nobody write to. A mode fails twice with `UDI_STAT_HW_PROBLEM`, the display stays dark, and unbind works |
 
-The device has no interrupts, so none are checked. `drive.py` reads the
+[`ramfb-fault`](../ramfb-fault/README.md) has the failures that QEMU's device
+never shows. The device has no interrupts, so none are checked. `drive.py` reads the
 screendumps itself, as QEMU 8.2.2 pads the lines of a PPM file whose width is
 not a multiple of four.

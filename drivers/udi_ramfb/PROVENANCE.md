@@ -27,21 +27,27 @@ or another project. The request queue follows [udi_pl11x](../udi_pl11x/).
   with `UDI_STAT_HW_PROBLEM`.
 - A modeset clears the new picture before it is shown.
 - Dark, for DPMS, mode off and suspend, is a black picture of 16x16, the smallest that there is.
-- A client's unbind leaves the picture on. The driver's own unbind writes back what the
-  firmware had in the file. Without that it leaves the black picture, whose memory it then frees.
-- RESUME writes the picture's description again. If that fails, the resume fails and the client
+- A client's unbind leaves the picture on. The driver's own unbind shows the black picture and
+  then writes back what the firmware had in the file. If there was nothing, or something that
+  the device refuses, the black picture stays, whose memory the driver then frees.
+- RESUME writes the picture's description again, or the black one's. If that fails, the resume fails and the client
   gets an event with `UDI_X_DISPLAY_EVF_STATE_LOST`.
 
 ## Tested
 
 QEMU 8.2.2, [`make check-ramfb`](../../host/minikernel/groups/ramfb/README.md): `-device ramfb`
 on x86-64 (`q35`), RV64 and AArch64 (`virt`).
+[`make check-ramfb-fault`](../../host/minikernel/groups/ramfb-fault/README.md) does the same with
+a `udi_fwcfg` whose device is late, fails or does not answer. Those faults are made up in the
+test, as QEMU's device never has them.
 
 ## Not tested, and limits
 
-- The loss of the mode at a resume that fails, a `udi_fwcfg` that stops answering, and memory
-  that comes in pieces.
-- The machine's real suspend (S3). The test suspends the driver only.
+- Memory that comes in pieces, or none.
+- A write that failed because the device did not answer may still be done later. The screen can
+  then show memory that the driver has freed. The driver says so when it is unbound.
+- The machine's real suspend (S3). The test suspends the driver only, and
+  writes another picture to the file meanwhile, as firmware may.
 - `ramfb=on` of `vfio-pci-nohotplug`, which needs a host device, and big-endian
   guests.
 - After an unbind without a picture by the firmware, the screen shows 1 KiB of memory that
