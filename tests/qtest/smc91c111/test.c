@@ -279,6 +279,42 @@ static void link(void)
 	qt_check(passes(710), "frames pass");
 }
 
+/* The link goes down while a frame waits for memory. The interrupt that tells
+ * of memory stays asserted until the frame is written, which has to wait for
+ * the link, so the driver must switch it off. */
+static void link_and_memory(void)
+{
+	uint8_t f[NIC_MAX], got[2048];
+	unsigned long n;
+	unsigned i;
+
+	fill(900);
+	qt_hold_interrupts(true);
+	for (i = 0; i < 2; i++) {
+		nic_frame(f, nic_peer, mac, 1000, 940 + i);
+		qt_check(!mk_nic_tx(0, f, 1000), "a frame to send");
+		qt_run(200);
+	}
+	qt_check(!(reg(R_INT) & INT_ALLOC) && reg(R_INT) >> 8 & INT_ALLOC, "a frame waits for memory");
+	qt_inject("ethernet", 0, REG_OFFSET(R_EPHSR), 0, 1000);
+	qt_check(QT_WAIT(mk_nic_link(0) == 0, 1000), "the link goes down");
+	n = qt_interrupts("ethernet");
+	qt_hold_interrupts(false);
+	qt_run(20000);
+	n = qt_interrupts("ethernet") - n;
+	qt_check(n && n < 10 && reg(R_INT) & INT_ALLOC, "there is memory now, %lu interrupts", n);
+	nic_frame(f, nic_peer, mac, 1000, 940);
+	qt_check(qt_receive_frame("wire", got, sizeof got, 100) == 1000 && !memcmp(f, got, 1000) &&
+		 !qt_receive_frame("wire", got, sizeof got, 1000), "only the first frame has been sent");
+	qt_inject("ethernet", 0, REG_OFFSET(R_EPHSR), 0, 0);
+	nic_frame(f, nic_peer, mac, 1000, 941);
+	qt_check(QT_WAIT(mk_nic_link(0) == 1, 2000) && qt_receive_frame("wire", got, sizeof got, 1000) == 1000 &&
+		 !memcmp(f, got, 1000), "the second is sent when the link is up");
+	while (nic_take(got, sizeof got, 20))
+		;
+	qt_check(QT_WAIT(!used(), 100) && passes(950), "the chip is empty again and frames pass");
+}
+
 static bool command(unsigned what)
 {
 	bool done = qt_nic_ctrl(0, what, NULL, 0, 0) == UDI_OK;
@@ -373,6 +409,7 @@ static void run_versatilepb(void)
 	resets();
 	memory();
 	link();
+	link_and_memory();
 	control();
 	nic_flood("wire", mac, QUIRKS);
 	leave();

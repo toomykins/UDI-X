@@ -30,6 +30,7 @@ All boards, and `integratorcp` also with `qemu-system-aarch64`:
 * Frames that nobody takes fill the chip's memory, and sending goes on. A frame that
   has to wait for memory is sent when an interrupt tells that there is some.
 * The link goes down and up, and a frame waits for it. This is injected as well.
+  If the frame has got its memory meanwhile, the interrupt for that does not repeat.
 * Promiscuous mode and all multicast set their bits and survive a reset. Disable
   while sending, enable, counters, address, multicast lists. Enable fails while the
   memory unit does not answer, and works after that.

@@ -1135,7 +1135,9 @@ data_next(rdata_t *rd)
 	mask = INT_TX | INT_RX_OVRN;
 	if (rd->rx_head != NULL || starved)
 		mask |= INT_RCV;
-	if (rd->allocating)
+	/* It stays until the next allocation. A frame that has its memory and
+	 * waits for the link must not leave it on. */
+	if (rd->allocating && !rd->alloc_look)
 		mask |= INT_ALLOC;
 	if (mask == rd->mask && !rd->overrun)
 		return;
