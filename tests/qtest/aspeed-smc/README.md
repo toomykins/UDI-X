@@ -9,7 +9,7 @@ each chip select and speaks the chips' protocol.
 
 | Case | Checks |
 |---|---|
-| `ast2400-fmc`, `-spi1` | For each chip select with a chip: the JEDEC ID, six reads by commands, 32 to 64 reads of 0 to 65536 bytes through the window, by DMA and beyond the window against the image, and an erased sector and a programmed page, which are in the image with nothing else changed. An empty chip select reads 0. Each chip select has the expected window, and unbind restores the registers |
+| `ast2400-fmc`, `-spi1` | For each chip select with a chip: the JEDEC ID, six reads by commands, 32 to 64 reads of 0 to 65536 bytes through the window, by DMA and beyond the window against the image, and an erased sector and a programmed page, which are in the image with nothing else changed. An empty chip select reads 0. The configuration register allows writes and has the right kind of flash. Each chip select has the expected window, and unbind restores the registers |
 | `ast2500-fmc`, `-spi1`, `-spi2` | The same |
 | `ast2600-fmc`, `-spi1`, `-spi2` | The same |
 | `ast1030-fmc`, `-spi1`, `-spi2` | The same |

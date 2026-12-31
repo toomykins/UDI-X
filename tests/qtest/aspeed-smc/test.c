@@ -400,9 +400,16 @@ static void every(void)
 	uint32_t now[16];
 	uint8_t zero[3] = { 1, 2, 3 }, command = 0x9f;
 	unsigned n;
+	uint32_t conf = 0;
 	int cs;
 
 	ready();
+	/* Writes allowed, and on the FMC of the older chips SPI flash. The models
+	 * ignore the latter, so look at the register. */
+	for (cs = 0; cs < children(); cs++)
+		conf |= ctl()->small ? 1 : 1u << (16 + cs) |
+			(ctl()->dma && ctl()->slowest != S2600 ? 2u << 2 * cs : 0);
+	qt_check((reg(CONF) & (conf | (conf & 0x2aa) >> 1)) == conf, "the configuration is %x", reg(CONF));
 	for (cs = 0; cs < children(); cs++) {
 		uint8_t *want;
 
