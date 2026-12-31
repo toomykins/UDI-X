@@ -48,7 +48,9 @@ work this driver follows.
   or similar. The sample point is near 80 %. For data above 1 Mbit/s the
   transmitter delay compensation is on. [`timing.c`](timing.c) has the
   calculation.
-* Without a data bit rate, FD frames are not reported.
+* Without a data bit rate, FD frames are not reported. The Versal controller then has no
+  valid timing for their data, so expect it to disturb them with error frames, as a
+  classic controller does. Do not use it like this on a bus with FD frames.
 * The filter works in the driver, on the whole identifier word.
 * A frame that is not sent within a second fails with `UDI_STAT_TIMEOUT`. The
   Versal controller cancels it. The other one cannot, so it is reset and joins
