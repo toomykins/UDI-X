@@ -36,7 +36,7 @@ static inline bool bound(const char *when)
 }
 
 /* gpio.c */
-extern const struct qt_device gpio, gpio_pins, gpio_no_irq, gpio_short;
+extern const struct qt_device gpio, gpio_pins, gpio_no_irq, gpio_short, gpio_arm;
 void pins(void), edges(void), power_pin(void), gpio_inflight(void), gpio_no_interrupt(void), gpio_refused(void);
 
 /* iic.c */

@@ -101,7 +101,7 @@ void fpga_registers(void)
 	}
 	absent = true;
 	qt_rescan();
-	qt_check(qt_bound("ppc_soc") == 0 || mk_gio_units() == 0, "registers of all ones are refused");
+	qt_check(mk_gio_units() == 0, "registers of all ones are refused");
 	absent = false;
 	qt_rescan();
 	bound("again");

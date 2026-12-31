@@ -17,7 +17,9 @@ GPIO, on `ppce500`. qtest drives the inputs and reports the output lines.
   requests change nothing.
 * `power-pin`: pin 0 high switches the machine off.
 * `gpio-inflight`, `gpio-no-irq`, `gpio-refused`: an unbind overtakes eight requests and two edges.
-  Without an interrupt there are no edges. A node with too few registers is refused.
+  A client that goes alone leaves no pin watched.
+  Without an interrupt there are no edges. A node with too few registers and one of an ARM chip
+  are refused.
 
 I2C, on `ref405ep` and both buses of `sam460ex`:
 
@@ -38,7 +40,7 @@ Timers, on `ref405ep`:
 * `timers`, `timers-late`, `timers-inflight`: **not QEMU's model but a stand-in** in
   [`gpt.c`](gpt.c), written from the 405EP manual. All five timers run once and repeatedly, agree
   with the clock over a wrap of the counter and with late interrupts, expire although they
-  are set too late, and are off after an unbind.
+  are set too late, and are off after an unbind, also of the client alone.
 
 Others:
 

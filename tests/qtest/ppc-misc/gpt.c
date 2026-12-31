@@ -332,5 +332,16 @@ void timers_inflight(void)
 	qt_check(ok + ended == 8, "an unbind overtakes 8 requests: %u are done, %u ended", ok, ended);
 	qt_check(chip.ie == 0 && chip.is == 0, "all timers are off");
 	qt_rescan();
-	bound("again");
+	if (!bound("again"))
+		return;
+
+	/* The client goes alone. */
+	for (i = 0; i < TIMERS; i++)
+		start_timer(i, TIMER_GIO_REPEAT, 100000);
+	qt_run(250);
+	qt_unbind("giomap");
+	qt_run(1000);
+	qt_check(qt_bound("ppc_soc") == 1 && chip.ie == 0 && chip.im == ALL && chip.is == 0,
+		 "all timers are off when the client goes alone");
+	qt_unbind("ppc_soc");
 }

@@ -31,7 +31,7 @@ const struct qt_case qt_cases[] = {
 	{ .name = "power-pin", .board = &ppce500, .devices = QT_DEVICES(&gpio), PINS_IRQ, PAUSE, .run = power_pin },
 	{ .name = "gpio-inflight", .board = &ppce500, .devices = QT_DEVICES(&gpio), PINS_IRQ, .run = gpio_inflight },
 	{ .name = "gpio-no-irq", .board = &ppce500, .devices = QT_DEVICES(&gpio_no_irq), .run = gpio_no_interrupt },
-	{ .name = "gpio-refused", .board = &ppce500, .devices = QT_DEVICES(&gpio_short), .run = gpio_refused },
+	{ .name = "gpio-refused", .board = &ppce500, .devices = QT_DEVICES(&gpio_short, &gpio_arm), .run = gpio_refused },
 
 	{ .name = "iic-ref405ep", .board = &ref405ep, .devices = QT_DEVICES(&iic_405), UIC_405, EEPROMS("i2c"),
 	  .run = iic_transfers },

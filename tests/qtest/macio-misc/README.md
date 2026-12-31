@@ -8,7 +8,8 @@
 * `gpio`, on `mac99,via=pmu`: every pin but the PMU's becomes an output, high and low.
   After each of 500 random writes and changes of direction all 35 registers, read past the
   driver, are as the test's own record says, with the bits kept that the driver does not
-  know. Wrong requests change nothing. Unbinding and binding change no pin.
+  know. An output gets its level and direction in one write, and pins that go low are written before
+  those that go high. Wrong requests change nothing. Unbinding and binding change no pin.
 * `pmu`: an input that another device moves. The PMU pulls pin 1 low when its clock ticks
   after a second.
 * `gpio-refused`: registers of all ones, and a node without all pins.

@@ -47,15 +47,21 @@ BOARD(g3beige, "g3beige", "ppc", "", g3beige_setup);
 
 #define GPIO	(MACIO + 0x50)
 static bool absent;
-static void read_ones(uint32_t offset, uint8_t *bytes, unsigned width, bool write)
+/* The registers that the driver writes, in order */
+static struct { uint32_t offset; uint8_t value; } log_[8];
+static unsigned n_log;
+static void watch(uint32_t offset, uint8_t *bytes, unsigned width, bool write)
 {
-	(void)offset;
 	if (absent && !write)
 		memset(bytes, 0xff, width);
+	if (write && n_log < 8) {
+		log_[n_log].offset = offset;
+		log_[n_log++].value = bytes[0];
+	}
 }
 static const struct qt_device gpio = {
 	.name = "gpio@50", .compatible = { "mac-io-gpio" },
-	.regs = { { .base = GPIO, .size = 0x30, .widths = 1, .extra = read_ones } },
+	.regs = { { .base = GPIO, .size = 0x30, .widths = 1, .extra = watch } },
 }, short_gpio = {
 	.name = "gpio@short", .compatible = { "mac-io-gpio" },
 	.regs = { { .base = GPIO, .size = 0x2a, .widths = 1 } },
@@ -236,6 +242,21 @@ static void pins(void)
 	}
 	qt_check(good == STEPS, "after %u of %u random steps all pins are right", good, STEPS);
 	qt_check((want[3] & 0x80) && (want[30] & 0x20), "the other bits of the registers are kept");
+
+	/* No level in between, and no two outputs that are high in turn at once */
+	n = set_function(5, GPIO_GIO_INPUT) == UDI_OK;
+	n_log = 0;
+	n += set_function(5, HIGH_OUTPUT) == UDI_OK && n_log == 1 && log_[0].offset == 8 + 5 && (log_[0].value & 5) == 5;
+	n += set_function(6, GPIO_GIO_OUTPUT) == UDI_OK;
+	n_log = 0;
+	n += write_pins(0, 3 << 5, 1 << 6) == UDI_OK && n_log == 2 && log_[0].offset == 8 + 5 && !(log_[0].value & 1) &&
+		log_[1].offset == 8 + 6 && (log_[1].value & 1);
+	n_log = 0;
+	n += write_pins(0, 3 << 5, 1 << 5) == UDI_OK && n_log == 2 && log_[0].offset == 8 + 6 && !(log_[0].value & 1) &&
+		log_[1].offset == 8 + 5 && (log_[1].value & 1);
+	expect(5, 0, 5);
+	expect(6, 1, 4);
+	qt_check(n == 5 && as_expected(), "an output has its level from the start, and pins that go low are first");
 
 	n = set_function(PINS, GPIO_GIO_INPUT) == UDI_STAT_NOT_UNDERSTOOD;
 	n += set_function(4, GPIO_GIO_ALT(0)) == UDI_STAT_NOT_UNDERSTOOD;

@@ -49,6 +49,11 @@ GPIO_DEVICE(gpio, "gpio", 0x1000, .irqs = { QT_LINE(47) });
 GPIO_DEVICE(gpio_pins, "gpio", 0x1000, .irqs = { QT_ASSERTED(asserted) });
 GPIO_DEVICE(gpio_no_irq, "gpio", 0x1000,);
 GPIO_DEVICE(gpio_short, "gpio", 0x18, .irqs = { QT_ASSERTED(asserted) });
+/* As in the device tree of a chip whose registers are little-endian */
+const struct qt_device gpio_arm = {
+	.name = "gpio-arm", .compatible = { "fsl,ls2080a-gpio", "fsl,qoriq-gpio" },
+	.regs = { { .base = GPIO, .size = 0x1000, .widths = 4, .extra = watch } }, .irqs = { QT_ASSERTED(asserted) },
+};
 
 static uint32_t bits(uint32_t pins_)
 {
@@ -406,7 +411,19 @@ void gpio_inflight(void)
 	qt_check(ok + ended == 8, "an unbind overtakes 8 requests: %u are done, %u ended without a trace", ok, ended);
 	qt_check(reg(GPIMR) == 0, "no pin is watched");
 	qt_rescan();
-	bound("again");
+	if (!bound("again"))
+		return;
+
+	/* The client goes alone, and an interrupt comes after that. */
+	set_edges(20, BOTH);
+	qt_hold_interrupts(true);
+	drive(20, false);
+	qt_unbind("giomap");
+	qt_hold_interrupts(false);
+	drive(20, true);
+	qt_run(200);
+	qt_check(qt_bound("ppc_soc") == 1 && reg(GPIMR) == 0, "no pin is watched when the client goes alone");
+	qt_unbind("ppc_soc");
 }
 
 void gpio_no_interrupt(void)
@@ -421,5 +438,6 @@ void gpio_no_interrupt(void)
 
 void gpio_refused(void)
 {
-	qt_check(mk_gio_units() == 0, "a node with too few registers is refused");
+	qt_check(mk_gio_units() == 0 && n_log == 0,
+		 "a node with too few registers and one of an ARM chip are refused, and nothing is written");
 }

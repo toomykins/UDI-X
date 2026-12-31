@@ -15,15 +15,19 @@
 #define CNTL		0x06
 #define XFRCNT		0x0e
 #define CLKDIV		0x0c
+#define XTCNTLSS	0x0f
 
 /* What the driver writes to CNTL */
 static uint8_t control[600];
 static unsigned n_control;
+static unsigned resets;
 static void watch(uint32_t offset, uint8_t *bytes, unsigned width, bool write)
 {
 	(void)width;
 	if (write && offset == CNTL && n_control < sizeof control)
 		control[n_control++] = bytes[0];
+	if (write && offset == XTCNTLSS && (bytes[0] & 1))
+		resets++;
 }
 
 #define IIC(id, address, size_, line, clock) \
@@ -168,7 +172,8 @@ void iic_transfers(void)
 
 	/* A block with its length in front */
 	for (i = n = 0; i < 2; i++) {
-		unsigned length = i ? 32 : 1;
+		unsigned length = i ? 32 : 1, status = 99;
+		unsigned long actual = 0;
 
 		rom[1][2000] = data[2] = (uint8_t)length;
 		data[0] = 2000 >> 8;
@@ -177,7 +182,9 @@ void iic_transfers(void)
 		memset(data, 0xee, sizeof data);
 		data[0] = 2000 >> 8;
 		data[1] = 2000 & 0xff;
-		n += mk_gio(0, I2C_GIO_OP_XFER, 2ull << 32 | I2C_GIO_COUNTED | address[1], data, 2 + 33, 200) != MK_GIO_FAILED &&
+		if (mk_gio_start(0, 0, I2C_GIO_OP_XFER, 2ull << 32 | I2C_GIO_COUNTED | address[1], data, 2 + 33))
+			qt_fatal("not accepted");
+		n += QT_WAIT(mk_gio_done(0, 0, &status, &actual), 200) && status == UDI_OK && actual == 2 + 1 + length &&
 			!memcmp(data + 2, rom[1] + 2000, 1 + length);
 	}
 	qt_check(n == 4, "blocks of 1 and 32 bytes with their length in front");
@@ -228,6 +235,7 @@ void iic_errors(void)
 
 	if (!bound("at first"))
 		return;
+	resets = 0;
 	start = qt_now();
 	n = transfer(0x33, 0, 1) == UDI_STAT_NOT_RESPONDING;
 	n += transfer(0x33, 1, 0) == UDI_STAT_NOT_RESPONDING;
@@ -260,6 +268,8 @@ void iic_errors(void)
 	qt_inject(NAME, 0, STS, 0, 0);
 	qt_check(status == UDI_STAT_ABORTED && works(), "arbitration that is lost is reported");
 
+	qt_check(resets == 0, "none of this needs a reset");
+
 	/* A slave that holds the clock for ever */
 	start = qt_now();
 	qt_hold_interrupts(true);
@@ -268,7 +278,7 @@ void iic_errors(void)
 	status = transfer(address[0], 2, 20);
 	qt_inject(NAME, 0, STS, 0, 0);
 	qt_hold_interrupts(false);
-	qt_check(status == UDI_STAT_TIMEOUT && qt_now() - start >= 50000000 && qt_now() - start < 60000000 && works(),
+	qt_check(status == UDI_STAT_TIMEOUT && qt_now() - start >= 50000000 && qt_now() - start < 60000000 && resets == 1 && works(),
 		 "a transfer that does not end is given up after %u ms, and the bus works after a reset",
 		 (unsigned)((qt_now() - start) / 1000000));
 
