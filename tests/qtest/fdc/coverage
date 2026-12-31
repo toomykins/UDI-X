@@ -1,0 +1,3 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    SS-5 magnum
+package   udi_fdc
