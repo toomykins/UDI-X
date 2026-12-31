@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# Sun "Happy Meal" Ethernet (HME), the PCI function 108e:1001 of the STP2003
+# (PCIO, "Cheerio") and of its cards. The SBus version is not listed: its
+# registers and descriptors are big-endian.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Sun Happy Meal Ethernet driver
+supplier 1
+contact 2
+name 3
+shortname udi_hme
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_nic 0x101
+
+meta 1 udi_bridge
+meta 2 udi_nic
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# NIC control (Tx and Rx are spawned from it)
+
+message 101 Sun Happy Meal 10/100 Ethernet
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x108e pci_device_id ubit32 0x1001
+
+module udi_hme
+region 0
+
+source_files hme.c hme_hw.h
