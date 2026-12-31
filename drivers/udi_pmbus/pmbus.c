@@ -134,8 +134,8 @@ got_shunt(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t length)
 {
 	pmbus_t *h = gcb->context;
 
-	if (type != UDI_ATTR_UBIT32 || length != sizeof h->shunt)
-		h->shunt = SHUNT_DEFAULT;
+	h->shunt = type == UDI_ATTR_UBIT32 && length == sizeof h->attr ?
+		   UDI_ATTR32_GET(h->attr) : SHUNT_DEFAULT;
 	if (h->shunt == 0 || h->shunt > SHUNT_MAX) {
 		pmbus_refuse(h, "the shunt cannot be right");
 		return;
@@ -161,7 +161,7 @@ i2c_client_ready(i2c_client_t *c)
 	}
 	h->chip = chip;
 	udi_instance_attr_get(got_shunt, UDI_GCB(c->bind), "%shunt_micro_ohms", 0,
-			      &h->shunt, sizeof h->shunt);
+			      h->attr, sizeof h->attr);
 }
 
 static void

@@ -109,6 +109,7 @@ struct pmbus {
 	udi_ubit32_t	channels;
 	udi_ubit8_t	variant;
 	udi_ubit32_t	shunt;		/* microohms */
+	udi_ubit8_t	attr[4];	/* the same, as attributes have it */
 
 	/* the transfer */
 	pmbus_step_t	*next;
