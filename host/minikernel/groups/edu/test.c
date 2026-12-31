@@ -13,6 +13,10 @@
 
 #define MS	5000UL
 #define HALF	(EDU_MEM_SIZE / 2)
+/* The interrupt registers, as words of BAR 0 */
+#define EDU_STATUS	(0x24 / 4)
+#define EDU_RAISE	(0x60 / 4)
+#define EDU_ACK		(0x64 / 4)
 
 static mk_u8 out[EDU_MEM_SIZE + 1], in[EDU_MEM_SIZE + 1];
 static const mk_pci_dev_t *edu;
@@ -310,6 +314,53 @@ unbind(void)
 	return mk_pass("edu unbound during DMA, 3 requests terminated");
 }
 
+/* The kernel has the line to itself: UDI does not run. */
+static int
+line_again(void)
+{
+	mk_u64 end = mk_ticks + MS;
+
+	while (!(mk_irq_take() & 1U << edu->irq)) {
+		if (mk_ticks > end)
+			return 0;
+		mk_idle();
+	}
+	return 1;
+}
+
+/* INTx is a level. While the first interrupt is handled, the device raises a
+ * second bit, so the line stays up when the first one is acknowledged. There
+ * must be another interrupt, and none after the last bit. This tests the
+ * kernel, not a driver. */
+static int
+level(void)
+{
+	volatile mk_u32 *regs = mk_mmio_map(edu->bar[0].base, 0x1000);
+	unsigned round;
+	mk_u64 start;
+
+	mk_pci_write(edu->bdf, 4, 2, mk_pci_read(edu->bdf, 4, 2) | 2);
+	mk_irq_claim(edu->irq, 1);
+	for (round = 0; round < 3; round++) {
+		regs[EDU_RAISE] = 1;
+		if (!line_again())
+			return mk_fail("line %d: no interrupt", edu->irq);
+		regs[EDU_RAISE] = 2;
+		regs[EDU_ACK] = 1;
+		mk_irq_unmask(edu->irq);
+		if (!line_again())
+			return mk_fail("line %d: no second interrupt, status %x", edu->irq,
+				       regs[EDU_STATUS]);
+		regs[EDU_ACK] = 2;
+		mk_irq_unmask(edu->irq);
+		for (start = mk_ticks; mk_ticks < start + 20; mk_idle())
+			if (mk_irq_take() & 1U << edu->irq)
+				return mk_fail("line %d: interrupt without a cause", edu->irq);
+	}
+	mk_irq_release(edu->irq);
+	return mk_pass("a line that stays up interrupts again, three times");
+}
+
 static void
 test(void)
 {
@@ -320,7 +371,7 @@ test(void)
 		return;
 	}
 	(void)(neighbours() && liveness() && factorial() && dma() && pieces() &&
-	       refusals() && queue() && no_interrupt() && unbind());
+	       refusals() && queue() && no_interrupt() && unbind() && level());
 }
 
 MK_GROUP = { .name = "edu", .test = test };

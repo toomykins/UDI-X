@@ -8,6 +8,7 @@
 #define CLOCK_HZ   10000000UL
 #define PLIC       0x0c000000UL
 #define PRIORITY(n) REG32(PLIC + 4UL * (n))
+#define NOTED(id)  REG32(PLIC + 0x1000 + 4UL * ((id) / 32))	/* its pending bits */
 #define ENABLE(id) REG32(PLIC + 0x2000 + 4UL * ((id) / 32)) /* M-context 0 */
 #define THRESHOLD  REG32(PLIC + 0x200000)
 #define CLAIM      REG32(PLIC + 0x200004)
@@ -114,14 +115,6 @@ mk_intr_init(void)
 	irq_restore(MIE);
 }
 
-void
-mk_irq_claim(int line, int level)
-{
-	if (!level || line <= 0 || line >= MK_IRQ_LINES || !ids[line])
-		mk_panic("bad interrupt line %d", line);
-	ENABLE(ids[line]) |= 1U << ids[line] % 32;
-}
-
 static void
 complete(int line)
 {
@@ -133,12 +126,61 @@ complete(int line)
 	}
 }
 
+/*
+ * After completion a PLIC must look at a level source again. QEMU's (8.2.2,
+ * and 9.2.50 by its source) only notes the calls that raise a source, and its
+ * PCI code makes none while a function's INTx stays up. A cause that arrives
+ * between a driver's read and its acknowledgement of another one would never
+ * interrupt. So look at the functions: bit 3 of the status register is the
+ * level, bit 10 of the command register turns the pin off. Look after the
+ * completion, because a function that raises INTx from then on is noted.
+ *
+ * Devices of the board need no such help: their models raise the source again
+ * whenever a register access leaves it up.
+ */
+static void
+resample(int line)
+{
+	const mk_pci_dev_t *d;
+	mk_u32 v;
+	int i;
+
+	if (line < PCI_IRQ || line >= PCI_IRQ + 4 || (pending | active) & 1U << line ||
+	    NOTED(ids[line]) & 1U << ids[line] % 32)
+		return;
+	for (i = 0; (d = mk_pci_dev(i)) != 0; i++) {
+		if (d->irq != line)
+			continue;
+		v = mk_pci_read(d->bdf, 4, 4);
+		if (v != 0xFFFFFFFF && (v & 1U << 19) && !(v & 1U << 10)) {
+			counts[line]++;
+			pending |= 1U << line;
+			return;
+		}
+	}
+}
+
+void
+mk_irq_claim(int line, int level)
+{
+	mk_u64 prev;
+
+	if (!level || line <= 0 || line >= MK_IRQ_LINES || !ids[line])
+		mk_panic("bad interrupt line %d", line);
+	prev = irq_save();
+	ENABLE(ids[line]) |= 1U << ids[line] % 32;
+	resample(line);
+	irq_restore(prev);
+}
+
 void
 mk_irq_unmask(int line)
 {
 	mk_u64 prev = irq_save();
 
 	complete(line);
+	if (ENABLE(ids[line]) & 1U << ids[line] % 32)
+		resample(line);
 	irq_restore(prev);
 }
 

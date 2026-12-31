@@ -3,7 +3,7 @@
 QEMU's teaching device through [`udi_edu`](../../../../drivers/udi_edu/PROVENANCE.md),
 on x86-64, RV64 and AArch64. This is the example for new groups.
 
-`make check-edu` boots twice. The first boot has ten checks:
+`make check-edu` boots twice. The first boot has eleven checks:
 
 * edu is function 1 of a slot. Function 0 has an I/O BAR, which the guest
   reads. Function 2 has a 128 MiB 64-bit BAR, which it writes at both ends.
@@ -21,6 +21,10 @@ on x86-64, RV64 and AArch64. This is the example for new groups.
 * Interrupts work again afterwards.
 * Unbind during a transfer returns three requests, waits for the device
   and frees the DMA page.
+* Without a driver, the device raises a second interrupt bit while the first
+  is handled. INTx stays up, so the kernel must take another interrupt, and
+  none once both bits are gone. QEMU's PLIC does not see such a level again:
+  `resample()` in `kernel/rv64/intr.c` does.
 
 The `narrow` boot shows that the data comparison can fail. Its device drops
 the upper address bits, so DMA goes elsewhere. The guest must report exactly

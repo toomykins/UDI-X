@@ -25,9 +25,10 @@ verify() {
     want "^FAIL: edu DMA: 4096 bytes at 0, byte 0 " "report of the wrong DMA data"
     return
   fi
-  result 10
+  result 11
   want "^PASS: edu factorial .* [1-9][0-9]* interrupts" "factorial interrupt"
   want "^PASS: edu DMA .* [1-9][0-9]* interrupts" "DMA interrupt"
   count "^udi_edu: finished without an interrupt\$" 2 "operations rescued by the timer"
+  want "^PASS: a line that stays up interrupts again, three times\$" "repeated interrupts"
   want "^udi_edu: unbound after [1-9][0-9]* interrupts\$" "driver unbind"
 }
