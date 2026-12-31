@@ -1285,6 +1285,8 @@ intr_attach_ack(udi_intr_attach_cb_t *cb, udi_status_t st)
 {
 	rdata_t *rd = UDI_GCB(cb)->context;
 
+	if (st != UDI_OK)
+		rd->intr_regs = cb->preprocessing_handle;	/* ours again */
 	udi_cb_free(UDI_GCB(cb));
 	if (st != UDI_OK) {
 		bind_fail(rd, "no interrupt", st);
