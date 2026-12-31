@@ -147,7 +147,7 @@ start(unsigned timer, unsigned mode, mk_u64 ns)
 	return 1;
 }
 
-/* A repeating timer: does READ agree with the counter to the tick? */
+/* A repeating timer: does READ agree with the counter, between two looks at it? */
 static int
 agrees(unsigned timer, struct state *s)
 {
@@ -305,7 +305,7 @@ repeat(void)
 	if (got > s.count + 1 || got * 2 < s.count || taken * 2 < s.count)
 		return mk_fail("hpet periodic: %u events, %lu interrupts, %u expiries", got,
 			       taken, s.count);
-	return mk_pass("hpet periodic timer: %u expiries to the tick, %u events, %lu interrupts",
+	return mk_pass("hpet periodic timer: %u expiries, %u events, %lu interrupts",
 		       s.count, got, taken);
 }
 
@@ -339,6 +339,46 @@ fastest(void)
 				  events() - before);
 }
 
+/* All timers with the shortest period: nearly always one of them has its line up.
+ * The driver has to keep hearing them, and to go on answering. */
+static int
+flood(void)
+{
+	unsigned t, k, st, before = events();
+	mk_u32 total = 0, a[32], b[32], from, to, ticks;
+	struct state s;
+
+	for (t = 0; t < timers; t++) {
+		a[t] = now();
+		st = request(TIMER_GIO_OP_START, t, REPEAT, time_bytes(10 * US), 8);
+		b[t] = now();
+		if (st != UDI_OK)
+			return mk_fail("hpet flood: timer %u: status %x", t, st);
+	}
+	for (k = 1; k <= 200; k++) {
+		if (!wait_events("flood", 5, events()))
+			return 0;
+		mk_udi_run(2);
+	}
+	for (t = 0; t < timers; t++) {
+		/* After thousands of looks the smallest error would have grown
+		 * beyond the time that a request takes. */
+		from = now();
+		st = read_state(t, &s);
+		to = now();
+		ticks = s.count * 1000 + (mk_u32)(s.time / TICK_NS);
+		if (st != UDI_OK || s.mode != REPEAT || ticks < from - b[t] || ticks > to - a[t])
+			return mk_fail("hpet flood: timer %u: status %x, %u ticks, not %u to %u",
+				       t, st, ticks, from - b[t], to - a[t]);
+		total += s.count;
+	}
+	for (t = 0; t < timers; t++)
+		if (!stop(t))
+			return 0;
+	return mk_pass("hpet %u timers of 10 us at once: %u expiries, %u events", timers, total,
+		       events() - before);
+}
+
 /* All at once, with periods that have no common factor. The last runs once. */
 static int
 together(void)
@@ -359,13 +399,14 @@ together(void)
 			return 0;
 		if (s.count < 180 / ms[t % 8])
 			return mk_fail("hpet timer %u expired %u times", t, s.count);
-		total += s.count;
 	}
 	if (read_state(last, &s) != UDI_OK || s.mode != 0 || s.count != 1)
 		return mk_fail("hpet timer %u: mode %u, count %u", last, s.mode, s.count);
-	for (t = 0; t < timers; t++)
-		if (!stop(t))
+	for (t = 0; t < timers; t++) {
+		if (!stop(t) || read_state(t, &s) != UDI_OK)
 			return 0;
+		total += t != last ? s.count : 0;	/* now it is final */
+	}
 	mk_udi_run(3);
 	if (events() - before > total + 1 + timers || (events() - before) * 4 < total)
 		return mk_fail("hpet together: %u events for %u expiries", events() - before, total);
@@ -619,7 +660,9 @@ rebind(void)
 	       mk_pass("hpet bound again, twice, with the same heap in use");
 }
 
-/* Unbind with every timer running and requests on their way. */
+/* Unbind with every timer running and requests on their way. The registers answer
+ * at once in this kernel, so the requests that are terminated are those that reach
+ * the driver after the unbind. Its own queue is empty by then. */
 static int
 unbind(void)
 {
@@ -812,7 +855,7 @@ test(void)
 	if (variant("noline"))
 		noline();
 	else
-		(void)(silenced() && limits() && counter() && once() && repeat() && fastest() && together() &&
+		(void)(silenced() && limits() && counter() && once() && repeat() && fastest() && flood() && together() &&
 		       stops() && pending() && masked() && wrap() && foreign() && refusals() && rebind() &&
 		       unbind());
 	mk_printf("hpet: %lu interrupts on line %u\n", irqs(), line);

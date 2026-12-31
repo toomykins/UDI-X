@@ -17,15 +17,17 @@ for facts only:
 * The registers themselves as QEMU 8.2.2 shows them.
 
 No QEMU or Linux code was copied. The 64-bit multiplication and division and
-the shape of the bind code are those of this project's `timer_core.c`, by the
-same authors. That core is for devices of the platform bus with up to two
-counters of their own. It does not fit here, where all timers share a counter.
+the shape of the bind code are those of this project's drivers for the i.MX
+timers, by the same authors. Their common code is for devices of the platform
+bus with up to two counters of their own. It does not fit here, where all
+timers share a counter.
 
 ## Interface
 
 The driver has one `udi_gio` child for all timers, with the operations of
-[`timer_gio.h`](../common/timer/timer_gio.h), like the other timer drivers. [`hpet_gio.h`](hpet_gio.h) adds one that reads the main counter. Both
-are drafts, version 0.9.
+[`timer_gio.h`](../common/timer/timer_gio.h), like the other timer drivers.
+[`hpet_gio.h`](hpet_gio.h) adds one that reads the main counter. Both are
+drafts, version 0.9.
 
 Open question: UDI 1.01 has no interface for clocks and timers. Custom
 `udi_gio` operations need a client that knows these headers.
@@ -38,8 +40,9 @@ of UDI.
 
 ## Behaviour
 
-* Timers run in 32-bit mode, for 10 us to 2^31 - 1 ticks. That is 21 s at
-  QEMU's 100 MHz and 150 s at the usual 14.3 MHz.
+* Timers run in 32-bit mode, or have only 32 bits. A period is 10 us to
+  2^31 - 1 ticks, which is 21 s at QEMU's 100 MHz and 150 s at the usual
+  14.3 MHz.
 * The number of expiries comes from the counter, so held up interrupts lose
   none, unless nobody looks for 2^32 ticks.
 * If less than 128 ticks are left after a start, the first interrupt comes 2,
@@ -48,6 +51,9 @@ of UDI.
 * Interrupts are level-triggered at the HPET. The driver works with a line
   that the host takes as edge-triggered, and leaves interrupts of other
   devices on it alone.
+* After an interrupt the driver clears the status until it stays clear. After 8
+  looks that still found something it goes on 1 ms later. With an edge-triggered
+  line it would otherwise never hear of the timers again.
 * A timer that cannot reach the host's line refuses to start. If none can,
   the driver still binds and offers the counter.
 * The driver stops all timers when it binds. It leaves a running counter
@@ -79,6 +85,13 @@ therefore switches a timer off in two steps.
   interrupts of the PC's timer and clock chip away from the host.
 * One interrupt line for all timers. Up to 24 timers, as more do not fit into
   1 KiB.
-* A counter of 32 bits, timers without a periodic mode, and a host that
-  refuses the interrupt are handled, but QEMU has none of them.
+* A counter or timers of 32 bits, timers without a periodic mode, and a host
+  that refuses the interrupt are handled, but QEMU has none of them.
+* QEMU lowers the interrupt line when any timer's status is cleared, even if
+  another one's is still set. So it does not show what the look 1 ms later is
+  for. That was checked once with a driver changed so that nothing cleared the
+  status.
+* The test never finds a request waiting in the driver, because its kernel
+  answers register accesses at once. The queue, and its end at an unbind, were
+  checked once with a driver changed to answer later.
 * Suspend and resume are only acknowledged.

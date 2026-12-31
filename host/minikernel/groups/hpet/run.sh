@@ -45,9 +45,9 @@ verify() {
   fi
   want "^udi_hpet: $N timers, $N on interrupt $LINE, 64-bit counter, 10000000 fs\$" "timers from the driver"
   case $VARIANT in
-    eight) result 15; want "^hpet: firmware's timers: message 5afe5afe, status 40\$" "timers left on" ;;
-    pc) result 13 ;;
-    *) result 14 ;;
+    eight) result 16; want "^hpet: firmware's timers: message 5afe5afe, status 40\$" "timers left on" ;;
+    pc) result 14 ;;
+    *) result 15 ;;
   esac
   # The driver counts the interrupts that it took. Those of the clock chip on
   # the same line must not be among them.

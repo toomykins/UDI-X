@@ -32,10 +32,13 @@ The first three boots check:
   it with the host's clock over a second.
 * One-shots of 10 us, 1234567 ns and 30 ms on each timer give one event each,
   not too early, and switch the timer off.
-* A periodic timer of 5 ms: 40 answers agree with the counter to the tick, and
+* A periodic timer of 5 ms: 40 answers fit between two looks at the counter, and
   there is an interrupt for the events. `drive.py` reads its configuration and
   sees the comparator move by whole periods.
 * A period of 10 us, for which the guest can be too slow, is counted right.
+* All timers at once with that period, for 400 ms. The driver keeps hearing them.
+  An error of one tick at each look adds up to more than the time that a
+  request takes, so the check of the counts sees it.
 * All timers at once, with different periods.
 * A second start begins from zero. After a stop nothing comes any more.
 * A timer is stopped while it has its line up and the 8259 is masked. The next
@@ -48,8 +51,11 @@ The first three boots check:
   cause no event. `run.sh` checks that the driver has not claimed them.
 * Eighteen bad requests are refused while a timer runs on.
 * The driver is unloaded and bound again twice without losing memory.
-* Unbind with all timers running and twelve requests outstanding. The timers
-  are off, the counter is as it was found, and `drive.py` sees the same.
+* Unbind with all timers running and twelve requests on their way. All are
+  answered. The timers are off, the counter is as it was found, and `drive.py`
+  sees the same. Registers answer at once in this kernel, so the requests that
+  end with an error are those that come after the unbind. None waits in the
+  driver's own queue.
 
 `noline`: the counter works, the timers refuse to start. `legacy` and `absent`:
 the driver does not bind, four times, keeps no memory, and in `legacy` the
