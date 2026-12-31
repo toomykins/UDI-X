@@ -37,7 +37,9 @@ mapper and QEMU's user network.
 * Ten times disabled and enabled, once before the last one had finished. The
   heap does not grow. `drive.py` reads the chip's registers while it is off.
 * The guest claims the PHY for the firmware. The link comes up only after the
-  guest gives it back.
+  guest gives it back. Before that, the client restarts the NIC while the
+  driver waits for the PHY with three frames on a stopped ring. The driver has
+  to reset the chip and return all control blocks.
 * Unbind with three frames on a ring that does not move and four received
   frames that the client keeps. `drive.py` checks that the chip is off.
 * Unbind from the ordinary mapper.

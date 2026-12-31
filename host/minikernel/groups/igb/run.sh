@@ -28,6 +28,6 @@ verify() {
   reject "^udi_igb: (register|reset failed|the PHY does)" "complaint of the driver"
   count "^udi_igb: the PHY is not free\$" 1 "report of the busy PHY"
   count "^udi_igb: the transmitter hangs\$" 1 "hang report"
-  count "^udi_igb: unbound after [1-9][0-9]* interrupts, 2 resets\$" 1 "unbind of the test NIC"
+  count "^udi_igb: unbound after [1-9][0-9]* interrupts, 3 resets\$" 1 "unbind of the test NIC"
   count "^udi_igb: unbound after [1-9][0-9]* interrupts, 0 resets\$" 1 "unbind of the user NIC"
 }

@@ -249,6 +249,7 @@ typedef struct rdata {
 	udi_boolean_t	promisc, allmulti, too_many;
 	udi_boolean_t	live;		/* not reset since it last ran */
 	udi_boolean_t	up;
+	udi_boolean_t	starting;	/* start() follows the PHY's turn */
 	udi_boolean_t	unsafe;		/* the last reset failed */
 	udi_boolean_t	hold;		/* a failure: wait for the tick */
 	udi_boolean_t	want_reset, want_filter, want_link, want_phy;
@@ -1010,8 +1011,10 @@ control(rdata_t *rd)
 		rd->n_resets++;
 		reset(rd, C_STOP);
 	} else if (!rd->live) {
-		if (quiet)
+		if (quiet) {
+			rd->starting = TRUE;
 			lock_phy(rd);	/* goes on with start() */
+		}
 	} else if (rd->want_phy) {
 		lock_phy(rd);
 	} else if (rd->want_filter) {
@@ -1147,10 +1150,16 @@ ctrl_done(rdata_t *rd, udi_status_t st)
 	default:				/* C_FILTER */
 		break;
 	}
-	if ((was == C_LOCK || was == C_UNLOCK) && rd->enabled && !rd->up)
-		start(rd);
-	else
-		control(rd);
+	/* A running chip also gets here, when the tick tries the PHY again. If
+	 * the client has restarted meanwhile, it needs a reset first. */
+	if ((was == C_LOCK || was == C_UNLOCK) && rd->starting) {
+		rd->starting = FALSE;
+		if (rd->enabled) {
+			start(rd);
+			return;
+		}
+	}
+	control(rd);
 }
 
 /* ---- interrupts and the timer ---------------------------------------------------------- */

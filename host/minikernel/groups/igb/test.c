@@ -566,6 +566,46 @@ restart(void)
 	return exchange("receive after restarts") && mk_pass("igb disabled and enabled 10 times");
 }
 
+/* The driver tries for the PHY at each tick and has frames on a dead ring. A
+ * client that restarts it just then must get everything back. busy_phy() has
+ * read SWSM, which has set SMBI, so each try takes 50 ms. */
+static int
+restart_in_lock(void)
+{
+	mk_u64 end = mk_ticks + MS;
+	int on = 0;
+
+	/* A new cable gives a link without the driver's help. */
+	if (!host("down") || !host("up") || !mk_wait(link_up, MS))
+		return mk_fail("igb busy PHY: no link from the cable");
+	regs[R_TXDCTL / 4] = regs[R_TXDCTL / 4] & ~(mk_u32)QUEUE_ENABLE;
+	if (!make(3))
+		return 0;
+	nsr_tx_go();
+	if (!mk_wait(stalled, MS))
+		return mk_fail("igb busy PHY: the queue still runs");
+	/* A filter change waits while the driver tries. */
+	do {
+		mk_udi_run(1);
+		on = !on;
+		nsr_ctrl(on ? UDI_NIC_PROMISC_ON : UDI_NIC_PROMISC_OFF, 0, 0);
+		if (!mk_wait(ctrl_ready, MS) || mk_ticks > end)
+			return mk_fail("igb busy PHY: the driver does not try again");
+	} while (!(regs[R_RCTL / 4] & RCTL_UPE) == !on);
+	nsr_disable();
+	nsr_enable();
+	if (!mk_wait(not_enabling, MS) || nsr.enable_status != UDI_OK)
+		return mk_fail("igb busy PHY: status %x", nsr.enable_status);
+	regs[R_SWSM / 4] = 0;
+	regs[R_SW_FW_SYNC / 4] = 0;
+	wanted = 31;
+	if (!mk_wait(link_up, MS) || !mk_wait(all_idle, MS))
+		return mk_fail("igb busy PHY: link %d, %u of 31 control blocks later", nsr.link,
+			       nsr.tx_idle);
+	return ctrl(UDI_NIC_PROMISC_OFF, 0, 0, UDI_OK) && exchange("receive after a busy PHY") &&
+	       mk_pass("igb waits for the PHY's lock, also when restarted meanwhile");
+}
+
 /* The firmware uses the PHY while the driver wants to start it. */
 static int
 busy_phy(void)
@@ -579,10 +619,7 @@ busy_phy(void)
 	    SYNC_PHY(0) << 16 || (regs[R_SWSM / 4] & SWSM_SWESMBI))
 		return mk_fail("igb busy PHY: status %x, link %d, locks %x", nsr.enable_status,
 			       nsr.link, regs[R_SW_FW_SYNC / 4]);
-	regs[R_SWSM / 4] = 0;			/* our look at it has set SMBI */
-	regs[R_SW_FW_SYNC / 4] = 0;
-	return (mk_wait(link_up, MS) || mk_fail("igb busy PHY: no link later")) &&
-	       exchange("receive after a busy PHY") && mk_pass("igb waits for the PHY's lock");
+	return restart_in_lock();
 }
 
 /* Unbind with frames on a dead ring, more in the queue and receive control
