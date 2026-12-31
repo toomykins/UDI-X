@@ -1345,9 +1345,13 @@ rx_copied(udi_cb_t *gcb, udi_buf_t *buf)
 		(p[0] & p[1] & p[2] & p[3] & p[4] & p[5]) == 0xff ?
 		UDI_NIC_RX_BROADCAST : UDI_NIC_RX_HASH;
 	rx_next(rd);
-	if (rd->unbind_cb != NULL) {
-		udi_buf_free(buf);
-		udi_cb_free(gcb);
+	if (!rd->enabled) {
+		/* Disabled during the copy. The next enable or nic_unbound()
+		 * takes the control block. */
+		cb->chain = rd->rx_head;
+		if (rd->rx_head == NULL)
+			rd->rx_tail = cb;
+		rd->rx_head = cb;
 	} else {
 		rd->rx_packets++;
 		udi_nsr_rx_ind(cb);
