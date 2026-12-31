@@ -651,6 +651,7 @@ static void
 op_start(rdata_t *rd)
 {
 	op_write(rd, R_MSCR, mscr(rd));
+	op_wait(rd, 1);		/* this can repeat the last management frame */
 	op_board(rd);
 	op_write(rd, R_IAUR, 0);
 	op_write(rd, R_IALR, 0);
