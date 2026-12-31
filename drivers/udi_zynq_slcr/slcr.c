@@ -55,7 +55,7 @@
 #define QUEUE		(2 * SLOTS * (MAX_REQ + 3) + 1)
 #define MAX_WRITES	UDI_X_RES_MAX_SPEC	/* a detach lets go of so many */
 
-/* PS_CLK is 30 to 60 MHz (DS187). */
+/* The range of PS_CLK. See PROVENANCE.md. */
 #define PS_CLK_MIN	30000000UL
 #define PS_CLK_MAX	60000000UL
 

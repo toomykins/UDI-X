@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 the UDI-X port authors. */
 
 /* A board with a Xilinx Zynq-7000. Both Arm versions of QEMU have it.
- * Addresses and interrupts are those of UG585 and of Linux's zynq-7000.dtsi. */
+ * Addresses and interrupts are those of QEMU and of Linux's zynq-7000.dtsi. */
 #ifndef QT_XILINX_ZYNQ_A9_H
 #define QT_XILINX_ZYNQ_A9_H
 #include "qtest.h"

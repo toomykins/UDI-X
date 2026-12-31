@@ -3,8 +3,8 @@
 
 /*
  * The clocks and resets of the Zynq-7000, by the numbers of the device tree
- * bindings "xlnx,ps7-clkc" and "xlnx,zynq-reset". The addresses and bits are
- * those of UG585, appendix B.28.
+ * bindings "xlnx,ps7-clkc" and "xlnx,zynq-reset". PROVENANCE.md
+ * says where the addresses and bits come from.
  */
 #ifndef SLCR_CLOCKS_H
 #define SLCR_CLOCKS_H

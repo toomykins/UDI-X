@@ -8,13 +8,14 @@ A driver for the system level control registers (SLCR) of the Xilinx Zynq-7000,
 The code is original. The skeleton, one queue of calls and four children for each
 service, follows this project's `drivers/udi_sifive_prci`. The hardware facts come from
 
-* UG585, "Zynq-7000 SoC Technical Reference Manual", chapters 25 (clocks) and 26 (resets) and
-  appendix B.28 (registers), and DS187 for the range of PS_CLK,
-* the device tree bindings `xlnx,ps7-clkc` and `xlnx,zynq-reset` in Linux 6.17, and its
-  `zynq-7000.dtsi`, for the numbers of clocks and reset lines,
-* QEMU's `hw/misc/zynq_slcr.c`, for what the model does.
+* Linux 6.17's `drivers/clk/zynq/clkc.c`, for the clocks, their numbers and their registers and
+  bits, its device tree binding `zynq-reset.txt` for the reset lines, and `zynq-7000.dtsi`,
+* QEMU's `hw/misc/zynq_slcr.c`, for the other registers and what the model does.
 
 No Linux or QEMU code was copied.
+
+Xilinx's manuals, UG585 for the registers and DS187 for the range of PS_CLK, were not at hand. The
+range, 30 to 60 MHz, is from memory. Compare the driver with both before it is used on hardware.
 
 ## What the platform has to provide
 

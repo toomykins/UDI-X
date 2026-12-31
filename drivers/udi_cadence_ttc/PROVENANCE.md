@@ -8,14 +8,15 @@ two and the Zynq UltraScale+ (ZynqMP) four.
 The code is original. Its frame, from bind to unbind, comes from this project's
 `udi_sunxi_timer`, and the arithmetic from `udi_mcf_timer`. The hardware facts come from
 
-* UG585, "Zynq-7000 SoC Technical Reference Manual", chapter 8 and appendix B.33, and UG1085 for
-  the ZynqMP,
 * Linux 6.17: `drivers/clocksource/timer-cadence-ttc.c` for the prescaler and the interrupt
   register that clears when it is read, and the device trees `zynq-7000.dtsi` and `zynqmp.dtsi` for
   names, addresses, interrupts and counter widths,
 * QEMU's `hw/timer/cadence_ttc.c`, for what the model does.
 
 No Linux or QEMU code was copied.
+
+Xilinx's manuals, UG585 and for the ZynqMP UG1085, were not at hand. Compare the driver with them
+before it is used on hardware.
 
 ## What the platform has to provide
 
