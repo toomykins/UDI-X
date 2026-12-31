@@ -11,6 +11,7 @@ PEN = (5040, 3780)              # the PenPartner's own range
 NAMES = {"M": "QEMU HID Mouse", "T": "QEMU HID Tablet", "P": "QEMU PenPartner tablet"}
 IDS = {"K": "kbd", "M": "mouse", "T": "tablet", "P": "pen"}
 MODELS = {"K": "usb-kbd", "M": "usb-mouse", "T": "usb-tablet", "P": "usb-wacom-tablet"}
+WAIT = 90                       # seconds, for a host with many other jobs
 KEYS = {**{chr(ord("a") + i): 4 + i for i in range(26)}, "shift": 0xE1, "alt_r": 0xE6}
 
 
@@ -46,12 +47,16 @@ class Input:
         The choice of a pointer has to wait for the request as well: QEMU
         prefers the device that was polled for the first time most recently.
         """
-        self.guest.request("next")
+        self.guest.request("next", WAIT)
         if pointer:
             self.select(pointer)
         act()
         self.steps += 1
         self.guest.answer(f"{title}|{' '.join(expected)}")
+
+    def tell(self, order):
+        self.guest.request("next", WAIT)
+        self.guest.answer(order)
 
     def send(self, *events):
         self.guest.command("input-send-event", events=list(events))
@@ -150,7 +155,11 @@ def attached():
 
 
 def replug(i, guest):
-    """Pull every device with something held down, then use new ones."""
+    """Pull every device with something held down, twice, then use new ones.
+
+    Both times the guest compares its heap: what a device used has to be free
+    when it has gone.
+    """
     def press():
         i.send(i.key("q", True))
         for device in "MTP":
@@ -169,17 +178,19 @@ def replug(i, guest):
                                   f"port={port}{version}")
             guest.require(not reply.strip(), reply)
 
-    i.step("one key or button held on each", ["K7:14=1", *(button(d, 1, True) for d in "MTP")],
-           press)
-    i.step("all pulled", [f"{d}-" for d in IDS], pull)
-    i.step("all plugged in again", attached(), plug)
-    i.step("new keyboard", ["K7:04=1", "K7:04=0"],
-           lambda: i.send(i.key("a", True), i.key("a", False)))
-    i.step("new mouse", moved("M", x=-5, y=6), lambda: i.send(*i.move("rel", -5, 6)), "M")
-    i.step("new tablet", moved("T", x=321, y=20000),
-           lambda: i.send(*i.move("abs", 321, 20000)), "T")
-    i.step("new pen", moved("P", **pen_scale(20000, 321)),
-           lambda: i.send(*i.move("abs", 20000, 321)), "P")
+    for _ in range(2):
+        i.step("one key or button held on each",
+               ["K7:14=1", *(button(d, 1, True) for d in "MTP")], press)
+        i.step("all pulled", [f"{d}-" for d in IDS], pull)
+        i.tell("heap")
+        i.step("all plugged in again", attached(), plug)
+        i.step("new keyboard", ["K7:04=1", "K7:04=0"],
+               lambda: i.send(i.key("a", True), i.key("a", False)))
+        i.step("new mouse", moved("M", x=-5, y=6), lambda: i.send(*i.move("rel", -5, 6)), "M")
+        i.step("new tablet", moved("T", x=321, y=20000),
+               lambda: i.send(*i.move("abs", 321, 20000)), "T")
+        i.step("new pen", moved("P", **pen_scale(20000, 321)),
+               lambda: i.send(*i.move("abs", 20000, 321)), "P")
 
 
 def drive(guest):
@@ -195,10 +206,8 @@ def drive(guest):
     tablet(i)
     pen(i)
     replug(i, guest)
-    guest.request("next")
-    guest.answer("unbind")
+    i.tell("unbind")
     i.step("input clients gone", [f"{d}-" for d in IDS])
     i.step("input after unbind", (), lambda: i.send(i.key("b", True), *i.move("abs", 9, 9)))
-    guest.request("next")
-    guest.answer("end")
+    i.tell("end")
     guest.passed(f"{i.steps} steps with input from QMP")

@@ -167,6 +167,29 @@ interrupts(void)
 	return n;
 }
 
+/* All devices are gone. The second time, no more may be in use than the first. */
+static int
+heap(void)
+{
+	static unsigned long first;
+	unsigned long now;
+	mk_u64 end = mk_ticks + QUIET;
+
+	while (mk_ticks < end)
+		mk_udi_run(1);
+	if (mk_bound("udi_uhid") || mk_bound("inputmap"))
+		return mk_fail("%d and %d still bound without devices",
+			       mk_bound("udi_uhid"), mk_bound("inputmap"));
+	now = mk_udi_heap_used();
+	if (!first) {
+		first = now;
+		return 1;
+	}
+	if (now > first)
+		return mk_fail("plugging and pulling leaks: heap %lu -> %lu", first, now);
+	return mk_pass("plugging and pulling leaks nothing: heap %lu -> %lu", first, now);
+}
+
 /* Every driver has a report transfer outstanding here. */
 static int
 unbind(void)
@@ -196,6 +219,11 @@ test(void)
 			return;
 		if (memcmp(line, "end", 4) == 0)
 			return;
+		if (memcmp(line, "heap", 5) == 0) {
+			if (!heap())
+				return;
+			continue;
+		}
 		if (memcmp(line, "unbind", 7) == 0) {
 			before = interrupts() - before;
 			if (before)

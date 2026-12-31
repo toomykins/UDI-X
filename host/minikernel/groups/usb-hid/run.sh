@@ -21,13 +21,13 @@ DEV="$DEV -device usb-wacom-tablet,bus=$PEN,port=4,id=pen"
 verify() {
   bindings udi_uhid 4
   bindings inputmap 4
-  boots=2
+  boots=3
   if [ "$VARIANT" = wrong ]; then
     boots=1
     result 1
     want "^FAIL: tablet: one unit off: unexpected event: " "report of the wrong position"
   else
-    result 41
+    result 49
     want "^PASS: [1-9][0-9]* interrupts during input\$" "interrupts"
     want "^PASS: 4 devices unbound while they were polled\$" "unbind"
   fi

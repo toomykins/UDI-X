@@ -25,7 +25,8 @@ The checks:
 * PenPartner: its position at the start, three positions in its own
   resolution, tip, barrel button and eraser.
 * All four are pulled out with a key or button held. The guest sees them
-  leave. New ones in the same ports work.
+  leave. New ones in the same ports work. This happens twice, and the second
+  time the guest's heap must not be larger than the first.
 * The controllers raised interrupts.
 * All four drivers unbind while their report transfers wait. Later input
   causes no events.
