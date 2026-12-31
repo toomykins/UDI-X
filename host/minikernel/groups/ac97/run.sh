@@ -24,7 +24,7 @@ verify() {
   want "^udi_ac97: codec 83847600, rates 7f and 7f, 63 volume steps\$" "codec report"
   want "^udi_ac97: unbound after [1-9][0-9]* interrupts\$" "driver unbind"
   if [ "$VARIANT" = capture ]; then
-    result 10
+    result 11
     reject "^udi_ac97: (stream|no interrupts)" "trouble report"
     return
   fi

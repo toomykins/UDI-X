@@ -732,10 +732,17 @@ service(rdata_t *rd, stream_t *st, const udi_ubit32_t *snap, udi_boolean_t halte
 	unsigned left = (unsigned)(snap[1] & 0xFFFF);	/* samples */
 	unsigned valid = (st->lvi + RING - st->idx) % RING + 1;
 	unsigned n = (civ + RING - st->idx) % RING;
-	udi_boolean_t end, discont;
+	udi_boolean_t end, waits, discont;
 
+	/* One behind: it halted after a period that has been counted already,
+	 * and the new last valid index has not reached it yet. */
+	waits = n == RING - 1;
+	if (waits)
+		n = 0;
+	if (valid > st->periods)	/* the index is still to be written */
+		valid = 0;
 	/* Did it finish the last valid period? CIV stays there then. */
-	end = civ == st->lvi && (snap[2] & ((udi_ubit32_t)SR_DCH << 16)) &&
+	end = !waits && civ == st->lvi && (snap[2] & ((udi_ubit32_t)SR_DCH << 16)) &&
 	      (!halted || left == 0);
 	n += end;
 	if (snap[2] == 0xFFFFFFFFUL || n > valid) {
@@ -755,7 +762,7 @@ service(rdata_t *rd, stream_t *st, const udi_ubit32_t *snap, udi_boolean_t halte
 		period_done(rd, st);
 	/* between the two reads of CIV a new period began: take its start */
 	st->part = 0;
-	if (!end && ((snap[0] ^ snap[2]) & (RING - 1)) == 0 && left < st->frames * 2)
+	if (!end && !waits && ((snap[0] ^ snap[2]) & (RING - 1)) == 0 && left < st->frames * 2)
 		st->part = st->frames - (left + 1) / 2;
 	/* The driver was late. Nobody knows for how long. */
 	if (end && !halted && (st->q_n > 0 || !(st->ended || st->draining != NULL))) {
@@ -790,7 +797,7 @@ service(rdata_t *rd, stream_t *st, const udi_ubit32_t *snap, udi_boolean_t halte
 		cap_copy(rd, st);
 		return;
 	}
-	if (!end)			/* else it waits for the new index */
+	if (!end && !waits)		/* else the next period has not begun */
 		skip(st);
 	load(st);
 	skip(st);

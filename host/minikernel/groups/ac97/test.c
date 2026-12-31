@@ -714,6 +714,42 @@ late_driver(unsigned endpoint)
 		       endpoint == PLAY ? "playback" : "capture");
 }
 
+/* The same with a drain waiting. The driver first sees that all is played, then
+ * stops the engine, which still stands where it was. No period counts twice. */
+static int
+late_drain(void)
+{
+	struct mk_audio_stream st = format(PLAY, 48000);
+	enum mk_audio_status status;
+	struct mk_audio_ack a;
+	unsigned i, halted;
+	mk_u64 until;
+
+	if (!stream_op(MK_AUDIO_OPEN, &st))
+		return 0;
+	for (i = 0; i < 6; i++)
+		if (mk_audio_play(st.stream, i, pcm[0], sizeof pcm[0], 0) != 0)
+			return mk_fail("ac97 late drain: buffer %u not accepted", i);
+	if (!stream_op(MK_AUDIO_START, &st))
+		return 0;
+	if (mk_audio_stream(MK_AUDIO_DRAIN, &st) != 0)
+		return mk_fail("ac97 late drain: not accepted");
+	(void)mk_udi_poll();
+	for (until = mk_ticks + 400; mk_ticks < until; )	/* 18 periods */
+		mk_idle();
+	halted = engine_reg(PO + X_SR) & 1;
+	status = finish(0);
+	for (i = 0; mk_audio_returned(&a); i++)
+		if (!good(&a, i, PERIOD, (i + 1UL) * PERIOD))
+			return 0;
+	if (!halted || status != MK_AUDIO_OK || i != 6 || st.xruns ||
+	    st.position != PERIODS * PERIOD)
+		return mk_fail("ac97 late drain: halted %u, status %d, %u buffers, %u xruns, "
+			       "position %lu", halted, status, i, st.xruns, st.position);
+	return stream_op(MK_AUDIO_CLOSE, &st) &&
+	       mk_pass("ac97 drain ends once after the driver was late");
+}
+
 /* STOP keeps what was not played, START goes on with it from position 0. */
 static int
 stop_start(void)
@@ -821,7 +857,9 @@ test(void)
 		mk_fail("ac97: no device, driver or function");
 	else if (memcmp(mk_variant(), "capture", 8) == 0)
 		(void)(capture(48000, 40, PERIOD, PERIODS) && capture(8000, 40, 500, 7) && overrun() &&
-		       late_driver(PLAY) && late_driver(CAPTURE) && stop_start() && duplex() && capture(48000, 40, PERIOD, PERIODS) && unbind());
+		       late_driver(PLAY) && late_driver(CAPTURE) && late_drain() && stop_start() &&
+		       duplex() && capture(48000, 40, PERIOD, PERIODS) &&
+		       unbind());
 	else
 		(void)(playback() && unbind());
 }

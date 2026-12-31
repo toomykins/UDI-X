@@ -35,7 +35,8 @@ other bytes before each period. All of the period, and nothing behind it, must
 have been overwritten. The boot also checks
 
 * an overrun, with the gap marked at the right buffer
-* both directions after UDI has not run for longer than the ring
+* both directions after UDI has not run for longer than the ring, and a drain
+  that was waiting meanwhile
 * `STOP` and `START` with buffers queued
 * playback and capture at once, with different rates and periods
 
