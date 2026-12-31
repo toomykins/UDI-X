@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Minikernel block test client, on the flash itself
+supplier 1
+contact 2
+name 3
+shortname blkmap
+release 3 0.1
+requires udi 0x101
+requires udi_x_blk 0x091
+module blkmap_mk
+source_files ../../mapper/blkmap_mk.c ../../mapper/mk_block.h ../../mapper/region_callback.h
+region 0
+meta 1 udi_x_blk
+parent_bind_ops 1 0 1 1
+message 101 Disk
+device 101 1 blk_kind string disk
