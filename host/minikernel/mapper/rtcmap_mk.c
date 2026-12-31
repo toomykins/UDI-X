@@ -46,7 +46,8 @@ static void
 start(udi_cb_t *gcb)
 {
 	static const udi_ubit8_t codes[] = {
-		UDI_X_RTC_GET_TIME, UDI_X_RTC_SET_TIME, UDI_X_RTC_GET_ALARM, UDI_X_RTC_SET_ALARM
+		UDI_X_RTC_GET_TIME, UDI_X_RTC_SET_TIME, UDI_X_RTC_GET_ALARM, UDI_X_RTC_SET_ALARM,
+		UDI_X_RTC_ALARM_OFF
 	};
 	rtc_region_t *r = gcb->context;
 	udi_x_rtc_time_cb_t *cb = UDI_MCB(gcb, udi_x_rtc_time_cb_t);
@@ -122,6 +123,7 @@ save(struct mk_rtc_result *to, const udi_x_rtc_time_t *t, udi_ubit8_t rtc_flags,
 	to->time.min = t->min;
 	to->time.sec = t->sec;
 	to->time.wday = t->wday;
+	to->msec = t->msec;
 }
 
 static void

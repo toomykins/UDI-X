@@ -18,3 +18,5 @@ meta 1 udi_x_rtc
 parent_bind_ops 1 0 1 1
 message 101 Real-time clock
 device 101 1 identifier string mc146818
+device 101 1 identifier string pl031
+device 101 1 identifier string goldfish-rtc
