@@ -1,0 +1,6 @@
+# The format is in ../README.md. The device sits on the PC's ISA bus.
+archs     x86_64
+variants  reset unpatted left held
+package   udi_ib700
+category  Platform, serial and time
+history   QEMU watchdog expiry and reset
