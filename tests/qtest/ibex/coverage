@@ -1,0 +1,8 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    opentitan shakti_c
+package   udi_opentitan_uart
+category  Platform, serial and time
+package   udi_shakti_uart
+category  Platform, serial and time
+package   udi_opentitan_timer
+category  Platform, serial and time
