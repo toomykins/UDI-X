@@ -36,6 +36,9 @@ struct timer_hw {
 	/* What the counter holds so many ticks after the start, REPEAT. */
 	uint32_t (*counter)(uint32_t ticks, uint32_t after);
 	void (*restart)(uint64_t base);
+	bool exact;			/* QEMU does not cut the divided clock to whole Hz */
+	unsigned grid;			/* ns. The model gets periods of a multiple
+					 * of this, if not 0 */
 };
 /* The test sets it at the start of a case. */
 static const struct timer_hw *timer_hw;
@@ -125,8 +128,13 @@ static inline struct timer_setting timer_setting(uint64_t ns)
 			s.divisor = hw->divisors[++i];
 	s.ticks = (uint32_t)(clocks / s.divisor + 0.5L);
 	s.tick = s.divisor * 1e9L / hw->hz;
-	s.model_tick = 1e9L / (hw->hz / s.divisor);
+	s.model_tick = hw->exact ? s.tick : 1e9L / (hw->hz / s.divisor);
 	return s;
+}
+
+static inline uint64_t timer_on_grid(uint64_t ns)
+{
+	return timer_hw->grid ? ns - ns % timer_hw->grid : ns;
 }
 
 /* ---- checks --------------------------------------------------------------------- */
@@ -178,21 +186,22 @@ static inline void timer_periods(int unit, unsigned timer, const struct timer_pe
 	uint64_t step = (qt_case->max_step_us ? qt_case->max_step_us : 1000) * 1000ull;
 
 	for (; p->ns; p++) {
-		struct timer_setting want = timer_setting(p->ns);
+		uint64_t ns = timer_on_grid(p->ns);
+		struct timer_setting want = timer_setting(ns);
 		unsigned before = timer_events(unit), n;
 		uint64_t due = (uint64_t)((want.ticks - (long double)timer_hw->short_by) * want.model_tick * p->count);
 		uint64_t slack = (uint64_t)(2 * want.model_tick) + 2000, began, took;
 		struct timer_state s;
 		bool set;
 
-		if (timer_start(unit, timer, TIMER_GIO_REPEAT, qt_fault("other-period") ? p->ns * 11 / 10 : p->ns) != UDI_OK)
+		if (timer_start(unit, timer, TIMER_GIO_REPEAT, timer_on_grid(qt_fault("other-period") ? ns * 11 / 10 : ns)) != UDI_OK)
 			qt_fatal("START failed");
 		began = qt_now();
 		set = (*timer_hw->is_set)(timer_base(unit, timer), TIMER_GIO_REPEAT, want.ticks, want.divisor);
 		s = timer_look(unit, timer);
 		qt_check(set && s.mode == TIMER_GIO_REPEAT && !s.count &&
-			 timer_distance(s.period, p->ns) <= want.tick / 2 + 5e8L / timer_hw->hz + 1, "%llu ns: %u ticks of %u clocks, really %llu ns",
-			 (unsigned long long)p->ns, want.ticks, want.divisor, (unsigned long long)s.period);
+			 timer_distance(s.period, ns) <= want.tick / 2 + 5e8L / timer_hw->hz + 1, "%llu ns: %u ticks of %u clocks, really %llu ns",
+			 (unsigned long long)ns, want.ticks, want.divisor, (unsigned long long)s.period);
 		if (!QT_WAIT((n = timer_events(unit) - before) >= p->count, (due + 2 * step) / MS + 500)) {
 			qt_check(false, "only %u expiries of %u", n, p->count);
 			break;
@@ -205,15 +214,16 @@ static inline void timer_periods(int unit, unsigned timer, const struct timer_pe
 }
 
 /* Once, with the last moment before the expiry and the first one after it. */
-static inline void timer_exactly(int unit, unsigned timer, uint64_t ns)
+static inline void timer_exactly(int unit, unsigned timer, uint64_t wanted)
 {
+	uint64_t ns = timer_on_grid(wanted);
 	struct timer_setting want = timer_setting(ns);
 	uint64_t due = (uint64_t)(want.ticks * want.model_tick), slack = (uint64_t)(2 * want.model_tick) + 10000 + due / 1000000000;
 	unsigned before = timer_events(unit);
 	struct timer_state s;
 	bool set, early;
 
-	if (timer_start(unit, timer, TIMER_GIO_ONCE, qt_fault("other-period") ? ns * 9 / 10 : ns) != UDI_OK)
+	if (timer_start(unit, timer, TIMER_GIO_ONCE, timer_on_grid(qt_fault("other-period") ? ns * 9 / 10 : ns)) != UDI_OK)
 		qt_fatal("START failed");
 	set = (*timer_hw->is_set)(timer_base(unit, timer), TIMER_GIO_ONCE, want.ticks, want.divisor);
 	qt_run((due - slack) / 1000);
@@ -516,7 +526,7 @@ static inline void timer_gone(struct qt_device *d, const char *other)
 	d->attrs[0].value = 1000000001;
 	qt_check(timer_absent(), "not bound: a clock above 1 GHz");
 	d->attrs[0].value = hz;
-	d->regs[0].size = timer_hw->count;
+	d->regs[0].size = timer_hw->count ? timer_hw->count : 4;
 	qt_check(timer_absent(), "not bound: too few registers");
 	d->regs[0].size = size;
 	d->irqs[0] = (struct qt_irq){0};
