@@ -46,7 +46,8 @@ Open questions:
 ## Tests
 
 QEMU 8.2.2, `make check-pcspk`: the speaker and timer of the `pc` and `q35`
-machines, with `-machine pcspk-audiodev=` a WAV file and without. See the
+machines, with `-machine pcspk-audiodev=` a WAV file and without, and devices that lack
+the port, the timer or the connection between them. See the
 [group](../../host/minikernel/groups/pcspk/README.md).
 
 ## Limits
@@ -54,11 +55,11 @@ machines, with `-machine pcspk-audiodev=` a WAV file and without. See the
 * No real hardware was used.
 * QEMU's speaker is silent above 15.9 kHz, although the timer runs. The driver
   accepts up to 20 kHz.
-* QEMU does not show the NMI mask bits when port 0x61 is read, so a test cannot
-  see that they are kept.
+* QEMU does not show the NMI mask bits when port 0x61 is read. That they are kept
+  was only seen with a serial port's scratch register in its place.
 * KVM's in-kernel timer (`kvm-pit`) is untested.
-* Refused devices had no port 0x61. The bind errors for a missing timer, or one
-  that the port does not start, have not run. The error of a tone ran once, with
-  a driver that was changed to see a wrong mode.
+* The error of a tone ran once, with a driver that was changed to see a wrong
+  mode. A failed mapping or allocation, and a request that replaces a tone before
+  it has started, have not run.
 * Suspend and resume do nothing. A tone that sounds then is lost.
 * No volume and no samples by pulse width.

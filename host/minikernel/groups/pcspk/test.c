@@ -17,6 +17,9 @@
 #define ON	0x03		/* gate and speaker */
 #define OUTPUT	0x20
 #define NOWHERE	0x2E0		/* no device answers here */
+#define SCRATCH1 0x2FF		/* scratch registers of two serial ports */
+#define SCRATCH2 0x3EF
+#define OTHERS	0x0C		/* bits of port 0x61 that the driver must keep */
 
 #define MS	2000UL
 #define GAP	60		/* ms of silence between the segments */
@@ -192,10 +195,28 @@ unbind(void)
 	return mk_pass("unbound during a tone, which was terminated, speaker off");
 }
 
+/* Two devices that keep the bits of the port, one without the rest of the
+ * path to channel 2 and one without a timer. */
+static void
+refused(void)
+{
+	if (mk_bound("udi_pcspk") != 0 || mk_gio_units() != 0)
+		mk_fail("%d speakers, %d units", mk_bound("udi_pcspk"), mk_gio_units());
+	else if ((mk_inb(SCRATCH1) | mk_inb(SCRATCH2)) != OTHERS || status(2) != 0x36)
+		mk_fail("refused: ports %02x and %02x, channel 2 %02x", mk_inb(SCRATCH1),
+			mk_inb(SCRATCH2), status(2));
+	else
+		mk_pass("no speaker without its timer, gate closed, other bits kept");
+}
+
 static void
 test(void)
 {
 	mk_udi_report();
+	if (mk_variant()[0] == 'r') {
+		refused();
+		return;
+	}
 	if (mk_bound("udi_pcspk") != 1 || mk_gio_units() != 1 || mk_gio_size(0) != 0) {
 		mk_fail("%d speakers, %d units", mk_bound("udi_pcspk"), mk_gio_units());
 		return;
@@ -208,11 +229,28 @@ test(void)
 }
 
 /* There is nothing at the ports of the second. */
-static const mk_isa_dev_t isa[] = {
+static const mk_isa_dev_t speaker[] = {
 	{ .vendor = MK_ISA_VENDOR, .device = 0x0800, .reg = { { PORT, 1, 0 }, { COUNTER, 2, 0 } } },
 	{ .vendor = MK_ISA_VENDOR, .device = 0x0800,
-	  .reg = { { NOWHERE, 1, 0 }, { NOWHERE + 2, 2, 0 } } },
-	{ 0 }
+	  .reg = { { NOWHERE, 1, 0 }, { NOWHERE + 2, 2, 0 } } }
+}, bad[] = {
+	{ .vendor = MK_ISA_VENDOR, .device = 0x0800,
+	  .reg = { { SCRATCH1, 1, 0 }, { COUNTER, 2, 0 } } },
+	{ .vendor = MK_ISA_VENDOR, .device = 0x0800,
+	  .reg = { { SCRATCH2, 1, 0 }, { NOWHERE + 2, 2, 0 } } }
 };
 
-MK_GROUP = { .name = "pcspk", .test = test, .isa = isa };
+static void
+setup(void)
+{
+	const mk_isa_dev_t *d = mk_variant()[0] == 'r' ? bad : speaker;
+
+	if (d == bad) {
+		mk_outb(SCRATCH1, OTHERS | ON);
+		mk_outb(SCRATCH2, OTHERS | ON);
+	}
+	mk_isa_add(&d[0]);
+	mk_isa_add(&d[1]);
+}
+
+MK_GROUP = { .name = "pcspk", .test = test, .setup = setup };

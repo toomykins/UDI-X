@@ -1,7 +1,7 @@
 # Read by the Makefile, build.sh, run-group.sh, tools/driver_matrix.py and
 # tools/export_source.py. The format is in groups/README.md.
 archs     x86_64
-variants  q35 mute
+variants  q35 mute refused
 package   udi_pcspk
 category  Display, sound and input
 history   QEMU tones in a WAV file

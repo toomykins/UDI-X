@@ -12,8 +12,21 @@ if [ "$VARIANT" != mute ]; then
 fi
 # The audio timer decides when a change is heard. Its usual 10 ms are coarse.
 DEV="-audiodev wav,id=snd,timer-period=1000,path=$WAV,out.frequency=32000,out.channels=1,out.format=u8"
+# The scratch register of a serial port keeps its bits as port 0x61 does, but
+# it starts no timer.
+[ "$VARIANT" != refused ] ||
+  DEV="$DEV -device isa-serial,index=1,iobase=0x2f8 -device isa-serial,index=2,iobase=0x3e8"
 
 verify() {
+  if [ "$VARIANT" = refused ]; then
+    bindings udi_pcspk 0
+    bindings giomap 0
+    count "^udi_pcspk: bind failed: the port does not start the timer\$" 1 "dead ports"
+    count "^udi_pcspk: bind failed: no timer\$" 1 "missing timers"
+    result 1
+    [ "$(wc -c < "$WAV")" = 44 ] || fail "sound without a speaker"	# the header alone
+    return
+  fi
   bindings udi_pcspk 1
   bindings giomap 1
   want "^isa 5043:0800 reg0 io 61\+1 reg1 io 42\+2\$" "declaration of the speaker"
@@ -28,7 +41,7 @@ verify() {
     return
   fi
   python3 -I "$G/wave_check.py" "$WAV" || fail "the WAV file is not what the guest played"
-  # It must also notice a pitch that is 0.5 % off, and a tone 10 ms too short.
+  # It must also notice a pitch that is 0.5 % off, and a time that is 60 ms off.
   for fault in pitch time; do
     python3 -I "$G/wave_check.py" "$WAV" $fault > "$RUN/$fault.txt" 2>&1 &&
       fail "wave_check.py misses a wrong $fault"
