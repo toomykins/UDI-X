@@ -40,6 +40,27 @@ The `check-pc` and `check-ata` targets run on x86-64 only.
 Include the commands and results in the pull request. List any skipped
 checks and why. Include the first failing log section for a regression.
 
+## What GitHub runs
+
+[The workflow](.github/workflows/portable.yml) runs a short selection for each
+pull request and each push to `main`: `make check-short`,
+`make check-short-rv64`, `make check-short-arm64` and `make check-short-qtest`.
+It also compiles every driver for x86-64, i686 and AArch64 and runs
+`make components usb-models`. A green result does not mean that all tests have
+passed, so run the checks of the table yourself.
+
+[tests/short.mk](tests/short.mk) alone decides what is in the selection. A new
+test does not have to be in it. If you add one, keep the target at about five
+minutes on four processors. `make` stops if a name in the file is no longer in
+the tree.
+
+A maintainer starts the full set by hand with *Run workflow* on the Actions
+page: `make check`, `make check-rv64`, `make check-arm64` and
+`make check-qtest`, each in four parts, and `make mock`. `make check-qtest-faults`
+is not in it. A part also runs on your machine: `make check PART=2/4` takes
+every fourth boot from the second on. Parts 1/4 to 4/4 are together the whole
+check.
+
 ## Add a driver
 
 1. Create a directory under `drivers/`. Start with a manifest for one

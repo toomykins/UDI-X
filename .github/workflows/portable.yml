@@ -1,4 +1,6 @@
 name: UDI-X standalone
+# A push to main and a pull request run the short selection of tests/short.mk.
+# "Run workflow" on the Actions page runs every test, in four parts.
 on:
   push:
     branches: [main]
@@ -9,51 +11,111 @@ permissions:
   contents: read
 
 jobs:
-  kernel:
+  qemu:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
+        tests: [x86_64, rv64, arm64, qtest]
+        part: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["1/4", "2/4", "3/4", "4/4"]' || '["short"]') }}
+        # Each entry adds its words to the jobs with the same "tests". The
+        # packages name what --no-install-recommends leaves out: firmware
+        # (seabios, ipxe-qemu) and QEMU's modules for QXL (spice) and for
+        # D-Bus audio (opengl).
         include:
-          - target: check
-            packages: qemu-system-x86 seabios ovmf grub-common grub-efi-amd64-bin grub-pc-bin
-          - target: check-rv64
-            packages: qemu-system-misc gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf
-          - target: check-arm64
-            packages: qemu-system-arm qemu-efi-aarch64 gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
+          - tests: x86_64
+            suffix: ""
+            archive: demo
+            folder: udi-x-minikernel
+            packages: >-
+              qemu-system-x86 seabios ipxe-qemu
+              qemu-system-modules-spice qemu-system-modules-opengl
+              swtpm openssl ovmf grub-common grub-efi-amd64-bin grub-pc-bin
+          - tests: rv64
+            suffix: -rv64
+            archive: demo
+            folder: udi-x-minikernel
+            packages: >-
+              qemu-system-misc seabios ipxe-qemu
+              qemu-system-modules-spice qemu-system-modules-opengl
+              swtpm openssl gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf
+          - tests: arm64
+            suffix: -arm64
+            archive: demo
+            folder: udi-x-minikernel
+            packages: >-
+              qemu-system-arm seabios ipxe-qemu qemu-efi-aarch64
+              qemu-system-modules-spice qemu-system-modules-opengl
+              swtpm openssl gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
+          - tests: qtest
+            suffix: -qtest
+            archive: source
+            folder: udi-x
+            packages: >-
+              qemu-system-arm qemu-system-mips qemu-system-misc qemu-system-ppc
+              qemu-system-sparc qemu-system-x86 seabios ipxe-qemu swtpm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Install kernel tools
+      - name: Install QEMU and compilers
         env:
           PACKAGES: ${{ matrix.packages }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential python3 qemu-system-modules-opengl swtpm $PACKAGES
-      - name: Cross-compile the full driver collection for AArch64
-        if: matrix.target == 'check-arm64'
-        run: UDI_VARIANTS=1 sh tests/freestanding.sh arm64
-      - name: Boot the extracted demo
+          sudo apt-get install -y --no-install-recommends build-essential python3 $PACKAGES
+      - name: Pack and extract the sources
+        env:
+          ARCHIVE: ${{ matrix.archive }}
+          FOLDER: ${{ matrix.folder }}
         run: |
-          make demo
-          tar -xzf build/udi-x-minikernel.tar.gz -C "$RUNNER_TEMP"
-          make -C "$RUNNER_TEMP/udi-x-minikernel" "${{ matrix.target }}"
+          make "$ARCHIVE"
+          tar -xzf "build/$FOLDER.tar.gz" -C "$RUNNER_TEMP"
+      - name: Run the tests
+        env:
+          FOLDER: ${{ matrix.folder }}
+          SELECTION: ${{ matrix.part }}
+          SUFFIX: ${{ matrix.suffix }}
+          # Only a guard against a hang. A shared runner can be slow.
+          MK_TIMEOUT: 600
+        run: |
+          if [ "$SELECTION" = short ]; then
+            set -- "check-short$SUFFIX"
+          else
+            set -- "check$SUFFIX" PART="$SELECTION"
+          fi
+          make -C "$RUNNER_TEMP/$FOLDER" -j4 -O -k "$@"
+
   drivers:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compile: x86
+            packages: gcc-multilib clang libclang-rt-dev
+          - compile: arm64
+            packages: gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Install driver tools
+      - name: Install compilers
+        env:
+          PACKAGES: ${{ matrix.packages }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential gcc-multilib python3 clang libclang-rt-dev
-      - name: Check the extracted collection
+          sudo apt-get install -y --no-install-recommends build-essential python3 $PACKAGES
+      - name: Pack and extract the sources
         run: |
           make source
           tar -xzf build/udi-x.tar.gz -C "$RUNNER_TEMP"
-          make -C "$RUNNER_TEMP/udi-x" drivers components usb-models
+      - name: Compile every driver for x86-64 and i686, and test the components
+        if: matrix.compile == 'x86'
+        run: make -C "$RUNNER_TEMP/udi-x" -j4 -O -k drivers components usb-models
+      - name: Compile every driver for AArch64
+        if: matrix.compile == 'arm64'
+        run: cd "$RUNNER_TEMP/udi-x" && UDI_VARIANTS=1 sh tests/freestanding.sh arm64
       - name: Run optional Linux mock
-        if: github.event_name == 'workflow_dispatch'
+        if: matrix.compile == 'x86' && github.event_name == 'workflow_dispatch'
         run: |
           sudo apt-get install -y --no-install-recommends iproute2 iputils-ping
           make -C "$RUNNER_TEMP/udi-x" mock

@@ -52,6 +52,7 @@ files. **Never attach a real disk or an image you want to keep.**
 | Command | What it does | Also needed on Ubuntu |
 |---|---|---|
 | `make check-group GROUP=edu` | Build and boot one drop-in group. A good first try | |
+| `make check-short` | The general boots and about one driver of each class, in a few minutes. Also with `-rv64`, `-arm64` or `-qtest` appended | As for the whole check |
 | `make check-arm64` | The guest tests on AArch64 | `qemu-system-arm qemu-efi-aarch64 gcc-aarch64-linux-gnu` |
 | `make check-rv64` | The guest tests on RV64 | `qemu-system-misc gcc-riscv64-unknown-elf` |
 | `make check-qtest` | The 136 tests from a host process. `GROUP=pl011` runs one | `qemu-system-arm qemu-system-mips qemu-system-misc qemu-system-ppc qemu-system-sparc` |
@@ -62,7 +63,8 @@ files. **Never attach a real disk or an image you want to keep.**
 
 The [minikernel guide](host/minikernel/README.md) has the shorter targets such
 as `make check-usb` and `make check-display`. The tests have run with QEMU
-8.2.2 only.
+8.2.2 only. GitHub runs the short selection for each change, and
+[everything](CONTRIBUTING.md#what-github-runs) only when a maintainer starts it.
 
 ## Boards
 
