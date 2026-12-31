@@ -1,0 +1,179 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/* Copyright (c) 2026 the UDI-X port authors. */
+
+/*
+ * udikit.h -- UDI-X in your own kernel: the functions that your kernel supplies
+ * (host_*), and those that it calls (kit_*). It needs no other UDI header, and
+ * is also valid C++.
+ *
+ * The kit has no threads and needs no interrupts. Everything happens inside your
+ * calls of kit_*, on your stack. So:
+ *
+ *  - Only one kit_* call may run at a time. If your kernel has threads or several
+ *    CPUs, take one lock around every call. kit_irq() is the only exception.
+ *  - Do not call the kit from an interrupt handler, except for kit_irq(), nor from
+ *    a host_* function.
+ *  - Give it 16 KiB of stack.
+ */
+#ifndef UDIKIT_H
+#define UDIKIT_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* ---- what your kernel supplies --------------------------------------------------
+ *
+ * Only host_write() is required: without it your kernel does not link. The kit has a
+ * weak default for each of the others. It works, or it stops with a message that
+ * names the missing function. kit_start() prints which defaults are in use.
+ */
+
+/* Stage 1. Print `size' bytes. They are not terminated by 0, and lines end in \n. */
+void host_write(const char *text, size_t size);
+
+/* Stage 1, optional. The kit cannot go on and has printed why. Must not return.
+ * Default: an endless loop. */
+void host_stop(void);
+
+/* Optional. More memory for the heap, when kit_start()'s is used up: at least `size'
+ * bytes, aligned to 16, that the kit keeps for good. Put the real size in *got.
+ * Return NULL if there is none. Default: NULL. */
+void *host_more_memory(size_t size, size_t *got);
+
+/* Stage 2. Microseconds since some moment, never going back. Best is a counter of the
+ * CPU: see kit_cpu_clock_us(). A count of timer interrupts will do only if interrupts
+ * are on whenever you call the kit, and a wait of a few microseconds then takes a
+ * whole tick. If the time stands still while the kit waits, the kit stops and says so.
+ * Default: the kit stops when a driver first asks for the time. */
+uint64_t host_time_us(void);
+
+/* Optional. There is nothing to do before the time `until', or before an interrupt.
+ * You may run something else, and return early for any reason. Halt the CPU only if
+ * an interrupt of yours is sure to end that in time. While a device is polled,
+ * `until' is at most a millisecond away.
+ * Default: return at once. */
+void host_idle(uint64_t until);
+
+/* Stage 4. Make `size' bytes of device registers at a physical address accessible
+ * and return where they are. Not cached. The kit never gives them back, and asks
+ * only once for the same registers. Return NULL if you cannot.
+ * Default: the kit stops and says which device wanted what. */
+void *host_map(uint64_t physical, size_t size);
+
+/* Optional. PCI configuration space. `address' is bus << 8 | device << 3 | function,
+ * `width' is 1, 2 or 4 bytes, and `offset' a multiple of it. A read returns all ones
+ * if nothing is there. Default: the ports 0xCF8 and 0xCFC on x86, or the memory
+ * that you name with kit_pci_ecam(). */
+uint32_t host_pci_read(unsigned address, unsigned offset, unsigned width);
+void host_pci_write(unsigned address, unsigned offset, unsigned width, uint32_t value);
+
+/* Later, optional. Let interrupt `irq' through, now and each time that the drivers
+ * have dealt with one. `level' is 1 if it is level triggered, as for PCI. Return 1,
+ * or 0 if you do not deliver this one: then the kit polls the device.
+ * Your handler must mask the interrupt, acknowledge it, and call kit_irq().
+ * Default: 0, so everything is polled. */
+int host_irq_on(unsigned irq, int level);
+
+/* Later, optional. No driver uses `irq' any more: mask it. */
+void host_irq_off(unsigned irq);
+
+/* ---- before kit_start() ----------------------------------------------------------- */
+
+/* Stage 5. Memory that devices can reach by DMA: `size' bytes in one piece, aligned
+ * to 4096. `bus' is the address that a device uses for it, on most machines the
+ * physical address. If the machine does not keep caches and DMA coherent, map it
+ * uncached. Below 4 GiB, some devices reach no further. May be called again for more.
+ * Without it, the kit stops when a driver first asks for DMA. */
+void kit_dma_memory(void *memory, uint64_t bus, size_t size);
+
+/* A device that no bus reports, such as a PC's serial port. The numbers are those in
+ * the `device' lines of the driver's property file. The kit makes a copy. */
+struct kit_device {
+	uint16_t vendor, device;
+	struct {
+		uint64_t base;		/* physical address, or I/O port */
+		uint32_t size;		/* 0: there is no such register set */
+		uint8_t ports;		/* 1: I/O ports (x86), 0: memory */
+	} reg[6];
+	uint8_t irq[4];			/* 0: none, or not known */
+};
+void kit_add_device(const struct kit_device *device);
+
+/* PCI Express configuration space in memory, for bus 0 up to buses - 1. */
+void kit_pci_ecam(uint64_t physical, unsigned buses);
+
+/* ---- running ------------------------------------------------------------------------ */
+
+/* Start UDI with this memory as its heap, find the devices, and bind the drivers to
+ * them. Returns the number of devices that have a driver. */
+unsigned kit_start(void *memory, size_t size);
+
+/* Let the drivers work: due timers, polled devices, interrupts since the last call.
+ * Call it often, for example in your idle loop. Returns 0 if there was nothing to do. */
+int kit_poll(void);
+
+/* The same for some time. */
+void kit_run(unsigned milliseconds);
+
+/* From your interrupt handler. It only takes a note, for the next kit_poll(). */
+void kit_irq(unsigned irq);
+
+/* The CPU's own counter as a clock, for host_time_us(). x86: the time stamp counter,
+ * measured once against the 8254 timer's channel 2, without interrupts. AArch64 and
+ * RISC-V: the timer register. On RISC-V, `hz' is the timebase-frequency of the device
+ * tree. The others ignore it. */
+uint64_t kit_cpu_clock_us(unsigned long hz);
+
+/* Run the check of a stage, 1 to 6, and print one line for each result. Returns the
+ * number of checks that failed. Stage 5 only reads. */
+int kit_check(int stage);
+
+/* ---- the devices ----------------------------------------------------------------------
+ * Numbered from 0, in the order in which they were found. A negative result is one of
+ * these. Calls that wait keep the other drivers working meanwhile. */
+#define KIT_NONE	(-1)		/* no such device, or it has gone */
+#define KIT_BAD		(-2)		/* arguments that cannot be right */
+#define KIT_BUSY	(-3)		/* no room now: call kit_poll(), then try again */
+#define KIT_FAILED	(-4)		/* the device reported an error */
+#define KIT_READ_ONLY	(-5)
+
+/* Serial ports. For now there can be one. */
+int kit_serial_count(void);
+int kit_serial_speed(int port, unsigned baud);		/* 8 data bits, no parity, 1 stop bit */
+/* Waits until the driver has taken all of it. Returns `size', or an error. */
+long kit_serial_write(int port, const void *data, size_t size);
+/* Does not wait. Returns how many bytes it had, which can be 0. */
+long kit_serial_read(int port, void *data, size_t size);
+
+/* Disks. Reads and writes wait until they are done, and there is one at a time. */
+struct kit_disk {
+	uint64_t blocks;
+	uint32_t block_size;		/* bytes */
+	int writable;
+	char name[32];
+};
+int kit_disk_count(void);
+int kit_disk_info(int disk, struct kit_disk *info);
+/* Any number of blocks. Returns 0, or an error. */
+int kit_disk_read(int disk, uint64_t block, size_t count, void *data);
+int kit_disk_write(int disk, uint64_t block, size_t count, const void *data);
+int kit_disk_flush(int disk);
+/* Every disk is read-only until you call this for it. */
+int kit_disk_allow_writes(int disk);
+
+/* Network cards. Whole Ethernet frames of 14 to 1514 bytes, without the checksum.
+ * Neither call waits. */
+int kit_net_count(void);
+int kit_net_address(int card, uint8_t address[6]);
+int kit_net_link(int card);				/* 1: there is a link */
+int kit_net_send(int card, const void *frame, size_t size);	/* 0, or an error */
+long kit_net_receive(int card, void *frame, size_t size);	/* its size, 0: none */
+
+#ifdef __cplusplus
+}
+#endif
+#endif
