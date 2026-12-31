@@ -3,8 +3,9 @@
  * Allwinner A31 / H3 family ("allwinner,sun6i-a31-wdt"; the H3's wdt0 at
  * 0x01c20ca0 is this block) and of the A10 family
  * ("allwinner,sun4i-a10-wdt"; also in the A20 and the R40): a udi_x_wdt
- * provider (meta/wdt/udi_x_wdt.h, 0x091 DRAFT).  On the H3 this watchdog is also how the system reboots
- * (Linux's and OpenBSD's restart handler), which RESET_NOW offers.
+ * provider (meta/wdt/udi_x_wdt.h, 0x091 DRAFT).  On the H3 this watchdog
+ * is also how the system reboots (Linux's and OpenBSD's restart handler),
+ * which RESET_NOW offers.
  *
  * Parent: the platform bus (udi_bridge metalanguage, meta/platform
  *         udi_x_platform.h 0.9 draft): register set 0 is the node's
@@ -41,7 +42,8 @@
  *                  bits 6:3 interval, coded as above
  *
  * START writes CFG = 01, MODE = interval | enable and restarts the
- * counter (sun4i: there is no CFG, MODE has the reset bit as well); STOP clears MODE's enable bit; PING writes the restart key;
+ * counter (sun4i: there is no CFG, MODE has the reset bit as well); STOP
+ * clears MODE's enable bit; PING writes the restart key;
  * SET_TIMEOUT writes the interval (keeping enable) and restarts the
  * counter.  RESET_NOW is START with the 0.5 s interval: the block resets
  * the SoC within 0.5 s.  Every trans ends by reading MODE and CFG back,
