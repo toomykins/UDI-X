@@ -645,6 +645,37 @@ static void vblanks(const struct mode *m)
 	expect_registers(m, XRGB, 0, "after the events");
 }
 
+/*
+ * An interrupt from before a flip that reaches the driver after it. The handler
+ * runs outside the region, so its event can be late. What tells the driver is
+ * the number of the wait in VIDINTCON0, which is made an older one here.
+ */
+static void late_interrupt(const struct mode *m)
+{
+	const struct qt_display_events *e = qt_display_events(unit);
+	union qt_display_request r = { .flip = { .fb_offset = m->w * m->h * 4 } };
+	uint32_t now;
+	unsigned long n, interrupts;
+	unsigned st, us;
+	uint64_t start;
+
+	qt_check(ctrl(UDI_X_DISPLAY_CTRL_VBLANK_ON, 0) == UDI_OK && flip(0, 0) == UDI_OK, "events on, and a frame begins");
+	start = qt_now();
+	n = e->vblanks;
+	interrupts = qt_interrupts("fimd");
+	qt_display_send(unit, 1, UDI_X_DISPLAY_FLIP_CB_NUM, &r, NULL, 0);
+	qt_run(1000);
+	now = reg(VIDINTCON0);
+	qt_inject("fimd", 0, VIDINTCON0, (now & ~0x1cu) | ((now ^ 4) & 0x1c), 1);
+	qt_run(FRAME);
+	qt_check(!qt_injections_left() && e->vblanks == n + 1 && qt_interrupts("fimd") == interrupts + 1 &&
+		 !qt_display_done(unit, 1, &st), "an interrupt from before the flip counts, but does not end it");
+	qt_check(QT_WAIT(qt_display_done(unit, 1, &st), 40) && st == UDI_OK, "the next one does");
+	us = (unsigned)((qt_now() - start) / 1000);
+	qt_check(us > 2 * FRAME - 1500 && us < 2 * FRAME + 1500 && e->vblanks == n + 2, "after two frames (%u us)", us);
+	qt_check(flip(0, 0) == UDI_OK && ctrl(UDI_X_DISPLAY_CTRL_VBLANK_OFF, 0) == UDI_OK, "events off");
+}
+
 /* The hardware wants to finish its frame before it goes off. */
 static void power(const struct mode *m)
 {
@@ -950,6 +981,7 @@ static void run_smdkc210(void)
 	shared_line();
 	queue(&by3_1024);
 	vblanks(&by3_1024);
+	late_interrupt(&by3_1024);
 	power(&by3_1024);
 	errors(&by3_1024);
 	unbind(&by3_1024);

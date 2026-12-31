@@ -72,6 +72,7 @@
 #define R3	UDI_PIO_R3
 #define R6	UDI_PIO_R6
 #define MINUS(n)	((udi_ubit16_t)(0x10000L - (n)))
+#define OR(rd, rs)	{ UDI_PIO_OR + (rd), B4, (rs) }
 #define MOV(rd, rs)	{ UDI_PIO_STORE + UDI_PIO_DIRECT + (rd), B4, (rs) }
 #define LDM(ra, rd)	{ UDI_PIO_LOAD + UDI_PIO_MEM + (ra), B4, (rd) }
 #define STM(ra, rs)	{ UDI_PIO_STORE + UDI_PIO_MEM + (ra), B4, (rs) }
@@ -102,17 +103,19 @@ static udi_pio_trans_t script_list[] = {
 
 /* Interrupt preprocessing: clear a frame that is pending and enabled, and tell
  * the region. The pending bit is set in any case, so without the other test
- * the driver could claim an interrupt of the devices that share the line. */
+ * the driver could claim an interrupt of the devices that share the line. The
+ * result also has the number of the wait, see frame(). */
 static udi_pio_trans_t intr_list[] = {
 	IMM(R0, UDI_INTR_NO_EVENT), IMM(R1, 0),		/* 0: arming */
 	{ UDI_PIO_STORE + UDI_PIO_SCRATCH + R1, B1, R0 },
 	ENDI(0),
 	LABEL(1), LABEL(2), LABEL(3),
-	IN(R0, R_VIDINTCON0), ANDI(R0, IC_FRAME),
+	IN(R0, R_VIDINTCON0), MOV(R2, R0), ANDI(R0, IC_FRAME),
 	SKIPNZ(R0), BR(9),
 	IN(R0, R_VIDINTCON1), ANDI(R0, IP_FRAME),
 	SKIPNZ(R0), BR(9),
 	OUT(R0, R_VIDINTCON1),
+	ANDI(R2, IC_NUMBER_MASK), OR(R0, R2),
 	{ UDI_PIO_END, B2, R0 },
 	LABEL(9),
 	IMM(R0, UDI_INTR_UNCLAIMED), IMM(R1, 0),
@@ -173,6 +176,7 @@ typedef struct rdata {
 	udi_boolean_t	wait_timer;		/* it sleeps until the next look */
 	udi_boolean_t	wait_firm;		/* the client cannot end it */
 	udi_boolean_t	seen;			/* the frame */
+	udi_ubit8_t	number;			/* of the wait */
 	udi_ubit32_t	stale;			/* script entry: pending before */
 	udi_ubit32_t	wait_ms;
 	udi_status_t	wait_status;
@@ -266,16 +270,18 @@ run(rdata_t *rd, step_t *done)
  * Add to the script what enables or masks the interrupt, if that is a change.
  * The pending bit is set for every frame, also while the interrupt is masked.
  * An old one is cleared before the interrupt is enabled, and one that came
- * before it was masked afterwards.
+ * before it was masked afterwards. The register always has the number of the
+ * wait.
  */
 static void
 frame_interrupt(rdata_t *rd, udi_boolean_t on)
 {
 	if (on && rd->masked) {
 		WR(rd, R_VIDINTCON1, IP_ALL);
-		WR(rd, R_VIDINTCON0, IC_FRONT_PORCH | IC_FRAME | IC_ENABLE);
+		WR(rd, R_VIDINTCON0, IC_NUMBER(rd->number) | IC_FRONT_PORCH |
+		   IC_FRAME | IC_ENABLE);
 	} else if (!on && !rd->masked) {
-		WR(rd, R_VIDINTCON0, IC_FRONT_PORCH);
+		WR(rd, R_VIDINTCON0, IC_NUMBER(rd->number) | IC_FRONT_PORCH);
 		WR(rd, R_VIDINTCON1, IP_ALL);
 	}
 	rd->masked = !on;
@@ -379,6 +385,11 @@ frame_armed(rdata_t *rd, udi_status_t st)
  * pending bit is cleared after the new registers were written. If a frame ends
  * between the two, the wait takes one frame longer than needed. In the other
  * order it could end a frame early.
+ *
+ * The interrupt handler may have run before the script, and its event may still
+ * be on the way to the region. That frame does not have the new registers. So
+ * each wait has a number, which the script writes and the handler reads. There
+ * are more numbers than events that can be on the way.
  */
 static void
 frame(rdata_t *rd, udi_boolean_t firm, step_t *done)
@@ -390,12 +401,15 @@ frame(rdata_t *rd, udi_boolean_t firm, step_t *done)
 	rd->wait_timer = FALSE;
 	rd->frame_done = done;
 	rd->stale = 0;
+	rd->number = (udi_ubit8_t)((rd->number + 1) % IC_NUMBERS);
 	if (rd->masked)
 		frame_interrupt(rd, TRUE);	/* which clears it */
 	else {
 		rd->stale = rd->script[0];
 		RD(rd, R_VIDINTCON1);
 		WR(rd, R_VIDINTCON1, IP_FRAME);
+		WR(rd, R_VIDINTCON0, IC_NUMBER(rd->number) | IC_FRONT_PORCH |
+		   IC_FRAME | IC_ENABLE);
 	}
 	run(rd, frame_armed);
 }
@@ -1165,7 +1179,8 @@ intr_event_ind(udi_intr_event_cb_t *cb, udi_ubit8_t flags)
 	if (!(cause & IP_FRAME))
 		return;
 	vblank(rd);
-	if (rd->wait == F_ARMING || rd->wait == F_WAIT) {
+	if ((rd->wait == F_ARMING || rd->wait == F_WAIT) &&
+	    (cause & IC_NUMBER_MASK) == IC_NUMBER(rd->number)) {
 		rd->seen = TRUE;
 		frame_poke(rd);
 	}

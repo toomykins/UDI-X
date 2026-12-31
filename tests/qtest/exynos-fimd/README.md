@@ -18,7 +18,8 @@ It compares 18 registers with values worked out by hand.
   the next frame. Another interrupt of the combiner's group is left alone, also while a masked
   frame is pending.
 * Twelve requests at once, of which the driver takes eight. Vertical blank events, also with a
-  client that keeps them, and with a flip that overtakes the interrupt.
+  client that keeps them, and with a flip that overtakes the interrupt. An interrupt from before
+  a flip that the driver hears of later does not end the flip.
 * Off waits for the end of the frame. Display off and on, suspend and resume with lost registers.
 * Errors: a lost interrupt, and a controller without frames in a flip, a modeset and a resume.
   Each time the driver works again afterwards. A client learns that a resume has lost its

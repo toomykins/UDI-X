@@ -53,6 +53,11 @@
 
 #define R_VIDINTCON0	0x130
 #define IC_ENABLE	0x00000001UL	/* any interrupt */
+/* The level at which the FIFO interrupt comes. That is never enabled here, so
+ * the field is free, and the driver numbers its waits for a frame in it. */
+#define IC_NUMBER(n)	((udi_ubit32_t)(n) << 2)
+#define IC_NUMBER_MASK	0x0000001cUL
+#define IC_NUMBERS	5		/* 5 to 7 are no level */
 #define IC_FRAME	0x00001000UL	/* the one for each frame */
 #define IC_FRONT_PORCH	0x00018000UL	/* it comes when the picture is out */
 #define R_VIDINTCON1	0x134		/* pending; write 1 to clear */
