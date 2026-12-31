@@ -9,10 +9,9 @@ contains no code from another EHCI driver.
   revision 1.0 (Intel, 2002). Section numbers in the source refer to it.
 - *Universal Serial Bus Specification*, revision 2.0, chapters 5, 7, 9 and 11.
 - ChipIdea cores: Linux 6.17.7's `drivers/usb/chipidea` for the register layout,
-  `USBMODE`, the PHY bits of `PORTSC` and the order of a reset. No code was taken
-  from it. No reference manual was at hand. The value that the driver expects in the
-  ID register (5 and its complement) is unconfirmed. A core with another value is
-  driven like one without the register.
+  `USBMODE`, the PHY bits of `PORTSC`, the order of a reset, and which SoCs must not
+  stream (i.MX25 and i.MX6Q here). No code was taken from it. No reference manual was
+  at hand. An ID register of 0 means QEMU's model; any other value a real core.
 - The addresses, interrupts and `compatible` names of the platform nodes are those
   of the Linux device trees. QEMU's device models were read for the tests.
 - For the Tegra20 profile see [TEGRA.md](TEGRA.md).
@@ -52,9 +51,11 @@ Not tested in QEMU:
 - Low speed: QEMU 8.2.2 has no low-speed device.
 - Isochronous transfers.
 - The ICH7 ID 8086:27cc, the name `generic-ehci` and the Tegra20 build.
-- The ChipIdea ID register, `USBMODE` and the port speed bits: QEMU's model has none
-  of them, and is accepted without. A core with an ID must become a host. The test
-  injects an ID and sees the driver refuse the model. The other way has not run.
+- The ChipIdea ID register, `USBMODE` and the port speed bits of a real core: QEMU's
+  model has none of them, and is accepted without. A core with an ID must become a
+  host. The test lays constant values over these registers: without the mode the
+  driver refuses the core, with it a full-speed device is left alone and a high-speed
+  disk works. That the driver writes the mode and the streaming bit right is not seen.
 - A big-endian CPU: sam460ex runs with the driver on a little-endian host.
 - A BIOS that keeps the ownership semaphore: SeaBIOS never sets it.
 

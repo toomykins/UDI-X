@@ -24,8 +24,10 @@ board, [`udi_ohci`](../../../drivers/udi_ohci/PROVENANCE.md) as its companion, a
 * The disk is pulled during a read and plugged into every controller in turn. Each one
   reads it with its own interrupt.
 * A system error of the controller ends a read. The controller works after it is bound
-  again. One that reads as all ones is refused, and so is a ChipIdea core with an ID
-  register that does not become a host.
+  again. One that reads as all ones is refused, and so are a ChipIdea core with an ID
+  register that does not become a host, and nodes with too few registers (`*-small`).
+* With the ID, mode and port speed of a real ChipIdea core laid over QEMU's registers, a
+  full-speed device in the root port is not used and a high-speed disk works.
 * Unbind during a read leaves all controllers halted and nothing allocated.
 * `*-companion`: a disk and a keyboard behind a full-speed hub work through the OHCI.
   The disk goes to the EHCI when it is plugged in directly.
@@ -33,8 +35,8 @@ board, [`udi_ohci`](../../../drivers/udi_ohci/PROVENANCE.md) as its companion, a
   puts them back into reset.
 
 `make check-qtest-faults GROUP=ehci-platform` withholds the interrupts, changes one bit
-on the disk, changes one of what was written, presses another key, and lets a PHY read
-as all ones. Each run must fail.
+on the disk, changes one of what was written, presses another key, lets a PHY read as
+all ones, and gives the port of a ChipIdea core the wrong speed. Each run must fail.
 
 QEMU's `usb-chipidea` has no ID register, no `USBMODE` and no port speed, and works
 without its PHY. Its only port takes high-speed devices. The hub is a full-speed one,

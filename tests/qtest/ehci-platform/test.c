@@ -15,6 +15,8 @@
 /* From the start of the EHCI registers. EHCI 1.0, chapter 2. */
 #define USBCMD		0x00		/* after the capability registers. bit 0: run */
 #define USBSTS		0x04		/* bit 12: halted */
+#define PORTSC		0x44		/* of the first port */
+#define USBMODE		0x68		/* ChipIdea only. bits 0-1: 3 is a host */
 #define HOST_ERROR	0x10
 #define CONFIGFLAG	0x40
 
@@ -160,23 +162,17 @@ static void phys(void)
 
 /* ---- the test ----------------------------------------------------------------- */
 
-static unsigned ehcis(void)
+static unsigned n_devices(const char *name)
 {
 	unsigned i, n = 0;
 
 	for (i = 0; qt_case->devices[i]; i++)
-		n += !strncmp(qt_case->devices[i]->name, "ehci", 4);
+		n += !strncmp(qt_case->devices[i]->name, name, strlen(name));
 	return n;
 }
 
-static unsigned ohcis(void)
-{
-	unsigned i, n = 0;
-
-	for (i = 0; qt_case->devices[i]; i++)
-		n += !strncmp(qt_case->devices[i]->name, "ohci", 4);
-	return n;
-}
+static unsigned ehcis(void) { return n_devices("ehci"); }
+static unsigned ohcis(void) { return n_devices("ohci"); }
 
 /* The EHCIs come first in every list of devices. ChipIdea cores have 256 bytes
  * of their own before the EHCI registers. */
@@ -224,6 +220,29 @@ static void refused(uint32_t offset, uint32_t value, const char *what)
 	qt_check(qt_bound("udi_ehci") == ehcis() - 1, "%s is refused", what);
 }
 
+/* What QEMU's model lacks of a real core, laid over its registers: the ID, a
+ * mode that sticks and the speed of the port. The device on port 1 stays the
+ * high-speed disk. */
+static void real_chipidea(void)
+{
+	unsigned regs = operational(0);
+
+	qt_inject("ehci0", 0, 0, 0xe4a1fa05, ~0u);
+	qt_inject_also("ehci0", 0, regs + USBMODE, 3, ~0u);
+	qt_inject_also("ehci0", 0, regs + PORTSC, 0x00001005, ~0u);	/* connected, enabled, full speed */
+	qt_rescan();
+	/* The high-speed disk below takes 0.2 s. */
+	qt_check(qt_bound("udi_ehci") == ehcis() && !QT_WAIT(usb_unit() >= 0, 500),
+		 "a core with an ID is bound, a full-speed device in its port is not used");
+
+	qt_inject("ehci0", 0, 0, 0xe4a1fa05, ~0u);
+	qt_inject_also("ehci0", 0, regs + USBMODE, 3, ~0u);
+	qt_inject_also("ehci0", 0, regs + PORTSC,
+		       qt_fault("full-speed") ? 0x00001005 : 0x08001005, ~0u);		/* high speed */
+	qt_rescan();
+	qt_check(QT_WAIT(usb_unit() >= 0, 1000) && usb_disk_works(), "a high-speed disk in its port works");
+}
+
 static void ehci(void)
 {
 	unsigned i, n = ehcis();
@@ -232,7 +251,7 @@ static void ehci(void)
 
 	if (!all_bound())
 		return;
-	if (qt_bound("mxsphy")) {
+	if (n_devices("usbphy")) {
 		phys();
 		if (!all_bound())
 			return;
@@ -270,8 +289,10 @@ static void ehci(void)
 	/* The model has no ID register and no USBMODE. With an ID the driver
 	 * insists on the mode. */
 	if (chipidea()) {
-		refused(0, 0xe401fa05, "a ChipIdea core that does not become a host");
+		refused(0, 0xe4a1fa05, "a ChipIdea core that does not become a host");
+		refused(0, 0x00000001, "one with an unknown ID");
 		refused(0x108, 0x20006, "a ChipIdea core with the other register layout");
+		real_chipidea();
 	}
 	qt_inject("ehci0", 0, 0, 0, 0);
 
@@ -309,6 +330,17 @@ static void companion(void)
 	qt_run(10000);
 }
 
+/* The first node of each driver has fewer registers than one port needs. */
+static void small(void)
+{
+	qt_check(qt_bound("udi_ehci") == ehcis() - 1 && qt_bound("udi_ohci") == (ohcis() ? ohcis() - 1 : 0) &&
+		 qt_bound("udi_usbd") == qt_bound("udi_ehci") + qt_bound("udi_ohci"),
+		 "a controller with too few registers is refused, the others are bound");
+}
+EHCI(small_ehci, 0, "allwinner,sun4i-a10-ehci", 0x01c14000, 0x50, 39);
+OHCI(small_ohci, 0, "generic-ohci", 0x01c14400, 0x54, 64);
+EHCI(small_chipidea, 0, "fsl,imx25-usb", 0x53ff4000, 0x1a8, 37);
+
 #define ARGS(...)	.args = QT_LIST(USB_DRIVE, ##__VA_ARGS__)
 #define CASE(name_, board_, run_, args_, ...) { .name = name_, .board = &board_, .run = run_, \
 	.prepare = usb_prepare, args_, .devices = QT_DEVICES(__VA_ARGS__) }
@@ -339,5 +371,9 @@ const struct qt_case qt_cases[] = {
 #undef HUB
 #define HUB "3"
 	COMPANION("sam460ex", sam460ex, &ppc460_ehci, &ppc460_ohci),
+	{ .name = "cubieboard-small", .board = &cubieboard, .run = small, .devices = QT_DEVICES(&small_ehci, &a10_ehci1,
+		&small_ohci, &a10_ohci1) },
+	{ .name = "imx25-pdk-small", .board = &imx25_pdk, .run = small, .devices = QT_DEVICES(&small_chipidea,
+		&imx25_usb1) },
 	{0}
 };
