@@ -135,6 +135,8 @@
 #define CI_ID			0x000	/* of the block */
 #define CI_ID_MASK		0x00003F3FUL	/* number, its complement */
 #define CI_ID_VALUE		0x00003A05UL
+#define CI_HCC_LPM		0x00020000UL	/* in HCCPARAMS: another
+						   layout, USBMODE at 0xC8 */
 #define CI_TXFILLTUNING		0x24	/* from the operational registers */
 #define CI_USBMODE		0x68
 #define CI_USBMODE_CM		0x00000003	/* 0 idle, 2 device, 3 host */
@@ -1104,6 +1106,13 @@ step(ehci_rdata_t *rd, udi_status_t st)
 		if (CHIPIDEA(rd) && (rd->caplen != 0x40 || rd->nports != 1 ||
 		    rd->ncc)) {
 			bind_fail(rd, UDI_STAT_HW_PROBLEM);
+			return;
+		}
+		if (CHIPIDEA(rd) && !TEGRA_HOST &&
+		    (s_val(e, rd->e_tmp[2]) & CI_HCC_LPM)) {
+			udi_debug_printf("ehci: ChipIdea core with LPM "
+					 "registers: not supported\n");
+			bind_fail(rd, UDI_STAT_CANNOT_BIND);
 			return;
 		}
 		if (rd->caplen < 0x0C || (rd->caplen & 3) != 0 ||
