@@ -404,6 +404,7 @@ typedef struct rdata {
 
 	int		sio;
 	udi_boolean_t	kicked;		/* the look cleared the status */
+	udi_boolean_t	moved;		/* an event has overtaken the list */
 	udi_boolean_t	servicing, look;
 	udi_boolean_t	timer_on;
 	udi_ubit32_t	tick_ms, ticked;	/* interval; ms since the last look */
@@ -664,7 +665,8 @@ static void
 watch(rdata_t *rd, stream_t *st)
 {
 	udi_ubit32_t at = rd->m[M_CURRENT] - (st->bus[0] + st->run), n;
-	udi_boolean_t good = rd->m[M_COUNT] <= 0xFFFFFFUL;
+	udi_ubit32_t left = rd->m[M_COUNT] & 0xFFFFFF;	/* the rest is reserved */
+	udi_boolean_t good = TRUE;
 
 	/* the entry it plays, or the next one; behind the last it is the first */
 	if (at > 8 * st->periods || at % 8 != 0)
@@ -676,11 +678,11 @@ watch(rdata_t *rd, stream_t *st)
 	}
 	/* An event on its way can explain one or two ticks. */
 	st->astray = good ? 0 : (udi_ubit8_t)(st->astray + 1);
-	if (st->mark_count == rd->m[M_COUNT] && st->mark_pos == st->pos_lo)
+	if (st->mark_count == left && st->mark_pos == st->pos_lo)
 		st->still += rd->ticked;
 	else
 		st->still = 0;
-	st->mark_count = rd->m[M_COUNT];
+	st->mark_count = left;
 	st->mark_pos = st->pos_lo;
 	if (st->still >= HANG_MS || st->astray >= ASTRAY_TICKS) {
 		udi_debug_printf(st->still >= HANG_MS ?
@@ -730,6 +732,7 @@ sio(rdata_t *rd, int what, udi_pio_handle_t regs, udi_index_t label)
 {
 	udi_assert(rd->sio == SIO_NONE);
 	rd->sio = what;
+	rd->moved = FALSE;
 	udi_pio_trans(sio_done, rd->sio_gcb, regs, label, NULL,
 		      regs == rd->link_regs ? NULL : rd->m);
 }
@@ -752,7 +755,8 @@ looked(rdata_t *rd, stream_t *st)
 		rd->no_irq = TRUE;
 	}
 	advance(rd, st, n);
-	if (!rd->kicked || n == 0)
+	/* If an event has come since, the count belongs to the period before. */
+	if (!rd->moved && (!rd->kicked || n == 0))
 		measure(rd, st);
 	if (rd->ticked != 0) {
 		if (!st->failed)
@@ -792,7 +796,7 @@ sio_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t status, udi_ubit16_t result
 		rd->ticked = 0;
 		if (result == 0) {
 			advance(rd, st, (unsigned)rd->m[M_LOST] + ends_in(rd->m[M_STATUS]));
-			if (ends_in(rd->m[M_STATUS]) == 0)
+			if (!rd->moved && ends_in(rd->m[M_STATUS]) == 0)
 				measure(rd, st);
 		} else {
 			udi_debug_printf("udi_via82xx: the channel does not halt\n");
@@ -1301,8 +1305,10 @@ intr_event_ind(udi_intr_event_cb_t *cb, udi_ubit8_t flags)
 	if ((result & RUN_BIT) != st->run)
 		return;
 	rd->irq_seen = TRUE;
-	if (st->running || rd->sio == SIO_START)
+	if (st->running || rd->sio == SIO_START) {
+		rd->moved = TRUE;
 		advance(rd, st, ends_in(result));
+	}
 	/* The list has paused the channel if it had no control block left. */
 	rd->look = TRUE;
 	pump(rd);
