@@ -1,0 +1,6 @@
+# QEMU's RV64 has no CXL devices.
+archs     x86_64 arm64
+variants  switch
+package   udi_cxlmem
+category  Storage
+history   QEMU CXL labels, events, poison and decoders

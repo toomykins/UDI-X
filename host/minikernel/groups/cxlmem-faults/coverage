@@ -1,0 +1,5 @@
+# QEMU's RV64 has no CXL devices.
+archs     x86_64 arm64
+package   udi_cxlmem
+category  Storage
+history   Faults between udi_cxlmem and QEMU's device
