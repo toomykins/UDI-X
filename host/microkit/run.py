@@ -43,15 +43,16 @@ class Machine(Guest):
         self.config, self.fault = config, fault
         self.logs = json.loads((run / "logs.json").read_text())
         self.seen = {}      # how much of each log wait_log() has used
+        self.wire = None
 
     def start(self):
         """Start the machine with a listener on its UART: the kernel prints at once."""
         if "QMP" not in json.loads(self.vm.stdout.readline() or "{}"):
             raise RuntimeError("QEMU did not start")
         self.command("qmp_capabilities")
-        wire = Wire(self)
+        self.wire = Wire(self)
         self.command("cont")
-        return wire
+        return self.wire
 
     def log(self, name):
         """All that the protection domain has said so far."""
@@ -77,10 +78,13 @@ class Machine(Guest):
             time.sleep(0.02)
 
     def check(self):
-        """Fail if a protection domain has reported a failure."""
+        """Fail if a protection domain has reported a failure or has stopped."""
         for name in self.logs:
             if match := re.search("^(FAIL|PANIC): .*", self.log(name), re.M):
                 raise RuntimeError(f"{name}: {match[0]}")
+        # Only the debug kernel says so. bytes(): the Wire's thread may add to the data.
+        if match := re.search(rb"faulting PD: (\w+)", bytes(self.wire.data)):
+            raise RuntimeError(f"seL4 stopped {match[1].decode()} after a fault")
 
     def acknowledged(self, irq):
         """How often the CPU took this interrupt, by QEMU's own account."""
@@ -137,8 +141,9 @@ def load_test(group):
 
 def boot(test, board, run, config, fault):
     """The reason why the test failed, or None."""
+    more = test.prepare(run, Guest.pattern, fault) if hasattr(test, "prepare") else []
     args = [QEMU, *MACHINES[board], "-display", "none", "-monitor", "none", "-no-reboot",
-            "-net", "none", *test.QEMU_ARGS,
+            "-net", "none", *test.QEMU_ARGS, *more,
             "-device", f"loader,file=image.bin,addr={LOAD_ADDRESS:#x},cpu-num=0",
             "-d", "trace:gic_acknowledge_irq", "-D", "qemu.log"]
     machine = None
@@ -171,6 +176,7 @@ def save_logs(machine):
         except Exception as problem:  # the report has the first failure
             text = f"{problem}\n"
         (machine.run / f"{name}.log").write_text(text)
+    (machine.run / "wire.bin").write_bytes(machine.wire.data)
 
 
 def one(group, config, fault):

@@ -1,0 +1,119 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+
+# Two virtio disks of QEMU's AArch64 virt board, each in a protection domain (PD) with
+# its driver, and a client in a third. tools/gen_microkit.py explains the entries.
+#
+# The board has 32 slots for virtio devices, 0x200 bytes apart. Eight share a page, and
+# a PD gets whole pages. So the disks are in slots 0 and 8: with 0 and 1, each driver
+# could reach the other's disk. The slots have the interrupts from 48 on.
+
+board = "qemu_virt_aarch64"
+logs = 0xb0000000               # RAM that nothing else uses
+
+[[pd]]
+name = "timer"
+priority = 200                  # above every PD that calls it
+irq = 30                        # the CPU's physical timer
+
+[[pd]]
+name = "disk"
+priority = 150
+stack = 0x10000
+heap = 0x100000
+dma = 0x20000
+timer = true
+
+[[pd.device]]
+name = "virtio_mmio@a000000"
+compatible = ["virtio,mmio"]
+reg = [[0x0a000000, 0x200]]
+irq = [[48, "edge"]]
+
+[[pd]]
+name = "rodisk"
+priority = 150
+stack = 0x10000
+heap = 0x100000
+dma = 0x20000
+timer = true
+
+[[pd.device]]
+name = "virtio_mmio@a001000"
+compatible = ["virtio,mmio"]
+reg = [[0x0a001000, 0x200]]
+irq = [[56, "edge"]]
+
+[[pd]]
+name = "client"
+priority = 100
+stack = 0x4000
+
+# sDDF's four regions, a fifth for the test's commands, and one channel for all of
+# them. The client can only read the description of the disk.
+
+[[shared]]
+name = "rw_info"
+size = 0x1000
+pds = { disk = "info", client = "rw_info" }
+writer = "disk"
+
+[[shared]]
+name = "rw_requests"
+size = 0x1000
+pds = { disk = "requests", client = "rw_requests" }
+sized = ["disk"]
+channel = false
+
+[[shared]]
+name = "rw_responses"
+size = 0x1000
+pds = { disk = "responses", client = "rw_responses" }
+sized = ["disk"]
+channel = false
+
+[[shared]]
+name = "rw_data"
+size = 0xc0000
+pds = { disk = "data", client = "rw_data" }
+sized = ["disk", "client"]
+channel = false
+
+[[shared]]
+name = "rw_control"
+size = 0x1000
+pds = { disk = "control", client = "rw_control" }
+channel = false
+
+[[shared]]
+name = "ro_info"
+size = 0x1000
+pds = { rodisk = "info", client = "ro_info" }
+writer = "rodisk"
+
+[[shared]]
+name = "ro_requests"
+size = 0x1000
+pds = { rodisk = "requests", client = "ro_requests" }
+sized = ["rodisk"]
+channel = false
+
+[[shared]]
+name = "ro_responses"
+size = 0x1000
+pds = { rodisk = "responses", client = "ro_responses" }
+sized = ["rodisk"]
+channel = false
+
+[[shared]]
+name = "ro_data"
+size = 0x18000
+pds = { rodisk = "data", client = "ro_data" }
+sized = ["rodisk", "client"]
+channel = false
+
+[[shared]]
+name = "ro_control"
+size = 0x1000
+pds = { rodisk = "control", client = "ro_control" }
+channel = false
