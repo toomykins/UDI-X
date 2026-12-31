@@ -26,5 +26,8 @@ pd_counter_hz(void)
 unsigned long
 pd_ms(void)
 {
-	return pd_counter() * 1000 / pd_counter_hz();
+	unsigned long now = pd_counter(), hz = pd_counter_hz();
+
+	/* now * 1000 would be too large after 213 days with a counter of 1 GHz. */
+	return now / hz * 1000 + now % hz * 1000 / hz;
 }
