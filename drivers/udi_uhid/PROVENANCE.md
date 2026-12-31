@@ -54,7 +54,8 @@ specification that we know of. These facts were read in Linux 6.17.7,
 - Pen report 2 has 7 bytes: ID, X and Y in 16 bits with the low byte first,
   flags (0x20 eraser, 0x40 barrel button) and a signed pressure.
 - X goes to 5040 and Y to 3780. The tip counts as down above pressure -80
-  and if the eraser is not in use.
+  and if the eraser is not in use. That the eraser touches above the same
+  pressure is our assumption.
 
 The pen is an absolute pointer to the client: button 1 is the tip, 2 the
 barrel button and 3 the eraser. `udi_x_input` names a pen kind, but does not

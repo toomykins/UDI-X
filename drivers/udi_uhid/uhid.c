@@ -120,7 +120,7 @@
 #define PEN_MAX_Y		3780
 #define PEN_ERASER		0x20	/* flags */
 #define PEN_BARREL		0x40
-#define PEN_TOUCH		(-80)	/* the tip is down above this */
+#define PEN_TOUCH		(-80)	/* tip or eraser down above this */
 
 /* usage pages and usages (HID Usage Tables) */
 #define PAGE_GDESKTOP		0x01
@@ -565,11 +565,10 @@ pen_report(uhid_rdata_t *rd, const udi_ubit8_t *d, udi_ubit32_t n)
 			     (udi_ubit16_t)(x * UDI_X_INPUT_ABS_MAX / PEN_MAX_X),
 			     (udi_ubit16_t)(y * UDI_X_INPUT_ABS_MAX / PEN_MAX_Y));
 	pressure = d[6] < 0x80 ? d[6] : (int)d[6] - 0x100;
+	/* the flag says which end is near, only the pressure that it touches */
 	rd->cur_btn = 0;
-	if (d[5] & PEN_ERASER)
-		rd->cur_btn |= 4;
-	else if (pressure > PEN_TOUCH)
-		rd->cur_btn |= 1;
+	if (pressure > PEN_TOUCH)
+		rd->cur_btn |= (d[5] & PEN_ERASER) ? 4 : 1;
 	if (d[5] & PEN_BARREL)
 		rd->cur_btn |= 2;
 }
@@ -843,9 +842,17 @@ ctl_done(uhid_rdata_t *rd, udi_usbdi_xfer_cb_t *x)
 		rd->parsed = n == rd->rdesc_len && (rd->kind == K_TABLET ?
 			hm_parse_abs(d, n, UHID_MAX_REPORT, &rd->at) :
 			hm_parse(d, n, UHID_MAX_REPORT, &rd->at));
-		/* whole packets, so that no report is cut */
-		while (rd->parsed && rd->rlen < rd->at.bytes)
-			rd->rlen += rd->mps;
+		/*
+		 * Whole packets, so that no report is cut, and no more than
+		 * this report needs: a report that fills its last packet
+		 * does not end a longer transfer.
+		 */
+		if (rd->parsed) {
+			rd->rlen = rd->mps < UHID_MAX_REPORT ?
+				rd->mps : UHID_MAX_REPORT;
+			while (rd->rlen < rd->at.bytes)
+				rd->rlen += rd->mps;
+		}
 	}
 	if (rd->attach == A_PENSTATE && x->result == UDI_USB_OK &&
 	    x->data_buf != NULL && x->actual >= PEN_REPORT_LEN &&
