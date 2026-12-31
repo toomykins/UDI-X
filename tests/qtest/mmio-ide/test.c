@@ -236,6 +236,12 @@ static int command(int k, unsigned op, unsigned lba, unsigned count, unsigned si
 	return smap_cdb(media[k].unit, cdb, op == 0xa8 ? 12 : 10, size ? 1 : 0, got[k], size, &actual, sense);
 }
 
+static void log_is_clean(void)
+{
+	(void)line();
+	qt_check(!strange_lines, "QEMU logged only interrupt lines (%u others)", strange_lines);
+}
+
 /* ---- checks ------------------------------------------------------------------ */
 
 /* A whole medium in reads of many sizes. Returns their number, or 0. */
@@ -427,12 +433,6 @@ static void unbind(void)
 	(void)qt_read(COMMAND + STATUS, 1, QT_LITTLE);
 }
 
-static void log_is_clean(void)
-{
-	(void)line();
-	qt_check(!strange_lines, "QEMU logged only interrupt lines (%u others)", strange_lines);
-}
-
 static void disks(void)
 {
 	if (!bound() || !wait_ready(CARD) || !wait_ready(DISK))
@@ -480,6 +480,7 @@ static void polled(void)
 	writing(CARD);
 	qt_check(!qt_interrupts(NULL), "without an interrupt");
 	qt_unbind("udi_ata");
+	log_is_clean();
 }
 
 /* The driver refuses an interrupt only if the drive is busy: ATA has no better
@@ -504,6 +505,7 @@ static void shared(void)
 	qt_check(qt_interrupts(NULL) > claimed, "one that comes while it is idle is");
 	contents(CARD);
 	qt_unbind("udi_ata");
+	log_is_clean();
 }
 
 static void empty(void)
@@ -512,24 +514,36 @@ static void empty(void)
 	qt_run(3000000);
 	qt_check(!smap_units(), "no unit");
 	qt_unbind("udi_ata");
+	log_is_clean();
 }
 
 static void refused(void)
 {
 	qt_check(!qt_bound("udi_ata") && !smap_units(), "none is bound");
+	log_is_clean();
 }
 
 static void again(void)
 {
+	unsigned i;
+
 	if (!bound() || !wait_ready(CARD))
 		return;
 	qt_check(read_all(CARD), "the card is right");
 	qt_unbind("udi_ata");
+	/* Nothing answers: the driver has mapped the registers and gives up. */
+	qt_inject("ide", 0, STATUS, 0xff, 1);
+	for (i = 1; i < 7; i++)
+		qt_inject_also("ide", 0, 2 * i, 0xff, 1);
+	qt_rescan();
+	qt_run(100000);
+	qt_check(!qt_injections_left() && !qt_bound("udi_ata"), "registers that all read as FFh are refused");
 	qt_rescan();
 	qt_check(QT_WAIT(qt_bound("udi_ata") == 1, 5000), "bound again");
 	if (wait_ready(CARD))
 		qt_check(read_all(CARD), "the card is right again");
 	qt_unbind("udi_ata");
+	log_is_clean();
 }
 
 #define DRIVE_CARD "-drive", "if=none,id=card,format=raw,file={dir}/card.img", "-device", "ide-cf,drive=card,bus=ide.0,unit=0"

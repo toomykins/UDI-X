@@ -14,7 +14,7 @@ puts a disk or a CD drive on the channel.
 | `cd`, `cd-eb` | All blocks of a CD with interrupts, reads past the end, a read after the medium was ejected |
 | `polled` | No interrupt |
 | `shared` | Another device's interrupt is refused while the drive is busy, and does no harm when the drive is idle |
-| `again` | Unbind and bind again |
+| `again` | Unbind. All registers read as FFh: refused, and nothing stays mapped. Bind again |
 | `empty` | No drive |
 | `refused` | One register set, too few registers, a shift that is too large, no registers |
 
