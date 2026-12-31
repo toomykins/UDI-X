@@ -82,7 +82,7 @@ def drive(guest):
 
 
 def reset(guest):
-    guest.request("reset")
+    guest.request("reset", timeout=60)
     started = time.monotonic()
     watchdog = Watchdog(guest)
     watchdog.state("running", 5)        # and the driver is gone
