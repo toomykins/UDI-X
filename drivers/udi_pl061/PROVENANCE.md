@@ -45,8 +45,9 @@ here binds to the device tree's `gpio-keys`, `gpio-poweroff` and `gpio-restart`.
 * The chip stores no level for an input. A pin that becomes an output therefore has
   its old level for the moment between two register writes. A pin that comes from the
   alternate function does not.
-* Only edges raise interrupts, never levels. The preprocessing clears them, so no edge is
-  masked. Several of one pin may become one event.
+* Only edges raise interrupts, never levels. The preprocessing clears them and masks all
+  pins until the region has taken them over. The controller keeps the edges of that
+  time. Several of one pin may become one event.
 * On the Stellaris, setting a function also makes the pin digital. The driver reads the
   alternate function back, as some pins are locked, and never unlocks one. The port's
   clock (RCGC2) has to run before the driver binds.

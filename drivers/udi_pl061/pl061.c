@@ -11,9 +11,11 @@
  * Every request is one PIO transaction, with its parameters in the scratch
  * space of its own control block. The environment runs the transactions of a
  * handle one after the other, so a read-modify-write cannot be interrupted and
- * the driver needs no queue. The interrupt preprocessing uses another handle,
- * and only registers that the requests do not read. The pins belong to the
- * board: neither bind nor unbind changes any.
+ * the driver needs no queue. The interrupt preprocessing uses another handle.
+ * It masks all pins, and the region unmasks them when it has the edges. If a
+ * request that changes the mask overlaps with it, the pins are unmasked a
+ * little early, which does no harm. The pins belong to the board: neither bind
+ * nor unbind changes any.
  */
 
 #define UDI_VERSION		0x101
@@ -41,7 +43,7 @@
 #define CB_INTR_DETACH	6
 
 #define PINS		8
-#define INTR_CBS	2
+#define INTR_CBS	4		/* one is in use, or two if an edge follows at once */
 
 /* Registers: 32 bits apart, a bit per pin. */
 #define GPIODATA	0x000		/* address bits 9 to 2 select the pins */
@@ -182,8 +184,11 @@ static udi_pio_trans_t reg_list[] = {
 	ENDI(0)
 };
 
-/* Interrupt preprocessing: clear the edges and pass them on as the result.
- * An absent block reads as all ones. */
+/* Interrupt preprocessing: clear the edges, pass them on as the result, and
+ * mask all pins. The controller keeps later edges until the region has dealt
+ * with these. Without the mask, a few quick ones could use up the control blocks
+ * of the bridge, which then drops what it cannot pass on. An absent block
+ * reads as all ones. */
 static udi_pio_trans_t intr_list[] = {
 	IMM(R0, UDI_INTR_NO_EVENT), IMM(R1, 0),			/* 0: arming */
 	{ UDI_PIO_STORE + UDI_PIO_SCRATCH + R1, UDI_PIO_1BYTE, R0 },
@@ -194,7 +199,7 @@ static udi_pio_trans_t intr_list[] = {
 	{ UDI_PIO_STORE + UDI_PIO_DIRECT + R1, B4, R0 },
 	{ UDI_PIO_SHIFT_RIGHT + R1, B4, PINS },
 	SKIPZ(R1), BR(9),
-	OUT(R0, GPIOIC),
+	OUT(R0, GPIOIC), IMM(R1, 0), OUT(R1, GPIOIE),
 	{ UDI_PIO_END, B2, R0 },
 	LABEL(9),
 	IMM(R0, UDI_INTR_UNCLAIMED), IMM(R1, 0),
@@ -301,16 +306,33 @@ intr_channel_event_ind(udi_channel_event_cb_t *cb)
 }
 
 static void
+unmasked(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
+{
+	(void)buf;
+	(void)st;
+	(void)result;
+	udi_intr_event_rdy(UDI_MCB(gcb, udi_intr_event_cb_t));
+}
+
+static void
 intr_event_ind(udi_intr_event_cb_t *cb, udi_ubit8_t flags)
 {
 	rdata_t *rd = UDI_GCB(cb)->context;
-	udi_ubit8_t pins = (udi_ubit8_t)cb->intr_result;
+	udi_ubit32_t *s = UDI_GCB(cb)->scratch;
 
 	(void)flags;
-	udi_intr_event_rdy(cb);
 	rd->n_intr++;
-	rd->edges |= pins & rd->watched;
+	rd->edges |= (udi_ubit8_t)cb->intr_result & rd->watched;
 	send_event(rd);
+	/* Without a client the mask stays. With one, its unbind waits for this
+	 * transaction, because its own comes after it. */
+	if (rd->watched == 0) {
+		udi_intr_event_rdy(cb);
+		return;
+	}
+	s[S_REG] = GPIOIE;
+	s[S_VALUE] = rd->watched;
+	udi_pio_trans(unmasked, UDI_GCB(cb), rd->regs, L_WRITE, NULL, NULL);
 }
 
 /* ---- requests ------------------------------------------------------------------ */
@@ -873,7 +895,7 @@ static udi_cb_init_t cb_init_list[] = {
 	  sizeof (udi_gio_rw_params_t), rw_params_layout },
 	{ CB_GIO_EVENT, META_GIO, UDI_GIO_EVENT_CB_NUM, 0, 0, NULL },
 	{ CB_INTR_ATTACH, META_BUS, UDI_BUS_INTR_ATTACH_CB_NUM, 0, 0, NULL },
-	{ CB_INTR_EVENT, META_BUS, UDI_BUS_INTR_EVENT_CB_NUM, 0, 0, NULL },
+	{ CB_INTR_EVENT, META_BUS, UDI_BUS_INTR_EVENT_CB_NUM, 2 * 4, 0, NULL },
 	{ CB_INTR_DETACH, META_BUS, UDI_BUS_INTR_DETACH_CB_NUM, 0, 0, NULL },
 	{ 0 }
 };

@@ -374,6 +374,7 @@ static void edges(void)
 	qt_run(100);
 	qt_check(n == PINS + 1 && events() == before + 7 && levels() == 0xdf,
 		 "seven pins moved while the interrupt was held: %u events", events() - before);
+	qt_check(reg(IE) == 0xff && moves(5, true, 1), "all pins are unmasked again");
 
 	qt_unbind("pl061");
 	qt_check(reg(IE) == 0 && reg(MIS) == 0, "unbinding turns the interrupts off");
@@ -529,6 +530,14 @@ static void registers(void)
 	n = set_edges(6, PL061_GIO_RISING);
 	qt_check(n == UDI_OK && WRITES({ IE, 0 }, { IS, 0 }, { IBE, 0 }, { IEV, 0x40 }, { IC, 0x40 }, { IE, 0x40 }),
 		 "an interrupt is masked while it changes, and cleared before it is on");
+	n = set_edges(0, PL061_GIO_RISING);
+	qt_check(n == UDI_OK && WRITES({ IE, 0x40 }, { IS, 0 }, { IBE, 0 }, { IEV, 0x41 }, { IC, 1 }, { IE, 0x41 }),
+		 "that leaves the one of another pin alone");
+	n = mk_gio_events(0, NULL);
+	qt_set_line(PORT_A_PATH, NULL, 0, true);
+	qt_run(50);
+	qt_check(mk_gio_events(0, NULL) == n + 1 && WRITES({ IC, 1 }, { IE, 0 }, { IE, 0x41 }),
+		 "an edge is cleared, and all pins are masked until the driver has it");
 
 	/* What must not reach the registers. */
 	memset(b, 0, sizeof b);
