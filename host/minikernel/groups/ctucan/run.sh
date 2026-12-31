@@ -5,7 +5,7 @@
 # second cores can1. Slots 5 and 7 have different interrupt lines, 5 and 9 the
 # same one. In the variant "cut" the cards have no bus in common. In
 # "sja1000" the second card is one with that controller, on can0.
-case $MACHINE in virt*) BUS=pcie.0 ;; *) BUS=pci.0 ;; esac
+case $MACHINE in virt*|q35*) BUS=pcie.0 ;; *) BUS=pci.0 ;; esac
 CARDS=2 UNITS=4
 DEV="-object can-bus,id=can0 -object can-bus,id=can1"
 DEV="$DEV -device ctucan_pci,bus=$BUS,addr=5.0,canbus0=can0,canbus1=can1"
