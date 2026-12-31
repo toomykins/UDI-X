@@ -28,6 +28,7 @@ typedef struct {
 	udi_init_context_t init;
 	udi_channel_event_cb_t *channel;
 	udi_x_audio_bind_cb_t *bind;
+	int accepted;			/* the driver counts on an unbind */
 	udi_cb_t *cbs[ALL_CBS];
 	unsigned ncbs;
 	audio_buffer_t buffers[MK_AUDIO_BUFFERS];
@@ -431,6 +432,7 @@ bind_ack(udi_x_audio_bind_cb_t *cb, udi_status_t status)
 {
 	audio_region_t *r = UDI_GCB(cb)->context;
 
+	r->accepted = status == UDI_OK;
 	/* Serve one function, with room for every buffer and a request. */
 	if (status == UDI_OK && (bound != NULL ||
 	    (cb->max_req != 0 && cb->max_req < MK_AUDIO_BUFFERS + 1)))
@@ -479,8 +481,9 @@ management(udi_mgmt_cb_t *cb, udi_ubit8_t op, udi_ubit8_t parent)
 	audio_region_t *r = UDI_GCB(cb)->context;
 
 	(void)parent;
-	if (op == UDI_DMGMT_UNBIND && bound == r) {
-		bound = NULL;
+	if (op == UDI_DMGMT_UNBIND && r->accepted) {
+		if (bound == r)
+			bound = NULL;
 		r->unbind = cb;
 		udi_x_audio_unbind_req(r->bind);
 		return;
