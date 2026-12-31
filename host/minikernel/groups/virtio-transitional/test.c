@@ -923,7 +923,7 @@ await(int k)
  * offsets are those of VIRTIO 1.2, sections 2.7 and 4.1.4. */
 struct ring {
 	volatile mk_u8 *common;
-	volatile mk_u16 *notify, *avail;	/* avail: flags, idx, ring[] */
+	volatile mk_u16 *notify, *avail, *used;	/* flags, idx, ring[] */
 	mk_u8 *desc;
 	mk_u16 queue, size;
 };
@@ -964,7 +964,9 @@ ring_get(int k, struct ring *q)
 	q->notify = (volatile mk_u16 *)(notify + *(volatile mk_u16 *)(q->common + 30) * mult);
 	q->desc = (mk_u8 *)(mk_uptr)*(volatile mk_u32 *)(q->common + 32);
 	q->avail = (volatile mk_u16 *)(mk_uptr)*(volatile mk_u32 *)(q->common + 40);
-	return (q->size && q->desc && q->avail) || mk_fail("%s: no queue", device[k].driver);
+	q->used = (volatile mk_u16 *)(mk_uptr)*(volatile mk_u32 *)(q->common + 48);
+	return (q->size && q->desc && q->avail && q->used) ||
+	       mk_fail("%s: no queue", device[k].driver);
 }
 
 enum { STRAY, INVALID, FAULTS };
@@ -973,11 +975,17 @@ enum { STRAY, INVALID, FAULTS };
  * a copy of its last one under another number. INVALID: it finds the number
  * of a descriptor that does not exist and stops with DEVICE_NEEDS_RESET.
  * QEMU takes a request for entropy off the ring only when it has bytes, so
- * there the driver's own entry is replaced. */
-static void
+ * there the driver's own entry is replaced.
+ *
+ * The driver does not run before the device has met the fault: a new request
+ * of its own would take the place of the entry made here. 1 if the device met
+ * it, 0 if it failed to, -1 if it answered the driver's entry before that was
+ * replaced. */
+static int
 inject(int k, int fault, const struct ring *q)
 {
 	mk_u16 idx = q->avail[1], last = (mk_u16)((idx - 1) % q->size), id = 0xFFFF;
+	mk_u64 end = mk_ticks + MS;
 
 	if (fault == STRAY) {
 		id = (mk_u16)(q->size - 1);
@@ -992,6 +1000,41 @@ inject(int k, int fault, const struct ring *q)
 	}
 	__sync_synchronize();
 	*q->notify = q->queue;
+	/* Until all entries are answered, or the device wants a reset. */
+	while (q->used[1] != q->avail[1] && !(q->common[20] & 0x40)) {
+		if (mk_ticks > end)
+			return mk_fail("%s, fault %d: the device takes no notice",
+				       device[k].driver, fault);
+		mk_idle();
+	}
+	__sync_synchronize();
+	/* An entry of the used ring has a 32-bit number and a length. */
+	return k != RNG || (q->common[20] & 0x40) || q->used[2 + 4 * last] == id ? 1 : -1;
+}
+
+/* Entropy comes at times of the device's choice, maybe just before the driver's
+ * entry is replaced. That was a good answer, and no fault. The driver asks for
+ * the rest of its read then, and when that is over the next read follows. */
+static int
+strike(int k, int fault, const struct ring *q)
+{
+	mk_u64 end = mk_ticks + MS;
+	mk_u16 idx;
+	int r, read;
+
+	while (idx = q->avail[1], (r = inject(k, fault, q)) < 0) {
+		mk_printf("mk: %s answered first, fault %d again\n", device[k].driver, fault);
+		for (read = -1; q->avail[1] == idx && read < 0; mk_udi_run(1)) {
+			if (mk_ticks > end)
+				return mk_fail("%s: no further request", device[k].driver);
+			read = outcome(k);
+		}
+		if (read == 0)
+			return mk_fail("%s: a good answer fails the read", device[k].driver);
+		if (read > 0 && !occupy(k))
+			return 0;
+	}
+	return r;
 }
 
 /* One device breaks while its driver waits for it. */
@@ -1006,7 +1049,8 @@ fault(int k, int what)
 	serial_failed = mk_serial_tx()->failed;
 	if (!ring_get(k, &q) || !occupy(k))
 		return 0;
-	inject(k, what, &q);
+	if (!strike(k, what, &q))
+		return 0;
 	r = await(k);
 	/* The disk's own answer comes before the stray one, and the bytes for
 	 * the console may be out. What follows cannot be answered any more. */

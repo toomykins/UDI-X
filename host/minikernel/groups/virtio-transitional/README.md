@@ -62,6 +62,10 @@ puts them behind bridges.
   - finds a descriptor that does not exist, and stops with
     `DEVICE_NEEDS_RESET`.
 
+  The test waits until the device has met the fault before the driver runs
+  again. The entropy device may answer the driver just before its entry is
+  replaced. The test sees that in the used ring and tries the next request.
+
   Each time the driver must fail the requests it still has (the network
   driver reports a lost link) and must work again after a reload. Both images
   are unchanged.
