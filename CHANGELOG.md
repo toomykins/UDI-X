@@ -27,10 +27,12 @@ tested on real hardware.
   `make check-qtest-faults` shows that they can fail.
 - Ten of the 19 packages that were compile only now run in one of the two. Nine
   are left.
-- Add an experiment, the [Microkit host](host/microkit/README.md). It runs `udi_pl011`
-  and `udi_vioblk` on seL4 in QEMU, isolated from their clients. Disks are offered through
-  the block queue of sDDF. One test stops the disk driver 100 times under load and starts
-  it again. `make check-microkit` needs the Microkit SDK.
+- Add the [Microkit host](host/microkit/README.md). It runs `udi_pl011` and `udi_vioblk` on
+  seL4, isolated from their clients. Disks are offered through the block queue of sDDF. One
+  test stops the disk driver 100 times under load and starts it again. This host is
+  experimental: it was tested only in QEMU with one CPU, a wrong DMA address is not
+  contained, and any protection domain can program the timer. `make check-microkit` needs
+  the Microkit SDK.
 
 ### Draft interfaces
 

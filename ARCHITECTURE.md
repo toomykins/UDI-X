@@ -285,9 +285,10 @@ the hardware with NIC models. The [qtest host](host/qtest/osdep/) is a third,
 with platform devices of either byte order. The [Microkit host](host/microkit/README.md)
 runs each driver in an isolated process on seL4, and gives the environment's blocking
 waits [a stack of their own](host/microkit/osdep/loop.c). Its test stops a disk driver on
-purpose and [starts it again](host/microkit/README.md#a-driver-that-crashes). It has only
-been tried in QEMU, and it does not contain
-[a wrong DMA address](host/microkit/README.md#what-they-do-not-show).
+purpose and [starts it again](host/microkit/README.md#a-driver-that-crashes). This host is
+experimental: it was tested only in QEMU with one CPU, and its isolation
+[has gaps](host/microkit/README.md#what-they-do-not-show), as a wrong DMA address is not
+contained and any of the processes can program the timer that all of them need.
 
 A real board also needs ownership of clocks, reset, pins, memory ranges
 and interrupts. Read the relevant [package notes](DRIVERS.md) before

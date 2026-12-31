@@ -3,8 +3,9 @@
 `host/microkit` runs unmodified UDI drivers on [seL4](https://sel4.systems), each in a
 protection domain (PD). A PD is an isolated process of
 [Microkit](https://docs.sel4.systems/projects/microkit/), which builds such systems on
-seL4. This is an experiment on QEMU's Arm `virt` board, with two drivers. It has not run
-on real hardware.
+seL4. **This host is experimental**: it was tested only in QEMU, on the Arm `virt` board
+with one CPU and two drivers, and [its isolation has gaps](#what-they-do-not-show), as a
+wrong DMA address is not contained and any PD can program the timer.
 
 | Group | Driver | What the client PD does |
 |---|---|---|
