@@ -15,7 +15,8 @@ For each controller:
   work exactly if the pin exists and can do it. After each of 800 random writes,
   changes of function and levels from outside, the levels, directions and latches
   of all banks are as the test's own record says. At the end the properties of all
-  pins agree. Unbinding and binding again change no pin.
+  pins agree. Pins that do not exist read as low even if the register has them high.
+  Unbinding and binding again change no pin.
 * `*-edges`: every input with no, rising, falling and both edges reports exactly the
   right ones through the board's interrupt controller. A pin of each group that
   moves while the interrupt is held back gives one event each. No edge outlives a client.
@@ -32,7 +33,8 @@ The others:
   write nothing, and neither do bind and unbind apart from the interrupts.
 * `owner`: a group of pins that the LPC bus controls stays as it is, and the driver
   says so.
-* `inflight`: an unbind overtakes twelve requests and an edge, or comes after them.
+* `inflight`: an unbind overtakes twelve requests and an edge, or comes after them. One comes
+  while the client has an event. An edge that waits is dropped when the client gives up its pin.
 * `choice`, `refused`: of five descriptions, those with too few registers or a missing or wrong
   number of pins are refused. Without an interrupt there are pins and no edges. One that
   cannot be attached fails the bind.

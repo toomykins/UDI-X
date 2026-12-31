@@ -56,6 +56,25 @@ GPIO(p2600, "gpio", "aspeed,ast2600-gpio", G4, 0x400, QT_LINE(0), QT_U32("gpio_n
 GPIO(p1v8, "gpio18", "aspeed,ast2600-gpio", G4 + 0x800, 0x800, QT_LINE(0), QT_U32("gpio_ngpios", 36));
 GPIO(p1030, "gpio", "aspeed,ast1030-gpio", M4, 0x400, QT_LINE(0), {0});
 
+/* Do this while the driver unmasks the pins after an interrupt. What it asks of
+ * the driver waits until that has sent an event, and so comes before the
+ * client's answer to it. */
+static void (*meanwhile)(void);
+
+static void unmasking(uint32_t offset, uint8_t *bytes, unsigned width, bool write)
+{
+	void (*now)(void) = meanwhile;
+
+	if (!now || !write || offset != ENABLE[0] || width != 4 || !(bytes[0] & 1))
+		return;
+	meanwhile = NULL;
+	now();
+}
+static const struct qt_device hooked = {
+	.name = "gpio", .compatible = { "aspeed,ast2500-gpio" },
+	.regs = { { .base = G4, .size = 0x200, .widths = 4, .extra = unmasking } }, .irqs = { QT_LINE(20) },
+};
+
 #define PATH	"/machine/soc/gpio"
 #define PATH18	"/machine/soc/gpio_1_8v"
 #define ALL	0xffffffffu
@@ -71,6 +90,7 @@ GPIO(p1030, "gpio", "aspeed,ast1030-gpio", M4, 0x400, QT_LINE(0), {0});
 static const struct chip chips[] = {
 	C2400(&g2400), C2500(&g2500), C2600(&g2600), C1V8(&g1v8), C1030(&g1030),
 	C2400(&p2400), C2500(&p2500), C2600(&p2600), C1V8(&p1v8), C1030(&p1030),
+	C2500(&hooked),
 };
 
 static const struct chip *chip;		/* the one under test */
@@ -344,6 +364,11 @@ static void pins(void)
 	}
 	qt_check(good == STEPS, "after %u of %u random steps all pins are right", good, STEPS);
 	qt_check(all_as_expected(), "so they are for the monitor");
+	for (b = n = 0; b < banks(); b++) {
+		qt_inject(chip->device->name, 0, DATA[b], ALL, 1);
+		n += levels(b) == exist(b) && !qt_injections_left();
+	}
+	qt_check(n == banks(), "pins that do not exist have no level, whatever the register says");
 
 	for (b = 0; b < banks(); b++) {
 		before[b].dir = reg(DIR(b));
@@ -448,7 +473,8 @@ static void edges(void)
 		before = events();
 		qt_run(1000);
 		qt_check(events() == before && moves(0, false, 0), "no edge outlives a client");
-		qt_check(set_edges(0, ASPEED_GPIO_GIO_RISING) == UDI_OK && moves(0, true, 1), "they work again");
+		qt_check(set_edges(0, ASPEED_GPIO_GIO_RISING) == UDI_OK && moves(0, true, 1) && moves(1, false, 0),
+			 "they work again, and only for the pin that the new client wants");
 	}
 }
 
@@ -750,9 +776,16 @@ static bool unbind_after(unsigned passes, unsigned *served)
 	return *served + ended == MK_GIO_SLOTS && reg(DATA[1]) == level && all_off();
 }
 
+static void leave(void) { qt_unbind_start("aspeedgpio"); }
+static void forget(void)
+{
+	mk_gio_start(0, 1, ASPEED_GPIO_GIO_OP_SET_EDGES, 2, NULL, 0);
+	qt_poll();			/* so that the client sends it now */
+}
+
 static void inflight(void)
 {
-	unsigned i, p, n, served = 0;
+	unsigned i, p, n, before, code = 0, status = ~0u, served = 0;
 
 	for (i = 0; i < 4; i++) {
 		if (i)
@@ -768,6 +801,36 @@ static void inflight(void)
 		qt_check(n && served == (i ? MK_GIO_SLOTS : 0), "unbound with %d requests and an edge: %u were served, as the pins show",
 			 MK_GIO_SLOTS, served);
 	}
+
+	qt_rescan();
+	if (!bound("once more"))
+		return;
+
+	/* Pins 1 and 2 move at once. While the client has the event of pin 1, it no
+	 * longer wants the one of pin 2. */
+	n = set_edges(0, ASPEED_GPIO_GIO_RISING) == UDI_OK && moves(0, true, 1);
+	n += set_edges(1, BOTH) == UDI_OK && set_edges(2, BOTH) == UDI_OK;
+	before = events();
+	qt_hold_interrupts(true);
+	drive(1, true);
+	drive(2, true);
+	meanwhile = forget;
+	qt_hold_interrupts(false);
+	qt_run(100);
+	mk_gio_events(unit, &code);
+	qt_check(n == 2 && !meanwhile && mk_gio_done(0, 1, &status, NULL) && status == UDI_OK &&
+		 events() == before + 1 && code == 1 && moves(2, false, 0) && moves(1, false, 1),
+		 "an edge that waits is dropped when the client gives up its pin");
+
+	drive(0, false);
+	qt_run(100);
+	n = events() == before + 2;
+	before = events();
+	meanwhile = leave;
+	drive(0, true);
+	qt_run(100);
+	qt_check(n == 1 && !meanwhile && QT_WAIT(qt_unbound(), 100) && events() == before + 1 && all_off(),
+		 "unbound while the client has an event");
 }
 
 /* ---- descriptions --------------------------------------------------------------------------- */
@@ -829,7 +892,7 @@ const struct qt_case qt_cases[] = {
 	  .args = QT_LIST("-trace", "aspeed_gpio_write"),
 	  .guest_errors = "the log holds the trace of register writes" },
 	{ .name = "owner", .board = &evb2500, .devices = QT_DEVICES(&g2500), .run = owner },
-	{ .name = "inflight", .board = &evb2500, .devices = QT_DEVICES(&g2500), .run = inflight },
+	{ .name = "inflight", .board = &evb2500, .devices = QT_DEVICES(&hooked), .run = inflight },
 	{ .name = "choice", .board = &evb2600, .devices = QT_DEVICES(&cut, &nameless, &odd, &other, &second_name),
 	  .run = choice },
 	{ .name = "refused", .board = &evb2600, .devices = QT_DEVICES(&promise), .run = refused },
