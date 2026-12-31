@@ -742,7 +742,12 @@ typedef struct xhci_rdata {
 	udi_ubit16_t	e_tmp[4 + XHCI_MAX_PORTS];
 	udi_ubit8_t	proto[XHCI_MAX_PORTS + 1];	/* USB major by port */
 	udi_boolean_t	stopping;	/* unbind / stop in progress */
-	udi_ubit8_t	td;		/* teardown step (TD_*), 0 none */
+	udi_boolean_t	have_path;	/* buf_path is allocated */
+	udi_boolean_t	intr_on;	/* attached to the interrupt */
+	udi_ubit8_t	td;		/* teardown step, 0 none */
+#define TD_STOP		1
+#define TD_DETACH	2
+#define TD_UNBIND	3
 	udi_mgmt_cb_t	*dmgmt_cb;	/* UNBIND waiting */
 
 	udi_dma_constraints_t constraints;
@@ -829,6 +834,7 @@ static void bind_finish(xhci_rdata_t *rd, udi_status_t st);
 static void bind_fail(xhci_rdata_t *rd, udi_status_t st);
 static void bstep(xhci_rdata_t *rd, udi_status_t st);
 static void db_kick(xhci_rdata_t *rd);
+static void td_step(xhci_rdata_t *rd);
 static void job_run(xhci_rdata_t *rd);
 static udi_boolean_t job_add(xhci_rdata_t *rd, udi_ubit8_t kind,
 			     udi_ubit8_t ei, udi_usbhc_ep_cb_t *cb);
@@ -1285,6 +1291,8 @@ db_step(xhci_rdata_t *rd, udi_status_t st)
 	}
 	db_kick(rd);
 	unbind_continue(rd);
+	if (rd->td == TD_STOP)
+		td_step(rd);
 }
 
 /* ring what waits: doorbells, the event ring dequeue pointer */
@@ -3624,14 +3632,6 @@ events(xhci_rdata_t *rd)
 	}
 }
 
-/* teardown steps (rd->td) */
-#define TD_STOP		1
-#define TD_DETACH	2
-#define TD_UNBIND	3
-#define TD_FREE		4
-
-static void td_step(xhci_rdata_t *rd);
-
 /* ---- CTRL engine: bring-up ------------------------------------------------- */
 
 static void
@@ -4545,20 +4545,93 @@ xhci_intr_detach_ack(udi_intr_detach_cb_t *cb)
 	xhci_rdata_t *rd = UDI_GCB(cb)->context;
 
 	udi_cb_free(UDI_GCB(cb));
+	rd->intr_on = FALSE;	/* the event cbs came back with the detach */
 	rd->td = TD_UNBIND;
 	td_step(rd);
 }
 
 static void
+win_close(xhci_rdata_t *rd)
+{
+	if (rd->win != UDI_NULL_PIO_HANDLE)
+		udi_pio_unmap(rd->win);
+	rd->win = UDI_NULL_PIO_HANDLE;
+}
+
+/* What the bind got as far as allocating. */
+static void
+free_all(xhci_rdata_t *rd)
+{
+	udi_cb_t **gcb[4];
+	unsigned i;
+
+	if (!UDI_HANDLE_IS_NULL(rd->intr_channel, udi_channel_t))
+		udi_channel_close(rd->intr_channel);
+	rd->intr_channel = UDI_NULL_CHANNEL;
+	for (i = 0; i < XHCI_NPAGE; i++)
+		if (rd->pg[i].va != NULL) {
+			udi_dma_free(rd->pg[i].dmah);
+			rd->pg[i].va = NULL;
+		}
+	for (i = 0; rd->tb != NULL && i < XHCI_MAX_SP; i++)
+		if (rd->tb->sp[i].va != NULL) {
+			udi_dma_free(rd->tb->sp[i].dmah);
+			rd->tb->sp[i].va = NULL;
+		}
+	rd->nsp = 0;
+	for (i = 0; i < XHCI_NEV; i++)
+		if (rd->ev_cb[i] != NULL) {
+			udi_cb_free(UDI_GCB(rd->ev_cb[i]));
+			rd->ev_cb[i] = NULL;
+		}
+	if (rd->have_path)
+		udi_buf_path_free(rd->buf_path);
+	rd->have_path = FALSE;
+	win_close(rd);
+	/* (isr is null once the bridge has it) */
+	if (!UDI_HANDLE_IS_NULL(rd->mmio, udi_pio_handle_t))
+		udi_pio_unmap(rd->mmio);
+	if (!UDI_HANDLE_IS_NULL(rd->isr, udi_pio_handle_t))
+		udi_pio_unmap(rd->isr);
+	rd->mmio = rd->isr = UDI_NULL_PIO_HANDLE;
+	if (!UDI_HANDLE_IS_NULL(rd->constraints, udi_dma_constraints_t))
+		udi_dma_constraints_free(rd->constraints);
+	rd->constraints = UDI_NULL_DMA_CONSTRAINTS;
+	if (rd->eng.mem != NULL)
+		udi_mem_free(rd->eng.mem);
+	if (rd->deng.mem != NULL)
+		udi_mem_free(rd->deng.mem);
+	rd->eng.mem = rd->deng.mem = NULL;
+	gcb[0] = &rd->eng.gcb;
+	gcb[1] = &rd->deng.gcb;
+	gcb[2] = &rd->tick_gcb;
+	gcb[3] = &rd->job_gcb;
+	for (i = 0; i < 4; i++) {
+		if (*gcb[i] != NULL)
+			udi_cb_free(*gcb[i]);
+		*gcb[i] = NULL;
+	}
+	if (rd->ep != NULL)
+		udi_mem_free(rd->ep);
+	if (rd->xf != NULL)
+		udi_mem_free(rd->xf);
+	if (rd->tb != NULL)
+		udi_mem_free(rd->tb);
+	rd->ep = NULL;
+	rd->xf = NULL;
+	rd->tb = NULL;
+}
+
+static void
 td_step(xhci_rdata_t *rd)
 {
-	udi_mgmt_cb_t *m;
 	unsigned i;
 
 	switch (rd->td) {
 	case TD_STOP:
 		/* wait for the stop and for every copy in flight */
-		if (rd->hc_running || rd->cop != C_NONE || rd->eng.busy ||
+		if (rd->hc_running || rd->want_stop || rd->cop != C_NONE ||
+		    rd->eng.busy ||
 		    rd->deng.busy || rd->job_n > 0 || rd->pq_n > 0 ||
 		    rd->port_cb != NULL)
 			return;
@@ -4569,7 +4642,7 @@ td_step(xhci_rdata_t *rd)
 			if (rd->ep[i].iso != NULL && rd->ep[i].iso->copying)
 				return;
 		hc_forget(rd);
-		if (rd->n_intr_event_cb > 0) {
+		if (rd->intr_on) {
 			rd->td = TD_DETACH;	/* xhci_intr_detach_ack goes on */
 			udi_cb_alloc(td_detach_cb, rd->job_gcb,
 				     XHCI_CB_INTR, rd->bind_gcb->channel);
@@ -4577,44 +4650,8 @@ td_step(xhci_rdata_t *rd)
 		}
 		/* FALLTHROUGH */
 	case TD_UNBIND:
-		rd->td = TD_FREE;
+		rd->td = 0;
 		udi_bus_unbind_req(UDI_MCB(rd->bind_gcb, udi_bus_bind_cb_t));
-		return;
-	case TD_FREE:
-		for (i = 0; i < XHCI_NPAGE; i++)
-			if (rd->pg[i].va != NULL) {
-				udi_dma_free(rd->pg[i].dmah);
-				rd->pg[i].va = NULL;
-			}
-		for (i = 0; i < rd->nsp; i++)
-			udi_dma_free(rd->tb->sp[i].dmah);
-		rd->nsp = 0;
-		for (i = 0; i < XHCI_NEV; i++)
-			if (rd->ev_cb[i] != NULL) {
-				udi_cb_free(UDI_GCB(rd->ev_cb[i]));
-				rd->ev_cb[i] = NULL;
-			}
-		udi_buf_path_free(rd->buf_path);
-		udi_pio_unmap(rd->mmio);
-		rd->mmio = UDI_NULL_PIO_HANDLE;
-		udi_dma_constraints_free(rd->constraints);
-		udi_mem_free(rd->eng.mem);
-		udi_mem_free(rd->deng.mem);
-		rd->eng.mem = rd->deng.mem = NULL;
-		udi_cb_free(rd->eng.gcb);
-		udi_cb_free(rd->deng.gcb);
-		udi_cb_free(rd->tick_gcb);
-		udi_cb_free(rd->job_gcb);
-		udi_mem_free(rd->ep);
-		udi_mem_free(rd->xf);
-		udi_mem_free(rd->tb);
-		rd->ep = NULL;
-		rd->xf = NULL;
-		rd->tb = NULL;
-		m = rd->dmgmt_cb;
-		rd->dmgmt_cb = NULL;
-		udi_debug_printf("xhci: unbound\n");
-		udi_devmgmt_ack(m, 0, UDI_OK);
 		return;
 	default:
 		return;
@@ -4634,12 +4671,17 @@ xhci_devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t mgmt_op,
 		udi_devmgmt_ack(cb, 0, UDI_STAT_NOT_SUPPORTED);
 		return;
 	}
-	if (mgmt_op != UDI_DMGMT_UNBIND || rd->dmgmt_cb != NULL ||
-	    !rd->attached) {
+	if (mgmt_op != UDI_DMGMT_UNBIND || rd->dmgmt_cb != NULL) {
 		udi_devmgmt_ack(cb, 0, UDI_OK);
 		return;
 	}
-	udi_timer_cancel(rd->tick_gcb);
+	if (rd->bind_gcb == NULL) {	/* the bridge refused us */
+		free_all(rd);
+		udi_devmgmt_ack(cb, 0, UDI_OK);
+		return;
+	}
+	if (rd->attached)
+		udi_timer_cancel(rd->tick_gcb);
 	rd->attached = FALSE;
 	rd->dmgmt_cb = cb;
 	while (rd->pq_n > 0) {		/* never run now: back with ABORTED */
@@ -4679,19 +4721,16 @@ static void bind_intr_channel(udi_cb_t *gcb, udi_channel_t ch);
 static void bind_intr_attach(udi_cb_t *gcb, udi_cb_t *new_cb);
 static void bind_event_cb(udi_cb_t *gcb, udi_cb_t *new_cb);
 
+/* The MA answers with UDI_DMGMT_UNBIND, which frees what there is.  Once
+ * the bring-up has begun the controller may run by half: stop it first. */
 static void
 bind_fail(xhci_rdata_t *rd, udi_status_t st)
 {
+	rd->want_init = FALSE;
+	rd->want_stop = rd->step == S_DONE;
+	rd->step = S_DONE;		/* for ctrl_sched */
 	udi_channel_event_complete(UDI_MCB(rd->active_cb,
 				   udi_channel_event_cb_t), st);
-}
-
-static void
-win_close(xhci_rdata_t *rd)
-{
-	if (rd->win != UDI_NULL_PIO_HANDLE)
-		udi_pio_unmap(rd->win);
-	rd->win = UDI_NULL_PIO_HANDLE;
 }
 
 /* the next extended capability, or on to the DMA memory */
@@ -4774,9 +4813,12 @@ bstep(xhci_rdata_t *rd, udi_status_t st)
 		if (rd->dboff + 4UL * (rd->nslots + 1) > need)
 			need = rd->dboff + 4UL * (rd->nslots + 1);
 		rd->maplen = (need + 0xFFF) & ~0xFFFUL;
-		if (rd->caplen < 0x20 || rd->maxports == 0 ||
-		    rd->maxslots == 0 || rd->dboff < rd->caplen ||
-		    rd->rtsoff < rd->caplen || rd->maplen > 0x80000UL) {
+		/* (all ones: nothing there) */
+		if (v == 0xFFFFFFFFUL || rd->caplen < 0x20 ||
+		    rd->maxports == 0 || rd->maxslots == 0 ||
+		    rd->dboff < rd->caplen || rd->dboff > 0x80000UL ||
+		    rd->rtsoff < rd->caplen || rd->rtsoff > 0x80000UL ||
+		    rd->maplen > 0x80000UL) {
 			udi_debug_printf("xhci: implausible capability "
 					 "registers\n");
 			win_close(rd);
@@ -4950,6 +4992,7 @@ xhci_bus_bind_ack(udi_bus_bind_cb_t *cb, udi_dma_constraints_t constraints,
 
 	(void)endianness;
 	if (st != UDI_OK) {
+		udi_cb_free(UDI_GCB(cb));
 		bind_fail(rd, st);
 		return;
 	}
@@ -4985,6 +5028,7 @@ bind_path_got(udi_cb_t *gcb, udi_buf_path_t path)
 	xhci_rdata_t *rd = gcb->context;
 
 	rd->buf_path = path;
+	rd->have_path = TRUE;
 	udi_mem_alloc(bind_mem_got, gcb, VM_MEMSIZE, UDI_MEM_MOVABLE);
 }
 
@@ -5150,6 +5194,8 @@ xhci_intr_attach_ack(udi_intr_attach_cb_t *cb, udi_status_t st)
 		bind_event_cb(rd->bind_gcb, NULL);
 		return;
 	}
+	rd->intr_on = TRUE;
+	rd->isr = UDI_NULL_PIO_HANDLE;	/* the bridge's now */
 	rd->n_intr_event_cb = 0;
 	udi_cb_alloc(bind_event_cb, rd->bind_gcb, XHCI_CB_INTR_EVENT,
 		     rd->intr_channel);
@@ -5197,9 +5243,14 @@ static void
 xhci_bus_unbind_ack(udi_bus_bind_cb_t *cb)
 {
 	xhci_rdata_t *rd = UDI_GCB(cb)->context;
+	udi_mgmt_cb_t *m = rd->dmgmt_cb;
 
-	if (rd->dmgmt_cb != NULL && rd->td == TD_FREE)
-		td_step(rd);
+	rd->dmgmt_cb = NULL;
+	rd->bind_gcb = NULL;
+	udi_cb_free(UDI_GCB(cb));
+	free_all(rd);
+	udi_debug_printf("xhci: unbound\n");
+	udi_devmgmt_ack(m, 0, UDI_OK);
 }
 
 /* ---- init tables -------------------------------------------------------- */
