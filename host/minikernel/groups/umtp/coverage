@@ -1,0 +1,5 @@
+archs     x86_64 rv64 arm64
+variants  ehci uhci ohci readonly badfile
+targets   check-usb
+package   udi_umtp
+category  USB bus and peripherals

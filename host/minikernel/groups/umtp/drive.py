@@ -1,0 +1,123 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+"""Look at the exported directory and at the recorded USB packets."""
+
+import struct
+
+
+class Test:
+    def __init__(self, guest):
+        self.guest = guest
+        self.files = guest.run / "files"
+        self.device, self.count = "mtp", 1
+
+    def _wire(self):
+        name = "usb.pcap" if self.count == 1 else f"usb{self.count}.pcap"
+        return list(packets(self.guest.run / name))
+
+    def cancelled(self, count):
+        n = cancels(self._wire())
+        self.guest.require(n == int(count), f"{n} cancel requests")
+
+    # ---- what the guest did ----
+
+    def written(self, name, seed, size):
+        got = (self.files / name).read_bytes()
+        self.guest.require(got == self.guest.pattern(int(seed), 0, int(size)),
+                           f"{name} is wrong, {len(got)} bytes")
+
+    def folder(self, name):
+        self.guest.require((self.files / name).is_dir(), f"no folder {name}")
+
+    def missing(self, name):
+        self.guest.require(not (self.files / name).exists(), f"{name} exists")
+
+    def names(self, first, last, *more):
+        want = set(range(int(first), int(last) + 1)) | {int(n) for n in more}
+        have = {p.name for p in self.files.iterdir() if p.name.startswith("nn")}
+        self.guest.require(have == {"n" * n for n in want},
+                           f"names of {sorted(len(n) for n in have)} characters")
+
+    # ---- what the guest is to notice ----
+
+    def create(self, name, seed, size):
+        """The file appears complete: QEMU looks at its size only once."""
+        path = self.guest.run / name
+        path.write_bytes(self.guest.pattern(int(seed), 0, int(size)))
+        path.rename(self.files / name)
+
+    def change(self, name, seed, size):
+        with open(self.files / name, "r+b") as file:
+            file.write(self.guest.pattern(int(seed), 0, int(size)))
+
+    def delete(self, name):
+        (self.files / name).unlink()
+
+    def unplug(self):
+        self.guest.command("device_del", id=self.device)
+        self.guest.event("DEVICE_DELETED")
+
+    def plug(self):
+        self.count += 1
+        self.device = f"mtp{self.count}"
+        self.guest.command("device_add", driver="usb-mtp", id=self.device, bus="usb.0",
+                           rootdir=str(self.guest.run / "other"), readonly=False,
+                           pcap=f"usb{self.count}.pcap")
+
+    def closed(self):
+        """The driver leaves no transaction and no session behind."""
+        wire = self._wire()
+        self.guest.require(cancels(wire) == 2, f"{cancels(wire)} cancel requests")
+        kind, code, number = containers(wire)[-1]
+        self.guest.require((kind, code) == (RESPONSE, OK) and
+                           containers(wire)[-2] == (COMMAND, CLOSE_SESSION, number),
+                           f"the last containers are {containers(wire)[-2:]}")
+
+    def bye(self):
+        self.guest.require(not list((self.guest.run / "other").glob("n*")), "stray files")
+
+
+# ---- what went over the wire ----
+
+COMMAND, DATA, RESPONSE = 1, 2, 3
+CLOSE_SESSION, OK = 0x1003, 0x2001
+
+
+def packets(path):
+    """(type, transfer type, endpoint, length, setup, data) from a usbmon capture"""
+    data = path.read_bytes()
+    at = 24
+    while at < len(data):
+        size = int.from_bytes(data[at + 8:at + 12], "little")
+        head = data[at + 16:at + 80]
+        length = int.from_bytes(head[32:36], "little")
+        yield chr(head[8]), head[9], head[10], length, head[40:48], data[at + 80:at + 16 + size]
+        at += 16 + size
+
+
+def cancels(wire):
+    return sum(p[0] == "S" and p[1] == 2 and p[4][:2] == b"\x21\x64" for p in wire)
+
+
+def containers(wire):
+    """(type, code, transaction) of the commands and responses"""
+    found = []
+    for kind, transfer, endpoint, length, _, data in wire:
+        if transfer != 3 or length < 12 or length > 32 or len(data) < 12:
+            continue
+        size, what, code, number = struct.unpack("<IHHI", data[:12])
+        if size == length and what == (RESPONSE if endpoint & 0x80 else COMMAND):
+            found.append((what, code, number))
+    return found
+
+
+def drive(guest):
+    if guest.variant == "badfile":
+        guest.wait_for(r"FAIL: umtp: large\.bin: .*", 60)
+        return
+    test = Test(guest)
+    while True:
+        name, *args = guest.request(r"(.*)", 60)[1].split()
+        guest.answer(getattr(test, name)(*args) or "")
+        if name == "bye":
+            return
