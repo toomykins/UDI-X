@@ -542,6 +542,24 @@ static void rebind(const uint8_t *mac)
 	qt_unbind("ftgmac100");
 }
 
+/* An MDIO controller that needs a while for everything: it is busy for 100
+ * reads, then the driver waits a millisecond, then the other register, which
+ * tells whether there is data, is not ready for 100 reads. */
+static bool slow;
+static unsigned slow_rounds;
+static void slow_mdio(void)
+{
+	if (!slow)
+		return;
+	if (!qt_injections_left()) {
+		if (slow_rounds++ % 2)
+			qt_inject("eth1", 1, AM_DATA, 0, 100);
+		else
+			qt_inject("eth1", 1, AM_CTRL, AM_CTRL_FIRE, 100);
+	}
+	qt_after(500, slow_mdio);
+}
+
 static void refused(void)
 {
 	const struct qt_device *d = qt_case->devices[0];
@@ -580,8 +598,20 @@ static void refused(void)
 		qt_rescan();
 		qt_check(!qt_bound("ftgmac100"), "and an AST2600 without an MDIO controller");
 		ast2600_changing.regs[1].size = 8;
+		slow = true;
+		slow_mdio();
+		qt_rescan();
+		qt_check(QT_WAIT(mk_nic_count() == 1 && mk_nic_link(0) == 1, 2000) && slow_rounds > 25,
+			 "a slow MDIO controller will do: %u waits", slow_rounds);
+		slow = false;
+		qt_inject("eth1", 1, AM_DATA, 0, 0);
+		qt_unbind("ftgmac100");
 	}
 	rebind(mac);
+	/* a chip that has more FIFO than the model */
+	qt_inject(d->name, 0, FT_FEAR, 5 << 3 | 3, 1);
+	qt_rescan();
+	qt_check(start(mac) && (reg(d, FT_TPAFCR) & FT_TPAFCR_FIFOS) == (5u << 27 | 3u << 24), "all of the FIFO memory is used");
 	rebind(mac);
 	if (ast2600)
 		check_complaints(false);

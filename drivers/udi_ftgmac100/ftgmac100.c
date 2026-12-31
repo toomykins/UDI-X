@@ -258,7 +258,9 @@ struct rdata {
 	udi_boolean_t	busy;
 	udi_ubit32_t	*script;
 	udi_ubit16_t	entries;
-	udi_ubit16_t	patience;	/* ms left for polls that fail */
+	udi_ubit16_t	patience;	/* ms to wait for one poll */
+	udi_ubit16_t	waited;		/* ms that the last one took */
+	udi_ubit32_t	waited_at;	/* its entry */
 	udi_pio_handle_t script_regs;
 	step_t		*script_done;
 	step_t		*stop_done;	/* after stop_mac() */
@@ -375,10 +377,14 @@ script_ended(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result
 	(void)buf;
 	if (st == UDI_OK && result == R_WAIT) {
 		ms = rd->script[rd->script[0] / 4 - 2];		/* its a */
-	} else if (st == UDI_OK && result == R_POLL && rd->patience > 0) {
-		rd->patience--;
+	} else if (st == UDI_OK && result == R_POLL) {
 		rd->script[0] -= 16;				/* once more */
-		ms = 1;
+		if (rd->script[0] != rd->waited_at) {
+			rd->waited_at = rd->script[0];
+			rd->waited = 0;
+		}
+		if (rd->waited++ < rd->patience)
+			ms = 1;
 	}
 	if (ms != 0) {
 		t.seconds = 0;
@@ -392,7 +398,8 @@ script_ended(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result
 	rd->script_done(rd, st);
 }
 
-/* Run what was added since the last script. */
+/* Run what was added since the last script. Each poll in it may take up to
+ * patience ms. */
 static void
 script_run(rdata_t *rd, udi_pio_handle_t regs, udi_ubit16_t patience, step_t *done)
 {
@@ -400,6 +407,7 @@ script_run(rdata_t *rd, udi_pio_handle_t regs, udi_ubit16_t patience, step_t *do
 	rd->script[0] = S_FIRST;
 	rd->script_regs = regs;
 	rd->patience = patience;
+	rd->waited_at = 0;		/* no entry */
 	rd->script_done = done;
 	script_go(rd->gcb[G_OP]);
 }
