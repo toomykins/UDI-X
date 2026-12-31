@@ -331,7 +331,6 @@ clock_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 	count_t now, target;
 
 	(void)buf;
-	(void)result;
 	switch (c->eng) {
 	case E_PROBE:
 		bind_probed(c, st);
@@ -351,7 +350,7 @@ clock_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 		finish(c, st == UDI_OK ? UDI_OK : UDI_STAT_HW_PROBLEM);
 		return;
 	case E_SET:
-		if (st != UDI_OK) {
+		if (st != UDI_OK || result != 0) {
 			finish(c, UDI_STAT_HW_PROBLEM);
 			return;
 		}

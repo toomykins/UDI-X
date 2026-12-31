@@ -19,7 +19,7 @@
 /*
  * The entry labels of the register list. Its own labels start at 10.
  *   READ   the time to M_LO and M_HI
- *   SET    set the time from there
+ *   SET    set the time from there. A result other than 0: it was not taken
  *   ARM    set the alarm from there, enable its interrupt, then as READ.
  *          The core looks at that time: if the alarm's has come meanwhile, it
  *          does not wait for the interrupt.
