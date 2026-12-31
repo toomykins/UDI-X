@@ -1594,11 +1594,12 @@ bus_bind_ack(udi_bus_bind_cb_t *cb, udi_dma_constraints_t constraints,
 	rdata_t *rd = UDI_GCB(cb)->context;
 
 	(void)endianness;
+	udi_dma_constraints_free(constraints);	/* the driver uses no DMA */
 	if (st != UDI_OK) {
+		udi_cb_free(UDI_GCB(cb));	/* the unbind will not see it */
 		bind_finish(rd, st);
 		return;
 	}
-	udi_dma_constraints_free(constraints);	/* the driver uses no DMA */
 	rd->bus_gcb = UDI_GCB(cb);
 	udi_cb_alloc(got_gcb, rd->bus_gcb, CB_GCB, UDI_NULL_CHANNEL);
 }
