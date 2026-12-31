@@ -5,7 +5,7 @@
 import time
 
 DONE = "MK GROUP RESULT: .*"
-FIRED = {"": 7, "unpatted": 2, "locked": 1}
+FIRED = {"": 7, "unpatted": 2, "locked": 2}
 
 
 def expiries(guest):

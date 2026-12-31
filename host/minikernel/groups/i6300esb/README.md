@@ -11,15 +11,17 @@ requires exactly one, not more than 2 ms before the timeout and less than
 driver's back.
 
 The plain boot has three timers and the watchdog action `none`. Before UDI
-starts, the test leaves one of them running in free-running mode.
+starts, the test leaves one of them running in free-running mode, with its
+output off and the fast tick.
 
 * Each driver instance controls its own timer. The one that is already
-  running is reported so, stopped, and started in watchdog mode.
+  running is reported so, stopped, and started in watchdog mode with the
+  output on and the slow tick.
 * Timeouts from 1 ms to the longest are accepted and returned. Bad timeouts
   and operations are refused.
 * The timer fires after 600 ms and after 1700 ms.
-* It does not fire during 4.5 s of pings with a timeout of 1.5 s, and fires
-  1.5 s after the last ping.
+* It does not fire during 6.5 s of pings with a timeout of 4 s, and fires 4 s
+  after the last ping.
 * A new timeout applies while the timer runs. A stopped timer does not fire.
 * A reset request fires at once. The other timer goes on.
 * Suspend stops the timer and holds requests, resume starts a full count.
@@ -31,7 +33,7 @@ starts, the test leaves one of them running in free-running mode.
 | Variant | |
 |---|---|
 | `reset` | One timer that resets the machine, for four boots. The first ends by an expiry, the second by a reset request and the third by QEMU's `system_reset`. Only the second and third boot may name the watchdog as the reason |
-| `locked` | One timer is locked while it runs: no stop, no suspend, and it fires after unbind. Another is locked while it is stopped, so that its start fails |
+| `locked` | One timer is locked while it runs: no stop, no suspend, and it fires after unbind, although its output was off before the driver came. Another expires once and is locked while it is stopped, so that its next start fails |
 | `unpatted` | The guest sends status requests instead of pings. It must report one failure and QEMU one expiry, which shows that the ping check can fail |
 
 The device model raises no interrupts and the driver uses none.

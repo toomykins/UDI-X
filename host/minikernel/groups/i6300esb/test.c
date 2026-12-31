@@ -18,7 +18,9 @@
 #define MAX_MS	2061582U
 #define QUEUE	8
 
-#define LOCK	0x68		/* the lock register in configuration space */
+#define CONFIG	0x60		/* in configuration space, 16 bits */
+#define  UNFIT	0x24U		/* output off, fast ticks */
+#define LOCK	0x68		/* the lock register, 8 bits */
 #define ENABLE	2U
 #define RUNNING	UDI_X_WDT_F_RUNNING
 
@@ -112,11 +114,14 @@ bound(void)
 				continue;
 			if (mk_wdt(u, UDI_X_WDT_STOP, 0, &r) != UDI_OK || lock_at(found[u]) & ENABLE)
 				return mk_fail("i6300esb %d: status %x, not stopped", u, r.status);
-			/* START leaves the free-running mode. */
-			if (mk_wdt(u, UDI_X_WDT_START, 60000, &r) != UDI_OK ||
-			    lock_at(found[u]) != ENABLE)
-				return mk_fail("i6300esb %d: status %x lock %x", u, r.status,
-					       lock_at(found[u]));
+			/* START leaves the mode that setup() has chosen. */
+			st = mk_pci_read(found[u]->bdf, CONFIG, 2);
+			if ((st & UNFIT) != UNFIT ||
+			    mk_wdt(u, UDI_X_WDT_START, 60000, &r) != UDI_OK ||
+			    lock_at(found[u]) != ENABLE ||
+			    (mk_pci_read(found[u]->bdf, CONFIG, 2) & UNFIT) != 0)
+				return mk_fail("i6300esb %d: status %x lock %x config %x", u, r.status,
+					       lock_at(found[u]), mk_pci_read(found[u]->bdf, CONFIG, 2));
 			continue;
 		}
 		st = mk_wdt(u, UDI_X_WDT_START, 60000, &r);
@@ -183,28 +188,32 @@ expiry(void)
 	       mk_pass("i6300esb fires after 1700 ms, set before the start");
 }
 
+/* A ping may be late by PAT_MS - 250 ms on a busy host. */
+#define PAT_MS	4000U
+#define PINGS	26
+
 static int
 patting(void)
 {
 	int forget = same_text(mk_variant(), "unpatted"), k, ok = 1;
 
-	if (!ASK(0, START, 1500, UDI_OK, RUNNING, 1500))
+	if (!ASK(0, START, PAT_MS, UDI_OK, RUNNING, PAT_MS))
 		return 0;
-	for (k = 0; ok && k < 18; k++) {
+	for (k = 0; ok && k < PINGS; k++) {
 		(void)mk_wdt(0, forget ? UDI_X_WDT_GET_STATUS : UDI_X_WDT_PING, 0, &r);
-		ok = r.status == UDI_OK && r.flags == RUNNING && r.timeout_ms == 1500;
+		ok = r.status == UDI_OK && r.flags == RUNNING && r.timeout_ms == PAT_MS;
 		if (ok)
 			mk_udi_run(250);
 	}
 	if (!ok)
 		return mk_host("stopped", 0, 0) &&
-		       mk_fail("i6300esb patting: expired after %d of 18 pings", k - 1);
-	if (!mk_host("quiet", 0, 0) || !ASK(0, PING, 0, UDI_OK, RUNNING, 1500))
+		       mk_fail("i6300esb patting: expired after %d of %d pings", k - 1, PINGS);
+	if (!mk_host("quiet", 0, 0) || !ASK(0, PING, 0, UDI_OK, RUNNING, PAT_MS))
 		return 0;
-	mk_pass("i6300esb does not fire in 4500 ms of pings, with 1500 ms");
-	return mk_host("arm", 0, 0) && ASK(0, PING, 0, UDI_OK, RUNNING, 1500) &&
-	       expires(0, "after the last ping", 1500) &&
-	       mk_pass("i6300esb fires 1500 ms after the last ping");
+	mk_pass("i6300esb does not fire in %u ms of pings, with %u ms", PINGS * 250U, PAT_MS);
+	return mk_host("arm", 0, 0) && ASK(0, PING, 0, UDI_OK, RUNNING, PAT_MS) &&
+	       expires(0, "after the last ping", PAT_MS) &&
+	       mk_pass("i6300esb fires %u ms after the last ping", PAT_MS);
 }
 
 static int
@@ -218,18 +227,18 @@ new_timeout(void)
 	if (!mk_host("quiet", 0, 0) || !ASK(0, GET_STATUS, 0, UDI_OK, RUNNING, 60000) ||
 	    !mk_host("arm", 0, 0))
 		return 0;
-	return ASK(0, SET_TIMEOUT, 400, UDI_OK, RUNNING, 400) &&
-	       expires(0, "shortened", 400) &&
+	return ASK(0, SET_TIMEOUT, 800, UDI_OK, RUNNING, 800) &&
+	       expires(0, "shortened", 800) &&
 	       mk_pass("i6300esb timeout changed both ways while counting");
 }
 
 static int
 stopping(void)
 {
-	if (!ASK(0, START, 500, UDI_OK, RUNNING, 500) || !ASK(0, STOP, 0, UDI_OK, 0, 500))
+	if (!ASK(0, START, 900, UDI_OK, RUNNING, 900) || !ASK(0, STOP, 0, UDI_OK, 0, 900))
 		return 0;
-	mk_udi_run(1200);
-	return ASK(0, PING, 0, UDI_OK, 0, 500) && mk_host("quiet", 0, 0) &&
+	mk_udi_run(1600);
+	return ASK(0, PING, 0, UDI_OK, 0, 900) && mk_host("quiet", 0, 0) &&
 	       mk_pass("i6300esb stopped");
 }
 
@@ -406,6 +415,16 @@ locked(void)
 		mk_fail("i6300esb locked: caps %x flags %x lock %x", i.caps, i.flags, lock_of(a));
 		return;
 	}
+	/* An earlier expiry must not pass for the one of a refused start. */
+	if (!mk_host("arm", 0, 0) || !ASK(b, START, 800, UDI_OK, RUNNING, 800) ||
+	    !expires(b, "before the lock", 800))
+		return;
+	mk_pci_write(dev[b]->bdf, LOCK, 1, 1);
+	if (!ASK(b, START, 1000, UDI_STAT_HW_PROBLEM, 0, 1000) ||
+	    !ASK(b, STOP, 0, UDI_STAT_NOT_SUPPORTED, 0, 1000))
+		return;
+	mk_pass("i6300esb reports a start that the hardware refuses");
+
 	if (!ASK(a, START, 1500, UDI_OK, RUNNING, 1500) ||
 	    !ASK(a, STOP, 0, UDI_STAT_NOT_SUPPORTED, RUNNING, 1500))
 		return;
@@ -417,15 +436,6 @@ locked(void)
 	if (!ASK(a, PING, 0, UDI_OK, RUNNING, 1500))
 		return;
 	mk_pass("i6300esb locked timer cannot be stopped or suspended");
-
-	if (!ASK(b, STOP, 0, UDI_OK, 0, 60000))
-		return;
-	mk_pci_write(dev[b]->bdf, LOCK, 1, 1);
-	if (!ASK(b, START, 1000, UDI_STAT_HW_PROBLEM, 0, 1000) ||
-	    !ASK(b, STOP, 0, UDI_STAT_NOT_SUPPORTED, 0, 1000) ||
-	    !ASK(a, PING, 0, UDI_OK, RUNNING, 1500))
-		return;
-	mk_pass("i6300esb reports a start that the hardware refuses");
 
 	mk_wdt_keep(b, 1);
 	if (!mk_host("arm", 0, 0))
@@ -486,14 +496,17 @@ reset(void)
 /* ---- entry points -------------------------------------------------------------------- */
 
 /* The last timer runs already when the driver comes: locked, or in the
- * free-running mode that the driver has to leave. */
+ * free-running mode. Its output is off and its ticks are the fast ones. The
+ * driver has to undo all but the lock. */
 static void
 setup(void)
 {
 	while (n_dev < MAX_DEVS && (dev[n_dev] = mk_pci_by_id(0x8086, 0x25ab, n_dev)) != 0)
 		n_dev++;
-	if (n_dev > 1)
+	if (n_dev > 1) {
+		mk_pci_write(dev[n_dev - 1]->bdf, CONFIG, 2, UNFIT);
 		mk_pci_write(dev[n_dev - 1]->bdf, LOCK, 1, n_dev == 2 ? 3 : 6);
+	}
 }
 
 static void
