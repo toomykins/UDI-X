@@ -620,6 +620,14 @@ static void refused(void)
 	check_stopped();
 }
 
+/* The bridge refuses to attach, and the driver lets go of everything. */
+static void no_interrupt(void)
+{
+	qt_check(!qt_bound(DRIVER), "a card without an interrupt is refused");
+	qt_check(!(reg(H_RXMAC_CFG) & RXMAC_ON) && !(reg(H_TXMAC_CFG) & TXMAC_ON) && reg(H_IMASK) == 0xffffffff,
+		 "the card is off");
+}
+
 /* ---- the cases --------------------------------------------------------------------------- */
 
 /* QEMU builds it like sun4u, with the same host bridge. */
@@ -629,6 +637,22 @@ static const struct qt_board sun4v = {
 };
 
 #define CARD(net, slot)	"-device", "sunhme,bus=pciB,addr=" slot ",netdev=" net
+static int unconnected(unsigned slot, unsigned pin)
+{
+	(void)slot;
+	(void)pin;
+	return -1;
+}
+static const struct qt_pci_host no_interrupts = {
+	.name = "sabre", .read = qt_linear_read, .write = qt_linear_write, .config = 0x1fe01000000,
+	.mem = { .cpu = 0x1ff20000000, .bus = 0x20000000, .size = 0x40000000 },
+	.io = { .cpu = 0x1fe02001000, .bus = 0x1000, .size = 0xf000 }, .line = unconnected,
+};
+static const struct qt_board no_line = {
+	.name = "sun4u", .qemu = "sparc64", .machine = "sun4u", .ram_size = 64 << 20, .private_ram = true,
+	.pci = &no_interrupts,
+};
+
 #define WIRE	.links = { "wire" }, .args = QT_LIST("-netdev", "socket,id=wire,fd={link:wire}", CARD("wire", "1"))
 #define ONE	.board = &sun4u, WIRE
 #define TWO	.board = &sun4u, .links = { "wire", "wire2" }, .args = QT_LIST( \
@@ -645,5 +669,6 @@ const struct qt_case qt_cases[] = {
 	{ .name = "too-long", ONE, .run = too_long },
 	{ .name = "recovery", ONE, .run = recovery },
 	{ .name = "refused", ONE, .run = refused },
+	{ .name = "no-interrupt", .board = &no_line, WIRE, .run = no_interrupt },
 	{0}
 };

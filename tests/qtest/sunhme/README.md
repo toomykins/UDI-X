@@ -26,6 +26,8 @@ in a big-endian `sun4u`. The test is at the other end of the wire.
   write, a reset that takes too long.
 * `refused`: a chip whose reset never ends, at bind and at enable, and an unbind
   right after a reset request.
+* `no-interrupt`: the bridge has no interrupt for the card. Nothing may be left of
+  the failed bind.
 
 `make check-qtest-faults GROUP=sunhme` changes a frame on the wire in each
 direction, drops the interrupts, asks for another group, leaves the link up
