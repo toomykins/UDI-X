@@ -664,12 +664,17 @@ command(rdata_t *rd, int what, const udi_ubit8_t *bytes, unsigned n)
 	sio(rd, what, rd->regs, L_COMMAND);
 }
 
+/* After an error the DSP may still wait for the rest of a command, and would
+ * take the one to pause for that. A reset ends any command. */
 static void
 halt(rdata_t *rd, stream_t *st)
 {
 	udi_ubit8_t pause = st->wide ? DSP_PAUSE_16 : DSP_PAUSE_8;
 
-	command(rd, SIO_PAUSE, &pause, 1);
+	if (st->failed)
+		sio(rd, SIO_RESET, rd->regs, L_RESET);
+	else
+		command(rd, SIO_PAUSE, &pause, 1);
 }
 
 /* Fill the ring, and open the DMA channel. */
