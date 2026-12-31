@@ -37,7 +37,9 @@ the shortest.
   period, an expiry is lost.
 - The driver relies on the environment to deliver an interrupt before the
   completion of a register access that came after it. Otherwise an interrupt could
-  be counted for the run after its own. UDI does not promise this order.
+  be counted for the run after its own. UDI does not promise this order. The case
+  of an interrupt that arrives during a START is untested, as register accesses are
+  over at once in the test host.
 - Capture, the output pin, the external clock and the free-running mode are not used.
 - SUSPEND does nothing. If the timer loses its registers, START is needed.
 - Binding stops the timer. Do not describe the one that the system itself uses.

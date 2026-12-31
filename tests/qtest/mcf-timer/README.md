@@ -15,6 +15,7 @@ registers.
 * Read every 37 to 86 us, number times period plus time never goes back and keeps up
   with the virtual clock.
 * An expiry whose interrupt is held up is counted by READ, and only once.
+  READ also gets the time right if the timer expires meanwhile.
 * A timer that runs once gives one event and is off. START drops an old expiry.
 * START begins from zero, STOP stops, and 15 bad requests change nothing.
 

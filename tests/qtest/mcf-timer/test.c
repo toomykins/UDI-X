@@ -196,6 +196,12 @@ static void clocks(int unit)
 	qt_run(2500);
 	s = look(unit);
 	qt_check(s.count == i + 1 && events(unit) == back, "an expiry counts before its interrupt");
+	/* As if it came while the driver reads: the counter is at its end, then
+	 * the flag is set. The time belongs to the new period. */
+	qt_inject(qt_case->devices[unit]->name, 0, pit() ? PCNTR : TCN, pit() ? 0 : reg(unit, TRR), 1);
+	s = look(unit);
+	qt_check(!qt_injections_left() && s.count == i + 1 && s.elapsed < 700000,
+		 "one during READ gives %llu ns of the next period", (unsigned long long)s.elapsed);
 	qt_hold_interrupts(false);
 	qt_run(200);
 	s = look(unit);
