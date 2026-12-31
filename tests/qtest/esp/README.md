@@ -22,8 +22,13 @@ and a CD. The PCI chip has a
   longer than the buffer, a bad address, command, CDB and block, a write to a
   protected disk and one with too little data. Injected: a parity error, a DMA
   error (not on `q800`), an interrupt that is lost for 20 seconds. Each time
-  the driver resets the bus and goes on. On `q800` also a chip that makes a
-  break in a read and in a write.
+  the driver resets the bus and goes on.
+* `ss5-errors` also looks at the direction bit of the DMA engine during a read
+  and a write, as the model ignores it, and injects DMA addresses as from a
+  24-bit counter and with read-ahead.
+* `q800-errors` also has a chip that makes a break in a read and in a write, one
+  that leaves the data phase just before the driver looks again (the data port
+  must not be used), and the odd last byte of a short reply in the FIFO.
 * `ss5-refused`, `magnum-refused`, `q800-refused`: no chip, no interrupt and, on
   the Sun, an older DMA engine. The driver does not bind, and binds later.
 
@@ -38,8 +43,11 @@ What the models do not do:
 * DMA is complete at once. The FIFOs of the engines never have to drain, and
   their addresses are exact.
 * On `q800`, a reply of odd length that is shorter than the buffer never ends.
-  The test leaves these out, and checks once that the timeout ends such a
-  command. An access to the data port at the wrong time is a bus error on the
+  The test leaves these out of the length check, checks once that the timeout
+  ends such a command, and twice plays the chip's part: it reads the last byte
+  from the port, which makes the model interrupt, and injects it into the FIFO.
+  A reply to a request of up to 16 bytes is padded to 16, which no check
+  covers. An access to the data port at the wrong time is a bus error on the
   real machine. The model allows it.
 * The interrupt is taken from the output of the DMA engine on the Suns, from the
   input of the `rc4030` on the Jazz machines and from the chip on `q800`. The

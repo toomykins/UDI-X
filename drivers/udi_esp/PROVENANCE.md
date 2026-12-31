@@ -68,14 +68,17 @@ Never tested on real hardware.
   FAS366 need other steps. The clock is taken to be 40 MHz. With a slower one
   the chip only waits longer.
 * An error of Sun's DMA engine raises an interrupt that the chip knows nothing
-  of. The driver sees it when the chip interrupts, and not before.
+  of. The driver cannot claim it, as the interrupt handler has only the chip's
+  registers. It ends with the command's timeout. On a real machine the line
+  stays active until then, and a kernel may have to mask it.
 * `jazz.txt` is for a machine in little-endian mode.
 * `mac.txt` polls. It stops after 40 microseconds without progress and looks
   again after 1 to 16 ms. QEMU 8.2 does not end a transfer while a last single
   byte waits in the chip's FIFO, and the driver may not fetch it, as that is a
   bus error on the real machine. So a reply of odd length hangs there if the
   client offered more room. It ends with the command's timeout. The model also
-  pads replies to requests of up to 16 bytes.
+  pads replies to requests of up to 16 bytes: 8 bytes of INQUIRY data come back
+  as 16.
 * The NeXTcube has this chip as well. QEMU 8.2.2 aborts when it is told to
   fetch anything from memory (`nextscsi_read`), so there is no front end.
 
@@ -90,6 +93,9 @@ Never tested on real hardware.
   loads the FIFO instead, because it sees spurious DMA completion interrupts.
   This driver only looks at the chip's own interrupt bit and never enables
   the engine's.
+* NetBSD and Linux keep transfers of Sun's engine within 16 MiB, so its address
+  counter is taken to have 24 bits. The model's has 32. The test imitates the
+  difference and read-ahead with injected values.
 * On the PCI chip, parity and DMA errors. The qtest test injects them on the
   other boards. Gross errors and resets by another initiator on none.
 * What makes real DMA engines different from QEMU's: FIFOs that have to drain,

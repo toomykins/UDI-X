@@ -21,6 +21,7 @@
 #define RESET_SENSE	0x062900u
 
 /* chip registers, times the spacing of the board */
+#define FIFO		2
 #define STATUS		4
 #define FIFO_FLAGS	7
 #define CONFIG1		8
@@ -402,6 +403,58 @@ static void device_errors(void)
 		device_error("a DMA error", 1, 8, 0x0201, 1);
 }
 
+/* The model of the Sun engine does not look at the direction. So let the end of
+ * the data transfer go unnoticed for a while and look into the register. */
+static uint32_t csr;
+
+static void look_at_csr(void)
+{
+	csr = (uint32_t)qt_read(qt_case->devices[0]->regs[1].base, 4, QT_BIG);
+	qt_inject("esp", 0, STATUS * spacing, 0, 0);
+}
+
+static uint32_t csr_during(bool write)
+{
+	bool ok;
+
+	csr = 0;
+	qt_inject("esp", 0, STATUS * spacing, write ? 0x90 : 0x91, 1);	/* the CDB is there */
+	qt_inject_also("esp", 0, STATUS * spacing, 0, 5000);
+	qt_after(5000, look_at_csr);
+	memcpy(buf, fresh + 64 * BLOCK, BLOCK);
+	if (write)
+		ok = !smap_arm_write(unit[1], disks[0].blocks, 0, "UDI-X MKESP-1 1.0") &&
+		     smap_write(unit[1], 64, 0, 1, buf, NULL) == 1;
+	else
+		ok = reads_seed(2, 60, 3);
+	return ok && qt_unclaimed() ? csr & 0x300 : 0;
+}
+
+static void direction(void)
+{
+	uint32_t in = csr_during(false), out = csr_during(true);
+
+	qt_check(in == 0x300 && out == 0x200, "the engine is told the direction (%x, %x)", in, out);
+}
+
+/* A real DMA2 may count with the lower 24 bits of the address only, and reads
+ * ahead or rounds up. The model counts with 32 and is exact. */
+static void address_counter(void)
+{
+	uint64_t reg = qt_case->devices[0]->regs[1].base + 4;
+	uint32_t end;
+	bool ok = reads_seed(2, 60, 3);
+
+	/* one read of it for the CDB and one for the data */
+	end = (uint32_t)qt_read(reg, 4, QT_BIG);
+	qt_inject("esp", 1, 4, end ^ 0x01000000, 2);
+	ok = ok && reads_seed(2, 60, 3) && !qt_injections_left();
+	qt_inject("esp", 1, 4, (end + 16) ^ 0x01000000, 2);
+	ok = ok && reads_seed(2, 60, 3) && !qt_injections_left();
+	qt_inject("esp", 1, 4, 0, 0);
+	qt_check(ok, "the upper 8 bits of the DMA address and read-ahead do not matter");
+}
+
 /* The chip's FIFO makes no progress for a while: the driver must not spin, and
  * must come back. */
 static void slow_target(void)
@@ -427,6 +480,68 @@ static void slow_target(void)
 	ok = cdb(2, inquiry17, 6, 1, 100, -4, 0, 0);
 	qt_check(ok && qt_now() - start > 10000000000 && after_reset(2, 40) && after_reset(1, 1),
 		 "one that never goes on is given up after %u s", (unsigned)((qt_now() - start) / 1000000000));
+}
+
+/* On a real chip a short reply of odd length ends with an interrupt and its last
+ * byte in the FIFO. Read that byte from the port to have the model's interrupt,
+ * and let the driver find it where it would be. */
+static void last_byte(void)
+{
+	uint32_t byte = (uint32_t)qt_read(qt_case->devices[0]->regs[0].base + 0x100, 1, QT_BIG);
+
+	qt_inject("esp", 0, FIFO_FLAGS * spacing, 1, 2);
+	qt_inject_also("esp", 0, FIFO * spacing, byte, 1);
+}
+
+static void odd_reply(void)
+{
+	bool ok;
+
+	qt_after(5000, last_byte);
+	ok = inquiry(17, 100) && !qt_injections_left();
+	qt_after(5000, last_byte);
+	qt_check(ok && inquiry(35, 40000) && !qt_injections_left(),
+		 "a short reply of odd length arrives to the last byte");
+}
+
+/* In a write the target changes the phase, and the chip's interrupt is already
+ * cleared when the driver's timer looks. The data port would be a bus error. */
+static unsigned count_then, count_later;
+static bool looked;
+
+static unsigned chip_count(void)
+{
+	uint64_t chip = qt_case->devices[0]->regs[0].base;
+
+	return (unsigned)(qt_read(chip, 1, QT_BIG) | qt_read(chip + spacing, 1, QT_BIG) << 8);
+}
+
+static void other_phase(void)
+{
+	count_then = chip_count();
+	qt_inject("esp", 0, STATUS * spacing, 3, 1000);
+}
+
+static void same_phase(void)
+{
+	count_later = chip_count();
+	looked = qt_injections_left() > 0 && qt_injections_left() < 1000;
+	qt_inject("esp", 0, STATUS * spacing, 0, 0);
+}
+
+static void phase_change(void)
+{
+	bool ok;
+
+	memcpy(buf, fresh + 64 * BLOCK, 4 * BLOCK);
+	qt_inject("esp", 0, FIFO_FLAGS * spacing, 0, 4);	/* the CDB passes */
+	qt_inject_also("esp", 0, FIFO_FLAGS * spacing, 16, 1000);
+	qt_after(5000, other_phase);
+	qt_after(30000, same_phase);
+	ok = !smap_arm_write(unit[1], disks[0].blocks, 0, "UDI-X MKESP-1 1.0") &&
+	     smap_write(unit[1], 64, 0, 4, buf, NULL) == 4;
+	qt_check(ok && looked && count_then == 4 * BLOCK && count_later == count_then && reads(1, fresh, 60, 30),
+		 "the data port is left alone in another phase (%u, %u bytes to go)", count_then, count_later);
 }
 
 static void let_through(void) { qt_hold_interrupts(false); }
@@ -512,8 +627,15 @@ static void trouble(void)
 	lengths();
 	errors();
 	device_errors();
-	if (window == 2048)
+	if (spacing == 4) {
+		direction();
+		address_counter();
+	}
+	if (window == 2048) {
 		slow_target();
+		phase_change();
+		odd_reply();
+	}
 	timeout();
 	unbind();
 	unchanged();
