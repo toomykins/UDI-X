@@ -33,8 +33,9 @@ kit_serial_speed(int port, unsigned baud)
 			kit_wait_begin("the serial port");
 			while (!mk_serial_ctrl_done(0, &status))
 				kit_wait_turn();
+			/* All but the speed is what each port has. So it is the speed that is wrong. */
 			result = status == MK_SERIAL_OK ? 0 :
-				 status == MK_SERIAL_UNSUPPORTED ? KIT_BAD : KIT_FAILED;
+				 status == MK_SERIAL_TIMEOUT || status == MK_SERIAL_ABORTED ? KIT_FAILED : KIT_BAD;
 		}
 	}
 	kit_leave();

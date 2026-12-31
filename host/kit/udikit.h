@@ -175,7 +175,8 @@ int kit_check(int stage);
 
 /* Serial ports. For now there can be one. */
 int kit_serial_count(void);
-int kit_serial_speed(int port, unsigned baud);		/* 8 data bits, no parity, 1 stop bit */
+/* 8 data bits, no parity, 1 stop bit. KIT_BAD: the port does not have this speed. */
+int kit_serial_speed(int port, unsigned baud);
 /* Waits until the driver has taken all of it. Returns `size', or an error. */
 long kit_serial_write(int port, const void *data, size_t size);
 /* Does not wait. Returns how many bytes it had, which can be 0. */
