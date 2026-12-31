@@ -22,7 +22,9 @@ The code is original. No QEMU or Linux code was copied.
 | QEMU's deviations below | reading `hw/net/can/can_sja1000.c`, then tests on 8.2.2 |
 
 The Advantech cards get the same crystal and output control as Kvaser's. That
-is an **assumption**, which QEMU cannot check.
+is an **assumption**, which QEMU cannot check. Every controller's clock
+output stays on, because on cards of unknown wiring it may drive the next
+controller. Linux does the same.
 
 ## Interface
 

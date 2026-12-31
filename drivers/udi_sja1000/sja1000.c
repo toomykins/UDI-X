@@ -88,8 +88,9 @@
 #define  FI_RTR		0x40
 #define FILTER	16			/* in reset mode */
 #define CDR	31
-#define  CDR_VALUE	0xC8		/* PeliCAN, no input comparator, no
-					 * clock output */
+#define  CDR_VALUE	0xC7		/* PeliCAN, no input comparator. The
+					 * clock output stays on: on some cards
+					 * it drives the next controller */
 
 #define FIFO_FRAMES	32
 #define RETRIES		100		/* of 10 us */
