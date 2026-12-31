@@ -44,8 +44,8 @@ with QEMU 8.2.2. See the [test](../../host/minikernel/groups/pvpanic/README.md).
 
 ## Limits
 
-* The ISA device `pvpanic` (I/O port 0x505) is not supported. The minikernel
-  has no way to give a drop-in group a device at a fixed port.
+* The ISA device `pvpanic` (I/O port 0x505) has the same register, but is not
+  supported: the manifest does not match it and no test covers it.
 * QEMU 8.2 does not know the shutdown event. The write was seen to reach the
   device, but its effect in QEMU 9.1 and later is untested.
 * Untested: a failing register access, and an unbind in the middle of one. The
