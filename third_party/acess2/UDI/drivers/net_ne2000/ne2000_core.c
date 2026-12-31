@@ -148,6 +148,7 @@ void ne2k_ctl_run(ne2k_rdata_t *rdata)
 	if( rdata->op != NE2K_OP_IDLE )
 		return ;
 	if( rdata->want & NE2K_WANT_DISABLE ) {
+		ne2k_go_down(rdata);	// if an enable came between
 		rdata->want = 0;
 		rdata->op = NE2K_OP_DISABLE;
 		ne2k_stop(rdata);
@@ -159,7 +160,7 @@ void ne2k_ctl_run(ne2k_rdata_t *rdata)
 		rdata->op = rdata->removing ? NE2K_OP_REMOVE : NE2K_OP_SUSPEND;
 		ne2k_stop(rdata);
 	}
-	else if( rdata->enable_cb ) {
+	else if( rdata->enable_cb && !rdata->suspended ) {
 		rdata->op = NE2K_OP_ENABLE;
 		ne2k_start(rdata);
 	}
@@ -194,6 +195,8 @@ static void ne2k_go_down(ne2k_rdata_t *rdata)
 		udi_timer_cancel(rdata->tick_cb);
 		rdata->want |= NE2K_WANT_DISABLE;
 	}
+	else if( rdata->op == NE2K_OP_ENABLE )
+		rdata->want |= NE2K_WANT_DISABLE;	// as soon as it is up
 }
 // Reset the chip, which also takes the current frame off it
 static void ne2k_stop(ne2k_rdata_t *rdata)
@@ -326,7 +329,6 @@ static void ne2k_tick(void *context, udi_ubit32_t nmissed)
 	}
 	ne2k_rx_kick(rdata);
 }
-// --- Bus
 // --- Bus
 void ne2k_bus_dev_channel_event_ind(udi_channel_event_cb_t *cb)
 {

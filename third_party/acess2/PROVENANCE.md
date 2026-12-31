@@ -148,5 +148,7 @@ QEMU's `ne2k_pci` cannot show these:
   only reads the registers back.
 - Link state. The driver reports a link at 10 Mbit/s half duplex when enabled
   and does not read the chip's configuration registers.
+- Suspend and resume, and a client that leaves or disables before its enable
+  is answered. The code handles them, but nothing here asks for them.
 
 The driver has not run on a real card.
