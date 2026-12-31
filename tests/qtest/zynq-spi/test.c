@@ -731,6 +731,18 @@ static void errors(void)
 		start = qt_now();
 		qt_check(flash(0, FAST3, 501, got, 3000) == UDI_OK && !memcmp(got, want + 501, 3000) && took(start) < 10000 &&
 			 !qt_injections_left(), "it waits for slow data, %u us", took(start));
+		/* The timer finds the end of a command, and its interrupt comes
+		 * afterwards. The next wait is for something else. */
+		st = id_right(0);
+		qt_hold_interrupts(false);
+		before = qt_interrupts(dev);
+		qt_run(100);
+		qt_check(st && qt_interrupts(dev) == before + 1, "a late interrupt");
+		qt_hold_interrupts(true);
+		memset(got, 0x5a, sizeof got);
+		qt_inject(dev, 0, 0x2c, 0, 2);
+		qt_check(flash(0, FAST3, 501, got, 3000) == UDI_OK && !memcmp(got, want + 501, 3000) &&
+			 !qt_injections_left(), "does not confuse the flash read after it");
 		qt_inject(dev, 0, 0x2c, 0, 1000);
 		st = flash(0, FAST3, 0, b, 4);
 		qt_check(st == UDI_STAT_TIMEOUT, "data that never comes: status %u", st);

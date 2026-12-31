@@ -275,13 +275,15 @@ zq_wait(rdata_t *rd, udi_ubit32_t bytes, step_t *look)
 	rd->delaying = FALSE;
 	rd->strikes = 0;
 	rd->wait_us = bytes * 8 * 1000 / (rd->hz / 1000 + 1) + 1;
+	rd->waits_for = look;
 	if (rd->event) {
+		/* It may be a late one, of something that the timer found. Then
+		 * look() finds nothing and waits again. */
 		rd->event = FALSE;
 		go_on(rd, look);
 		return;
 	}
 	rd->event_bits = 0;
-	rd->waits_for = look;
 	start_timer(rd, rd->wait_us * 2 + 1000, look);
 }
 
