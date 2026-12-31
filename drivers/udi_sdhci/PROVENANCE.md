@@ -74,6 +74,8 @@ Limits:
 - On the uSDHC and the Exynos 4210 a Transfer Complete of an earlier command with
   busy could end the next transfer early. The driver therefore checks Present State.
   QEMU does not show such an interrupt, so the test only imitates one.
+  Its Exynos model always reports the end of busy, so only the uSDHC cases test a
+  command without that interrupt.
 - Card detection is the controller's own. Boards that use a GPIO need a platform
   service. Write protection is not reported.
 - The i.MX25's eSDHC is not matched. QEMU gives it the uSDHC model, but Linux
