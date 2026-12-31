@@ -39,13 +39,12 @@
 #define CTRL_UTMI	0x0000c000UL	/* ENUTMILEVEL2 and 3: hubs, low speed */
 #define CTRL_DETECT	0x00000002UL	/* ENHOSTDISCONDETECT */
 
-/* The memory of a transaction: what it reads, and one word to write. */
+/* The memory of a transaction: what it reads. */
 #define M_PWD		0
 #define M_CTRL		4
 #define M_STATUS	8
 #define M_VERSION	12
-#define M_VALUE		16
-#define MEMSIZE		20
+#define MEMSIZE		16
 
 #define B4		UDI_PIO_4BYTE
 #define IMM(r, v)	{ UDI_PIO_LOAD_IMM + (r), UDI_PIO_2BYTE, (v) }
