@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# NVDIMMs in persistent memory mode, a udi_x_blk provider with one disk for each
+# range. See PROVENANCE.md.
+#
+# It takes a host that gives the ACPI device ACPI0012 these register sets: 0 is
+# the NFIT, and 1 to 5 are the persistent ranges that the NFIT lists, in its
+# order. UDI has no such binding. This is a convention between host and driver.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 NVDIMM driver
+supplier 1
+contact 2
+name 3
+shortname nvdimm
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_blk 0x091
+
+meta 1 udi_bridge
+meta 2 udi_x_blk
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_blk provider: one child for each range
+
+message 101 NVDIMM root device
+device 101 1 bus_type string platform compatible string ACPI0012
+# A host whose platform devices are on its PCI bus mapper gives them the vendor
+# 0x5043 ("PC") and the number of the ACPI ID.
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x5043 pci_device_id ubit32 0x0012
+
+module udi_nvdimm
+region 0
+
+source_files nvdimm.c nfit.c nfit.h
