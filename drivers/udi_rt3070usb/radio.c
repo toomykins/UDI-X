@@ -448,6 +448,8 @@ static void completed(udi_usbdi_xfer_cb_t *x, udi_status_t st)
 		report = d[0] | d[1] << 8 | (unsigned)d[2] << 16 | (unsigned)d[3] << 24;
 		if (x->data_buf) udi_buf_free(x->data_buf);
 		x->data_buf = NULL;
+		if (ok && x->ep_addr)
+			r->bad_out = 0;
 		if (ok && x->ep_addr && !(r->tx->flags & UDI_X_WLAN_TX_NO_ACK) &&
 		    !r->gone && r->mute < 3) {
 			ask_report(r);
@@ -465,8 +467,6 @@ static void completed(udi_usbdi_xfer_cb_t *x, udi_status_t st)
 			ok = 1;
 		} else if (!ok)
 			trouble(r, "a report", st, x->result, x->actual);
-		else
-			r->bad_out = 0;
 		tx_done(r,ok ? UDI_OK : UDI_STAT_HW_PROBLEM);
 		return;
 	}
