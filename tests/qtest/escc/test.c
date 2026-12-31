@@ -1151,6 +1151,18 @@ static void suspend(void)
 	qt_rescan();
 	qt_check(QT_WAIT(qt_serial_bound(port[0]) && qt_input_info(QT_KEYBOARD), 1000) && line_works(0),
 		 "bound again, it works");
+
+	/* The chip does not come back from its sleep. */
+	qt_serial_flags(port[0]);
+	qt_serial_power(port[0], 0);
+	put(0, "lost", 4);
+	inject(0, 0xff, ~0u);
+	qt_serial_power(port[0], 1);
+	qt_run(50000);
+	status = qt_serial_flags(port[0]);
+	qt_check(status == UDI_X_SERIAL_RX_GONE && qt_serial_tx(port[0])->failed == 1 && !qt_available("a"),
+		 "a chip that RESUME does not find is reported gone, as the last thing: 0x%lx", status);
+	qt_unbind("z8530");
 }
 
 /* ---- hardware that is not there ------------------------------------------------------ */

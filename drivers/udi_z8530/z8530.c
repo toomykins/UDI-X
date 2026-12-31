@@ -1553,8 +1553,10 @@ trans_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 {
 	port_t *p = gcb->context;
 
-	(void)buf; (void)st; (void)result;
+	(void)buf; (void)result;
 	p->busy = FALSE;
+	if (st != UDI_OK)
+		chip_gone(p->chip);
 	ctrl_next(p);
 	eng_kick(p);
 }
@@ -1564,8 +1566,10 @@ svc_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 {
 	port_t *p = gcb->context;
 
-	(void)buf; (void)st; (void)result;
+	(void)buf; (void)result;
 	p->busy = FALSE;
+	if (st != UDI_OK)		/* mem has old results */
+		mset(p->mem, M_GONE, 1);
 	service_done(p);
 	ctrl_next(p);
 	eng_kick(p);
@@ -1741,7 +1745,8 @@ rx_got(udi_cb_t *gcb, udi_cb_t *new_cb)
 	p->peer_xoff = p->throttled = FALSE;
 	p->tx_prio = 0;
 	p->r_head = p->r_len = 0;
-	p->pend_sw = p->pend_modem = p->pend_lost = p->pend_gone = FALSE;
+	p->pend_sw = p->pend_modem = p->pend_lost = FALSE;
+	p->pend_gone = p->chip->gone;
 	p->in_break = p->break_nul = FALSE;
 	p->delta = 0;
 	p->st_rx = p->st_tx = p->st_oe = p->st_sw = 0;
@@ -1766,6 +1771,7 @@ rx_got(udi_cb_t *gcb, udi_cb_t *new_cb)
 	udi_x_serial_bind_ack(b, UDI_OK);
 	p->pending |= W_LINE;
 	eng_kick(p);
+	rx_flush(p);
 }
 
 static void
@@ -2052,6 +2058,8 @@ in_sent(port_t *p, unsigned n)
 
 	if (n > p->b_q)
 		n = p->b_q;
+	if (n > in->out_len)
+		n = in->out_len;	/* given up meanwhile */
 	p->b_q = 0;
 	if (n > 0) {
 		in->out_head = (in->out_head + n) % N_OUT;
@@ -2949,11 +2957,11 @@ resume_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 	udi_mgmt_cb_t *m = c->resume_mgmt;
 	int i;
 
-	(void)buf; (void)st; (void)result;
+	(void)buf; (void)result;
 	c->busy = FALSE;
 	c->suspended = FALSE;
 	c->resume_mgmt = NULL;
-	if (!answers(c))
+	if (st != UDI_OK || !answers(c))
 		chip_gone(c);
 	tick_start(c);
 	udi_devmgmt_ack(m, 0, UDI_OK);
@@ -2967,7 +2975,7 @@ resume_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 			if (p->kind != P_SERIAL)
 				in_resume(p);
 		}
-		p->pend_lost = p->child == C_BOUND;
+		p->pend_lost = p->child == C_BOUND && !c->gone;
 		eng_kick(p);
 		ctrl_next(p);
 		if (p->kind == P_SERIAL)
