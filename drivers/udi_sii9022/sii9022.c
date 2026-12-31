@@ -118,6 +118,12 @@ i2c_client_ready(i2c_client_t *c)
 	rdata_t *rd = (rdata_t *)c;
 
 	c->bytes = rd->bytes;
+	if (c->max < sizeof rd->bytes) {
+		udi_debug_printf("udi_sii9022: %u bytes at once are not enough for an EDID\n",
+				 (unsigned)c->max);
+		i2c_client_bound(c, UDI_STAT_CANNOT_BIND);
+		return;
+	}
 	write_reg(rd, B_TPI, R_TPI, 0, 0);
 }
 

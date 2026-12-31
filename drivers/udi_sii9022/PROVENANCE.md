@@ -31,6 +31,8 @@ Open questions:
 
 ## Behaviour
 
+* The I2C controller must take 129 bytes in one transfer, for an EDID. The driver does not
+  bind above one that takes less, such as an SMBus host.
 * The bind selects the chip's TPI registers, checks its ID and gives back a DDC bus that
   somebody has left connected. It leaves the output as it is, and so does the unbind.
 * For an EDID the driver holds the I2C bus until the chip has its DDC back, for nobody
