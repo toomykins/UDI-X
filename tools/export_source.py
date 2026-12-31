@@ -22,7 +22,8 @@ DEMO_DRIVERS = ("common/sat", "usbnet", "virtio", "udi_ahci", "udi_ata", "udi_bl
 DEMO_METAS = ("audio", "blk", "bridge", "display", "gio", "input", "mgmt", "mmc", "network",
               "platform", "rtc", "scsi", "serial", "usbdi", "usbhc")
 GROUPS = "host/minikernel/groups"
-HOSTS = ("host/qtest", "tests/qtest", "host/portcmp", "tests/portcmp", "host/microkit")
+HOSTS = ("host/qtest", "tests/qtest", "host/portcmp", "tests/portcmp", "host/microkit",
+         "host/kit")
 
 
 def group_folders():

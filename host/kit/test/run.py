@@ -1,0 +1,621 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+
+"""
+Tests of host/kit in QEMU, for a 64-bit and a 32-bit PC.
+
+    python3 -B host/kit/test/run.py 1 2 3 4         the example kernel, stage by stage
+    python3 -B host/kit/test/run.py mistakes        one kernel for each mistake
+    python3 -B host/kit/test/run.py replaced        shortcuts that the kernel replaces
+    python3 -B host/kit/test/run.py template        host.c as it is, and filled in
+    python3 -B host/kit/test/run.py build           other compilers and processors, build only
+    python3 -B host/kit/test/run.py faults          break the kit: the tests must see it
+    python3 -B host/kit/test/run.py mistakes clock_ms      only this case
+
+--show prints what the kernels printed. The stages and `replaced' are also looked at from
+outside: the bytes on the serial line, the wall clock, and the devices that QEMU has.
+"""
+import argparse
+import concurrent.futures
+import re
+import shlex
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+TEST = Path(__file__).resolve().parent
+KIT = TEST.parent
+ROOT = KIT.parent.parent
+LIMIT = 100				# seconds for one QEMU
+GOOD, BAD = 1, 3			# what QEMU returns for end(0) and end(1)
+CFLAGS = {64: "-m64", 32: "-m32 -march=i686"}
+KERNEL = ("-O2 -ffreestanding -fno-pie -fno-stack-protector -mno-red-zone -mgeneral-regs-only"
+          " -Wall -Wextra -Werror").split()
+PORT = "udi_uart16550"
+STUCK = str(TEST / "stuck")
+
+
+class Wrong(Exception):
+    pass
+
+
+class Case:
+    """One kernel: what it is built with, and what it must print."""
+
+    def __init__(self, name, *texts, use=None, define=(), drivers=(), qemu=(), status=BAD, hangs=False,
+                 never=(), look=None):
+        self.name, self.texts = name, texts
+        self.use = [name] if use is None else use
+        self.define, self.drivers, self.qemu = list(define), tuple(drivers), list(qemu)
+        self.status, self.hangs, self.never, self.look = status, hangs, never, look
+
+
+def checked(stage):
+    return [f"CHECK={stage}"]
+
+
+# ---- what a beginner gets wrong ----
+
+MISTAKES = [
+    # time
+    Case("no_clock_check", "KIT 2 FAIL: host_time_us() is missing", define=checked(2)),
+    Case("misspelt_clock", "defaults:", "KIT 2 FAIL: host_time_us() is missing", define=checked(2)),
+    Case("no_clock_run", "STOP: host_time_us() is missing"),
+    Case("no_clock", "STOP: host_time_us() is missing, and stuck needs the time",
+         use=["no_clock", "stuck_timer"], drivers=[STUCK]),
+    Case("clock_stands", "STOP: the clock stands still: host_time_us() has said 1234567",
+         use=["clock_stands", "stuck_timer"], drivers=[STUCK]),
+    Case("clock_stands_check", "STOP: the clock stands still: host_time_us() has said 1234567", define=checked(2)),
+    Case("clock_stands_run", "STOP: the clock stands still"),
+    Case("clock_stops_later", "STOP: the clock stands still: host_time_us() has said 300000"),
+    Case("ticks_off", "STOP: the clock stands still", "Interrupts are off now", define=checked(2)),
+    Case("ticks_no_handler", "STOP: the clock stands still", "do they arrive", define=checked(2)),
+    Case("clock_ms", "KIT 2 FAIL: host_time_us() counted", "Its unit is wrong", define=checked(2)),
+    Case("clock_ns", "KIT 2 FAIL: host_time_us() counted", "Its unit is wrong", define=checked(2)),
+    Case("clock_32_bits", "STOP: host_time_us() went back from", "use uint64_t", define=checked(2)),
+    Case("clock_goes_back", "host_time_us() went back a little", "KIT 2 PASS", define=checked(2), status=GOOD),
+    # memory for the start
+    Case("memory_null", "STOP: kit_start() got no memory (NULL)"),
+    Case("memory_small", "STOP: kit_start() got only 4096 bytes"),
+    Case("memory_unaligned", "STOP: the caller of kit_start() gave memory at", "not aligned to 16 bytes"),
+    Case("memory_stack", "STOP: the caller of kit_start() gave", "the stack that your kernel is running on"),
+    Case("memory_kernel", "STOP: the caller of kit_start() gave", "a part of your kernel itself"),
+    Case("memory_no_ram", "STOP: the caller of kit_start() gave", "Is there RAM"),
+    # memory later
+    Case("heap_full", "STOP: the heap is full", "or write host_more_memory()", define=checked(1)),
+    Case("more_null", "STOP: the heap is full", "host_more_memory() returned NULL", define=checked(1)),
+    Case("more_unaligned", "STOP: host_more_memory() gave memory at", "not aligned to 16 bytes", define=checked(1)),
+    Case("more_too_little", "STOP: host_more_memory(", "but set got to", define=checked(1)),
+    Case("more_no_size", "STOP: host_more_memory(", "but set got to 0", define=checked(1)),
+    Case("more_twice", "STOP: host_more_memory() gave", "is in there", define=["CHECK=1", "WITH_PORT"],
+         drivers=[PORT]),
+    Case("heap_damaged", "STOP: the heap is damaged at", define=checked(1)),
+    # the kernel's own start
+    Case("bss", "STOP: the kit's variables are not 0", ".bss"),
+    Case("data", "STOP: the kit's variables do not have their values", ".data"),
+    # calls at the wrong time
+    Case("before_start", "STOP: kit_poll() was called before kit_start()"),
+    Case("start_twice", "STOP: kit_start() was called twice"),
+    Case("call_from_host", "STOP: kit_poll() was called while kit_start() was still running"),
+    Case("device_late", "STOP: kit_add_device() must be called before kit_start()"),
+    # stopping
+    Case("no_stop", "STOP: kit_start() got no memory", use=["no_stop", "memory_null"], hangs=True),
+    Case("stop_returns", "STOP: kit_start() got no memory", "test: host_stop returns",
+         use=["stop_returns", "memory_null"], hangs=True),
+    # an added device
+    Case("no_driver", "KIT 3 FAIL: udi.o has no driver for a serial port. Add udi_uart16550", use=[],
+         define=checked(3)),
+    Case("no_device", "udi_uart: no device for it was found", "KIT 3 FAIL: no driver found a serial port", use=[],
+         define=checked(3), drivers=[PORT]),
+    Case("device_empty", "STOP: kit_add_device(), device 5043:501:", drivers=[PORT]),
+    Case("device_short", "STOP: the driver of the added device 5043:0501", "which has only 4", "kit_add_device()",
+         drivers=[PORT]),
+    Case("device_twice", "STOP: kit_add_device(), device 5043:501:", drivers=[PORT]),
+    Case("device_wrong", "KIT 3 FAIL: no driver found a serial port", define=checked(3), drivers=[PORT]),
+    Case("device_high", "STOP: kit_add_device(), device 5043:501:", drivers=[PORT]),
+    # PCI and registers
+    Case("no_map", "STOP: host_map() is missing. PCI 00:05.0 (8086:100e) has 131072 bytes of registers at",
+         drivers=["udi_em"], qemu=["-device", "e1000,addr=5"]),
+    Case("map_null", "STOP: host_map(", "returned NULL. PCI 00:05.0 (8086:100e) has its registers there",
+         drivers=["udi_em"], qemu=["-device", "e1000,addr=5"]),
+    Case("map_page", "STOP: host_map(", "The last three digits must be the same", drivers=["udi_em"],
+         qemu=["-device", "e1000,addr=5"]),
+    Case("map_check", "KIT 4: host_map() for PCI 00:02.0", "STOP: host_map(", "returned NULL", use=["map_null"],
+         define=checked(4)),
+    Case("pci_zero", "STOP: host_pci_read(", "If no device is there, it must return"),
+    Case("pci_width", "STOP: host_pci_read() does not fit together", "must return only those"),
+    Case("pci_address", "STOP: host_pci_read() returns the same device, 0x12378086"),
+    Case("pci_half", "STOP: host_pci_read() and host_pci_write() belong together"),
+    # DMA
+    Case("no_dma", "STOP: udi_em needs memory for DMA, and the kit has none", "kit_dma_memory()", use=[],
+         drivers=["udi_em"], qemu=["-device", "e1000,addr=5"]),
+    Case("dma_null", "STOP: kit_dma_memory() got no memory (NULL)"),
+    Case("dma_unaligned", "STOP: the caller of kit_dma_memory() gave memory at", "not aligned to 4096 bytes"),
+    Case("dma_small", "STOP: udi_em needs more memory for DMA than is left", drivers=["udi_em"],
+         qemu=["-device", "e1000,addr=5"]),
+    Case("dma_in_heap", "STOP: the caller of kit_start() gave", "memory that the kit has for DMA is in there"),
+    # a driver that never finishes
+    Case("stuck", "STOP: the kit waits for stuck, which is starting, but nothing can end that", drivers=[STUCK]),
+    Case("stuck_timer", "still waiting for stuck, which is starting, after 10 seconds", drivers=[STUCK], hangs=True),
+    Case("stuck_no_clock", "STOP: stuck waits for its device, and nothing happens",
+         use=["stuck_interrupt", "no_clock"], drivers=[STUCK]),
+    Case("stuck_interrupt", "still waiting for stuck, which is starting, after 10 seconds", drivers=[STUCK],
+         hangs=True),
+    # the check of a stage that is not there
+    Case("no_stage", "KIT 5 FAIL: this version of the kit has checks for the stages 1 to 4", use=[],
+         define=checked(5)),
+]
+
+
+# ---- from outside ----
+
+def look_at_seconds(run):
+    took = run.when("two seconds end") - run.when("two seconds begin")
+    if not 1.9 < took < 4:			# a busy machine may add to it, but nothing takes away
+        raise Wrong(f"kit_run(2000) took {took:.2f} seconds of the wall clock")
+    run.note = f"{took:.2f} s of the wall clock"
+
+
+SENT = bytes(range(1, 256)) + b"The quick brown fox\r\n" * 20
+
+
+def look_at_serial(run):
+    greeting = b"UDI-X: type something...\r\n"
+    if run.line != greeting + SENT:
+        raise Wrong(f"the {len(run.line)} bytes on the serial line are not the greeting and the {len(SENT)} that "
+                    f"were sent: {bytes(run.line[:60])!r}")
+    if f"sent {len(greeting)} bytes, returned {len(SENT)}" not in run.text:
+        raise Wrong("the kit counted other bytes than those on the line")
+    run.note = f"{len(run.line)} bytes compared on the line"
+
+
+def number_of(text, label):
+    return int(re.search(re.escape(label) + r" (\d+)", text)[1])
+
+
+def look_at_more(run):
+    if number_of(run.text, "host_more_memory calls") < 1:
+        raise Wrong("host_more_memory() was not called")
+
+
+def look_at_idle(run):
+    if number_of(run.text, "host_idle calls") < 1 or number_of(run.text, "wrong times"):
+        raise Wrong("host_idle() was not called, or with a wrong time")
+
+
+def look_at_interrupts(run):
+    look_at_serial(run)
+    if number_of(run.text, "serial interrupts") < 2:
+        raise Wrong("there were no interrupts")
+    run.note += f", {number_of(run.text, 'serial interrupts')} interrupts"
+
+
+def look_at_calls(run):
+    if number_of(run.text, "host_pci_read calls") < 100:
+        raise Wrong("host_pci_read() was not used")
+
+
+def look_at_stack(run):
+    used = number_of(run.text, "bytes of stack used")
+    if used > 12288:			# udikit.h asks for 16 KiB
+        raise Wrong(f"{used} bytes of stack were used")
+    run.note = f"{used} bytes"
+
+
+def look_at_poll(run):
+    if number_of(run.text, "test: rounds") < 10:
+        raise Wrong("kit_poll() waits")
+
+
+REPLACED = [
+    # no mistake at all: nothing of the above may be seen
+    Case("nothing_wrong", "KIT 1 PASS", use=[], define=["CHECK=1"], status=GOOD, never=("STOP", "FAIL", "went back")),
+    Case("two_seconds", "test: end", status=GOOD, look=look_at_seconds),
+    Case("poll", "test: end", status=GOOD, look=look_at_poll),
+    Case("more", "KIT 1 PASS", define=checked(1), status=GOOD, look=look_at_more),
+    Case("ticks", "KIT 2 PASS: the clock moves in steps of 10000 us", define=checked(2), status=GOOD),
+    Case("idle", "KIT 2 PASS", define=checked(2), status=GOOD, look=look_at_idle),
+    Case("pci_own", "KIT 4 PASS", define=checked(4), status=GOOD, look=look_at_calls),
+    Case("interrupts", "KIT 3 PASS", define=["CHECK=3", "WITH_PORT"], drivers=[PORT], status=GOOD,
+         look=look_at_interrupts),
+    Case("stack", "KIT 4 PASS", define=["CHECK=4", "WITH_PORT"], drivers=[PORT, "udi_em"], use=["stack", "dma"],
+         status=GOOD, look=look_at_stack, qemu=["-device", "e1000,addr=5"]),
+    Case("dma", "udi_em drives PCI 00:05.0 (8086:100e)", "started, 1 devices", drivers=["udi_em"], status=GOOD,
+         qemu=["-device", "e1000,addr=5"]),
+]
+
+
+# ---- the example, stage by stage ----
+
+def look_at_pci(run):
+    """The devices that QEMU was given, and nothing else."""
+    found = set(re.findall(r"^PCI 00:(\w\w\.\d) \((\w{4}:\w{4})\)", run.text, re.M))
+    here = {("00.0", "8086:1237"), ("01.0", "8086:7000"), ("01.1", "8086:7010"), ("01.3", "8086:7113"),
+            ("02.0", "1234:1111"), ("05.0", "1b36:0003"), ("06.0", "8086:100e"), ("06.3", "1af4:1005")}
+    if found != here:
+        raise Wrong(f"wrong devices: {sorted(found ^ here)}")
+    run.note = f"{len(found)} devices compared with QEMU's"
+
+
+STAGES = {
+    1: Case("stage 1", "KIT 1 PASS: a UDI driver wrote and read back 65536 bytes", status=GOOD, never=("FAIL", "STOP")),
+    2: Case("stage 2", "KIT 1 PASS", "KIT 2 PASS: the clock moves in steps of", status=GOOD, never=("FAIL", "STOP")),
+    3: Case("stage 3", "KIT 2 PASS", "KIT 3 PASS: port 0 (udi_uart) sent 26 bytes", drivers=[PORT], status=GOOD,
+            never=("FAIL", "STOP"), look=look_at_serial),
+    4: Case("stage 4", "KIT 3 PASS", "PCI 00:05.0 (1b36:0003) class 070002 irq", "KIT 4: it is at",
+            "KIT 4 PASS: 8 PCI devices, 1 with a driver", drivers=[PORT, PORT + ":pci-multi.txt"], status=GOOD,
+            never=("FAIL", "STOP"), look=look_at_pci,
+            qemu=["-device", "pci-serial-2x,addr=5", "-device", "e1000,addr=6,multifunction=on",
+                  "-device", "virtio-rng-pci,addr=6.3,disable-modern=on"]),
+}
+
+
+# ---- building ----
+
+def command(words, where=None):
+    done = subprocess.run([str(w) for w in words], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                          cwd=where)
+    return done.returncode, done.stdout
+
+
+def must(words):
+    status, text = command(words)
+    if status:
+        raise Wrong(f"{shlex.join(str(w) for w in words)}\n{text}")
+    return text
+
+
+class Builder:
+    def __init__(self, kit, output, jobs):
+        self.kit, self.output, self.jobs = kit, output, jobs
+        self.lock, self.made = threading.Lock(), {}
+
+    def udi(self, bits, drivers):
+        """One udi.o for all kernels with the same drivers"""
+        key = (bits, tuple(drivers))
+        with self.lock:
+            if key not in self.made:
+                name = "-".join([str(bits), *(Path(d).name.replace(":", "-") for d in drivers)])
+                target = self.output / f"udi-{name}.o"
+                must([sys.executable, "-B", self.kit / "build.py", "-j", self.jobs, "-o", target,
+                      "--cflags", CFLAGS[bits], *drivers])
+                self.made[key] = target
+            return self.made[key]
+
+    def compile(self, bits, source, target, define=()):
+        must(["gcc", *CFLAGS[bits].split(), *KERNEL, *(f"-D{d}" for d in define), "-c", source, "-o", target])
+        return target
+
+    def link(self, bits, where, objects, udi):
+        elf = where / "kernel.elf"
+        status, text = command(["ld", "--no-warn-rwx-segments", "-m", "elf_x86_64" if bits == 64 else "elf_i386", "-T",
+                                self.kit / "example/kernel.ld", "-o", elf, *objects, udi])
+        if status:
+            return None, text
+        # QEMU's -kernel loads 32-bit files only. The code in it stays what it is.
+        must(["objcopy", "-O", "elf32-i386", elf, where / "kernel"])
+        elf.unlink()
+        return where / "kernel", text
+
+    def kernel(self, bits, name, sources, define, drivers):
+        where = self.output / f"{name.replace(' ', '')}-{bits}"
+        where.mkdir(parents=True, exist_ok=True)
+        udi = self.udi(bits, drivers)
+        sources = [self.kit / "example" / f"boot{bits}.S", self.kit / "example/pc.c", *sources]
+        objects = [self.compile(bits, s, where / f"{s.stem}.o", define) for s in sources]
+        return self.link(bits, where, objects, udi)
+
+
+# ---- running ----
+
+class Run:
+    """One QEMU, with what it wrote on its two serial ports and when"""
+
+    def __init__(self, kernel, case, limit):
+        self.text, self.line, self.times, self.note = "", bytearray(), [], ""
+        ours, theirs = socket.socketpair()
+        with ours:
+            with theirs:
+                self.child = subprocess.Popen(
+                    ["timeout", str(limit), "qemu-system-x86_64", "-nodefaults", "-display", "none", "-no-reboot",
+                     "-m", "64", "-kernel", str(kernel), "-serial", "stdio", "-chardev",
+                     f"socket,id=line,fd={theirs.fileno()}", "-serial", "chardev:line",
+                     "-device", "isa-debug-exit,iobase=0xf4,iosize=1", "-device", "VGA,addr=2", *case.qemu],
+                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                    pass_fds=[theirs.fileno()])
+            other = threading.Thread(target=self.answer, args=(ours,))
+            other.start()
+            try:
+                self.read(case)
+            finally:
+                if self.child.poll() is None:
+                    self.child.terminate()		# only this one: timeout passes it on to its QEMU
+                self.status = self.child.wait()
+                other.join()
+
+    def read(self, case):
+        for raw in self.child.stdout:
+            self.times.append((time.monotonic(), raw.decode("ascii", "replace")))
+            self.text += self.times[-1][1].replace("\r", "")
+            if case.hangs and all(t in self.text for t in case.texts):
+                time.sleep(1)			# it must stay where it is
+                if self.child.poll() is not None:
+                    raise Wrong("the kernel went on after the message")
+                return
+
+    def answer(self, line):
+        """Play the terminal: wait for the greeting, then type."""
+        sent = False
+        while True:
+            try:
+                data = line.recv(4096)
+            except ConnectionError:
+                return
+            if not data:
+                return
+            self.line += data
+            if not sent and self.line.endswith(b"...\r\n"):
+                sent = True
+                threading.Thread(target=self.type, args=(line,), daemon=True).start()
+
+    @staticmethod
+    def type(line):
+        try:
+            for i in range(0, len(SENT), 16):
+                line.sendall(SENT[i:i + 16])
+                time.sleep(0.02)
+        except OSError:
+            pass				# the kernel has ended: the comparison will tell
+
+    def when(self, text):
+        for moment, line in self.times:
+            if text in line:
+                return moment
+        raise Wrong(f"it did not print {text!r}")
+
+
+def judge(run, case):
+    position = 0
+    for text in case.texts:			# in this order
+        position = run.text.find(text, position)
+        if position < 0:
+            raise Wrong(f"it did not print {text!r}")
+    for text in case.never:
+        if text in run.text:
+            raise Wrong(f"it printed {text!r}")
+    if not case.hangs:
+        if run.status != case.status:
+            raise Wrong(f"QEMU returned {run.status}, not {case.status}")
+        if case.look:
+            case.look(run)
+
+
+def one(builder, bits, case, stage, show, limit=LIMIT):
+    """Build, run and judge one kernel. None, or what is wrong."""
+    run = None
+    try:
+        if stage:
+            sources, define = [builder.kit / "example/main.c"], [f"STAGE={stage}"]
+        else:
+            sources = [builder.kit / "test/irq.c", builder.kit / "test/cases.c"]
+            define = [f"CASE_{u}" for u in case.use] + case.define
+        kernel, text = builder.kernel(bits, case.name, sources, define, case.drivers)
+        if kernel is None:
+            raise Wrong(text)
+        run = Run(kernel, case, limit)
+        judge(run, case)
+        return None, run.note, run.text if show else ""
+    except Wrong as error:
+        return str(error), "", run.text if run else ""
+
+
+# ---- the template and the link ----
+
+def fill_in(text, everything):
+    """What a beginner does: replace the #error, and turn the #if 0 into #if 1."""
+    text, changed = re.subn(r"^#error .*$", "\twhile (size--)\n\t\tput(*text++);", text, flags=re.M)
+    if changed != 1:
+        raise Wrong("the template does not have one #error")
+    text = text.replace('#include "udikit.h"', '#include "udikit.h"\nvoid put(char c);')
+    return text.replace("\n#if 0\n", "\n#if 1\n") if everything else text
+
+
+def test_template(builder, bits):
+    where = builder.output / f"template-{bits}"
+    where.mkdir(parents=True, exist_ok=True)
+    source = builder.kit / "template/host.c"
+    build = ["gcc", *CFLAGS[bits].split(), *KERNEL, f"-I{builder.kit}", "-c"]
+    status, text = command([*build, source, "-o", where / "raw.o"])
+    if not status or "Stage 1: print the bytes here" not in text:
+        raise Wrong(f"the template as it is must give its #error, not:\n{text}")
+    header = (builder.kit / "udikit.h").read_text()
+    names = set(re.findall(r"\b(host_\w+)\(", re.sub(r"/\*.*?\*/", "", header, flags=re.S)))
+    for everything in (False, True):
+        filled = where / f"filled{int(everything)}.c"
+        filled.write_text(fill_in(source.read_text(), everything))
+        must([*build, filled, "-o", filled.with_suffix(".o")])
+        defined = set(re.findall(r" T (host_\w+)", must(["nm", filled.with_suffix(".o")])))
+        if defined != (names if everything else {"host_write"}):
+            raise Wrong(f"the template and udikit.h do not have the same functions: {sorted(defined ^ names)}")
+    # without host_write() there is no kernel, and the linker says why
+    kernel, text = builder.kernel(bits, "no_write", [builder.kit / "test/irq.c", builder.kit / "test/cases.c"],
+                                  ["CASE_no_write"], ())
+    if kernel is not None or "undefined reference to `host_write'" not in text:
+        raise Wrong(f"a kernel without host_write() must not link:\n{text}")
+    # udi.o shows kit_* and host_*, and needs host_write
+    lines = [line.split() for line in must(["nm", "-g", builder.udi(bits, ())]).splitlines()]
+    other = [line[-1] for line in lines if not re.match(r"(kit|host)_", line[-1])]
+    needs = [line[-1] for line in lines if line[-2] == "U"]
+    if other or needs != ["host_write"]:
+        raise Wrong(f"udi.o shows {other} and needs {needs}")
+    # the printed commands do the same as the build
+    listed = where / "listed.o"
+    script = must([sys.executable, "-B", builder.kit / "build.py", "--list", "-o", listed, "--cflags", CFLAGS[bits]])
+    (where / "commands.sh").write_text("set -e\n" + script)
+    must(["sh", where / "commands.sh"])
+    if must(["nm", "-g", listed]) != must(["nm", "-g", builder.udi(bits, ())]):
+        raise Wrong("the commands of --list make another udi.o")
+
+
+# ---- the build command, for other compilers and processors ----
+
+BUILDS = [
+    ("x86_64, kernel at the top", "gcc", "-m64 -mcmodel=kernel"),
+    ("x86_64, clang", "clang", "-m64"),
+    ("i686, clang", "clang", "-m32 -march=i686"),
+    ("AArch64", "aarch64-linux-gnu-gcc", ""),
+    ("RV64", "riscv64-unknown-elf-gcc", "-march=rv64imac_zicsr -mabi=lp64 -mcmodel=medany"),
+]
+REFUSED = [
+    (["--cc", "no-such-gcc"], "there is no program no-such-gcc"),
+    (["--cflags", "-mbad"], "gcc does not accept --cflags"),
+    (["udi_uart"], "there is no driver udi_uart. Did you mean"),
+    (["udi_uart16550:none.txt"], "cannot read"),
+    (["udi_uart16550", "udi_uart16550:pci.txt"], "is already in use"),
+]
+
+
+def test_build(builder, tell):
+    """Build only: nothing of this runs. A compiler that is not there is said, not hidden."""
+    build = [sys.executable, "-B", builder.kit / "build.py", "-j", builder.jobs]
+    place = builder.output / "build"
+    for what, compiler, flags in BUILDS:
+        if not shutil.which(compiler):
+            print(f"NOT TESTED: build for {what}: there is no {compiler}")
+            continue
+        status, text = command([*build, "-o", place / f"{what.replace(' ', '-')}.o", "--cc", compiler,
+                                "--cflags", flags, PORT, "udi_em"])
+        bad = "warning:" in text or status
+        tell(f"build for {what}", text if bad else None)
+    status, text = command([*build, "-o", place / "small.o", "--no-checks", PORT])
+    names = must(["nm", place / "small.o"]) if not status else ""
+    tell("build with --no-checks", text if status else "udi_ramdisk is in udi.o" if "ramdisk" in names else None)
+    for words, wanted in REFUSED:
+        status, text = command([*build, "-o", place / "none.o", *words])
+        tell(f"build.py {' '.join(words)}", None if status and wanted in text and "Traceback" not in text else text)
+
+
+# ---- faults ----
+
+# (file, text, what takes its place, the group and the case that must see it)
+FAULTS = [
+    ("clock.c", "if (now < latest) {", "if (0) {", "mistakes", "clock_32_bits"),
+    ("clock.c", 'kit_stop("the clock stands still', 'kit_print("the clock stands still', "mistakes",
+     "clock_stands_check"),
+    ("heap.c", "if (memory == NULL)\n\t\tkit_stop(\"kit_start() got", "if (0)\n\t\tkit_stop(\"kit_start() got",
+     "mistakes", "memory_null"),
+    ("heap.c", "if (start & (align - 1))", "if (0)", "mistakes", "more_unaligned"),
+    ("check.c", "took < real / 2 || took > real * 2", "0", "mistakes", "clock_ms"),
+    ("check.c", "data[i] = pattern(i);", "data[i] = 0;", "stages", 1),
+    ("loop.c", "kit_run(unsigned milliseconds)\n{", "kit_run(unsigned milliseconds)\n{\n\tmilliseconds /= 2;", "replaced", "two_seconds"),
+    ("serial.c", "result = (long)mk_serial_read(data, size);",
+     "result = (long)mk_serial_read(data, size);\n\tif (result > 9)\n\t\t((char *)data)[9] ^= 1;", "stages", 3),
+    ("pci.c", "for (slot = 0; slot < 32", "for (slot = 0; slot < 6", "stages", 4),
+]
+
+
+def broken_kit(place, file, old, new):
+    """A tree with a copy of the kit that has one fault. The rest is the real one."""
+    if place.exists():
+        shutil.rmtree(place)
+    (place / "host").mkdir(parents=True)
+    for name in ("drivers", "tools", "udiref-2001-09-30", "host/minikernel"):
+        (place / name).symlink_to(ROOT / name)
+    shutil.copytree(KIT, place / "host/kit", ignore=shutil.ignore_patterns("__pycache__"))
+    source = place / "host/kit" / file
+    text = source.read_text()
+    if text.count(old) != 1:
+        raise Wrong(f"{file} does not have {old!r} once: correct the list of faults")
+    source.write_text(text.replace(old, new))
+    return place / "host/kit"
+
+
+def test_fault(options, number):
+    """The test must fail, and because of what it saw: not because the kit did not build."""
+    file, old, new, group, name = FAULTS[number]
+    place = options.output / f"fault-{number}"
+    bits = (options.bits or [64])[0]
+    try:
+        builder = Builder(broken_kit(place, file, old, new), place / "build", 1)
+        case = STAGES[name] if group == "stages" else {c.name: c for c in MISTAKES + REPLACED}[name]
+        builder.udi(bits, case.drivers)
+        error, _, text = one(builder, bits, case, name if group == "stages" else 0, True, 20)
+        if error is None:
+            raise Wrong("the test did not see it")
+        # A kernel that a fault lets run on for ever ends after 20 seconds.
+        if "test: begin" not in text and "example: hello" not in text:
+            raise Wrong(f"the kernel did not run: {error}")
+        return None, error.splitlines()[0][:100]
+    except Wrong as wrong:
+        return str(wrong), ""
+    finally:
+        shutil.rmtree(place, ignore_errors=True)
+
+
+# ---- all of it ----
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("what", nargs="+")
+    parser.add_argument("--bits", type=int, choices=(32, 64), action="append")
+    parser.add_argument("--show", action="store_true")
+    parser.add_argument("-j", type=int, default=4, metavar="N")
+    parser.add_argument("--output", type=Path, default=ROOT / "build/kit")
+    parser.add_argument("--kit", type=Path, default=KIT, help=argparse.SUPPRESS)
+    options = parser.parse_args()
+    groups = {"mistakes": MISTAKES, "replaced": REPLACED}
+    names = {c.name: c for g in groups.values() for c in g}
+    todo, only = [], [w for w in options.what if w in names]
+    for word in options.what:
+        if word.isdigit() and int(word) in STAGES:
+            todo.append((STAGES[int(word)], int(word)))
+        elif word in groups:
+            todo += [(c, 0) for c in groups[word] if not only or c.name in only]
+        elif word not in names and word not in ("template", "build", "faults"):
+            parser.error(f"there is no {word}")
+    if only and not any(g in options.what for g in groups):
+        todo += [(names[n], 0) for n in only]
+    builder = Builder(options.kit, options.output, options.j)
+    failed = done = 0
+
+    def tell(what, error, note="", text=""):
+        nonlocal failed, done
+        done += 1
+        failed += error is not None
+        if text:
+            print("".join(f"    | {line}\n" for line in text.splitlines()), end="")
+        print(f"{'FAIL' if error is not None else 'ok'}: {what}" + (f": {error}" if error else "")
+              + (f" ({note})" if note else ""), flush=True)
+
+    all_bits = options.bits or [64, 32]
+    if "template" in options.what:
+        for bits in all_bits:
+            try:
+                test_template(builder, bits)
+                tell(f"template, {bits} bits", None)
+            except Wrong as error:
+                tell(f"template, {bits} bits", str(error))
+    if "build" in options.what:
+        test_build(builder, tell)
+    with concurrent.futures.ThreadPoolExecutor(options.j) as pool:
+        jobs = [(f"{c.name}, {bits} bits", pool.submit(one, builder, bits, c, stage, options.show))
+                for bits in all_bits for c, stage in todo]
+        for what, job in jobs:
+            error, note, text = job.result()
+            tell(what, error, note, text)
+        if "faults" in options.what:
+            broken = [pool.submit(test_fault, options, i) for i in range(len(FAULTS))]
+            for (file, _, new, _, name), job in zip(FAULTS, broken):
+                error, note = job.result()
+                tell(f"fault in {file}, seen by {name}", error, note)
+    print(f"host/kit: {done} tests, {failed} failed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

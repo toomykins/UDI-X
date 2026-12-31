@@ -17,6 +17,15 @@ check-microkit:
 check-microkit-faults:
 	python3 -B host/microkit/run.py --faults $(GROUP)
 
+# host/kit/README.md. check-kit-N boots the example kernel at stage N.
+kit_parts := 1 2 3 4 mistakes replaced template build faults
+.PHONY: check-kit $(addprefix check-kit-,$(kit_parts))
+check-kit:
+	python3 -B host/kit/test/run.py $(kit_parts)
+
+$(addprefix check-kit-,$(kit_parts)): check-kit-%:
+	python3 -B host/kit/test/run.py --show --output build/kit/$* $*
+
 .PHONY: drivers inventory components usb-models mock demo source
 drivers:
 	python3 -B tools/driver_matrix.py --check
