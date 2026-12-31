@@ -22,7 +22,7 @@
 #define CONFIG1_SD	0x40
 #define MAKER_TI	0x55
 
-#define CONVERSION_MS	500		/* four channels, 115 ms each */
+#define CONVERSION_MS	550		/* four channels, 130 ms each at most */
 
 static void
 bind_settled(hwmon_t *h)

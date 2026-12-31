@@ -32,7 +32,9 @@
 #define TRIMMED		0x02
 
 #define RESET_MS	40
-#define FIRST_MS	50		/* 3.6 ms for each of the two */
+/* 3.6 ms for each of the two. The datasheet does not say whether the first come
+ * at once or after a period of 250 ms. */
+#define FIRST_MS	300
 
 #define ONE		(1L << 19)
 
