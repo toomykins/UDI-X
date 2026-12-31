@@ -532,14 +532,14 @@ void spi_unbind(void)
 	qt_check(!active() && !REG(IE), "nobody is selected");
 	qt_inject("spi", 0, RXDATA, 0, 0);
 
-	/* In the middle of a transfer that works, at many different moments:
-	 * the number of interrupts taken tells them apart. */
+	/* In the middle of a transfer of the greatest length, at many different
+	 * moments: the number of interrupts taken tells them apart. */
 	for (i = 0, terminated = ok = 0; i < 12; i++) {
 		qt_rescan();
 		if (mk_gio_units() != 1 || !chip_answers())
 			break;
 		before = qt_interrupts("spi");
-		mk_gio_start(0, 0, SPI_GIO_OP_XFER, settings(HOLD, MHZ), data[0], 4096);
+		mk_gio_start(0, 0, SPI_GIO_OP_XFER, settings(HOLD, MHZ), buffer, 65535);
 		for (n = 0; n < 40 * i; n++)
 			qt_poll();
 		taken[i] = qt_interrupts("spi") - before;
