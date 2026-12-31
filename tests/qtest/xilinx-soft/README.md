@@ -81,7 +81,10 @@ test is at the other end of the wire.
 * `lite-pairs-*`: a core with two buffers each way. Frames keep their order.
 * `lite-requests`: another station address, reset, disable, enable, requests that the core
   cannot serve, and unbinding during an enable and a reset.
-* `lite-errors`: a transmitter that hangs, lost interrupts, a status of all ones.
+* `lite-errors`: a transmitter that hangs, lost interrupts, a status of all ones, an interrupt
+  of another device.
+* `lite-busy`, `lite-busy-pairs`: a transmitter that is never idle when the driver looks is not
+  taken for one that hangs. The test holds back the end of each frame.
 * `lite-link`, `lite-refused`: what a PHY may say, and registers that are not those of this core.
 
 The model adds no checksum to a received frame, which hardware does, so the test sends one. It
@@ -116,4 +119,4 @@ interrupt is not used, and a frame in the MAC survives a reset of the engine, un
 
 `make check-qtest-faults GROUP=xilinx-soft` drops the interrupts of each driver, changes a bit on
 the line, the wire or the flash image, starts a timer with another period or again after STOP, asks
-for another group, and leaves a damaged descriptor intact. Each run must fail.
+for another group, leaves a damaged descriptor intact, and never ends a frame. Each run must fail.

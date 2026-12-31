@@ -28,7 +28,15 @@ static void send_with_checksum(const char *link, const void *frame, size_t size)
 static const uint8_t mac[6] = { 0x52, 0x54, 0x00, 0x12, 0x34, 0x56 };
 static const uint8_t local[6] = { 0x02, 0x0c, 0x81, 0x00, 0x00, 0x01 };
 
-static bool edge(void) { return intc_edge(S3A_ETHLITE_IRQ); }
+/* The core's pulses, and those that the test sends in its place. */
+static bool pulse;
+static bool edge(void)
+{
+	bool sent = pulse;
+
+	pulse = false;
+	return intc_edge(S3A_ETHLITE_IRQ) || sent;
+}
 #define CORE(...)	{ .name = "enet", .compatible = { "xlnx,xps-ethernetlite-2.00.a" }, \
 	.regs = { { .base = S3A_ETHLITE, .size = 0x2000, .widths = 4 } }, .irqs = { QT_ASSERTED(edge) }, \
 	.attrs = { QT_BYTES("emaclite_mac_address", 0x52, 0x54, 0x00, 0x12, 0x34, 0x56), __VA_ARGS__ } }
@@ -392,10 +400,12 @@ void emaclite_errors(void)
 	qt_hold_interrupts(false);
 
 	/* Interrupts that are not ours, and a core that is gone. */
+	(void)frames_pass(mac);		/* after which no frame waits for its interrupt */
+	qt_run(1000);
 	qt_unclaimed();
-	poke_at(INTC_ISR, 1u << S3A_ETHLITE_IRQ);
+	pulse = true;
 	qt_run(10000);
-	qt_check(qt_unclaimed() == 0 || !edge(), "the interrupt controller has nothing left");
+	qt_check(!pulse && qt_unclaimed() == 1, "an interrupt of another device is not claimed");
 	POKE(GIE, 0);
 	nic_send("wire", mac, 300, 3);
 	QT_WAIT(REG(RSR) & 1, 100);
@@ -418,6 +428,39 @@ void emaclite_errors(void)
 	qt_inject("enet", 0, TSR, 0, 0);
 	qt_check(qt_receive_frame("wire", got, sizeof got, 10) == 300 && !qt_receive_frame("wire", got, sizeof got, 10),
 		 "only the first was sent");
+	check_stopped();
+}
+
+/* A busy line: whenever the driver's tick looks, a frame is on its way, but each time
+ * it is another one. In the model a frame takes no time, so its end is held back. */
+void emaclite_busy(void)
+{
+	uint8_t f[NIC_MAX], got[2048];
+	const unsigned buffers = DEVICE == &emaclite_two ? 2 : 1;
+	unsigned k, n, sent = 0;
+
+	if (!start(mac))
+		return;
+	for (k = 0; k < 8; k++) {
+		qt_inject("enet", 0, TSR, ON | 9, ~0u);
+		qt_inject_also("enet", 0, TSR + PONG, ON | 9, ~0u);
+		for (n = 0; n < buffers; n++) {
+			nic_frame(f, nic_peer, mac, 300, 10 * k + n);
+			QT_WAIT(!mk_nic_tx(0, f, 300), 100);
+			sent += qt_receive_frame("wire", got, sizeof got, 100) == 300 && !memcmp(f, got, 300);
+		}
+		qt_run(600000);
+		if (!qt_fault("standstill"))
+			qt_inject("enet", 0, TSR, 0, 0);
+		pulse = true;
+		qt_run(1000);
+	}
+	qt_check(sent == 8 * buffers && info().tx_packets == sent && !info().tx_discards && mk_nic_link(0) == 1,
+		 "%u of %u frames sent in 5 s, %u lost by a restart", sent, 8 * buffers, info().tx_discards);
+	(void)qt_unclaimed();		/* those for the frames that had not ended */
+	qt_check(frames_pass(mac), "frames pass");
+	qt_run(1000);			/* the client gives the last frame back */
+	qt_unbind("emaclite");
 	check_stopped();
 }
 

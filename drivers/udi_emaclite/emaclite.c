@@ -352,7 +352,10 @@ typedef struct rdata {
 	udi_ubit16_t	tx_len;
 	udi_ubit8_t	n_tx, n_tx_cbs;
 	udi_ubit8_t	tx_cons, tx_used;	/* the oldest, and how many */
-	udi_ubit8_t	tx_seen, stalled;
+	udi_ubit32_t	tx_done;		/* frames, never reset. tx_cons
+						 * stays 0 with one buffer */
+	udi_ubit32_t	tx_seen;		/* tx_done at the last tick */
+	udi_ubit8_t	stalled;		/* ticks without progress */
 	udi_boolean_t	tx_busy, tx_again, tx_check;
 
 	/* receive */
@@ -773,7 +776,7 @@ start_step(rdata_t *rd, udi_status_t st)
 		if (rd->enabled)
 			rd->resets++;
 		tx_flush(rd, FALSE);
-		rd->tx_cons = rd->tx_seen = rd->stalled = 0;
+		rd->tx_cons = rd->stalled = 0;
 		rd->rx_next = 0;
 		op_begin(rd);
 		op_start(rd);
@@ -1055,6 +1058,7 @@ tx_looked(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 		rd->tx_cb[rd->tx_cons] = NULL;
 		rd->tx_cons = (udi_ubit8_t)((rd->tx_cons + 1) % rd->n_tx);
 		rd->tx_used--;
+		rd->tx_done++;
 		rd->tx_packets++;
 		rd->tx_check = TRUE;
 		udi_nsr_tx_rdy(cb);		/* up implies enabled */
@@ -1377,7 +1381,7 @@ tick(void *context, udi_ubit32_t missed)
 			request(rd, REQ_RESET);
 		return;
 	}
-	if (rd->tx_used == 0 || rd->tx_cons != rd->tx_seen || !rd->link)
+	if (rd->tx_used == 0 || rd->tx_done != rd->tx_seen || !rd->link)
 		rd->stalled = 0;
 	else if (++rd->stalled >= STALLED) {
 		udi_debug_printf("emaclite: nothing is sent, starting again\n");
@@ -1385,7 +1389,7 @@ tick(void *context, udi_ubit32_t missed)
 		request(rd, REQ_RESET);
 		return;
 	}
-	rd->tx_seen = rd->tx_cons;
+	rd->tx_seen = rd->tx_done;
 	rd->tx_check = TRUE;
 	rx_start(rd);
 	tx_start(rd);

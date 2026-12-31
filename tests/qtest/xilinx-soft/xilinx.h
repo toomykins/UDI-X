@@ -74,7 +74,7 @@ extern struct qt_device spi_probed;
 
 /* emaclite.c */
 void emaclite_run(void), emaclite_pairs(void), emaclite_requests(void), emaclite_errors(void), emaclite_link(void);
-void emaclite_refused(void);
+void emaclite_refused(void), emaclite_busy(void);
 extern const struct qt_device emaclite_be, emaclite_le, emaclite_two, emaclite_two_le, emaclite_phy;
 extern struct qt_device emaclite_odd;
 

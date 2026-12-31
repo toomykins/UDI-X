@@ -71,6 +71,7 @@ const struct qt_case qt_cases[] = {
 	LITE("be", s3a_be, run, &emaclite_be), LITE("le", s3a_le, run, &emaclite_le),
 	LITE("pairs-be", s3a_be, pairs, &emaclite_two), LITE("pairs-le", s3a_le, pairs, &emaclite_two_le),
 	LITE("requests", s3a_be, requests, &emaclite_be), LITE("errors", s3a_be, errors, &emaclite_be),
+	LITE("busy", s3a_be, busy, &emaclite_be), LITE("busy-pairs", s3a_be, busy, &emaclite_two),
 	LITE("link", s3a_be, link, &emaclite_phy), LITE("refused", s3a_be, refused, &emaclite_odd),
 	AXI(run, &axienet), AXI(filter, &axienet), AXI(link, &axienet), AXI(gigabit, &axienet_giga),
 	AXI(damage, &axienet), AXI(refused, &axienet_odd),
