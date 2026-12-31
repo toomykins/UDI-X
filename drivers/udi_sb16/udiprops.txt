@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# Creative Sound Blaster 16 on the ISA bus, a udi_x_audio provider with one
+# child. The identity is this project's for ISA devices: "PC" (0x5043) and the
+# PnP number, here PNPB003. Older Sound Blasters are not supported.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Sound Blaster 16 audio driver
+supplier 1
+contact 2
+name 3
+shortname udi_sb16
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_audio 0x091
+
+meta 1 udi_bridge
+meta 2 udi_x_audio
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_audio provider: one child
+
+message 101 Sound Blaster 16
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x5043 pci_device_id ubit32 0xB003
+
+message 200 ISA resources
+message 201 Interrupt line
+message 202 The interrupt line that the card uses.
+message 203 8-bit DMA channel
+message 204 The DMA channel for 8-bit samples.
+message 205 16-bit DMA channel
+message 206 The DMA channel for 16-bit samples.
+custom %isa_irq0 device_optional 201 202 200 ubit32 5 mutex 5 7 9 10 end 0
+custom %isa_dma0 device_optional 203 204 200 ubit32 1 mutex 0 1 3 end 0
+custom %isa_dma1 device_optional 205 206 200 ubit32 5 mutex 5 6 7 end 0
+
+module udi_sb16
+region 0
+
+source_files sb16.c ../common/isadma/isadma.c
