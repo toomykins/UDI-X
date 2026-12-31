@@ -24,3 +24,10 @@
 - No firmware blobs.  No Linux code.  The test model was written by another agent
   from the public Linux r8152 register documentation without seeing
   this driver or OpenBSD's.
+- **Compared with the original:** `make check-portcmp` runs `if_ure.c`
+  itself and this port against the same scripted device
+  ([host/portcmp](../../host/portcmp/README.md)). Label: matches the original,
+  but for the differences listed with their reasons in
+  [`tests/portcmp/udi_ure/port.py`](../../tests/portcmp/udi_ure/port.py). That
+  says nothing about a real adapter. The IDs of the PHYs in the script are
+  assumed, not measured.
