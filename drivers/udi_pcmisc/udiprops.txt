@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# Three PC devices of one port each: the debug console of Bochs and QEMU, QEMU's
+# debug exit device, and system control port A (0x92). They are udi_gio
+# providers, see pcmisc_gio.h and PROVENANCE.md. Register set 0 is the port.
+#
+# None has a PCI function or a PnP ID. The host presents them with vendor "PC"
+# (0x5043) and the numbers below, which are our own.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 PC debug port, exit port and system control port driver
+supplier 1
+contact 2
+name 3
+shortname udi_pcmisc
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_gio 0x101
+
+meta 1 udi_bridge
+meta 2 udi_gio
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_gio provider
+
+message 101 Debug console port
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x5043 pci_device_id ubit32 0xDEB0
+message 102 QEMU debug exit port
+device 102 1 bus_type string pci pci_vendor_id ubit32 0x5043 pci_device_id ubit32 0xDEB1
+message 103 System control port A
+device 103 1 bus_type string pci pci_vendor_id ubit32 0x5043 pci_device_id ubit32 0x0092
+
+module udi_pcmisc
+region 0
+
+source_files pcmisc.c pcmisc_gio.h ../common/gio/gio_children.c ../common/gio/gio_children.h ../udi_syscon_power/syscon_power_gio.h
