@@ -110,10 +110,12 @@ copied(udi_cb_t *gcb, udi_buf_t *buf)
 	rd->cur->data_buf = buf;
 	rd->done += rd->got;
 	rd->n_bytes += rd->got;
-	if (rd->done < rd->len)
-		request(rd);
-	else
+	if (rd->done >= rd->len)
 		cur_done(rd, UDI_OK);
+	else if (rd->unbind_wait != NULL)	/* a dry source may never */
+		cur_done(rd, UDI_STAT_TERMINATED);	/* give the rest */
+	else
+		request(rd);
 }
 
 /* one request for the rest of cur (a page at most) */
@@ -165,14 +167,12 @@ next_xfer(vr_rdata_t *rd)
 
 /* ---- the library's hooks ------------------------------------------------------ */
 
+/* the device answered the request with n bytes */
 static void
-vr_queue_intr(vio_dev_t *v)
+answered(vr_rdata_t *rd, udi_ubit32_t n)
 {
-	vr_rdata_t *rd = RD(v);
-	udi_ubit32_t n = 0, want;
+	udi_ubit32_t want;
 
-	if (!rd->in_flight || vio_vq_used(v, &v->vq[0], &n) == NULL)
-		return;
 	rd->in_flight = FALSE;
 	if (rd->cur == NULL) {		/* its client unbound meanwhile */
 		next_xfer(rd);
@@ -209,6 +209,21 @@ vr_config_changed(vio_dev_t *v)
 	if (lost && rd->cur != NULL)
 		cur_done(rd, v->gone ? UDI_STAT_NOT_RESPONDING :
 			 UDI_STAT_HW_PROBLEM);
+	else
+		next_xfer(rd);		/* fails what waits */
+}
+
+static void
+vr_queue_intr(vio_dev_t *v)
+{
+	udi_ubit32_t n = 0;
+
+	/* also with nothing in flight: a used entry is then an error, which
+	 * vio_vq_used notices */
+	while (vio_vq_used(v, &v->vq[0], &n) != NULL)
+		answered(RD(v), n);
+	if (v->broken)
+		vr_config_changed(v);
 }
 
 static void
