@@ -705,6 +705,30 @@ static void inherited(const struct mode *m)
 	qt_check(qt_bound("pl11x") == 1, "the right one is not");
 }
 
+/* The client leaves with its events on, and no request under way. The picture
+ * stays, the interrupts do not. */
+static void client_leaves(const struct mode *m)
+{
+	unsigned long interrupts;
+
+	find_memory(m);
+	qt_check(fill(m, XRGB, 95) == UDI_OK && ctrl(UDI_X_DISPLAY_CTRL_VBLANK_ON, 0) == UDI_OK, "a picture and events");
+	qt_display_hold(0, 1);
+	qt_run(4 * FRAME);
+	qt_unbind_start("pl11x");
+	qt_run(1000);
+	interrupts = qt_interrupts(lcd()->name);
+	qt_run(5 * FRAME);
+	qt_check(!qt_unbound() && !reg(mask()) && qt_interrupts(lcd()->name) == interrupts,
+		 "no interrupts for a client that leaves (mask 0x%x, %lu)", reg(mask()),
+		 qt_interrupts(lcd()->name) - interrupts);
+	expect_registers(m, XRGB, 0, "the client leaves");
+	expect_screen(m, "the client leaves");
+	qt_display_hold(0, 0);
+	qt_check(QT_WAIT(qt_unbound(), 1000), "then the driver unbinds");
+	expect_dark("unbound again");
+}
+
 /* ---- the cases -------------------------------------------------------------------------------------- */
 
 static void run_versatile(void)
@@ -727,6 +751,7 @@ static void run_versatile(void)
 	errors(&by2_800);
 	unbind(&by2_800);
 	inherited(&by2_800);
+	client_leaves(&by2_800);
 }
 
 static void run_integrator(void)
@@ -745,6 +770,7 @@ static void run_integrator(void)
 	errors(&bypass_640);
 	unbind(&bypass_640);
 	inherited(&bypass_640);
+	client_leaves(&bypass_640);
 }
 
 /* Two controllers, each with its driver. The screen is the first one's. */

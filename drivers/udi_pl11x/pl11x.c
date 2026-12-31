@@ -156,6 +156,7 @@ typedef struct rdata {
 	udi_boolean_t	pl111, versatile;
 	udi_ubit16_t	r_ctrl, r_imsc;
 	udi_ubit32_t	ctrl;			/* LCDControl as last written */
+	udi_ubit32_t	imsc;			/* and the interrupt mask */
 	udi_ubit32_t	sys;			/* the other bits of SYS_CLCD */
 	udi_boolean_t	ours;			/* it shows our memory */
 
@@ -204,7 +205,8 @@ typedef struct rdata {
 	/* power management */
 	udi_mgmt_cb_t	*pm_cb;
 	udi_ubit8_t	pm_op;
-	udi_boolean_t	pm_busy, suspended;
+	udi_boolean_t	pm_busy;		/* also while it unbinds */
+	udi_boolean_t	suspended;
 
 	udi_ubit32_t	n_intr, n_polled;
 } rdata_t;
@@ -232,6 +234,13 @@ entry(rdata_t *rd, udi_ubit32_t reg, udi_ubit32_t v)
 #define WR(rd, reg, v)	entry(rd, reg, v)
 #define RD(rd, reg)	entry(rd, (udi_ubit32_t)(reg) + SCRIPT_READ, 0)
 #define VALUE(rd, i)	((rd)->script[2 + 2 * (i)])
+
+static void
+set_mask(rdata_t *rd, udi_ubit32_t interrupts)
+{
+	rd->imsc = interrupts;
+	WR(rd, rd->r_imsc, interrupts);
+}
 
 static void
 script_ended(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
@@ -299,7 +308,7 @@ latch_end(rdata_t *rd, udi_status_t st)
 	rd->latch = L_ENDING;
 	rd->failure = st;
 	begin(rd);
-	WR(rd, rd->r_imsc, wanted_interrupts(rd));
+	set_mask(rd, wanted_interrupts(rd));
 	WR(rd, R_ICR, INT_LNBU | INT_MBERROR);
 	run(rd, rd->regs, latch_masked);
 }
@@ -392,7 +401,7 @@ latch(rdata_t *rd, step_t *done)
 	rd->latch_timer = FALSE;
 	rd->latch_done = done;
 	WR(rd, R_ICR, INT_LNBU | INT_MBERROR);
-	WR(rd, rd->r_imsc, wanted_interrupts(rd));
+	set_mask(rd, wanted_interrupts(rd));
 	run(rd, rd->regs, latch_armed);
 }
 
@@ -455,7 +464,7 @@ dark(rdata_t *rd, step_t *done)
 	}
 	rd->ctrl &= ~CR_PWR;
 	begin(rd);
-	WR(rd, rd->r_imsc, 0);
+	set_mask(rd, 0);
 	WR(rd, rd->r_ctrl, rd->ctrl);
 	run(rd, rd->regs, dark_masked);
 }
@@ -523,7 +532,7 @@ light_timing(rdata_t *rd, udi_status_t st)
 	rd->ctrl = CR_EN | CR_TFT | CR_VCOMP_FRONT | bpp;
 	rd->ours = TRUE;
 	begin(rd);
-	WR(rd, rd->r_imsc, 0);
+	set_mask(rd, 0);
 	WR(rd, R_TIMING0, rd->timing[0]);
 	WR(rd, R_TIMING1, rd->timing[1]);
 	WR(rd, R_TIMING2, rd->timing[2]);
@@ -955,7 +964,7 @@ serve_ctrl(rdata_t *rd, udi_x_display_ctrl_cb_t *cb)
 		}
 		begin(rd);
 		WR(rd, R_ICR, INT_VCOMP);
-		WR(rd, rd->r_imsc, wanted_interrupts(rd));
+		set_mask(rd, wanted_interrupts(rd));
 		run(rd, rd->regs, served);
 		return;
 	default:				/* there is no backlight either */
@@ -1091,6 +1100,14 @@ child_unbound(rdata_t *rd)
 	udi_x_display_unbind_ack(cb);
 }
 
+static void
+vblank_masked(rdata_t *rd, udi_status_t st)
+{
+	(void)st;
+	rd->pm_busy = FALSE;
+	kick(rd);
+}
+
 /* Nothing runs: start what comes next. */
 static void
 kick(rdata_t *rd)
@@ -1101,8 +1118,18 @@ kick(rdata_t *rd)
 		pm_start(rd);
 		return;
 	}
-	if (rd->child_unbind != NULL)
+	if (rd->child_unbind != NULL) {
+		if (rd->imsc != 0) {
+			/* The picture stays, but nobody counts its frames. */
+			rd->pm_busy = TRUE;
+			begin(rd);
+			set_mask(rd, 0);
+			WR(rd, R_ICR, INT_VCOMP);
+			run(rd, rd->regs, vblank_masked);
+			return;
+		}
 		child_unbound(rd);
+	}
 	if (rd->unbind != NULL && !rd->child_bound && !rd->running) {
 		rd->pm_busy = TRUE;		/* the last thing it does */
 		if (rd->ours)
@@ -1487,7 +1514,7 @@ identified(rdata_t *rd, udi_status_t st)
 	rd->r_ctrl = rd->pl111 || rd->versatile ? R_18 : R_1C;
 	rd->r_imsc = rd->pl111 || rd->versatile ? R_1C : R_18;
 	begin(rd);
-	WR(rd, rd->r_imsc, 0);
+	set_mask(rd, 0);
 	WR(rd, R_ICR, INT_ALL);
 	RD(rd, rd->r_ctrl);
 	run(rd, rd->regs, quieted);
