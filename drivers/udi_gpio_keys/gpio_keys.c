@@ -80,7 +80,9 @@ typedef struct {
 	int		step;
 	udi_ubit8_t	at;			/* the key */
 	udi_boolean_t	busy;			/* setting up or reading */
+	udi_boolean_t	ready;			/* the bind has succeeded */
 	udi_boolean_t	running;		/* the pins are set up */
+	udi_boolean_t	setting;		/* what runs began with that */
 	udi_boolean_t	edges;			/* they are reported */
 	udi_boolean_t	due;			/* read again */
 	udi_boolean_t	timer_on;
@@ -312,14 +314,21 @@ finished(rdata_t *rd, udi_status_t st)
 		if (st != UDI_OK)
 			udi_debug_printf("udi_gpio_keys: pin %u: status %x\n",
 					 (unsigned)rd->key[rd->at % MAX_KEYS].pin, (unsigned)st);
-		rd->running = st == UDI_OK;
-		if (rd->running && !rd->edges)
+		rd->running = rd->ready = st == UDI_OK;
+		if (!rd->ready) {
+			stop_timer(rd);
+			bind_done(rd, UDI_STAT_CANNOT_BIND);
+			return;
+		}
+		if (!rd->edges)
 			start_timer(rd, POLL_MS);
-		bind_done(rd, st == UDI_OK ? UDI_OK : UDI_STAT_CANNOT_BIND);
+		bind_done(rd, UDI_OK);
+		work(rd);		/* a pin may have changed meanwhile */
 		return;
 	}
 	if (st == UDI_OK) {
-		rd->running = TRUE;
+		if (rd->setting)	/* and no resume has come since */
+			rd->running = TRUE;
 		rd->failed = FALSE;
 		report(rd);
 	} else if (!rd->failed) {
@@ -453,7 +462,8 @@ gio_event_ind(udi_gio_event_cb_t *cb)
 {
 	rdata_t *rd = UDI_GCB(cb)->context;
 
-	if (rd->bind != NULL && rd->unbind == NULL && !rd->suspended && rd->timer_gcb != NULL)
+	if ((rd->ready || (rd->bound_cb != NULL && rd->timer_gcb != NULL)) &&
+	    rd->unbind == NULL && !rd->suspended)
 		start_timer(rd, SETTLE_MS);
 	udi_gio_event_res(cb);
 }
@@ -463,6 +473,7 @@ static void
 begin(rdata_t *rd, int step)
 {
 	rd->busy = TRUE;
+	rd->setting = step == S_FUNCTION;
 	rd->due = FALSE;
 	rd->at = 0;
 	rd->step = step;
@@ -748,7 +759,7 @@ enumerate_req(udi_enumerate_cb_t *cb, udi_ubit8_t level)
 	switch (level) {
 	case UDI_ENUMERATE_START:
 	case UDI_ENUMERATE_START_RESCAN:
-		if (!rd->running)
+		if (!rd->ready)
 			break;
 		udi_strcpy(a[0].attr_name, "input_kinds");
 		UDI_ATTR32_SET(a[0].attr_value, rd->kinds);
@@ -792,7 +803,7 @@ devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t op, udi_ubit8_t parent_id)
 			break;
 		/* The controller may have lost what was set. */
 		rd->suspended = FALSE;
-		rd->running = FALSE;
+		rd->running = rd->setting = FALSE;
 		rd->due = TRUE;
 		rd->flags |= UDI_X_INPUT_STATE_LOST;
 		forget(rd);
