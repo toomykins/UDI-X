@@ -706,8 +706,11 @@ copied(udi_cb_t *gcb, udi_buf_t *buf)
 		rd->child_unbind = NULL;
 		answer(rd, UDI_STAT_TERMINATED);
 		rd->stop = TRUE;
-		if (rd->active)
+		/* Its hold ends too, also if this was only the limits. */
+		if (rd->active || rd->held) {
+			rd->active = TRUE;
 			release(rd);
+		}
 		udi_gio_unbind_ack(u);
 		next(rd);
 		return;

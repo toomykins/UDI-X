@@ -95,6 +95,8 @@ Open questions:
 * The test cannot unbind in the middle of SEND or RECEIVE, only before and after,
   because nothing comes between their steps on this host. DMA reads are
   interrupted after each piece.
+* That the hold ends when its client goes away while it waits for the limits was
+  seen only with a driver changed to answer late.
 * No other device has shared the interrupt line. The test only injects a
   status without the DMA bit.
 * A client that keeps a chip select held stops all others. There is no
