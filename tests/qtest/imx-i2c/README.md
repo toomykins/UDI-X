@@ -18,10 +18,11 @@ runs in `qemu-system-aarch64` and `mpc8544ds` in `qemu-system-ppc64`.
 * **DS1338**, the clock of the PowerPC boards. It says the time given to QEMU, goes
   on to the next year, and keeps 56 bytes.
 * **Requests**: of twelve at once the driver serves those that it has room for.
-  Wrong ones never reach the bus.
+  Wrong ones, and those for the controller's own address, never reach the bus.
 * **Errors**, for both families: injected status values, a bus that is busy for 12 ms
   or for ever, a START that does not happen, a STOP that takes 12 ms or does not
-  end, a transfer without interrupts, and unbinding with one request on the bus and
+  end, a bus that is free when the last byte's interrupt comes, as PowerPC chips
+  do it, a transfer without interrupts, and unbinding with one request on the bus and
   two in the queue. A controller that does not keep its divider is refused, and
   works when it is bound again. So is an MPC5200's.
 * **A shared interrupt**: the driver leaves those of another device alone.

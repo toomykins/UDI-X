@@ -13,17 +13,22 @@ sixth and divides the clock in another way.
 The code is original. Its frame, from bind to unbind, is that of
 `udi_mv64xxx_i2c`, by the same authors. The hardware facts come from
 
+* the i.MX25 reference manual, revision 2, chapter 29, and that of the MPC8544E,
+  revision 1, chapter 11, for the registers and the order of the accesses,
 * Linux 6.17's `i2c-imx.c`, `i2c-mpc.c` and device trees, for the clock dividers,
   erratum ERR007805, interrupts, and which chip belongs to which family,
 * QEMU 9.2's `hw/i2c/imx_i2c.c` and `hw/i2c/mpc_i2c.c`, for what the models do.
 
-The manuals of the chips (i.MX 6Dual/6Quad, MPC8544E) were not at hand. The order
-of the register accesses, such as STOP before the last read, follows what is
-generally documented for this controller and has to be checked with them.
+Both manuals want TXAK set before the last but one byte is read, or before the
+dummy read of a transfer of one byte, and the STOP before the last byte is read.
+The driver does so. The manuals of the other chips were not looked at.
 
 No Linux or QEMU code was copied. The dividers are hardware data: a table of 64
-for the i.MX, a formula for PowerPC. 50 values of each were compared with those
-that Linux has and agree.
+for the i.MX, which agrees with the i.MX25 manual, and a formula for PowerPC. The
+formula leaves the filter for the wires out. It agrees with 50 of the 66 entries
+that Linux has, those with the filter at its fastest, and with 48 of the 64 in the
+MPC8544E manual, which has the filter as after a reset. The other 16, dividers of
+1024 and less, are larger in the manual, so the bus is slower than intended there.
 
 ## Interface
 
@@ -57,6 +62,11 @@ Open questions, as for `udi_mv64xxx_i2c`:
   must not be acknowledged, the driver has eight clocks, 80 us at 100 kHz, to say
   so. It does this in the same trans list. If the CPU is taken away in between,
   the slave sends one more byte, which is lost, and may keep SDA low.
+* The MPC8544E makes the STOP by itself after a byte that is not acknowledged. The
+  bus may then be free when the interrupt of the last byte comes.
+* The controller always has an address as a slave. The driver sets the reserved
+  address 0x7f, so that it does not answer to a general call, and refuses requests
+  for this address with `UDI_STAT_NOT_SUPPORTED`: a controller must not call itself.
 * Unbind returns all requests with `UDI_STAT_TERMINATED`, lets the running
   transfer finish and switches the controller off.
 * The bind fails if the registers do not keep the clock divider, as with a gated
@@ -86,10 +96,9 @@ value from the firmware the bus gets a little slower.
 * Never run on hardware.
 * Arbitration loss, a busy bus and refused bytes with an interrupt are only tested
   by injected status values. After a lost arbitration nothing is retried.
-* While it is on, the controller has the slave address 0. Whether a chip then
-  answers to a general call of another master is not known.
-* A slave that holds SDA low is not clocked free, and erratum A004447 of some QorIQ
-  chips has no workaround. All requests time out then.
+* A slave that holds SDA low is not clocked free, although the MPC8544E manual has a
+  procedure for it (11.5.6), and erratum A004447 of some QorIQ chips has no
+  workaround. All requests fail then.
 * i.MX1 and i.MX35 (`fsl,imx1-i2c`), Vybrid and Layerscape (`fsl,vf610-i2c`) and the
   LPI2C of later chips are not supported.
 * Not tested: a platform bus that refuses the bind, and failed register accesses.

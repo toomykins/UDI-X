@@ -240,6 +240,9 @@ static void eeprom(int unit, const struct qt_device *device)
 		qt_check(x->status == UDI_OK && x->size == 3 + n && !memcmp(x->data + 2, rom + at, 1 + n),
 			 "a block of %u bytes, counted by the slave", n);
 	}
+	transfer(unit, ROM, "\2", 2, 0);
+	x = transfer(unit, ROM | I2C_GIO_COUNTED, NULL, 0, 1 + I2C_GIO_BLOCK_MAX);
+	qt_check(x->status == UDI_OK && x->size == 3 && !memcmp(x->data, rom + 0x200, 3), "a block without a write before");
 	for (; at <= 0x600; at += 0x100) {
 		x = block_read(unit, at);
 		qt_check(x->status == UDI_STAT_DATA_ERROR, "a count of %u is an error", rom[at]);
@@ -363,7 +366,7 @@ static void imx_board(unsigned long clock_code)
 static void on_sabrelite(void)
 {
 	divider(&mx6_i2c1, 0x16, "66 MHz / 768");
-	divider(&mx6_i2c2, 0x0e, "384 kHz at most, for an unknown clock");
+	divider(&mx6_i2c2, 0x0e, "346 kHz for 400 kHz and an unknown clock");
 	divider(&mx6_i2c3, 0x16, "100 kHz at most, for an unknown clock");
 	imx_board(0);
 }
