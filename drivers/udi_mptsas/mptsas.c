@@ -918,7 +918,10 @@ dispatch(rdata_t *rd)
 			return;
 		(void)q_remove(rd, i);
 		s->io = cb;
+		/* The next tick may be due at once: do not count that one. */
 		s->left = cb->timeout != 0 ? cb->timeout : CMD_MS;
+		if (s->left <= 0xFFFFFFFFUL - TICK)
+			s->left += TICK;
 		control = cb->attribute < NELEM(attribute) ? attribute[cb->attribute] : 0;
 		if (s->len > 0)
 			control |= cb->flags & UDI_SCSI_DATA_OUT ? 0x01000000UL :
