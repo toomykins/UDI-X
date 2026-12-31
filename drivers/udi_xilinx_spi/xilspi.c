@@ -70,7 +70,7 @@
 #define FIFO_MAX	256
 #define LAST_BYTE_US	20	/* longest wait for it in the service */
 
-#define MAX_CS		8	/* the FU540 has up to 4 */
+#define MAX_CS		8	/* our limit, not that of the core */
 #define XFER_MAX	65535UL	/* bytes */
 #define CHUNK		512	/* bytes */
 #define EVENT_CBS	2
