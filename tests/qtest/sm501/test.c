@@ -763,6 +763,16 @@ static void power(const struct mode *m, unsigned format)
 	expect_registers(m, format, 0, "resumed");
 	expect_screen(m, "resumed");
 
+	/* What DPMS has off is off while suspended too, and stays off afterwards. */
+	qt_check(ctrl(UDI_X_DISPLAY_CTRL_DPMS, 1) == UDI_OK && qt_display_power(0, 0) == UDI_OK, "suspend in power state 1");
+	expect_dark(3, true, "power state 1, suspended");
+	qt_check(qt_display_power(0, 1) == UDI_OK && !active(), "resume");
+	expect_dark(1, true, "power state 1, resumed");
+	expect_black(m, "power state 1, resumed");
+	qt_check(ctrl(UDI_X_DISPLAY_CTRL_DPMS, 0) == UDI_OK, "display on");
+	expect_registers(m, format, 0, "on after that");
+	expect_screen(m, "on after that");
+
 	qt_check(modeset_off() == UDI_OK && !active(), "a modeset to nothing");
 	expect_dark(3, true, "no mode");
 	expect_black(m, "no mode");

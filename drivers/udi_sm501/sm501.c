@@ -720,8 +720,8 @@ dark_now(rdata_t *rd, udi_ubit32_t system, udi_ubit32_t misc, udi_ubit32_t contr
 	put(rd, hw[h].control, control | DC_FIFO | DC_PLANE | DC_8BPP);
 	if (h == HEAD_CRT) {
 		put(rd, SYSTEM_CONTROL, (system & ~SYS_DPMS(3)) | SYS_DPMS(rd->level));
-		if (rd->level == 3)
-			put(rd, MISC_CONTROL, misc | MISC_DAC_OFF);
+		put(rd, MISC_CONTROL, rd->level == 3 ? misc | MISC_DAC_OFF :
+						       misc & ~MISC_DAC_OFF);
 	}
 	rd->head[h].darkened = TRUE;
 	run(rd, rd->regs, head_finish);
@@ -1355,32 +1355,43 @@ tell_state_lost(rdata_t *rd)
 	udi_x_display_event_ind(ev);
 }
 
-/* One head after the other. The memory keeps the pictures. */
+/* One head after the other. The memory keeps the pictures. A display that DPMS
+ * has off goes all the way off as well, and comes back as DPMS had it, except
+ * that the syncs stay away. */
 static void
 pm_next(rdata_t *rd, udi_status_t st)
 {
 	udi_mgmt_cb_t *cb = rd->pm;
+	const udi_boolean_t suspend = rd->pm_op == UDI_DMGMT_SUSPEND;
 	head_t *head;
+	udi_ubit8_t h;
 
 	if (st != UDI_OK) {
-		if (rd->pm_op == UDI_DMGMT_RESUME)
-			rd->head[rd->pm_head - 1].lit = FALSE;
+		rd->head[rd->pm_head - 1].lit = FALSE;
 		rd->pm_status = st;
 	}
 	while (rd->pm_head < rd->n_heads) {
-		head = &rd->head[rd->pm_head++];
-		if (!head->lit || head->dpms != 0)
+		h = rd->pm_head++;
+		head = &rd->head[h];
+		if (!head->lit)
 			continue;
-		if (rd->pm_op == UDI_DMGMT_SUSPEND)
-			dark(rd, (udi_ubit8_t)(rd->pm_head - 1), 3, TRUE, pm_next);
+		if (suspend)
+			dark(rd, h, 3, TRUE, pm_next);
+		else if (head->dpms == 0)
+			light(rd, h, pm_next);
 		else
-			light(rd, (udi_ubit8_t)(rd->pm_head - 1), pm_next);
+			dark(rd, h, head->dpms, FALSE, pm_next);
 		return;
 	}
-	rd->suspended = rd->pm_op == UDI_DMGMT_SUSPEND;
+	rd->suspended = suspend && rd->pm_status == UDI_OK;
 	rd->pm = NULL;
 	rd->busy = FALSE;
-	if (!rd->suspended && rd->pm_status != UDI_OK) {
+	if (rd->pm_status != UDI_OK) {
+		/* Nobody resumes a driver that did not suspend. It goes on, with
+		 * everything dark. */
+		if (suspend)
+			for (h = 0; h < rd->n_heads; h++)
+				rd->head[h].lit = FALSE;
 		rd->state_lost = TRUE;
 		tell_state_lost(rd);
 	}

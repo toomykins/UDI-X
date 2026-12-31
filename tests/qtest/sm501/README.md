@@ -16,10 +16,10 @@ compares the registers with values worked out by hand from the databook.
   the chip can make.
 * Over 40 bad requests are refused and change no register and no pixel.
 * Twelve requests at once, of which the driver takes eight.
-* Display off in all its states, suspend and resume with lost registers.
-* Errors, in `trouble` and on `sam460ex`: a flip that never ends, a register that does not take its value, a power mode that does not
-  exist, a resume that fails, and a monitor that is slow, silent, hangs the bus or
-  answers at the third try. Each time the driver works again afterwards.
+* Display off in all its states, suspend and resume with lost registers, and both together.
+* Errors, in `trouble` and on `sam460ex`: a flip that never ends, a register that does not take
+  its value, a power mode that does not exist, a resume that fails, and a monitor that is slow,
+  silent, hangs the bus or answers at the third try. Each time the driver works again afterwards.
 * Unbind during a modeset with three requests behind it, on PCI with a suspend as well, and
   during a resume. Bind again over a picture, and with a wrong ID or memory size.
 * `panel`: a monitor and a panel with pictures of their own, and the order of the panel's power.
@@ -48,6 +48,7 @@ run must fail.
   [`ohci-platform`](../ohci-platform/README.md).
 * `companions` lays memory that this process shares over the last 256 KiB of the chip's, for the
   DMA of the USB host. QEMU's display does not see it.
+* A suspend that fails is not tested. Only an error of a register access could cause it.
 * On `sam460ex` the test opens the window to the PCI bus as firmware would.
 
 The client is [`rawdisplay`](../../../host/qtest/mapper/qt_display.h).
