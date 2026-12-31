@@ -67,5 +67,5 @@ with QEMU 8.2.2, `scsi-hd` and `scsi-cd`, and two adapters, one of them with
   hard reset in a row, reply frames running out, more than 16 units, and
   adapters with fewer credits than 16.
 * Tried by hand with a changed driver, on x86-64 only: a refused bus bind, a
-  refused interrupt attachment, and a reset together with a reply to the scan.
-  An error status from `udi_pio_trans()` is handled but has not been tried.
+  refused interrupt attachment, an error status from `udi_pio_trans()`, and a
+  reset together with a reply to the scan.
