@@ -20,10 +20,10 @@
  * to bind there.
  *
  * Up to CMDS commands are with the device, LUN_CMDS of them for one unit. Others
- * wait in a queue. Each has a deadline. When it passes, or the client gives the command up, the driver
- * ends its data transfer and sends ABORT TASK, or LOGICAL UNIT RESET if that
- * fails. If the reset fails as well, the device is out of service until it is
- * unplugged: udi_usbdi cannot reset a port.
+ * wait in a queue. Each has a deadline. When it passes, or the client gives the
+ * command up, the driver ends its data transfer and sends ABORT TASK, or LOGICAL
+ * UNIT RESET if that fails. If the reset fails as well, the device is out of
+ * service until it is unplugged: udi_usbdi cannot reset a port.
  *
  * Every event changes some state and calls kick(), which does whatever can be
  * done next. CDBs are not filtered: access policy is the client's.
@@ -295,14 +295,13 @@ out_of_service(rdata_t *rd, const char *why)
 		rd->pipe[i].want |= WANT_ABORT;
 }
 
-/* A transfer failed. Without an answer or with a halted endpoint the pipe has
- * to be cleared before it can be used again. */
+/* A transfer failed. The endpoint may be halted, so the pipe has to be cleared
+ * before it is used again, unless the transfer never began. */
 static void
 pipe_error(rdata_t *rd, pipe_t *p, const char *name, udi_ubit8_t result)
 {
 	udi_debug_printf("udi_uas: %s pipe: usb result %d\n", name, (int)result);
-	if (result == UDI_USB_STALL || result == UDI_USB_TIMEOUT ||
-	    result == UDI_USB_BABBLE)
+	if (result != UDI_USB_NO_RESOURCES)
 		p->want |= WANT_CLEAR;
 	if (++p->errors >= PIPE_ERRORS)
 		out_of_service(rd, "too many errors on a pipe");
@@ -635,10 +634,12 @@ command_ack(rdata_t *rd, udi_usbdi_xfer_cb_t *x)
 	if (s->state != C_ACTIVE || !s->sending)
 		return;
 	s->sending = FALSE;
-	if (ok)
-		s->sent = TRUE;
-	else {
-		s->why = UDI_SCSI_STAT_LINK_FAILURE;
+	/* After an error the device may have the command all the same. Its tag
+	 * must not be used again before ABORT TASK. */
+	s->sent = TRUE;
+	if (!ok) {
+		if (s->why == UDI_OK)
+			s->why = UDI_SCSI_STAT_LINK_FAILURE;
 		s->kill = K_WANTED;
 	}
 }
@@ -1317,7 +1318,7 @@ parse_desc(rdata_t *rd, udi_buf_t *buf, udi_ubit8_t intfc, udi_ubit8_t alt)
 	udi_size_t len = buf != NULL ? buf->buf_size : 0, o;
 	udi_boolean_t ours = FALSE;
 	udi_ubit8_t ep = 0;
-	int id;
+	int id, k;
 
 	if (len > sizeof d)
 		len = sizeof d;
@@ -1330,7 +1331,8 @@ parse_desc(rdata_t *rd, udi_buf_t *buf, udi_ubit8_t intfc, udi_ubit8_t alt)
 			ep = 0;
 		} else if (d[o + 1] == 5 && d[o] >= 7) {
 			ep = 0;
-			if (ours && (d[o + 3] & 3) == UDI_USB_EP_BULK)
+			if (ours && (d[o + 3] & 3) == UDI_USB_EP_BULK &&
+			    (d[o + 2] & 0x0F) != 0)
 				ep = d[o + 2];
 		} else if (d[o + 1] == DESC_PIPE_USAGE && d[o] >= 3 && ep != 0) {
 			id = d[o + 2] - 1;
@@ -1339,9 +1341,14 @@ parse_desc(rdata_t *rd, udi_buf_t *buf, udi_ubit8_t intfc, udi_ubit8_t alt)
 			ep = 0;
 		}
 	}
-	for (id = 0; id < PIPES; id++)
+	/* di_xfer_ack() finds the pipe by its address, so they must differ */
+	for (id = 0; id < PIPES; id++) {
 		if (rd->pipe[id].ep == 0)
 			return FALSE;
+		for (k = 0; k < id; k++)
+			if (rd->pipe[k].ep == rd->pipe[id].ep)
+				return FALSE;
+	}
 	return TRUE;
 }
 
@@ -1437,7 +1444,7 @@ di_bind_ack(udi_usbdi_bind_cb_t *cb, udi_status_t st)
 		return;
 	}
 	if (!ok) {
-		attach_fail(rd, "no pipe usage descriptors for all four pipes");
+		attach_fail(rd, "no four pipes with pipe usage descriptors");
 		return;
 	}
 	rd->max_xfer = cb->max_xfer;

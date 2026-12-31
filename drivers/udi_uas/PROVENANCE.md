@@ -10,8 +10,8 @@ The code is original. The structure of the information units, pipe usage
 descriptors, response codes and task management functions are facts from the
 T10 USB Attached SCSI standard, taken from the definitions in
 `hw/usb/dev-uas.c` in QEMU 9.2. The device's behaviour comes from reading that
-file and from trying it. No code was copied. Command and sense formats follow SPC and MMC. The binding and
-enumeration follow `udi_umass` in this tree.
+file and from trying it. No code was copied. Command and sense formats follow
+SPC and MMC. The binding and enumeration follow `udi_umass` in this tree.
 
 ## Interface
 
@@ -49,10 +49,12 @@ LUN as the device reports it, so the numbers may have gaps.
 
 `make check-usb-uas`, `make check-usb-uas-rv64` and `make check-usb-uas-arm64`
 with QEMU 8.2.2, behind xHCI and EHCI at high speed. See the
-[test](../../host/minikernel/groups/usb-uas/README.md). Two faults were put
-into the driver by hand on x86-64: with a wrong function code QEMU refuses
-ABORT TASK, and the unit reset ended the commands. With both codes wrong the
-device went out of service and the commands failed.
+[test](../../host/minikernel/groups/usb-uas/README.md).
+
+`make check-usb-uas-faults`, also with `-rv64` and `-arm64`, changes requests
+and answers between the driver and the bus driver: unreadable answers, failed
+transfers, task management that is refused or not answered, wrong descriptors.
+See the [test](../../host/minikernel/groups/usb-uas-faults/README.md).
 
 ## Limits
 
@@ -68,5 +70,9 @@ device went out of service and the commands failed.
   reset.
 * If the device has more data than the buffer, QEMU's never finishes the
   command. It ends at its deadline with `UDI_STAT_TIMEOUT`.
-* Untested: failed allocations, pipe errors other than an unplug, malformed
-  information units, a device without an answer to task management.
+* The errors of pipes and answers were only tested by changing what the driver
+  sees. QEMU's device refuses to clear a halted endpoint, so a successful clear
+  is untested. So are errors of the data-out pipe, babble, a second READY for a
+  command, and more than four errors in a row.
+* An unplug during a data transfer is untested: QEMU 8.2.2 stops with an
+  assertion.

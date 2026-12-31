@@ -1,0 +1,7 @@
+# The format is in groups/README.md.
+archs     x86_64 rv64 arm64
+variants  ehci
+targets   check-usb
+package   udi_uas
+category  Storage
+history   QEMU disks and a CD on xHCI and EHCI
