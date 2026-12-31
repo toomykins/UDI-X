@@ -79,7 +79,7 @@
 #define TICK_MS		10
 #define CMD_MS		100		/* longest command and response */
 #define RAMP_MS		10		/* the slot's supply */
-#define CLOCKS_MS	2		/* 74 clocks at the lowest rate */
+#define CARD_CLOCKS	74UL		/* before a card's first command */
 #define OCR		0x00300000UL	/* 3.2-3.3 and 3.3-3.4 V */
 #define F_MAX		25000000UL	/* default speed */
 #define F_SLOW		1000000UL	/* overruns do not go below this */
@@ -1027,9 +1027,9 @@ step(mci_t *m)
 			  CLOCK_ENABLE | m->new_divider : 0, S_IOS_CLOCKS);
 		return;
 	case S_IOS_CLOCKS:
-		/* a card needs 74 clocks before its first command */
 		if (m->hz == 0 && m->new_hz != 0) {
-			sleep_ms(m, CLOCKS_MS, S_IOS_DONE);
+			sleep_ms(m, CARD_CLOCKS * 1000 / m->new_hz + 1,
+				 S_IOS_DONE);
 			return;
 		}
 		m->state = S_IOS_DONE;
