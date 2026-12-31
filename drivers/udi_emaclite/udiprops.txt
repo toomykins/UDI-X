@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# Xilinx' Ethernet Lite MAC on the platform bus: register set 0 has the buffers and
+# registers, interrupt 0 is the core's. PROVENANCE.md lists the attributes a node
+# may add.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Xilinx Ethernet Lite MAC driver
+supplier 1
+contact 2
+name 3
+shortname emaclite
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_nic 0x101
+
+meta 1 udi_bridge
+meta 2 udi_nic
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# NIC control (Tx and Rx are spawned from it)
+
+message 101 Xilinx Ethernet Lite MAC (device tree xlnx,opb-ethernetlite-1.01.a)
+device 101 1 bus_type string platform compatible string xlnx,opb-ethernetlite-1.01.a
+message 102 Xilinx Ethernet Lite MAC (device tree xlnx,opb-ethernetlite-1.01.b)
+device 102 1 bus_type string platform compatible string xlnx,opb-ethernetlite-1.01.b
+message 103 Xilinx Ethernet Lite MAC (device tree xlnx,xps-ethernetlite-1.00.a)
+device 103 1 bus_type string platform compatible string xlnx,xps-ethernetlite-1.00.a
+message 104 Xilinx Ethernet Lite MAC (device tree xlnx,xps-ethernetlite-2.00.a)
+device 104 1 bus_type string platform compatible string xlnx,xps-ethernetlite-2.00.a
+message 105 Xilinx Ethernet Lite MAC (device tree xlnx,xps-ethernetlite-2.01.a)
+device 105 1 bus_type string platform compatible string xlnx,xps-ethernetlite-2.01.a
+message 106 Xilinx Ethernet Lite MAC (device tree xlnx,xps-ethernetlite-3.00.a)
+device 106 1 bus_type string platform compatible string xlnx,xps-ethernetlite-3.00.a
+
+module udi_emaclite
+region 0
+
+source_files emaclite.c
