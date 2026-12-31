@@ -136,7 +136,7 @@ class Plan:
         return done.stdout.strip()
 
     def find_processor(self, cflags):
-        macros = subprocess.run([self.options.cc, *cflags, "-dM", "-E", "-x", "c", os.devnull],
+        macros = subprocess.run([self.options.cc, *FREE, *cflags, "-dM", "-E", "-x", "c", os.devnull],
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         if macros.returncode:
             fail(f"{self.options.cc} does not accept --cflags:\n{macros.stdout}")

@@ -9,7 +9,7 @@
 
 	.text
 	.code32
-	.globl	_start
+	.globl	_start, stack_top
 _start:
 	/* The loader does not promise that .bss is 0. */
 	movl	$_bss_start, %edi

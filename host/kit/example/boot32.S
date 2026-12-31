@@ -8,7 +8,7 @@
 	.long	0x1BADB002, 0, -0x1BADB002
 
 	.text
-	.globl	_start
+	.globl	_start, stack_top
 _start:
 	/* The loader does not promise that .bss is 0. */
 	movl	$_bss_start, %edi

@@ -13,7 +13,7 @@
  *    CPUs, take one lock around every call. kit_irq() is the only exception.
  *  - Do not call the kit from an interrupt handler, except for kit_irq(), nor from
  *    a host_* function.
- *  - Give it 16 KiB of stack.
+ *  - Give it 16 KiB of stack. The tests on x86 used up to 5.
  */
 #ifndef UDIKIT_H
 #define UDIKIT_H
@@ -109,7 +109,8 @@ void kit_pci_ecam(uint64_t physical, unsigned buses);
 /* ---- running ------------------------------------------------------------------------ */
 
 /* Start UDI with this memory as its heap, find the devices, and bind the drivers to
- * them. Returns the number of devices that have a driver. */
+ * them. The memory must be aligned to 16, and 1 MiB is a good size. Call this once.
+ * Returns the number of devices that have a driver. */
 unsigned kit_start(void *memory, size_t size);
 
 /* Let the drivers work: due timers, polled devices, interrupts since the last call.
@@ -128,8 +129,8 @@ void kit_irq(unsigned irq);
  * tree. The others ignore it. */
 uint64_t kit_cpu_clock_us(unsigned long hz);
 
-/* Run the check of a stage, 1 to 6, and print one line for each result. Returns the
- * number of checks that failed. Stage 5 only reads. */
+/* Run the check of a stage and print a line with KIT, its number and PASS or FAIL.
+ * Returns 0 if it passed. This version has the stages 1 to 4. */
 int kit_check(int stage);
 
 /* ---- the devices ----------------------------------------------------------------------
@@ -148,6 +149,9 @@ int kit_serial_speed(int port, unsigned baud);		/* 8 data bits, no parity, 1 sto
 long kit_serial_write(int port, const void *data, size_t size);
 /* Does not wait. Returns how many bytes it had, which can be 0. */
 long kit_serial_read(int port, void *data, size_t size);
+
+/* ---- planned: stages 5 and 6 ------------------------------------------------------------
+ * This version does not have the functions below. A kernel that calls one does not link. */
 
 /* Disks. Reads and writes wait until they are done, and there is one at a time. */
 struct kit_disk {
