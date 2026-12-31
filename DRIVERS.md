@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **128 driver packages** and 13 additional property files.
-The public suite runs code from **118 packages**. The scope ranges from
+This tree has **130 driver packages** and 13 additional property files.
+The public suite runs code from **120 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 54 |
 | QEMU on x86-64 only | 11 |
 | QEMU on other architectures | 5 |
-| QEMU device model without a guest CPU (qtest) | 38 |
+| QEMU device model without a guest CPU (qtest) | 40 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -124,6 +124,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_cdce`](drivers/udi_cdce/udiprops.txt) · [notes](drivers/udi_cdce/PROVENANCE.md)<br>USB CDC Ethernet (ECM, NCM, RNDIS) | **QEMU × 3** | Model NCM and ECM traffic | — | `udi_usbdi` |
 | [`udi_ctucan`](drivers/udi_ctucan/udiprops.txt) · [notes](drivers/udi_ctucan/PROVENANCE.md)<br>CTU CAN FD controller driver | **QEMU × 3** | CAN and CAN FD frames between two cards | — | — |
 | [`udi_em`](drivers/udi_em/udiprops.txt) · [notes](drivers/udi_em/PROVENANCE.md)<br>Intel PRO/1000 Ethernet driver | **QEMU × 3** | QEMU ARP and ICMP | — | — |
+| [`udi_ethoc`](drivers/udi_ethoc/udiprops.txt) · [notes](drivers/udi_ethoc/PROVENANCE.md)<br>OpenCores Ethernet MAC driver | **QEMU qtest** | — | — | — |
 | [`udi_fec`](drivers/udi_fec/udiprops.txt) · [notes](drivers/udi_fec/PROVENANCE.md)<br>Freescale FEC and ENET Ethernet driver | **QEMU qtest** | — | — | — |
 | [`udi_ftgmac100`](drivers/udi_ftgmac100/udiprops.txt) · [notes](drivers/udi_ftgmac100/PROVENANCE.md)<br>Aspeed FTGMAC100 Ethernet driver | **QEMU qtest** | — | — | — |
 | [`udi_hme`](drivers/udi_hme/udiprops.txt) · [notes](drivers/udi_hme/PROVENANCE.md)<br>Sun Happy Meal Ethernet driver | **QEMU qtest** | — | — | — |
@@ -230,6 +231,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_viomem`](drivers/udi_viomem/udiprops.txt) · [notes](drivers/udi_viomem/PROVENANCE.md)<br>virtio memory device driver | **QEMU × 2** | QEMU virtio-mem plug and unplug | — | — |
 | [`udi_viorng`](drivers/udi_viorng/udiprops.txt)<br>virtio entropy device driver | **QEMU × 3** | QEMU entropy reads | — | — |
 | [`udi_vioserial`](drivers/udi_vioserial/udiprops.txt) · [notes](drivers/udi_vioserial/PROVENANCE.md)<br>virtio console device driver | **QEMU × 3** | — | — | `udi_x_serial` |
+| [`udi_xtfpga`](drivers/udi_xtfpga/udiprops.txt) · [notes](drivers/udi_xtfpga/PROVENANCE.md)<br>Xtensa FPGA board registers driver | **QEMU qtest** | — | — | `udi_x_clk` |
 
 ## AC100 development packages
 
@@ -353,6 +355,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`imx-wdt`](tests/qtest/imx-wdt/README.md) | imx25-pdk, kzm, sabrelite, mcimx6ul-evk, mcimx7d-sabre | `udi_imx2_wdt` |
 | [`lan9118`](tests/qtest/lan9118/README.md) | vexpress-a9, vexpress-a15, realview-pb-a8, realview-pbx-a9, kzm, smdkc210, mps2-an385, mps2-an386, mps2-an500, mps2-an511 | `udi_lan9118` |
 | [`ohci-platform`](tests/qtest/ohci-platform/README.md) | orangepi-pc, spitz, r2d | `udi_ohci` |
+| [`open-eth`](tests/qtest/open-eth/README.md) | kc705, kc705-nommu, lx60, lx60-nommu, lx200, lx200-nommu, ml605, or1k-sim | `udi_ethoc` |
 | [`parport`](tests/qtest/parport/README.md) | B160L | `udi_parport` |
 | [`pci-hosts`](tests/qtest/pci-hosts/README.md) | virt, sun4u, g3beige, pc | `udi_em` |
 | [`pl011`](tests/qtest/pl011/README.md) | virt, raspi0 | `udi_pl011` |
@@ -375,6 +378,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`via-uhci`](tests/qtest/via-uhci/README.md) | amigaone | `udi_uhci` |
 | [`vioiommu`](tests/qtest/vioiommu/README.md) | virt | `udi_vioiommu` |
 | [`viomultitouch`](tests/qtest/viomultitouch/README.md) | virt | `udi_vioinput` |
+| [`xtfpga`](tests/qtest/xtfpga/README.md) | kc705, kc705-nommu, lx60, lx200, ml605 | `udi_xtfpga` |
 
 ## Alternative manifests
 
