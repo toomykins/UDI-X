@@ -464,7 +464,7 @@ finish(sp_t *sp)
 {
 	udi_x_mmc_cmd_cb_t *cb = sp->cur.cmd;
 
-	cb->done = sp->done;
+	cb->done = sp->reg ? 0 : sp->done;	/* a register is a response */
 	sp->cur.cmd = NULL;
 	sp->busy = 0;
 	cmd_ack(sp, cb, sp->status);
