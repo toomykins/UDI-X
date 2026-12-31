@@ -78,6 +78,7 @@ each AArch64 board also with `-global arm-smmuv3.stage=2`.
   snoop are untested, except that the driver binds and works when the register
   says so.
 * Untested: physical SMMUs, invalid events and events other than translation,
-  permission and stream table faults, big-endian CPUs. The driver sends
-  `CMD_CFGI_STE` when an endpoint changes, but the test passes without it on
-  QEMU, so nothing here shows that it is needed or right.
+  permission and stream table faults, big-endian CPUs. When an endpoint
+  changes the driver sends `CMD_CFGI_STE` twice, once the entry is invalid and
+  once it is new. The test fails without both, but passes with either one, so
+  it does not show that both are needed.
