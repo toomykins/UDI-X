@@ -70,12 +70,14 @@ With QEMU 8.2.2 and TCG:
 
 * In four of the six tests of `pci-testdev`, an eventfd in the host takes the
   matching writes, and the device does not count them. A guest cannot see
-  what became of those writes.
+  what became of those writes. The group `testdevs` finds those of one test in
+  QEMU's eventfd.
 * The driver reports that the memory window (`membar`) exists and leaves it
   alone. Nothing is behind it.
 * The flush port makes QEMU unmap and map a page of its own memory. The guest
   can only see that the page keeps its contents.
 * `pc-testdev` cannot tell whether its interrupt is pending. The driver claims
   each interrupt on its line, which must not be shared.
-* Untested: KVM, a `pci-testdev` with an unexpected description, and a refused
-  interrupt or DMA allocation.
+* Untested: KVM and a `pci-testdev` with an unexpected description. No test
+  covers a refused interrupt or unsuitable DMA memory. Both were tried once by
+  changing the driver: it refused to bind and unbound cleanly.
