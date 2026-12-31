@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# Arm's PrimeCell DMA controllers PL080 and PL081, children of the platform bus
+# (meta/platform/udi_x_platform.h: register sets 0 and 1, interrupt 0). Which of
+# the two it is comes from the ID registers. See pl08x_gio.h.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Arm PL080/PL081 DMA controller driver
+supplier 1
+contact 2
+name 3
+shortname udi_pl08x
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_gio 0x101
+
+meta 1 udi_bridge
+meta 2 udi_gio
+
+parent_bind_ops 1 0 1 1	# platform bus: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_gio provider
+
+message 101 Arm PrimeCell PL080 DMA controller
+message 102 Arm PrimeCell PL081 DMA controller
+device 101 1 bus_type string platform compatible string arm,pl080
+device 102 1 bus_type string platform compatible string arm,pl081
+
+module udi_pl08x
+region 0
+
+source_files pl08x.c pl08x_gio.h
