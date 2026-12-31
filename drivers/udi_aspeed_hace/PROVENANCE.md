@@ -84,3 +84,6 @@ Open questions:
   a missing answer were only injected.
 * The limit of 28 address bits on the AST2400, 256 MiB, is from the model. A
   board with more memory may be refused although the engine could reach it.
+* That the DMA memory is given up when the engine stays busy at unbind was seen
+  once, with a test changed to inject it for longer. It is not in the test, as the
+  host reports the lost memory as an error.
