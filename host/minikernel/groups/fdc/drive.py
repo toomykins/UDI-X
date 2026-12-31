@@ -10,7 +10,7 @@ def drive(guest):
     if guest.variant == "noirq":
         return
     requests = ["insert 180k", "insert 320k"] if guest.variant == "5inch" else \
-        ["eject", "insert 720k"]
+        ["eject", "insert 720k"] * 2
     for request in requests:
         guest.request(request)
         if request == "eject":

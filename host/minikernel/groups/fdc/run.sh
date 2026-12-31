@@ -63,7 +63,7 @@ verify() {
     result 5
     want "^udi_fdc: unbound: [1-9][0-9]* interrupts, 0 writes checked, 0 retries, 0 errors\$" "unbound driver without errors"
   else
-    result 10
+    result 11
     want "^udi_fdc: drive 0: write block [0-9]+ failed: " "report of the write error"
     want "^udi_fdc: unbound: [1-9][0-9]* interrupts, $CHECKED writes checked, 2 retries, 1 errors\$" "unbound driver with one error"
   fi

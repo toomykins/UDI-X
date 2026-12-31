@@ -5,7 +5,7 @@ The PC's floppy disk controller through
 channel 2 and interrupt 6. Drive 0 has a 1.44 MB disk, drive 1 a
 write-protected one of 2.88 MB. The host fills them with patterns.
 
-`make check-fdc` boots five times. The first boot has ten checks:
+`make check-fdc` boots five times. The first boot has eleven checks:
 
 * Both disks have the right size and flags, and every block the right contents.
 * Requests past the end, of a wrong size, of another disk generation, unknown
@@ -21,6 +21,8 @@ write-protected one of 2.88 MB. The host fills them with patterns.
 * `drive.py` ejects the second disk and inserts one of 720 KB. The driver
   reports each change once, refuses the old generation, and reads the new
   disk.
+* The disk is ejected and inserted once more, and the interrupt that ends the
+  driver's look at it is lost. The driver finds the disk at the next request.
 * Unbind with eight reads waiting or under way returns them as terminated. The
   controller is in reset, the motors are off, the DMA channel is closed and
   memory is freed.

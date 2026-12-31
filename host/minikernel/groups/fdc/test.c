@@ -19,6 +19,7 @@
 /* The controller's output register, and the 8237's mask as QEMU shows it. */
 #define DOR	0x3F2
 #define MASK	0x09
+#define PIC_MASK 0x21
 
 static mk_u8 out[BYTES + 512], in[FD_SLOTS][BYTES];
 
@@ -126,6 +127,57 @@ empty(int unit)
 	return mk_pass("fdc drive %d: empty, and reads say so", unit);
 }
 
+static int
+all_done(void)
+{
+	unsigned st;
+	int u, s;
+
+	for (u = 0; u < FD_UNITS; u++)
+		for (s = 0; s < FD_SLOTS; s++)
+			if (!fd_done(u, s, &st, 0))
+				return 0;
+	return 1;
+}
+
+static mk_u64 irqs_before;
+
+/* The driver's handler has run. Until then the line is masked at the 8259. */
+static int
+interrupted(void)
+{
+	return mk_irq_count(IRQ) != irqs_before && !(mk_inb(PIC_MASK) & 1 << IRQ);
+}
+
+/* A disk is put into the empty drive, and the look at it fails: track 0 is
+ * found, but the interrupt of the step to the next track is lost. That step has
+ * taken the disk change signal away. The driver has to find the disk anyway. */
+static int
+unseen(int unit, const char *request, mk_u32 blocks)
+{
+	struct fd_io io = { .op = UDI_X_BLK_OP_READ, .count = 1, .data = in[0] };
+	struct fd_info info;
+	unsigned st;
+
+	if (!mk_host(request, 0, 0))
+		return 0;
+	irqs_before = mk_irq_count(IRQ);
+	if (!fd_start(unit, 0, &io) || !mk_wait(interrupted, MS))
+		return mk_fail("fdc drive %d: no look at the new disk", unit);
+	mk_irq_release(IRQ);
+	st = mk_wait(all_done, MS) ? 0 : FD_NEVER;
+	mk_irq_claim(IRQ, 0);
+	if (st == 0)
+		(void)fd_done(unit, 0, &st, 0);
+	if (st != UDI_STAT_TIMEOUT)
+		return mk_fail("fdc drive %d: lost interrupt: status %x", unit, st);
+	st = fd_ask(unit, &info, MS);
+	if (st != UDI_OK || info.blocks != blocks)
+		return mk_fail("fdc drive %d: after a lost interrupt: status %x, %u blocks", unit,
+			       st, info.blocks);
+	return mk_pass("fdc drive %d: the disk is found after a lost interrupt", unit);
+}
+
 /* Pieces with every kind of boundary. run.sh has the same list. */
 static int
 writes(void)
@@ -200,19 +252,6 @@ refusals(mk_u32 blocks)
 			return mk_fail("fdc bad request %u: status %x, not %x", i, st, bad[i].st);
 	}
 	return mk_pass("fdc: %u bad requests refused", i);
-}
-
-static int
-all_done(void)
-{
-	unsigned st;
-	int u, s;
-
-	for (u = 0; u < FD_UNITS; u++)
-		for (s = 0; s < FD_SLOTS; s++)
-			if (!fd_done(u, s, &st, 0))
-				return 0;
-	return 1;
 }
 
 /* Both drives at once, one request more than allowed on each. */
@@ -345,7 +384,9 @@ test(void)
 	       refusals(2880) && together(2) && motor() && writes() && write_error() &&
 	       change(1, "eject", UDI_X_BLK_STAT_NO_MEDIUM) && empty(1) &&
 	       change(1, "insert 720k", UDI_X_BLK_STAT_MEDIA_CHANGED) &&
-	       disk(1, "720 KB", 3, 1440, 18, 1) && unbind());
+	       disk(1, "720 KB", 3, 1440, 18, 1) &&
+	       change(1, "eject", UDI_X_BLK_STAT_NO_MEDIUM) && unseen(1, "insert 720k", 1440) &&
+	       compare(1, 3, 1440) && unbind());
 }
 
 static void

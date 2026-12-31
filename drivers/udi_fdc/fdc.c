@@ -1593,7 +1593,9 @@ step(fdc_t *f)
 		return TRUE;
 	case LOOK_DIR:
 		if (!(f->pio & DIR_CHANGED)) {
-			if (u->known) {
+			/* An empty drive has the signal. If it is gone, the last
+			 * look ended early, after the head moved over a disk. */
+			if (u->known && u->medium != MEDIUM_NONE) {
 				ret(f, UDI_OK);
 				return TRUE;
 			}
