@@ -454,6 +454,7 @@ typedef struct ohci_xfer_s {
 } ohci_xfer_t;
 
 typedef struct ohci_rdata {
+	udi_init_context_t init_context;	/* the environment fills it in */
 	udi_cb_t	*bind_gcb;	/* parent bind flow */
 	udi_cb_t	*active_cb;	/* parent channel event */
 	udi_pio_handle_t mmio;		/* register set 0: scripts */
@@ -2823,7 +2824,8 @@ free_all(ohci_rdata_t *rd)
 	    !rd->isr_given)
 		udi_pio_unmap(rd->isr);
 	rd->mmio = rd->kick = rd->isr = UDI_NULL_PIO_HANDLE;
-	udi_dma_constraints_free(rd->constraints);
+	if (!UDI_HANDLE_IS_NULL(rd->constraints, udi_dma_constraints_t))
+		udi_dma_constraints_free(rd->constraints);
 	rd->constraints = UDI_NULL_DMA_CONSTRAINTS;
 	if (rd->have_path)
 		udi_buf_path_free(rd->buf_path);
@@ -2910,6 +2912,9 @@ ohci_devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t mgmt_op, udi_ubit8_t parent_id)
 		udi_devmgmt_ack(cb, 0, UDI_STAT_NOT_SUPPORTED);
 		return;
 	}
+	if (mgmt_op == UDI_DMGMT_UNBIND && rd->tear == TEAR_NONE &&
+	    rd->bind_gcb == NULL)	/* the bridge refused us */
+		free_all(rd);
 	if (mgmt_op != UDI_DMGMT_UNBIND || rd->dmgmt_cb != NULL ||
 	    rd->tear != TEAR_NONE || rd->bind_gcb == NULL) {
 		udi_devmgmt_ack(cb, 0, UDI_OK);
@@ -3008,6 +3013,7 @@ ohci_bus_bind_ack(udi_bus_bind_cb_t *cb, udi_dma_constraints_t constraints,
 
 	(void)endianness;
 	if (st != UDI_OK) {
+		udi_cb_free(UDI_GCB(cb));
 		bind_fail(rd, st);
 		return;
 	}
@@ -3148,6 +3154,8 @@ bind_dma_got(udi_cb_t *gcb, udi_dma_handle_t h, void *mem, udi_size_t gap,
 	ohci_page_t *g = &rd->pg[rd->init_i];
 
 	(void)gap; (void)must_swap;
+	g->va = mem;			/* free_all's, whatever it is */
+	g->dmah = h;
 	if (mem == NULL || !single || sg->scgth_num_elements != 1 ||
 	    !(sg->scgth_format & UDI_SCGTH_32) ||
 	    sg->scgth_elements.el32p[0].block_length < OHCI_PAGE ||
@@ -3158,8 +3166,6 @@ bind_dma_got(udi_cb_t *gcb, udi_dma_handle_t h, void *mem, udi_size_t gap,
 		bind_fail(rd, UDI_STAT_RESOURCE_UNAVAIL);
 		return;
 	}
-	g->va = mem;
-	g->dmah = h;
 	g->bus = sg->scgth_elements.el32p[0].block_busaddr;
 	if (++rd->init_i < OHCI_NPAGE) {
 		udi_dma_mem_alloc(bind_dma_got, gcb, rd->constraints,
