@@ -64,5 +64,5 @@ and `kc705-nommu` with a big-endian one, and on `or1k-sim`. See the
 * No flow control, no VLAN or checksum support beyond passing tagged frames on.
 * No test covers failed register accesses, an environment without memory, and frames
   that arrive while the driver stops the MAC, for which it waits 2 ms. A build in which
-  each ninth copy from or to the packet memory failed was run once by hand. It lost
-  those frames only.
+  each ninth copy from or to the packet memory failed was run once by hand. It dropped
+  and counted those frames, went on and unbound cleanly.
