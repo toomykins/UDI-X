@@ -363,6 +363,12 @@ static void filter(void)
 	qt_check(frames_pass(mac), "frames pass");
 	i = info();
 	qt_check(i.interface_is_active && !i.rx_errors && !i.tx_errors, "no error");
+	/* A reset takes milliseconds. Off and on again before it has ended. */
+	set_reg(R_COLLCONF, 0);
+	k = qt_nic_ctrl(0, UDI_NIC_HW_RESET, NULL, 0, 0) == UDI_OK && qt_nic_disable(0) == UDI_OK;
+	qt_check(k && !reg(R_COLLCONF), "disabled while a reset runs");
+	qt_check(qt_nic_enable(0) == UDI_OK && info().interface_is_active, "and enabled at once");
+	qt_check(QT_WAIT(mk_nic_link(0) == 1, 2000) && frames_pass(mac), "frames pass");
 	qt_check(ctrl(UDI_NIC_SET_CURR_MAC, new, 6, 0, UDI_OK) && passes(new, new), "the other address again");
 	nic_unbind("udi_ethoc", "wire", other);
 	check_stopped(mac);

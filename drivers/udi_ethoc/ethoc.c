@@ -281,7 +281,9 @@ typedef struct rdata {
 	/* NIC */
 	udi_channel_t	ctrl_channel, tx_channel, rx_channel;
 	udi_index_t	rx_index;
-	udi_nic_cb_t	*enable_cb, *unbind_cb;
+	udi_nic_cb_t	*enable_cb;		/* waits for its start */
+	udi_nic_cb_t	*start_cb;		/* the start that runs is for it */
+	udi_nic_cb_t	*unbind_cb;
 	udi_boolean_t	bound, enabled;
 	udi_boolean_t	up;			/* the data path may run */
 	udi_boolean_t	link, link_told, telling;
@@ -782,7 +784,7 @@ tx_flush(rdata_t *rd, udi_boolean_t all)
 static void
 start_step(rdata_t *rd, udi_status_t st)
 {
-	udi_nic_cb_t *cb = rd->enable_cb;
+	udi_nic_cb_t *cb = rd->start_cb;
 	udi_nic_tx_cb_t *t;
 
 	if (rd->cstep++ == 0) {
@@ -821,7 +823,7 @@ start_step(rdata_t *rd, udi_status_t st)
 			rd->req |= REQ_RESET;
 	}
 	rd->failed = st != UDI_OK;
-	rd->enable_cb = NULL;
+	rd->start_cb = NULL;
 	if (cb != NULL && st == UDI_OK && !rd->want_stop) {
 		rd->enabled = TRUE;
 		udi_nsr_enable_ack(cb, UDI_OK);
@@ -990,6 +992,8 @@ ctrl_next(rdata_t *rd)
 	}
 	if (rd->enable_cb != NULL) {
 		rd->req = 0;
+		rd->start_cb = rd->enable_cb;
+		rd->enable_cb = NULL;
 		ctrl_start(rd, C_START);
 	} else if (!rd->enabled) {
 		rd->req = 0;
@@ -1471,10 +1475,13 @@ disable(rdata_t *rd, udi_status_t st)
 
 	/* An enable that has not begun ends here, one that runs in
 	 * start_step(), except that an unbind takes it back at once. */
-	if (cb != NULL && (rd->cop != C_START || rd->unbind_cb != NULL)) {
-		rd->enable_cb = NULL;
-		udi_nsr_enable_ack(cb, st);
+	rd->enable_cb = NULL;
+	if (cb == NULL && rd->unbind_cb != NULL) {
+		cb = rd->start_cb;
+		rd->start_cb = NULL;
 	}
+	if (cb != NULL)
+		udi_nsr_enable_ack(cb, st);
 	rd->enabled = FALSE;
 	rd->up = FALSE;
 	rd->link_told = FALSE;
