@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **241 driver packages** and 17 additional property files.
-The public suite runs code from **232 packages**. The scope ranges from
+This tree has **244 driver packages** and 17 additional property files.
+The public suite runs code from **235 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 62 |
 | QEMU on x86-64 only | 24 |
 | QEMU on other architectures | 11 |
-| QEMU device model without a guest CPU (qtest) | 125 |
+| QEMU device model without a guest CPU (qtest) | 128 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -238,6 +238,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_bcm2835_systimer`](drivers/udi_bcm2835_systimer/udiprops.txt) · [notes](drivers/udi_bcm2835_systimer/PROVENANCE.md)<br>BCM2835 system timer driver | **QEMU qtest** | — | — | — |
 | [`udi_bcm2835_thermal`](drivers/udi_bcm2835_thermal/udiprops.txt) · [notes](drivers/udi_bcm2835_thermal/PROVENANCE.md)<br>BCM2835 temperature sensor driver | **QEMU qtest** | — | — | — |
 | [`udi_bcm2835_wdt`](drivers/udi_bcm2835_wdt/udiprops.txt) · [notes](drivers/udi_bcm2835_wdt/PROVENANCE.md)<br>BCM2835 watchdog, reset and power-off driver | **QEMU qtest** | QEMU Raspberry Pi watchdog | — | — |
+| [`udi_cadence_ttc`](drivers/udi_cadence_ttc/udiprops.txt) · [notes](drivers/udi_cadence_ttc/PROVENANCE.md)<br>Cadence TTC timer driver | **QEMU qtest** | — | — | — |
 | [`udi_cadence_uart`](drivers/udi_cadence_uart/udiprops.txt) · [notes](drivers/udi_cadence_uart/PROVENANCE.md)<br>Cadence UART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_cmsdk_timer`](drivers/udi_cmsdk_timer/udiprops.txt) · [notes](drivers/udi_cmsdk_timer/PROVENANCE.md)<br>Arm CMSDK timer driver | **QEMU qtest** | — | — | — |
 | [`udi_cmsdk_uart`](drivers/udi_cmsdk_uart/udiprops.txt) · [notes](drivers/udi_cmsdk_uart/PROVENANCE.md)<br>Arm CMSDK UART | **QEMU qtest** | — | — | `udi_x_serial` |
@@ -341,6 +342,8 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_xtfpga`](drivers/udi_xtfpga/udiprops.txt) · [notes](drivers/udi_xtfpga/PROVENANCE.md)<br>Xtensa FPGA board registers driver | **QEMU qtest** | — | — | `udi_x_clk` |
 | [`udi_z8530`](drivers/udi_z8530/udiprops.txt) · [notes](drivers/udi_z8530/PROVENANCE.md)<br>Zilog Z8530 serial controller | **QEMU qtest** | — | — | `udi_x_serial`, `udi_x_input` |
 | [`udi_zynq_qspi`](drivers/udi_zynq_qspi/udiprops.txt) · [notes](drivers/udi_zynq_qspi/PROVENANCE.md)<br>Zynq and Versal SPI and flash controller driver | **QEMU qtest** | QEMU Cadence SPI, Zynq QSPI, ZynqMP GQSPI and Versal OSPI with CSU DMA | — | — |
+| [`udi_zynq_slcr`](drivers/udi_zynq_slcr/udiprops.txt) · [notes](drivers/udi_zynq_slcr/PROVENANCE.md)<br>Zynq-7000 clock, reset and power driver | **QEMU qtest** | — | — | `udi_x_clk`, `udi_x_reset` |
+| [`udi_zynq_xadc`](drivers/udi_zynq_xadc/udiprops.txt) · [notes](drivers/udi_zynq_xadc/PROVENANCE.md)<br>Zynq-7000 temperature and voltage sensor driver | **QEMU qtest** | — | — | — |
 | [`udi_zynqmp_dma`](drivers/udi_zynqmp_dma/udiprops.txt) · [notes](drivers/udi_zynqmp_dma/PROVENANCE.md)<br>ZynqMP DMA driver | **QEMU qtest** | — | — | — |
 | [`udi_zynqmp_rtc`](drivers/udi_zynqmp_rtc/udiprops.txt) · [notes](drivers/udi_zynqmp_rtc/PROVENANCE.md)<br>Zynq UltraScale+ and Versal real-time clock | **QEMU qtest** | — | — | `udi_x_rtc` |
 
@@ -497,6 +500,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`bcm2835-soc`](tests/qtest/bcm2835-soc/README.md) | raspi0, raspi2b, raspi3b | `udi_bcm2835_cprman`, `udi_bcm2835_dma`, `udi_bcm2835_mphi`, `udi_bcm2835_systimer`, `udi_bcm2835_thermal` |
 | [`bcm2835-wdt`](tests/qtest/bcm2835-wdt/README.md) | raspi0 | `udi_bcm2835_wdt` |
 | [`cadence-gem`](tests/qtest/cadence-gem/README.md) | xilinx-zynq-a9, xlnx-zcu102, xlnx-versal-virt, sifive_u, microchip-icicle-kit | `udi_cadence_gem` |
+| [`cadence-ttc`](tests/qtest/cadence-ttc/README.md) | xilinx-zynq-a9, xlnx-zcu102 | `udi_cadence_ttc` |
 | [`cadence-uart`](tests/qtest/cadence-uart/README.md) | xilinx-zynq-a9, xlnx-zcu102 | `udi_cadence_uart` |
 | [`cfi-flash`](tests/qtest/cfi-flash/README.md) | versatilepb, vexpress-a9, petalogix-ml605, malta, sam460ex, pc, xilinx-zynq-a9, musicpal, r2d, canon-a1100 | `udi_cfiflash` |
 | [`cmsdk`](tests/qtest/cmsdk/README.md) | mps2-an385, mps2-an511, mps2-an505, mps3-an547, lm3s6965evb | `udi_cmsdk_timer`, `udi_cmsdk_uart`, `udi_cmsdk_wdt`, `udi_sse_counter`, `udi_sse_timer`, `udi_versatile_sysreg` |
@@ -604,8 +608,10 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`xhci-platform`](tests/qtest/xhci-platform/README.md) | sbsa-ref, microvm, xlnx-zcu102, xlnx-versal-virt | `udi_versal_usb2`, `udi_xhci` |
 | [`xilinx-soft`](tests/qtest/xilinx-soft/README.md) | petalogix-s3adsp1800, petalogix-ml605, virtex-ml507 | `udi_axienet`, `udi_emaclite`, `udi_uartlite`, `udi_xilinx_spi`, `udi_xps_timer` |
 | [`xtfpga`](tests/qtest/xtfpga/README.md) | kc705, kc705-nommu, lx60, lx200, ml605 | `udi_xtfpga` |
+| [`zynq-slcr`](tests/qtest/zynq-slcr/README.md) | xilinx-zynq-a9 | `udi_zynq_slcr` |
 | [`zynq-spi`](tests/qtest/zynq-spi/README.md) | xilinx-zynq-a9, xlnx-zcu102, xlnx-versal-virt | `udi_zynq_qspi` |
 | [`zynq-spi-nor`](tests/qtest/zynq-spi-nor/README.md) | xilinx-zynq-a9, xlnx-zcu102, xlnx-versal-virt | `udi_spinor` |
+| [`zynq-xadc`](tests/qtest/zynq-xadc/README.md) | xilinx-zynq-a9 | `udi_zynq_xadc` |
 | [`zynqmp-can`](tests/qtest/zynqmp-can/README.md) | xlnx-zcu102, xlnx-versal-virt | `udi_xlnx_can` |
 | [`zynqmp-dma`](tests/qtest/zynqmp-dma/README.md) | xlnx-zcu102, xlnx-versal-virt | `udi_zynqmp_dma` |
 | [`zynqmp-rtc`](tests/qtest/zynqmp-rtc/README.md) | xlnx-zcu102, xlnx-versal-virt | `udi_zynqmp_rtc` |
