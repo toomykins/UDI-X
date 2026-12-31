@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# Serial EEPROMs of the AT24C kind, children of udi_i2cbus
+# (../common/i2c/i2c_slave.h). A udi_gio provider: UDI_GIO_OP_READ and
+# UDI_GIO_OP_WRITE at any offset, gio_type "eeprom". See PROVENANCE.md.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 I2C EEPROM driver
+supplier 1
+contact 2
+name 3
+shortname at24
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_gio 0x101
+
+meta 1 udi_gio
+
+parent_bind_ops 1 0 1 1	# the I2C device: region 0, ops 1, bind cb 1
+child_bind_ops 1 0 2	# one child, the memory
+
+message 101 AT24C01 EEPROM, 128 bytes
+message 102 AT24C02 EEPROM, 256 bytes
+message 103 AT24C04 EEPROM, 512 bytes
+message 104 AT24C08 EEPROM, 1 KiB
+message 105 AT24C16 EEPROM, 2 KiB
+message 106 AT24C32 EEPROM, 4 KiB
+message 107 AT24C64 EEPROM, 8 KiB
+message 108 AT24C128 EEPROM, 16 KiB
+message 109 AT24C256 EEPROM, 32 KiB
+message 110 AT24C512 EEPROM, 64 KiB
+message 111 AT24C1024 EEPROM, 128 KiB
+message 112 AT24C2048 EEPROM, 256 KiB
+device 101 1 gio_type string i2c_slave compatible string atmel,24c01
+device 102 1 gio_type string i2c_slave compatible string atmel,24c02
+device 103 1 gio_type string i2c_slave compatible string atmel,24c04
+device 104 1 gio_type string i2c_slave compatible string atmel,24c08
+device 105 1 gio_type string i2c_slave compatible string atmel,24c16
+device 106 1 gio_type string i2c_slave compatible string atmel,24c32
+device 107 1 gio_type string i2c_slave compatible string atmel,24c64
+device 108 1 gio_type string i2c_slave compatible string atmel,24c128
+device 109 1 gio_type string i2c_slave compatible string atmel,24c256
+device 110 1 gio_type string i2c_slave compatible string atmel,24c512
+device 111 1 gio_type string i2c_slave compatible string atmel,24c1024
+device 112 1 gio_type string i2c_slave compatible string atmel,24c2048
+
+module udi_at24
+region 0
+
+source_files at24.c ../common/i2c/i2c_client.c ../common/i2c/i2c_client.h ../common/i2c/i2c_gio.h ../common/i2c/i2c_slave.h
