@@ -511,6 +511,10 @@ next(rdata_t *rd)
 		return;
 	if ((rd->child == C_OPENING || rd->child == C_BOUND) && !rd->suspended &&
 	    rd->unbind == NULL) {
+		/* A disable or a resume can end while in_bind_req's chain of
+		 * allocations still uses the client's control block. */
+		if (rd->n_ev < N_EVENTS)
+			return;
 		if (!rd->ready) {
 			if (rd->timer_on)
 				return;
@@ -707,6 +711,7 @@ bus_bind_ack(udi_bus_bind_cb_t *cb, udi_dma_constraints_t constraints,
 	(void)endianness;
 	if (st != UDI_OK) {
 		udi_debug_printf("udi_vmmouse: no bus: status %x\n", (unsigned)st);
+		udi_cb_free(UDI_GCB(cb));
 		bind_done(rd, st);
 		return;
 	}
