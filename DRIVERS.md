@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **92 driver packages** and 12 additional property files.
-The public suite runs code from **82 packages**. The scope ranges from
+This tree has **100 driver packages** and 12 additional property files.
+The public suite runs code from **90 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 38 |
 | QEMU on x86-64 only | 5 |
 | QEMU on other architectures | 3 |
-| QEMU device model without a guest CPU (qtest) | 26 |
+| QEMU device model without a guest CPU (qtest) | 34 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -33,7 +33,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  73 packages. QEMU means an emulated device. Model means a synthetic
+  76 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -91,6 +91,7 @@ Draft interfaces can change. Each package remains experimental.
 | Package and function | Public suite | Earlier run | Earlier hardware | Draft interfaces |
 |---|---|---|---|---|
 | [`udi_ahci`](drivers/udi_ahci/udiprops.txt) · [notes](drivers/udi_ahci/PROVENANCE.md)<br>AHCI SATA host adapter | **QEMU × 3** | QEMU SATA disk I/O | — | — |
+| [`udi_at24`](drivers/udi_at24/udiprops.txt) · [notes](drivers/udi_at24/PROVENANCE.md)<br>I2C EEPROM driver | **QEMU qtest** | QEMU EEPROM reads and page writes | — | — |
 | [`udi_ata`](drivers/udi_ata/udiprops.txt) · [notes](drivers/udi_ata/PROVENANCE.md)<br>PCI IDE ATA/ATAPI host adapter | **QEMU x86-64** | Model ATA and ATAPI reads | 901 SSD reads | — |
 | [`udi_bcm2835_sdhost`](drivers/udi_bcm2835_sdhost/udiprops.txt) · [notes](drivers/udi_bcm2835_sdhost/PROVENANCE.md)<br>Broadcom BCM2835 SDHOST controller | **QEMU qtest** | QEMU Raspberry Pi SD card | — | `udi_x_mmc` |
 | [`udi_blkpart`](drivers/udi_blkpart/udiprops.txt)<br>Partition component (MBR, GPT) | **QEMU × 3** | QEMU USB disk partitions | — | `udi_x_blk` |
@@ -165,21 +166,28 @@ Draft interfaces can change. Each package remains experimental.
 
 | Package and function | Public suite | Earlier run | Earlier hardware | Draft interfaces |
 |---|---|---|---|---|
+| [`udi_aspeed_i2c`](drivers/udi_aspeed_i2c/udiprops.txt) · [notes](drivers/udi_aspeed_i2c/PROVENANCE.md)<br>ASPEED I2C bus driver | **QEMU qtest** | — | — | — |
 | [`udi_aspeed_wdt`](drivers/udi_aspeed_wdt/udiprops.txt) · [notes](drivers/udi_aspeed_wdt/PROVENANCE.md)<br>ASPEED watchdog timer driver | **QEMU qtest** | — | — | `udi_x_wdt` |
 | [`udi_bcm2835_aux`](drivers/udi_bcm2835_aux/udiprops.txt) · [notes](drivers/udi_bcm2835_aux/PROVENANCE.md)<br>BCM2835 mini UART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_bcm2835_gpio`](drivers/udi_bcm2835_gpio/udiprops.txt) · [notes](drivers/udi_bcm2835_gpio/PROVENANCE.md)<br>BCM2835 GPIO driver | **QEMU qtest** | — | — | — |
 | [`udi_bcm2835_rng`](drivers/udi_bcm2835_rng/udiprops.txt) · [notes](drivers/udi_bcm2835_rng/PROVENANCE.md)<br>BCM2835 hardware random number generator driver | **QEMU qtest** | QEMU Raspberry Pi entropy reads | — | — |
 | [`udi_bcm2835_wdt`](drivers/udi_bcm2835_wdt/udiprops.txt) · [notes](drivers/udi_bcm2835_wdt/PROVENANCE.md)<br>BCM2835 watchdog, reset and power-off driver | **QEMU qtest** | QEMU Raspberry Pi watchdog | — | — |
 | [`udi_cadence_uart`](drivers/udi_cadence_uart/udiprops.txt) · [notes](drivers/udi_cadence_uart/PROVENANCE.md)<br>Cadence UART | **QEMU qtest** | — | — | `udi_x_serial` |
+| [`udi_ds1307`](drivers/udi_ds1307/udiprops.txt) · [notes](drivers/udi_ds1307/PROVENANCE.md)<br>I2C real-time clock driver (DS1307, DS1338, M41T80) | **QEMU qtest** | QEMU DS1338 clock reads and settings, M41T80 clock reads | — | `udi_x_rtc` |
 | [`udi_ec`](drivers/udi_ec/udiprops.txt)<br>ACPI Embedded Controller transport | **Compile only** | Model ownership and timeouts | 901 temperature and hotkey queries | `udi_x_ec` |
 | [`udi_edu`](drivers/udi_edu/udiprops.txt) · [notes](drivers/udi_edu/PROVENANCE.md)<br>QEMU edu teaching device driver | **QEMU × 3** | QEMU factorials and DMA | — | — |
 | [`udi_erst`](drivers/udi_erst/udiprops.txt) · [notes](drivers/udi_erst/PROVENANCE.md)<br>ACPI error record store driver | **QEMU × 3** | QEMU error record files | — | — |
+| [`udi_hwmon_i2c`](drivers/udi_hwmon_i2c/udiprops.txt) · [notes](drivers/udi_hwmon_i2c/PROVENANCE.md)<br>I2C sensor driver | **QEMU qtest** | — | — | — |
+| [`udi_i2cbus`](drivers/udi_i2cbus/udiprops.txt) · [notes](drivers/udi_i2cbus/PROVENANCE.md)<br>I2C bus driver | **QEMU qtest** | QEMU EEPROM, sensor and I/O expander on one bus | — | — |
 | [`udi_i801`](drivers/udi_i801/udiprops.txt) · [notes](drivers/udi_i801/PROVENANCE.md)<br>Intel PIIX4 and ICH9 SMBus controller driver | **QEMU x86-64** | QEMU SMBus EEPROM, BMC and I2C echo | — | — |
 | [`udi_imx2_wdt`](drivers/udi_imx2_wdt/udiprops.txt) · [notes](drivers/udi_imx2_wdt/PROVENANCE.md)<br>NXP i.MX watchdog timer driver | **QEMU qtest** | — | — | `udi_x_wdt` |
+| [`udi_imx_i2c`](drivers/udi_imx_i2c/udiprops.txt) · [notes](drivers/udi_imx_i2c/PROVENANCE.md)<br>Freescale I2C controller driver | **QEMU qtest** | — | — | — |
 | [`udi_imx_uart`](drivers/udi_imx_uart/udiprops.txt) · [notes](drivers/udi_imx_uart/PROVENANCE.md)<br>Freescale/NXP i.MX UART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_itco`](drivers/udi_itco/udiprops.txt) · [notes](drivers/udi_itco/PROVENANCE.md)<br>Intel ICH9 TCO watchdog | **QEMU x86-64** | QEMU q35 watchdog expiry and reset | — | `udi_x_wdt` |
 | [`udi_ivshmem`](drivers/udi_ivshmem/udiprops.txt) · [notes](drivers/udi_ivshmem/PROVENANCE.md)<br>Inter-VM shared memory driver | **QEMU × 3** | Shared memory and doorbells between QEMU and a host peer | — | — |
 | [`udi_mv64xxx_i2c`](drivers/udi_mv64xxx_i2c/udiprops.txt) · [notes](drivers/udi_mv64xxx_i2c/PROVENANCE.md)<br>Allwinner I2C controller driver | **QEMU qtest** | — | — | — |
+| [`udi_pca954x`](drivers/udi_pca954x/udiprops.txt) · [notes](drivers/udi_pca954x/PROVENANCE.md)<br>PCA954x I2C multiplexer driver | **QEMU qtest** | — | — | — |
+| [`udi_pca95xx`](drivers/udi_pca95xx/udiprops.txt) · [notes](drivers/udi_pca95xx/PROVENANCE.md)<br>MAX7310 and PCA9552 I/O expander driver | **QEMU qtest** | — | — | — |
 | [`udi_pl011`](drivers/udi_pl011/udiprops.txt) · [notes](drivers/udi_pl011/PROVENANCE.md)<br>ARM PrimeCell UART (PL011) | **QEMU AArch64** | QEMU Arm virt live unbind | — | `udi_x_serial` |
 | [`udi_pl022`](drivers/udi_pl022/udiprops.txt) · [notes](drivers/udi_pl022/PROVENANCE.md)<br>Arm PL022 SPI controller driver | **QEMU qtest** | QEMU SPI SD card, flash and OLED display | — | — |
 | [`udi_pl061`](drivers/udi_pl061/udiprops.txt) · [notes](drivers/udi_pl061/PROVENANCE.md)<br>PL061 GPIO driver | **QEMU AArch64** | QEMU PL061 pins, edges and power switch | — | — |
@@ -256,6 +264,7 @@ Run it with `make check-qtest GROUP=NAME`.
 
 | Test | QEMU machines | Packages |
 |---|---|---|
+| [`aspeed-i2c`](tests/qtest/aspeed-i2c/README.md) | palmetto-bmc, ast2500-evb, ast2600-evb, ast1030-evb | `udi_aspeed_i2c` |
 | [`aspeed-wdt`](tests/qtest/aspeed-wdt/README.md) | palmetto-bmc, ast2500-evb, ast2600-evb, ast1030-evb | `udi_aspeed_wdt` |
 | [`bcm2835-aux`](tests/qtest/bcm2835-aux/README.md) | raspi0, raspi2b | `udi_bcm2835_aux` |
 | [`bcm2835-fb`](tests/qtest/bcm2835-fb/README.md) | raspi0, raspi2b | `udi_bcm2835_fb` |
@@ -270,6 +279,12 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`exynos-uart`](tests/qtest/exynos-uart/README.md) | smdkc210, nuri | `udi_samsung_uart` |
 | [`fec`](tests/qtest/fec/README.md) | sabrelite, mcimx6ul-evk, mcimx7d-sabre, imx25-pdk, mcf5208evb | `udi_fec` |
 | [`ftgmac100`](tests/qtest/ftgmac100/README.md) | palmetto-bmc, ast2500-evb, ast2600-evb | `udi_ftgmac100` |
+| [`i2c-clients`](tests/qtest/i2c-clients/README.md) | ast2600-evb, orangepi-pc | `udi_hwmon_i2c` |
+| [`i2c-eeprom`](tests/qtest/i2c-eeprom/README.md) | orangepi-pc, cubieboard, bpim2u | `udi_at24`, `udi_i2cbus` |
+| [`i2c-expanders`](tests/qtest/i2c-expanders/README.md) | ast2600-evb, orangepi-pc | `udi_pca954x`, `udi_pca95xx` |
+| [`i2c-rtc`](tests/qtest/i2c-rtc/README.md) | orangepi-pc, cubieboard | `udi_ds1307` |
+| [`i2cbus`](tests/qtest/i2cbus/README.md) | ast2600-evb, orangepi-pc | `udi_i2cbus` |
+| [`imx-i2c`](tests/qtest/imx-i2c/README.md) | sabrelite, mcimx6ul-evk, mcimx7d-sabre, kzm, imx25-pdk, mpc8544ds, ppce500 | `udi_imx_i2c` |
 | [`imx-uart`](tests/qtest/imx-uart/README.md) | sabrelite, mcimx7d-sabre, mcimx6ul-evk, kzm, imx25-pdk | `udi_imx_uart` |
 | [`imx-wdt`](tests/qtest/imx-wdt/README.md) | imx25-pdk, kzm, sabrelite, mcimx6ul-evk, mcimx7d-sabre | `udi_imx2_wdt` |
 | [`lan9118`](tests/qtest/lan9118/README.md) | vexpress-a9, vexpress-a15, realview-pb-a8, realview-pbx-a9, kzm, smdkc210, mps2-an385, mps2-an386, mps2-an500, mps2-an511 | `udi_lan9118` |
