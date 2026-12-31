@@ -269,6 +269,13 @@ mk_exit(int code)
 	mk_printf("MK EXIT: %d\n", code);
 	while (on_card ? !(mk_inb(LOG_PORT + 5) & 0x40) : UART_FR & UART_BUSY)
 		;
+	if (mk_arm64_secure) {		/* where QEMU has no PSCI */
+		REG32(VIRT_SECURE_GPIO + 0x400) = 1;	/* GPIODIR */
+		REG32(VIRT_SECURE_GPIO + (1 << 2)) = 0;	/* GPIODATA of pin 0 */
+		REG32(VIRT_SECURE_GPIO + (1 << 2)) = 1;
+		for (;;)
+			mk_idle();
+	}
 	__asm__ __volatile__("mov x0, #8\n\tmovk x0, #0x8400, lsl #16\n\thvc #0"
 			     ::: "x0", "x1", "x2", "x3", "memory");
 	for (;;)

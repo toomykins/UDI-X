@@ -1,12 +1,28 @@
 /* SPDX-License-Identifier: BSD-3-Clause
  * Copyright (c) 2026 the UDI-X port authors.
- * QEMU's ELF loader enters at EL1 with the MMU off. One CPU, no firmware.
+ * QEMU's ELF loader enters at EL1 with the MMU off, or at EL3 on a machine
+ * with secure=on. One CPU, no firmware.
  */
 	.section .text.boot, "ax"
 	.globl _start
 _start:
 	msr	daifset, #0xf
 	msr	spsel, #1
+	mov	w19, wzr
+	mrs	x0, CurrentEL
+	cmp	x0, #(3 << 2)
+	b.ne	.Lel1
+	/* Go to EL1 and stay in the secure world, which reaches all devices. */
+	mov	w19, #1
+	mov	x0, #0x430		/* SCR_EL3: AArch64 below, NS clear */
+	msr	scr_el3, x0
+	msr	cptr_el3, xzr
+	mov	x0, #0x3c5		/* EL1h, all interrupts masked */
+	msr	spsr_el3, x0
+	adr	x0, .Lel1
+	msr	elr_el3, x0
+	eret
+.Lel1:
 	ldr	x0, =_stack_top
 	mov	sp, x0
 	ldr	x0, =mk_vectors
@@ -56,6 +72,9 @@ _start:
 	orr	x0, x0, #0x1000		/* I */
 	msr	sctlr_el1, x0
 	isb
+
+	ldr	x0, =mk_arm64_secure
+	str	w19, [x0]
 
 	/* For an ELF file QEMU puts the device tree at the start of RAM. */
 	ldr	x0, =0x40000000

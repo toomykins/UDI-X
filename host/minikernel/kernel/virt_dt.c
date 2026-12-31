@@ -76,6 +76,21 @@ source(int node, int i, int *edge)
 #endif
 }
 
+/* A device can belong to one of the two worlds of an Arm machine. The secure
+ * one goes by `secure-status', if the node has it. */
+static int
+enabled(int node)
+{
+#ifdef __aarch64__
+	int len;
+	const char *s = mk_arm64_secure ? fdt_getprop(tree, node, "secure-status", &len) : 0;
+
+	if (s)
+		return same(s, "okay");
+#endif
+	return fdt_node_enabled(tree, node);
+}
+
 static void
 add(int node, const char *compatible)
 {
@@ -133,7 +148,7 @@ mk_plat_init(mk_uptr dtb, const char *wanted)
 		mk_panic("no device tree at %lx", dtb);
 	for (node = fdt_next_node(tree, -1, &depth); node >= 0;
 	     node = fdt_next_node(tree, node, &depth)) {
-		if (!fdt_node_enabled(tree, node))
+		if (!enabled(node))
 			continue;
 		for (i = 0; (s = fdt_stringlist(tree, node, "compatible", i)) != 0; i++)
 			if (mk_word_in(s, wanted)) {

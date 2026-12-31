@@ -266,6 +266,9 @@ attributes as that header says. To see a tree, run QEMU with
   `run.sh` passes `-global virtio-mmio.force-legacy=false`.
 * Asking for something that the kernel uses, such as the interrupt
   controller, stops the boot.
+* On AArch64 `run.sh` may set `MACHINE=$MACHINE,secure=on`. The kernel then
+  runs in the secure world, at EL1, and the bus has the devices whose
+  `secure-status` is `okay` too. See [`pl061`](pl061/README.md).
 * The kernel looks for the tree where QEMU puts it for an ELF file without
   firmware: at the start of RAM on AArch64, in register `a1` on RV64.
 * A driver that is not in the ordinary image needs `drv` and `module` lines

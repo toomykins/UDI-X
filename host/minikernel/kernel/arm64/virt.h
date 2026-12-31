@@ -10,6 +10,7 @@
 #define VIRT_LIMIT    0x50000000UL
 #define VIRT_UART     0x09000000UL
 #define VIRT_FW_CFG   0x09020000UL
+#define VIRT_SECURE_GPIO 0x090b0000UL /* a PL061. Pin 0 switches the machine off */
 #define VIRT_ECAM     0x3f000000UL
 #define VIRT_IO       0x3eff0000UL
 #define VIRT_MMIO     0x10000000UL
@@ -19,6 +20,7 @@
 #define PCI_IRQ       8           /* logical lines 8..11 map to GIC IDs 35..38 */
 
 extern int mk_arm64_poll_idle;
+extern int mk_arm64_secure;	/* the machine has secure=on, and we are in that world */
 
 static __inline__ void mk_io_fence(void)
 {

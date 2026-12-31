@@ -53,6 +53,7 @@ void	mk_arm64_fault(const struct fault_frame *f, mk_u64 vec)
 
 volatile mk_u64 mk_ticks;
 int mk_arm64_poll_idle;
+int mk_arm64_secure;			/* set by boot.S */
 static volatile mk_u32 pending;		/* fired, not yet taken */
 static mk_u32 claimed;			/* lines with an owner */
 static mk_u32 held;			/* masked until mk_irq_unmask() */
