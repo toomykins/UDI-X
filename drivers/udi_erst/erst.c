@@ -743,12 +743,23 @@ bus_channel_event_ind(udi_channel_event_cb_t *cb)
 	udi_bus_bind_req(UDI_MCB(cb->params.parent_bound.bind_cb, udi_bus_bind_cb_t));
 }
 
+static udi_boolean_t
+mapped(rdata_t *rd, udi_pio_handle_t h)
+{
+	if (!UDI_HANDLE_IS_NULL(h, udi_pio_handle_t))
+		return TRUE;
+	bind_fail(rd, "no register mapping", UDI_STAT_RESOURCE_UNAVAIL);
+	return FALSE;
+}
+
 static void
 cfg_mapped(udi_cb_t *gcb, udi_pio_handle_t h)
 {
 	rdata_t *rd = gcb->context;
 
 	rd->cfg = h;
+	if (!mapped(rd, h))
+		return;
 	io(rd, SIZE_BARS, h, 0);
 }
 
@@ -796,6 +807,7 @@ bus_bind_ack(udi_bus_bind_cb_t *cb, udi_dma_constraints_t constraints,
 
 	(void)endianness;
 	if (st != UDI_OK) {
+		udi_cb_free(UDI_GCB(cb));	/* an unbind will not see it */
 		bind_fail(rd, "no bus", st);
 		return;
 	}
@@ -822,6 +834,8 @@ regs_mapped(udi_cb_t *gcb, udi_pio_handle_t h)
 	rdata_t *rd = gcb->context;
 
 	rd->regs = h;
+	if (!mapped(rd, h))
+		return;
 	io_ready(rd, PROBE, L_PROBE);
 }
 
@@ -832,6 +846,8 @@ buffer_mapped(udi_cb_t *gcb, udi_pio_handle_t h)
 	udi_channel_event_cb_t *cb = rd->bound_cb;
 
 	rd->buffer = h;
+	if (!mapped(rd, h))
+		return;
 	udi_debug_printf("udi_erst: %u records of up to %u bytes\n",
 			 (unsigned)rd->mem[M_COUNT], (unsigned)rd->record_size);
 	rd->running = TRUE;
