@@ -11,8 +11,12 @@ clocks and voltages, card slot, reset and off.
 | `arm,core-module-integrator` | Integrator core module |
 | `arm,integrator-cp-syscon` | Integrator/CP control registers |
 | `arm,integrator-cp-debug` | Integrator LEDs and switches |
+| `arm,mps2-fpgaio`, `arm,mps3-fpgaio` | MPS2 and MPS3: LEDs, buttons, switches and counter |
+| `arm,mps2-scc`, `arm,mps3-scc` | MPS2 and MPS3: serial communication controller, with LEDs, switches and clocks |
 
-The last name is ours: the device trees call this block only "syscon".
+The last five names are ours: the device trees call such blocks only "syscon" or do not
+have them. The counter of the FPGAIO needs `plat_clock_frequency`, the rate before its
+prescaler.
 
 ## Sources
 
@@ -22,7 +26,9 @@ The code is original. The hardware facts come from
   registers, the configuration controller and its units, `arm-versatile-reboot.c` for the
   resets, `icst.c` and `clk-icst.c` for the oscillators, and the boards' device trees,
 * QEMU 8.2.2: `hw/misc/arm_sysctl.c`, `hw/misc/arm_integrator_debug.c` and
-  `hw/arm/integratorcp.c`.
+  `hw/arm/integratorcp.c`, and `hw/misc/mps2-fpgaio.c`, `hw/misc/mps2-scc.c` and
+  `hw/arm/mps2*.c` for the MPS2 and MPS3, whose application notes (AN385, AN505, AN547)
+  they name as their source.
 
 The numbers of the video modes are from general knowledge of the board. Arm's manuals were
 not at hand. No Linux or QEMU code was copied.
@@ -46,6 +52,8 @@ Open questions:
   LEDs stay as the firmware left them.
 * A number that a daughterboard does not have is `UDI_STAT_NOT_UNDERSTOOD`: the
   configuration controller reports an error. It has 0.5 s to answer.
+* The clocks of MPS2 and MPS3 are set like those of Versatile Express. Whether the board
+  can make a frequency is for its controller to say.
 * Voltages are only read. A wrong one can destroy a board.
 * The oscillators of Versatile and RealView are only read, since the effect of a write
   could not be tested. Of the core module only the auxiliary one is set, with a VCO of up to
@@ -58,12 +66,15 @@ Open questions:
 
 `make check-qtest GROUP=arm-sysreg` with QEMU 8.2.2: `vexpress-a9`, `versatilepb`,
 `realview-eb`, `realview-pb-a8`, `realview-pbx-a9` and `integratorcp`. See the
-[test](../../tests/qtest/arm-sysreg/README.md).
+[test](../../tests/qtest/arm-sysreg/README.md). The MPS2 and MPS3 blocks are tested by
+`make check-qtest GROUP=cmsdk`, see [there](../../tests/qtest/cmsdk/README.md).
 
 ## Limits
 
 * Never run on hardware, and not checked against Arm's documents.
 * The RealView EB ignores its reset in QEMU, so that sequence was never seen to work.
+* Of the MPS2 and MPS3 blocks the 1 Hz and 100 Hz counters, the control bits of the other
+  devices (MISC), the remapping and CPU wait bits and the DLL state are not offered.
 * The core module's voltage registers and its interrupt controller are left alone.
 * Whether a card is in the slot of an Integrator/CP is in its secondary interrupt controller,
   not here. The driver only knows when one is put in.

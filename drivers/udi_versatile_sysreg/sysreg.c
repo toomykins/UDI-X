@@ -3,9 +3,9 @@
 
 /*
  * drivers/udi_versatile_sysreg/sysreg.c -- UDI driver for the system registers
- * of Arm's Integrator/CP, Versatile, RealView and Versatile Express boards. A
- * child of the platform bus and a udi_gio provider with the operations in
- * sysreg_gio.h. See PROVENANCE.md. One region, strict C90.
+ * of Arm's Integrator/CP, Versatile, RealView, Versatile Express, MPS2 and MPS3
+ * boards. A child of the platform bus and a udi_gio provider with the operations
+ * in sysreg_gio.h. See PROVENANCE.md. One region, strict C90.
  *
  * There is one transaction list. It runs a script of register reads and writes,
  * which each step of a request puts together.
@@ -79,14 +79,33 @@
 #define D_SWITCHES	0x08
 #define D_SIZE		0x0C
 
+/* MPS2 and MPS3: the block "FPGA system control and I/O" */
+#define F_LEDS		0x00
+#define F_BUTTONS	0x08
+#define F_COUNTER	0x18
+#define F_PRESCALE	0x1C	/* clocks in a tick of the counter, less 1 */
+#define F_PRESCALER	0x20	/* counts them down */
+#define F_SWITCHES	0x28	/* MPS3 */
+#define F_SIZE		0x2C
+
+/* MPS2 and MPS3: serial communication controller. Its registers for the clocks
+ * are those of Versatile Express, 4 bytes further, but data that is read has a
+ * register of its own at S_CFGDATA. */
+#define P_LEDS		0x004
+#define P_SWITCHES	0x00C	/* MPS2 */
+#define P_CFG(reg)	((reg) + 4)
+#define P_AID		0xFF8
+#define P_ID		0xFFC
+#define P_SIZE		0x1000
+
 #define UNLOCK		0xA05F
 #define REFERENCE	24000000UL	/* Hz, of the counters and oscillators */
-#define ARM		0x41		/* the top byte of an ID on Integrators */
+#define ARM		0x41		/* the top byte of an ID on Integrators and MPS2 */
 
 /* ---- the kinds of blocks ----------------------------------------------------- */
 
 enum { VERSATILE, REALVIEW_EB, REALVIEW_PBA8, REALVIEW_PBX, EXPRESS, MODULE,
-       BASEBOARD, PANEL };
+       BASEBOARD, PANEL, FPGAIO, SCC };
 #define ON_SYS(b)	((b)->type <= EXPRESS)
 
 typedef struct {
@@ -112,7 +131,18 @@ static const block_t blocks[] = {
 	  SYSREG_GIO_HAS_VALUES | SYSREG_GIO_HAS_RESET, 1, 0, 0 },
 	{ "arm,integrator-cp-syscon", BASEBOARD, C_SIZE, 0, 0, 0, 0 },
 	{ "arm,integrator-cp-debug", PANEL, D_SIZE,
-	  SYSREG_GIO_HAS_LEDS | SYSREG_GIO_HAS_SWITCHES, 4, 4, 0 }
+	  SYSREG_GIO_HAS_LEDS | SYSREG_GIO_HAS_SWITCHES, 4, 4, 0 },
+	{ "arm,mps2-fpgaio", FPGAIO, F_SIZE,
+	  SYSREG_GIO_HAS_LEDS | SYSREG_GIO_HAS_COUNTER | SYSREG_GIO_HAS_BUTTONS,
+	  2, 0, 0 },
+	{ "arm,mps3-fpgaio", FPGAIO, F_SIZE,
+	  SYSREG_GIO_HAS_LEDS | SYSREG_GIO_HAS_COUNTER | SYSREG_GIO_HAS_BUTTONS |
+	  SYSREG_GIO_HAS_SWITCHES, 10, 8, 0 },
+	{ "arm,mps2-scc", SCC, P_SIZE,
+	  SYSREG_GIO_HAS_LEDS | SYSREG_GIO_HAS_SWITCHES | SYSREG_GIO_HAS_VALUES,
+	  8, 8, 0 },
+	{ "arm,mps3-scc", SCC, P_SIZE,
+	  SYSREG_GIO_HAS_LEDS | SYSREG_GIO_HAS_VALUES, 8, 0, 0 }
 };
 
 #define NELEM(a)	(sizeof (a) / sizeof ((a)[0]))
@@ -387,7 +417,13 @@ osc_answer(rdata_t *rd, udi_ubit32_t n, udi_ubit32_t raw)
 	}
 }
 
-/* ---- the configuration controller of Versatile Express ------------------------ */
+/* ---- the configuration controller of Versatile Express, MPS2 and MPS3 ---------- */
+
+static udi_ubit32_t
+cfg_reg(const rdata_t *rd, udi_ubit32_t reg)
+{
+	return rd->b->type == SCC ? P_CFG(reg) : reg;
+}
 
 /* command: function, site, number, and CFG_WRITE */
 static void
@@ -395,7 +431,7 @@ configure(rdata_t *rd, udi_ubit32_t command, udi_ubit32_t value)
 {
 	rd->command = command;
 	rd->new_value = value;
-	add_read(script(rd), S_CFGCTRL);
+	add_read(script(rd), cfg_reg(rd, S_CFGCTRL));
 	run(rd, CFG_FREE);
 }
 
@@ -417,15 +453,16 @@ configure_step(rdata_t *rd)
 			finish(rd, UDI_STAT_BUSY);
 			return;
 		}
-		add_write(m, S_CFGDATA, rd->new_value);
-		add_write(m, S_CFGSTAT, 0);
-		add_write(m, S_CFGCTRL, rd->command | CFG_START);
+		add_write(m, cfg_reg(rd, S_CFGDATA), rd->new_value);
+		if (rd->b->type != SCC)		/* there the command clears it */
+			add_write(m, S_CFGSTAT, 0);
+		add_write(m, cfg_reg(rd, S_CFGCTRL), rd->command | CFG_START);
 		rd->polls = 0;
 		run(rd, CFG_GO);
 		return;
 	case CFG_GO:
 	case CFG_PAUSE:
-		add_read(m, S_CFGSTAT);
+		add_read(m, cfg_reg(rd, S_CFGSTAT));
 		run(rd, CFG_POLL);
 		return;
 	case CFG_POLL:
@@ -529,6 +566,12 @@ value_request(rdata_t *rd, udi_ubit32_t lo, udi_ubit32_t hi, udi_boolean_t set)
 			  CFG_SITE(site) | n, hi);
 		return UDI_OK;
 	}
+	if (rd->b->type == SCC) {
+		if (what != SYSREG_GIO_CLOCK || site != SYSREG_GIO_BOARD || (set && hi == 0))
+			return UDI_STAT_NOT_UNDERSTOOD;
+		configure(rd, (set ? CFG_WRITE : 0) | CFG_FUNCTION(what) | n, hi);
+		return UDI_OK;
+	}
 	clocks = rd->b->type == MODULE ? 3 : 5;
 	if (what != SYSREG_GIO_CLOCK || site != SYSREG_GIO_BOARD || n >= clocks)
 		return UDI_STAT_NOT_UNDERSTOOD;
@@ -600,6 +643,17 @@ state_request(rdata_t *rd)
 	case PANEL:
 		add_read(m, D_SWITCHES);
 		break;
+	case FPGAIO:
+		add_read(m, F_BUTTONS);
+		if (rd->b->switches != 0)
+			add_read(m, F_SWITCHES);
+		break;
+	case SCC:
+		if (rd->b->switches != 0)
+			add_read(m, P_SWITCHES);
+		else
+			add_read(m, P_LEDS);	/* as there has to be something */
+		break;
 	default:
 		add_read(m, S_SWITCHES);
 		add_read(m, S_CARD);
@@ -623,6 +677,16 @@ state_answer(rdata_t *rd)
 	case PANEL:
 		switches = v & 0xF;
 		break;
+	case FPGAIO:
+		card = (v & 1 ? SYSREG_GIO_BUTTON(0) : 0) |
+			(v & 2 ? SYSREG_GIO_BUTTON(1) : 0);
+		if (rd->b->switches != 0)
+			switches = result(rd, 1) & 0xFF;
+		break;
+	case SCC:
+		if (rd->b->switches != 0)
+			switches = v & 0xFF;
+		break;
 	default:
 		switches = v & 0xFF;
 		v = result(rd, 1);
@@ -633,6 +697,21 @@ state_answer(rdata_t *rd)
 	put32(rd->bytes + 4, switches);
 	put32(rd->bytes + 8, card);
 	reply(rd, 12);
+}
+
+static udi_ubit32_t
+leds_reg(const rdata_t *rd)
+{
+	switch (rd->b->type) {
+	case PANEL:
+		return D_LEDS;
+	case FPGAIO:
+		return F_LEDS;
+	case SCC:
+		return P_LEDS;
+	default:
+		return S_LEDS;
+	}
 }
 
 void
@@ -668,7 +747,7 @@ gio_children_start(void *rdata)
 			run(rd, LEDS_READ);
 			return;
 		}
-		add_write(m, rd->b->type == PANEL ? D_LEDS : S_LEDS, rd->new_leds);
+		add_write(m, leds_reg(rd), rd->new_leds);
 		run(rd, LEDS_WRITE);
 		return;
 	case SYSREG_GIO_OP_FLAGS:
@@ -715,7 +794,10 @@ gio_children_start(void *rdata)
 			state_request(rd);
 			return;
 		case SYSREG_GIO_OP_COUNTER:
-			add_read(m, rd->b->type == MODULE ? M_COUNTER : S_COUNTER);
+			add_read(m, rd->b->type == MODULE ? M_COUNTER :
+				 rd->b->type == FPGAIO ? F_COUNTER : S_COUNTER);
+			if (rd->b->type == FPGAIO)
+				add_read(m, F_PRESCALE);
 			run(rd, COUNTER);
 			return;
 		case SYSREG_GIO_OP_OFF:
@@ -755,6 +837,18 @@ probe(rdata_t *rd)
 	case PANEL:
 		add_read(m, D_LEDS);
 		break;
+	case FPGAIO:
+		add_read(m, F_LEDS);
+		add_read(m, F_COUNTER);
+		add_read(m, F_PRESCALER);
+		add_read(m, F_COUNTER);
+		add_read(m, F_PRESCALER);
+		break;
+	case SCC:
+		add_read(m, P_ID);
+		add_read(m, P_AID);
+		add_read(m, P_LEDS);
+		break;
 	default:
 		add_read(m, S_ID);
 		add_read(m, S_PROCESSOR);
@@ -780,6 +874,14 @@ probed(rdata_t *rd)
 	case BASEBOARD:
 		rd->id = v;
 		return v >> 24 == ARM;
+	case FPGAIO:			/* the same. One of these moves */
+		rd->leds = v & ((1UL << rd->b->leds) - 1);
+		return result(rd, 1) != result(rd, 3) || result(rd, 2) != result(rd, 4);
+	case SCC:
+		rd->id = v;
+		rd->processor = result(rd, 1);
+		rd->leds = result(rd, 2) & 0xFF;
+		return v >> 24 == ARM;
 	case MODULE:
 		if (v >> 24 != ARM)
 			return FALSE;
@@ -804,6 +906,11 @@ plat_dev_kind(plat_dev_t *d)
 	for (i = 0; i < NELEM(blocks); i++)
 		if (udi_strcmp(d->compatible, blocks[i].compatible) == 0) {
 			rd->b = &blocks[i];
+			if (rd->b->type == FPGAIO && d->clock == 0) {
+				udi_debug_printf("%s: no plat_clock_frequency\n",
+						 d->compatible);
+				return NULL;
+			}
 			rd->kind.regs = reg_list;
 			rd->kind.n_regs = NELEM(reg_list);
 			rd->kind.size = rd->b->size;
@@ -879,6 +986,11 @@ plat_dev_done(plat_dev_t *d, udi_status_t st, udi_ubit16_t unused)
 	case COUNTER:
 		put32(rd->bytes, v);
 		put32(rd->bytes + 4, REFERENCE);
+		if (rd->b->type == FPGAIO) {
+			v = result(rd, 1);
+			put32(rd->bytes + 4, v == 0xFFFFFFFFUL ? 0 :
+			      rd->d.clock / (v + 1));
+		}
 		reply(rd, 8);
 		break;
 	case OSC_READ:

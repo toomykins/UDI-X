@@ -4,7 +4,8 @@
 # The system registers of Arm's development boards, children of the platform
 # bus (meta/platform/udi_x_platform.h: register set 0, and interrupt 0 of
 # "arm,integrator-cp-syscon"). A udi_gio provider with the operations in
-# sysreg_gio.h.
+# sysreg_gio.h. "arm,mps2-fpgaio" and "arm,mps3-fpgaio" also need
+# plat_clock_frequency, the rate before the prescaler of their counter.
 properties_version 0x101
 message 1 UDI-X
 message 2 https://github.com/toomykins/udi-x
@@ -33,6 +34,10 @@ message 103 Arm Versatile Express system registers
 message 104 Arm Integrator core module
 message 105 Arm Integrator/CP control registers
 message 106 Arm Integrator LEDs and switches
+message 107 Arm MPS2 FPGA system control and I/O
+message 108 Arm MPS3 FPGA system control and I/O
+message 109 Arm MPS2 serial communication controller
+message 110 Arm MPS3 serial communication controller
 device 101 1 bus_type string platform compatible string arm,versatile-sysreg
 device 102 1 bus_type string platform compatible string arm,realview-eb-syscon
 device 102 1 bus_type string platform compatible string arm,realview-pba8-syscon
@@ -42,6 +47,11 @@ device 104 1 bus_type string platform compatible string arm,core-module-integrat
 device 105 1 bus_type string platform compatible string arm,integrator-cp-syscon
 # This name is ours. The device trees call it only "syscon".
 device 106 1 bus_type string platform compatible string arm,integrator-cp-debug
+# So are these. Linux's device tree has "syscon" for the first.
+device 107 1 bus_type string platform compatible string arm,mps2-fpgaio
+device 108 1 bus_type string platform compatible string arm,mps3-fpgaio
+device 109 1 bus_type string platform compatible string arm,mps2-scc
+device 110 1 bus_type string platform compatible string arm,mps3-scc
 
 module udi_versatile_sysreg
 region 0

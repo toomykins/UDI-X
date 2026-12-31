@@ -23,11 +23,13 @@
  *   SYSREG_GIO_OP_OFF
  *
  * INFO    features (SYSREG_GIO_HAS_...), the ID register of the board, the one
- *         of the processor, the number of LEDs, the number of switches
- * STATE   the LEDs, a bit for each, the switches, and SYSREG_GIO_CARD_...
+ *         of the processor, the number of LEDs, the number of switches. On MPS2
+ *         and MPS3 the second ID is AID, the FPGA image's
+ * STATE   the LEDs, a bit for each, the switches, and SYSREG_GIO_CARD_... and
+ *         SYSREG_GIO_BUTTON(...), pressed
  * FLAGS   32 bits for software. Those of bank 1 survive a reset. The boards'
  *         boot code reads the address for further processors from bank 0.
- * COUNTER a counter that never stops, and its frequency in Hz
+ * COUNTER a counter that never stops, and its frequency in Hz, 0 if below 1
  * VALUE   one of the quantities below. What a number stands for is in the
  *         manual of the board. A clock has the nearest frequency that the
  *         hardware can make: read it back. Other hardware may depend on it, the
@@ -80,10 +82,12 @@
 #define SYSREG_GIO_HAS_OFF	0x40
 #define SYSREG_GIO_HAS_CARD	0x80	/* SYSREG_GIO_CARD_IN is right */
 #define SYSREG_GIO_HAS_EVENTS	0x100
+#define SYSREG_GIO_HAS_BUTTONS	0x200	/* two */
 
 /* STATE */
 #define SYSREG_GIO_CARD_IN	0x1
 #define SYSREG_GIO_CARD_LOCKED	0x2	/* its switch forbids writing */
+#define SYSREG_GIO_BUTTON(n)	(0x100UL << (n))
 
 #define SYSREG_GIO_EVENT_CARD	0	/* event_code */
 
