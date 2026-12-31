@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **164 driver packages** and 16 additional property files.
-The public suite runs code from **155 packages**. The scope ranges from
+This tree has **165 driver packages** and 16 additional property files.
+The public suite runs code from **156 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 61 |
 | QEMU on x86-64 only | 11 |
 | QEMU on other architectures | 8 |
-| QEMU device model without a guest CPU (qtest) | 65 |
+| QEMU device model without a guest CPU (qtest) | 66 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -33,7 +33,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  110 packages. QEMU means an emulated device. Model means a synthetic
+  111 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -197,6 +197,7 @@ Draft interfaces can change. Each package remains experimental.
 
 | Package and function | Public suite | Earlier run | Earlier hardware | Draft interfaces |
 |---|---|---|---|---|
+| [`udi_aspeed_hace`](drivers/udi_aspeed_hace/udiprops.txt) · [notes](drivers/udi_aspeed_hace/PROVENANCE.md)<br>ASPEED hash engine driver | **QEMU qtest** | QEMU digests against Python's hashlib | — | — |
 | [`udi_aspeed_i2c`](drivers/udi_aspeed_i2c/udiprops.txt) · [notes](drivers/udi_aspeed_i2c/PROVENANCE.md)<br>ASPEED I2C bus driver | **QEMU qtest** | — | — | — |
 | [`udi_aspeed_smc`](drivers/udi_aspeed_smc/udiprops.txt) · [notes](drivers/udi_aspeed_smc/PROVENANCE.md)<br>ASPEED FMC and SPI flash controller driver | **QEMU qtest** | QEMU AST2400, AST2500, AST2600 and AST1030 flash controllers | — | — |
 | [`udi_aspeed_wdt`](drivers/udi_aspeed_wdt/udiprops.txt) · [notes](drivers/udi_aspeed_wdt/PROVENANCE.md)<br>ASPEED watchdog timer driver | **QEMU qtest** | — | — | `udi_x_wdt` |
@@ -379,6 +380,7 @@ Run it with `make check-qtest GROUP=NAME`.
 
 | Test | QEMU machines | Packages |
 |---|---|---|
+| [`aspeed-hace`](tests/qtest/aspeed-hace/README.md) | palmetto-bmc, ast2500-evb, ast2600-evb, ast1030-evb | `udi_aspeed_hace` |
 | [`aspeed-i2c`](tests/qtest/aspeed-i2c/README.md) | palmetto-bmc, ast2500-evb, ast2600-evb, ast1030-evb | `udi_aspeed_i2c` |
 | [`aspeed-smc`](tests/qtest/aspeed-smc/README.md) | palmetto-bmc, ast2500-evb, ast2600-evb, ast1030-evb | `udi_aspeed_smc` |
 | [`aspeed-wdt`](tests/qtest/aspeed-wdt/README.md) | palmetto-bmc, ast2500-evb, ast2600-evb, ast1030-evb | `udi_aspeed_wdt` |
