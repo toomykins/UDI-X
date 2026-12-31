@@ -528,6 +528,13 @@ static void run_broken(void)
 	set_reg(WCS, 0);
 	r = ask(UDI_X_WDT_PING, 0);
 	qt_check(answered(&r, 0, 1000), "a ping tells that it was turned off");
+	/* What reads as ones is no state. */
+	ask(UDI_X_WDT_START, 1000);
+	inject(WCS, 0xffffffff);
+	r = ask(UDI_X_WDT_PING, 0);
+	qt_check(r.status == UDI_STAT_HW_PROBLEM && r.flags == 1 && r.timeout_ms == 1000, "PING: nothing answers");
+	r = ask(UDI_X_WDT_GET_STATUS, 0);
+	qt_check(answered(&r, 1, 1000), "then it answers again");
 
 	qt_unbind("udi_sbsa_gwdt");
 	inject(IIDR, 0xffffffff);

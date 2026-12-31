@@ -314,7 +314,7 @@ bind_step(rdata_t *rd, udi_status_t st)
 	udi_ubit32_t iidr = rd->mem[M_IIDR];
 	wide_t most;
 
-	if (st != UDI_OK || iidr == 0xFFFFFFFFUL || rd->wcs == 0xFFFFFFFFUL) {
+	if (st != UDI_OK || iidr == 0xFFFFFFFFUL) {
 		bind_failed(rd, "no watchdog answers", UDI_STAT_NOT_RESPONDING);
 		return;
 	}
@@ -379,6 +379,9 @@ trans_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 	(void)buf;
 	(void)result;
 	rd->work = W_NONE;
+	/* Bits 3 to 31 are zeros, unless nothing answers. */
+	if (st == UDI_OK && rd->label != L_BIND && rd->mem[M_WCS] == 0xFFFFFFFFUL)
+		st = UDI_STAT_NOT_RESPONDING;
 	if (st == UDI_OK && rd->label != L_BIND) {
 		rd->wcs = rd->mem[M_WCS];
 		rd->offset.low = rd->mem[M_LOW];
@@ -386,8 +389,8 @@ trans_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 	}
 	if (st != UDI_OK || !took(rd)) {
 		st = UDI_STAT_HW_PROBLEM;
-		udi_debug_printf("udi_sbsa_gwdt: status 0x%x, offset 0x%x%08x after a write\n",
-				 (unsigned)rd->wcs, (unsigned)rd->offset.high,
+		udi_debug_printf("udi_sbsa_gwdt: operation %u failed, status 0x%x, offset 0x%x%08x\n",
+				 (unsigned)rd->label, (unsigned)rd->mem[M_WCS], (unsigned)rd->offset.high,
 				 (unsigned)rd->offset.low);
 	}
 	/* RESUME writes back what was there, known or not. */
