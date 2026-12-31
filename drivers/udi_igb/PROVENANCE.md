@@ -55,8 +55,9 @@ A `udi_nic` driver for one Ethernet port at 10, 100 or 1000 Mb/s.
 [test](../../host/minikernel/groups/igb/README.md).
 
 Some paths need a chip that misbehaves. They ran once on x86-64 with a changed
-driver: a reset that never ends at bind and at unbind, and a queue that does
-not start. The driver also refused `-device igb,mac=53:54:00:1b:00:84`, a
+driver: a reset that never ends at bind and at unbind, one that fails once
+before the NIC is enabled again, and a queue that does not start. The driver
+also refused `-device igb,mac=53:54:00:1b:00:84`, a
 multicast address.
 
 ## Limits
@@ -69,6 +70,9 @@ multicast address.
   8086:10c9 that is not set up for its copper PHY is refused.
 * The driver does not check the NVM's checksum. It only wants a valid Ethernet
   address from it.
+* Written but never exercised: a filter change while the start script waits, a
+  receive copy that outlasts a disable and an enable, a second client after the
+  first is unbound, and descriptor reads on a processor that reorders them.
 * Untested because QEMU does not model it: 10 and 100 Mb/s, half duplex, the
   second port, receive errors, a firmware that really competes for the PHY and
   the interrupt moderation of 50 µs. Real hardware is untested altogether.
