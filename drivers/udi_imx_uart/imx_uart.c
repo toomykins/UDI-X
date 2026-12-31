@@ -32,8 +32,9 @@
  * while the transmitter is on: otherwise the bus access itself fails.
  *
  * Bits 31:16 of the status registers read as zero. A USR2 with any of them
- * set, such as all ones from a dead bus, means that the device is gone: the
- * driver stops touching the registers, fails outstanding requests with
+ * set, such as all ones from a dead bus, or a register access that the
+ * environment reports as failed, means that the device is gone: the driver
+ * stops touching the registers, fails outstanding requests with
  * UDI_STAT_NOT_RESPONDING and sends a last rx_ind with UDI_X_SERIAL_RX_GONE.
  *
  * PROVENANCE.md has the sources and the limits.
@@ -1598,12 +1599,16 @@ trans_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st,
 	p_rdata_t *rd = gcb->context;
 	int was = rd->eng;
 
-	(void)buf; (void)st; (void)result;
+	(void)buf; (void)result;
 	rd->eng = E_IDLE;
 	if (was == E_PROBE) {
+		if (st != UDI_OK)
+			mset(rd, M_P_UCR2, ~(udi_ubit32_t)0);
 		bind_probe_done(rd);
 		return;
 	}
+	if (st != UDI_OK)
+		gone_now(rd);
 	ctrl_next(rd);
 	eng_kick(rd);
 }
@@ -1615,8 +1620,10 @@ svc_trans_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st,
 {
 	p_rdata_t *rd = gcb->context;
 
-	(void)buf; (void)st; (void)result;
+	(void)buf; (void)result;
 	rd->eng = E_IDLE;
+	if (st != UDI_OK)
+		mset(rd, M_GONE, 1);	/* the rest is an old service's */
 	service_done(rd);
 	ctrl_next(rd);
 	eng_kick(rd);
