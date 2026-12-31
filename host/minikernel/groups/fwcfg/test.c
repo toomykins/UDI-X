@@ -343,11 +343,15 @@ busy(void)
 {
 	mk_u64 end = mk_ticks + MS;
 	unsigned st, k, done = 0, refused = 0;
+	/* The driver lets others in after 64 blocks, of 3984 bytes with DMA and of
+	 * 1024 without. A read must take longer than that, but not much: without
+	 * DMA each byte is an access to a register, and QEMU does a few hundred
+	 * thousand a second on a busy host. */
+	unsigned long size = dma ? 0x80000 : 0x18000;
 
-	/* Each takes long enough for the driver to let others in. */
 	for (k = 0; k < MK_GIO_SLOTS; k++)
 		if (mk_gio_start(items, (int)k, UDI_GIO_OP_READ, (unsigned long)big_key << 32,
-				 buf, 0x80000) != 0)
+				 buf, size) != 0)
 			return mk_fail("fwcfg: request %u not sent", k);
 	for (k = 0; k < MK_GIO_SLOTS; k++) {
 		while (!mk_gio_done(items, (int)k, &st, 0)) {
