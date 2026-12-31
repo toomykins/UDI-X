@@ -27,7 +27,7 @@ case $VARIANT in
   empty)
     [ "$ARCH" != x86_64 ] || MACHINE=q35
     DEV="-device virtio-scsi-pci,id=scsi -device scsi-cd,id=cd,bus=scsi.0" ;;
-  usb)
+  usb|usb-old)
     DEV="-device qemu-xhci,id=xhci -device usb-bot,id=bot,bus=xhci.0"
     DEV="$DEV $DISC -device scsi-cd,id=cd,bus=bot.0,scsi-id=0,lun=0,drive=disc" ;;
   *) DEV="-device virtio-scsi-pci,id=scsi $DISC -device scsi-cd,id=cd,bus=scsi.0,drive=disc" ;;
@@ -48,6 +48,12 @@ verify() {
       bindings vioscsi 1
       want "^udi_sr: QEMU QEMU CD-ROM 2\.5\+: no disc, gen 1\$" "empty drive in the log" ;;
     usb)
+      result 7
+      bindings umass 1
+      want "^udi_sr: .* 1277 blocks of 2048, profile 0008, gen 2\$" "profile of the new disc"
+      reject "^udi_sr: no media events\$" "fallback to unit attentions"
+      want "^udi_sr: the drive is gone\$" "loss of the drive" ;;
+    usb-old)
       result 6
       bindings umass 1
       want "^udi_sr: no media events\$" "fallback to unit attentions"

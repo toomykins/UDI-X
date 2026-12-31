@@ -18,9 +18,11 @@ change. No code was copied from them.
 * The driver looks for a new disc once a second. A read notices one at once.
 * No power management, no READ CAPACITY(16).
 * RECOVERED ERROR is retried, because the host adapters return no data with it.
-* The host adapter must pass the MMC commands. [udi_umass](../udi_umass/) passes
-  only the tray lock, so on USB there is no eject, load, table of contents,
-  profile or eject request, and medium changes come from unit attentions.
+* The host adapter must pass the MMC commands. [udi_umass](../udi_umass/) refuses
+  START STOP UNIT, so there is no eject or load behind it.
+* A drive or an adapter without media events, profiles or a table of contents is
+  used without them. Medium changes then come from unit attentions. The test
+  makes such a drive from QEMU's, by changing opcodes.
 
 ## Open questions
 

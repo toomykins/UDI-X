@@ -14,6 +14,7 @@ REQUESTS = {
          "insert 4", "unlocked"),
     "empty": ("insert 2", "force 3", "locked", "unlocked"),
     "usb": ("usb locked", "insert 2", "unplug"),
+    "usb-old": ("usb locked", "insert 2", "unplug"),
 }
 
 

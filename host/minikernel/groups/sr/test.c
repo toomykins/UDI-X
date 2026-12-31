@@ -550,33 +550,46 @@ unplugged(void)
 	return cd.gone && mk_bound("udi_sr") == 0;
 }
 
-/* Behind udi_umass, which passes PREVENT ALLOW MEDIUM REMOVAL but none of the
- * other MMC commands. Only unit attentions tell of a new disc. */
+/* Behind udi_umass, which refuses START STOP UNIT. For an old drive old_drive.c
+ * takes away the table of contents, the profile and the media events as well:
+ * only unit attentions tell of a new disc. */
 static void
-usb(int irq)
+usb(int irq, int old)
 {
+	const unsigned profile1 = old ? 0 : cd1.profile, profile2 = old ? 0 : cd2.profile;
 	unsigned r[3], reads = 0, lost = 0;
 	int sent[8], k, out;
 	mk_u64 end;
 
 	if (!identity(&cd1) || !contents(&cd1, irq) || !refusals(&cd1) ||
-	    !status_ok("USB", SR_ST_DISC, &cd1, 0))
+	    !status_ok("USB", SR_ST_DISC, &cd1, profile1) || (!old && !toc(&cd1)))
 		return;
 	r[0] = tray(SR_OP_EJECT);
-	r[1] = mk_gio(0, SR_OP_TOC, 0, buf[0], 804, MS);
+	r[1] = old ? mk_gio(0, SR_OP_TOC, 0, buf[0], 804, MS) : UDI_STAT_NOT_SUPPORTED;
 	r[2] = tray(SR_OP_LOCK);
 	if (r[0] != UDI_STAT_NOT_SUPPORTED || r[1] != UDI_STAT_NOT_SUPPORTED || r[2] != UDI_OK) {
 		mk_fail("sr USB: eject %x, TOC %x, lock %x", r[0], r[1], r[2]);
 		return;
 	}
-	if (!mk_host("usb locked", 0, 0))
+	expect_change();
+	if (!mk_host("usb locked", 0, 0))	/* and the host asks for the disc */
+		return;
+	if (!old && (!mk_wait(tray_event, MS) || code != SR_EV_EJECT)) {
+		mk_fail("sr USB: no eject request from the host");
+		return;
+	}
+	if (!status_ok("USB lock", SR_ST_DISC | SR_ST_LOCKED, &cd1, profile1))
 		return;
 	if (tray(SR_OP_UNLOCK) != UDI_OK) {
 		mk_fail("sr USB: unlock");
 		return;
 	}
-	mk_pass("sr USB: lock works, eject and TOC are not supported");
-	if (!change("insert 2", &cd2) || !area_ok(&cd2, 0, cd2.blocks))
+	if (old)
+		mk_pass("sr USB: lock works, eject and TOC are not supported");
+	else
+		mk_pass("sr USB: lock works, the host asked to eject, eject is not supported");
+	if (!change("insert 2", &cd2) || !status_ok("USB CD 2", SR_ST_DISC, &cd2, profile2) ||
+	    !area_ok(&cd2, 0, cd2.blocks))
 		return;
 	mk_pass("sr USB: disc changed by the host");
 
@@ -635,7 +648,7 @@ test(void)
 	else if (v[0] == 'e')
 		empty();
 	else if (v[0] == 'u')
-		usb(p->irq);
+		usb(p->irq, udi_strcmp(v, "usb-old") == 0);
 	else if (v[0] == 'b')
 		(void)(identity(&cd1) && contents(&cd1, p->irq));
 	else

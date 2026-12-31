@@ -1,5 +1,5 @@
 archs     x86_64 rv64 arm64
-variants  empty usb badimage
+variants  empty usb usb-old badimage
 package   udi_sr
 category  Storage
 history   QEMU discs, tray and medium changes
