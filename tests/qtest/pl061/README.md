@@ -21,7 +21,8 @@ output line and drives the inputs, so the test sees the pins from outside.
 * `registers`: QEMU's trace of register writes shows the order. A pin has its direction
   and level before the alternate function lets go of it, never two resistors,
   and its interrupt is masked while that changes. An interrupt masks all pins until the
-  driver has taken the edge over. Pins, banks, functions, sizes and
+  driver has taken the edge over. Interrupts of another device on the line are refused, and
+  edges that nobody asked for stay where they are. Pins, banks, functions, sizes and
   operations that do not exist are refused and write nothing. A block with another
   identity is refused and not written to.
 * `lock`: a pin whose alternate function is locked keeps it, and the driver says so.

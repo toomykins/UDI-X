@@ -72,6 +72,22 @@ static const struct qt_device port_e = PORT("e", 0x40024000);
 static const struct qt_device port_f = PORT("f", 0x40025000);
 #define PORT_A_PATH	"/machine/unattached/device[8]"
 
+/* Port A on a line with another device, which interrupts that many times. */
+static unsigned others;
+
+static bool shared_line(void)
+{
+	if (others) {
+		others--;
+		return true;
+	}
+	return reg(MIS) != 0;
+}
+static const struct qt_device port_a_shared = {
+	.name = "a", .compatible = { "ti,stellaris-gpio" }, .regs = { { .base = 0x40004000, .size = 0x1000 } },
+	.irqs = { QT_ASSERTED(shared_line) },
+};
+
 static bool stellaris(void) { return qt_case->board == &lm3s; }
 
 /* ---- requests ------------------------------------------------------------- */
@@ -539,6 +555,26 @@ static void registers(void)
 	qt_check(mk_gio_events(0, NULL) == n + 1 && WRITES({ IC, 1 }, { IE, 0 }, { IE, 0x41 }),
 		 "an edge is cleared, and all pins are masked until the driver has it");
 
+	/* Interrupts of the other device. Pin 1 has an edge that nobody asked for. */
+	qt_set_line(PORT_A_PATH, NULL, 1, true);
+	qt_set_line(PORT_A_PATH, NULL, 1, false);
+	qt_check(reg(RIS) == 2 && reg(MIS) == 0, "pin 1 has an edge that is masked");
+	n = mk_gio_events(0, NULL);
+	qt_unclaimed();
+	others = 1;
+	qt_run(50);
+	qt_check(!others && qt_unclaimed() == 1 && traced() == 0, "an interrupt of another device is left alone");
+	qt_inject("a", 0, MIS, 0xffffffff, 1);
+	others = 1;
+	qt_run(50);
+	qt_check(!qt_injections_left() && qt_unclaimed() == 1 && traced() == 0, "so is one if the registers read as ones");
+	qt_check(mk_gio_events(0, NULL) == n, "and there is no event");
+	qt_set_line(PORT_A_PATH, NULL, 0, false);
+	qt_set_line(PORT_A_PATH, NULL, 0, true);
+	qt_run(50);
+	qt_check(mk_gio_events(0, NULL) == n + 1 && WRITES({ IC, 1 }, { IE, 0 }, { IE, 0x41 }) && reg(RIS) == 2,
+		 "an edge of its own still arrives, and only that is cleared");
+
 	/* What must not reach the registers. */
 	memset(b, 0, sizeof b);
 	n = 0;
@@ -698,7 +734,7 @@ const struct qt_case qt_cases[] = {
 	{ .name = "stellaris-edges", PORT_A_PINS, .devices = QT_DEVICES(&port_a), .run = edges },
 	{ .name = "power-key", .board = &arm_virt, .devices = QT_DEVICES(&virt_gpio), .run = power_key },
 	{ .name = "buttons", PORT_A_PINS, .devices = QT_DEVICES(&port_e, &port_f), .run = buttons },
-	{ .name = "registers", PORT_A_PINS, .devices = QT_DEVICES(&port_a), .run = registers,
+	{ .name = "registers", PORT_A_PINS, .devices = QT_DEVICES(&port_a_shared), .run = registers,
 	  .args = QT_LIST("-trace", "pl061_write"),
 	  .guest_errors = "the log holds the trace of register writes" },
 	{ .name = "lock", PORT_A_PINS, .devices = QT_DEVICES(&port_a), .run = lock },
