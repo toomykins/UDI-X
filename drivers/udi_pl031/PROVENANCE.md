@@ -9,8 +9,8 @@ driver, shared with [`udi_goldfish_rtc`](../udi_goldfish_rtc/PROVENANCE.md).
 Hardware facts come from:
 
 * the PL031 technical reference manual, Arm DDI 0224C (public): registers,
-  identification, the match by equality, and that a second write to RTCCR
-  resets the time
+  identification, the match by equality, that a second write to RTCCR resets
+  the time, and that a new time takes two cycles of PCLK
 * Linux's `rtc-pl031.c` (GPL, read for facts only): the variants by ST, which
   this driver refuses
 * QEMU's `hw/rtc/pl031.c` (GPL, read for facts only)

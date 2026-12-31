@@ -36,8 +36,11 @@ static udi_pio_trans_t regs[] = {
 	{ UDI_PIO_STORE + UDI_PIO_MEM + R6, B4, R1 },
 	ENDI(0),
 
+	/* RTCDR shows the new time two cycles of PCLK later. An alarm is
+	 * compared with it next, so spend them on a read. */
 	LABEL(CRTC_L_SET),
 	WR(LR, CRTC_M_LO),
+	IN(R1, LR),
 	ENDI(0),
 
 	/* The match is an equality, so a time that has passed gives no
