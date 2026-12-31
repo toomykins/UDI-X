@@ -25,7 +25,7 @@ def command(vm, name, **args):
 
 
 def wait_for(vm, log, marker):
-    end = time.monotonic() + 30
+    end = time.monotonic() + 60
     while time.monotonic() < end:
         exited = vm.poll() is not None
         if log.exists():

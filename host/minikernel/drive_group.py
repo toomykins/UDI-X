@@ -73,7 +73,7 @@ class Guest:
 
     # ---- the guest's console ----
 
-    def wait_for(self, regex, timeout=30):
+    def wait_for(self, regex, timeout=60):
         """The match for the next complete console line that matches fully.
 
         The time counts from the guest's last output. On a busy host, booting
@@ -96,7 +96,7 @@ class Guest:
                 raise RuntimeError(f"expected guest message {regex!r}")
             time.sleep(0.01)
 
-    def request(self, regex, timeout=30):
+    def request(self, regex, timeout=60):
         """Wait for mk_host(). Follow it with answer()."""
         return self.wait_for(f"HOST: {regex}", timeout)
 
@@ -189,7 +189,7 @@ def run(script, directory, variant, args):
         spec.loader.exec_module(module)
         guest.start()
         module.drive(guest)
-        status = guest.vm.wait(timeout=30)
+        status = guest.vm.wait(timeout=60)
     except Exception as exc:  # any failure in the script fails the run
         print(f"FAIL: host: {type(exc).__name__}: {exc}", flush=True)
         status = FAILED

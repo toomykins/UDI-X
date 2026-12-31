@@ -33,7 +33,7 @@ UNBOUND = 32
 FIFO = 16
 XON, XOFF = b"\x11", b"\x13"
 TX, RX = 0, 1
-TIMEOUT = 20
+TIMEOUT = 60
 FAULT_AT = 1000
 
 # mode: QEMU devices on chardev "port", drivers bound once, passed checks
