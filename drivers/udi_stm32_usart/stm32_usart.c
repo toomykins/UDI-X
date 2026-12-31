@@ -1905,6 +1905,8 @@ wake(rdata_t *rd)
 	udi_time_t t;
 
 	rd->suspended = FALSE;
+	if (!rd->gone)
+		rd->pending |= P_CR1;	/* the client may have gone meanwhile */
 	if (rd->tick_held) {
 		rd->tick_held = FALSE;
 		rd->tick_on = TRUE;
@@ -1961,6 +1963,7 @@ devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t op, udi_ubit8_t parent_id)
 			wake(rd);
 		rd->unbind_mgmt = cb;
 		child_closed(rd);	/* children unbind first, normally */
+		eng_kick(rd);
 		teardown_try(rd);
 		return;
 	default:
