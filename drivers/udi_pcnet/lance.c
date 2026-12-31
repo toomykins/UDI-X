@@ -161,8 +161,11 @@ lance_rx(lance_ring_t *r, udi_ubit8_t **frame, udi_ubit16_t *len)
 		return LANCE_RX_NONE;
 	if (flags & F_ERR)
 		return LANCE_RX_BAD;
+	/* The chip goes on in the next buffer. Until it is done with that one,
+	 * this one is not final: QEMU clears OWN first and sets ENP later. */
 	if (!(flags & F_ENP))
-		return LANCE_RX_PART;
+		return take(r, descriptor(r, RX_RING, (r->rx_next + 1) % LANCE_NRX)) &
+		       F_OWN ? LANCE_RX_NONE : LANCE_RX_PART;
 	n = get16(d + r->lay->count);
 	if (!(flags & F_STP) || n < LANCE_HEADER + FCS || n > LANCE_MAX_FRAME + FCS)
 		return LANCE_RX_BAD;

@@ -65,6 +65,9 @@ QEMU 8.2.2 and `-device pcnet`. See the
   reports 100 Mbit/s half duplex without asking it.
 * QEMU cannot produce receive errors other than oversized frames, nor
   underflow, late collisions or a stuck transmitter. That code has not run.
+* QEMU releases a receive descriptor before it marks the end of the frame. The
+  driver waits for the next descriptor or that mark. The group's test cannot
+  provoke this moment.
 * An Am79C970A on a coaxial or AUI port has no link state and is reported as
   down. Frames are sent regardless.
 * No checksum offload, bus bursts, wake-up, VLAN filter or full duplex
