@@ -6,6 +6,7 @@
     run.py [GROUP...]                       with the debug and the release kernel
     run.py --config release [GROUP...]      with one of them
     run.py --faults [GROUP...]              each fault must make the test fail
+    run.py --seed NUMBER restart            the same random numbers again
 
 The exit status is 0 if every run did what it should, 2 if something is missing.
 """
@@ -15,6 +16,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import random
 import re
 import shutil
 import subprocess
@@ -38,9 +40,9 @@ LOAD_ADDRESS = 0x70000000
 class Machine(Guest):
     """The running machine. A protection domain's log is in the machine's memory."""
 
-    def __init__(self, args, run, config, fault):
+    def __init__(self, args, run, config, fault, seed):
         super().__init__(args, run, fault or "")
-        self.config, self.fault = config, fault
+        self.config, self.fault, self.seed = config, fault, seed
         self.logs = json.loads((run / "logs.json").read_text())
         self.seen = {}      # how much of each log wait_log() has used
         self.wire = None
@@ -139,7 +141,7 @@ def load_test(group):
     return module
 
 
-def boot(test, board, run, config, fault):
+def boot(test, board, run, config, fault, seed):
     """The reason why the test failed, or None."""
     more = test.prepare(run, Guest.pattern, fault) if hasattr(test, "prepare") else []
     args = [QEMU, *MACHINES[board], "-display", "none", "-monitor", "none", "-no-reboot",
@@ -153,7 +155,7 @@ def boot(test, board, run, config, fault):
     guard.daemon = True
     guard.start()
     try:
-        machine = Machine(args, run, config, fault)
+        machine = Machine(args, run, config, fault, seed)
         test.run(machine)
         reason = None
     except Exception as problem:  # any failure in the test's script fails the run
@@ -179,23 +181,27 @@ def save_logs(machine):
     (machine.run / "wire.bin").write_bytes(machine.wire.data)
 
 
-def one(group, config, fault):
+def one(group, config, fault, seed):
     name = f"{group}-{config}" + (f"-{fault}" if fault else "")
     run = ROOT / "build/microkit" / name
     shutil.rmtree(run, ignore_errors=True)
     run.mkdir(parents=True)
     test = load_test(group)
     done = subprocess.run(["sh", str(HERE / "build.sh"), group, config, str(run),
-                           *([fault] if fault else [])], check=False)
+                           *([fault] if fault else [])], check=False,
+                          env={**os.environ, "SEED": str(seed)})
     if done.returncode:
         sys.exit(done.returncode)
     board = re.search(r'^board = "(\w+)"', (HERE / "groups" / group / "board.toml").read_text(),
                       re.M)[1]
-    print(f"---- {name}", flush=True)
-    reason = boot(test, board, run, config, fault)
+    print(f"---- {name}" + (f", seed {seed}" if hasattr(test, "SEEDED") else ""), flush=True)
+    reason = boot(test, board, run, config, fault, seed)
     for path in sorted(run.glob("*.log")):
         if path.name not in ("boot.log", "qemu.log", "microkit.log"):
-            print("".join(f"  {line}\n" for line in path.read_text().splitlines()), end="")
+            lines = path.read_text().splitlines()
+            if len(lines) > 60:
+                lines[20:-20] = [f"... {len(lines) - 40} more lines in {path.relative_to(ROOT)}"]
+            print("".join(f"  {line}\n" for line in lines), end="")
     if not fault:
         print(f"FAIL: {name}: {reason}" if reason else f"PASS: {name}", flush=True)
         return reason is None
@@ -215,13 +221,16 @@ def main():
     parser.add_argument("groups", nargs="*", metavar="GROUP", help=f"one of: {', '.join(groups)}")
     parser.add_argument("--config", choices=("debug", "release"), action="append")
     parser.add_argument("--faults", action="store_true")
+    parser.add_argument("--seed", type=int, help="1 to 4294967295, a new one for each run if not given")
     args = parser.parse_args()
+    if args.seed is not None and not 0 < args.seed < 1 << 32:
+        parser.error("the seed must be from 1 to 4294967295")
     if unknown := set(args.groups) - set(groups):
         parser.error(f"no such group: {', '.join(sorted(unknown))}")
     if not shutil.which(QEMU):
         print(f"run.py: {QEMU} is not installed", file=sys.stderr)
         return 2
-    results = [one(group, config, fault)
+    results = [one(group, config, fault, args.seed or random.randrange(1, 1 << 32))
                for group in args.groups or groups
                for config in args.config or ("debug", "release")
                for fault in (load_test(group).FAULTS if args.faults else [None])]

@@ -1,0 +1,114 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+
+# A virtio disk whose driver is stopped and started again, next to a UART that goes on.
+# Both are of QEMU's AArch64 virt board. ../../tools/gen_microkit.py explains the
+# entries, ../vioblk/board.toml the disk, and ../pl011/board.toml the UART.
+
+board = "qemu_virt_aarch64"
+logs = 0xb0000000               # RAM that nothing else uses
+
+[[pd]]
+name = "timer"
+priority = 200                  # above every PD that calls it
+irq = 30                        # the CPU's physical timer
+
+[[pd]]
+name = "supervisor"
+priority = 180
+
+[[pd]]                          # above the disk, which is busy when it starts again
+name = "uart"
+priority = 160
+stack = 0x10000
+heap = 0x100000
+timer = true
+
+[[pd.device]]
+name = "pl011@9000000"
+compatible = ["arm,pl011", "arm,primecell"]
+reg = [[0x09000000, 0x1000]]
+irq = [[33, "level"]]
+clock = 24_000_000
+
+[[pd]]
+name = "echo"
+priority = 155
+stack = 0x4000
+
+[[pd]]
+name = "disk"
+parent = "supervisor"
+priority = 150
+stack = 0x10000
+heap = 0x100000
+dma = 0x20000
+kept = 0x1000
+log = 0x40000                   # the driver says the same after each start
+timer = true
+
+[[pd.device]]
+name = "virtio_mmio@a000000"
+compatible = ["virtio,mmio"]
+reg = [[0x0a000000, 0x200]]
+irq = [[48, "edge"]]
+
+[[pd]]
+name = "client"
+priority = 100
+stack = 0x4000
+
+# The disk's variables before its first start. After that nobody writes there.
+
+[[shared]]
+name = "saved"
+size = 0x4000
+pds = ["supervisor", "disk"]
+writer = "supervisor"
+calls = "disk"
+sized = ["supervisor", "disk"]
+
+[[shared]]                      # the order for the next stop
+name = "life"
+size = 0x1000
+pds = ["supervisor", "disk"]
+writer = "supervisor"
+readers = ["client"]
+channel = false
+
+# The serial port. The supervisor counts the bytes that were echoed.
+
+[[shared]]
+name = "port"
+size = 0x3000
+pds = ["uart", "echo"]
+readers = ["supervisor"]
+
+# sDDF's four regions, and one channel for all of them
+
+[[shared]]
+name = "info"
+size = 0x1000
+pds = ["disk", "client"]
+writer = "disk"
+
+[[shared]]
+name = "requests"
+size = 0x1000
+pds = ["disk", "client"]
+sized = ["disk"]
+channel = false
+
+[[shared]]
+name = "responses"
+size = 0x1000
+pds = ["disk", "client"]
+sized = ["disk"]
+channel = false
+
+[[shared]]
+name = "data"
+size = 0xc0000
+pds = ["disk", "client"]
+sized = ["disk"]
+channel = false
