@@ -37,6 +37,9 @@ static const mk_pci_dev_t *card[2];
 /* The cards bind in bus order: units 0 and 1 are the cores of card[0], units
  * 2 and 3 those of card[1]. Units u and u ^ 2 share a bus. */
 #define PEER(u)	((u) ^ 2)
+/* The GIO client's number of a unit. With an SJA1000 it depends on which
+ * driver comes first in the image. */
+static int client[UNITS] = { 0, 1, 2, 3 };
 
 static mk_u8 in[UNITS][RX_SLOTS][CAN_FD_FRAME_SIZE];
 static unsigned posted[UNITS], taken[UNITS];	/* READs */
@@ -104,13 +107,13 @@ start(int u, mk_u32 rate, mk_u32 data_rate, mk_u32 mode, mk_u32 id, mk_u32 mask)
 	put32(b + CAN_S_MODE, mode);
 	put32(b + CAN_S_FILTER_ID, id);
 	put32(b + CAN_S_FILTER_MASK, mask);
-	return mk_gio(u, CAN_OP_START, 0, b, sizeof b, MS);
+	return mk_gio(client[u], CAN_OP_START, 0, b, sizeof b, MS);
 }
 
 static unsigned
 stop(int u)
 {
-	return mk_gio(u, CAN_OP_STOP, 0, 0, 0, MS);
+	return mk_gio(client[u], CAN_OP_STOP, 0, 0, 0, MS);
 }
 
 /* One field of the status, or all ones. */
@@ -119,7 +122,7 @@ status(int u, unsigned field)
 {
 	mk_u8 b[CAN_STATUS_SIZE];
 
-	return mk_gio(u, CAN_OP_STATUS, 0, b, sizeof b, MS) == UDI_OK ?
+	return mk_gio(client[u], CAN_OP_STATUS, 0, b, sizeof b, MS) == UDI_OK ?
 	       le32(b + field) : 0xFFFFFFFF;
 }
 
@@ -129,7 +132,7 @@ send(int u, const frame_t *f)
 	static mk_u8 b[CAN_FD_FRAME_SIZE];
 
 	memcpy(b, f->b, sizeof b);
-	return mk_gio(u, UDI_GIO_OP_WRITE, 0, b, f->size, MS);
+	return mk_gio(client[u], UDI_GIO_OP_WRITE, 0, b, f->size, MS);
 }
 
 static int
@@ -137,7 +140,7 @@ wait_slot(int u, int slot, unsigned long ms, unsigned *st, unsigned long *actual
 {
 	mk_u64 end = mk_ticks + ms;
 
-	while (!mk_gio_done(u, slot, st, actual)) {
+	while (!mk_gio_done(client[u], slot, st, actual)) {
 		if (mk_ticks >= end)
 			return 0;
 		mk_udi_run(1);
@@ -152,7 +155,7 @@ post(int u)
 	unsigned k = posted[u] % RX_SLOTS;
 
 	memset(in[u][k], 0xEE, sizeof in[u][k]);
-	if (mk_gio_start(u, RX + k, UDI_GIO_OP_READ, 0, in[u][k], CAN_FD_FRAME_SIZE) != 0)
+	if (mk_gio_start(client[u], RX + k, UDI_GIO_OP_READ, 0, in[u][k], CAN_FD_FRAME_SIZE) != 0)
 		return 0;
 	posted[u]++;
 	return 1;
@@ -411,13 +414,13 @@ streams(int units, int step)
 				k = sent[u] % TX_SLOTS;
 				stream_frame(&f, u, sent[u], step == 2);
 				memcpy(out[u][k], f.b, sizeof f.b);
-				if (mk_gio_start(u, TX + k, UDI_GIO_OP_WRITE, 0, out[u][k],
+				if (mk_gio_start(client[u], TX + k, UDI_GIO_OP_WRITE, 0, out[u][k],
 						 f.size) != 0)
 					return mk_fail("ctucan streams: WRITE not sent");
 				sent[u]++;
 			}
 			while (acked[u] < sent[u] &&
-			       mk_gio_done(u, TX + acked[u] % TX_SLOTS, &st, &actual)) {
+			       mk_gio_done(client[u], TX + acked[u] % TX_SLOTS, &st, &actual)) {
 				if (st != UDI_OK)
 					return mk_fail("ctucan streams: unit %d: WRITE %u: "
 						       "status %x", u, acked[u], st);
@@ -427,7 +430,7 @@ streams(int units, int step)
 				if (!post(u))
 					return mk_fail("ctucan streams: READ not sent");
 			while (taken[u] != posted[u] &&
-			       mk_gio_done(u, RX + taken[u] % RX_SLOTS, &st, &actual)) {
+			       mk_gio_done(client[u], RX + taken[u] % RX_SLOTS, &st, &actual)) {
 				if (!same("streams", u, taken[u] % RX_SLOTS, st, actual,
 					  stream_frame(&f, PEER(u), got[u],
 						       step == 2)))
@@ -751,7 +754,7 @@ unbind(void)
 			return mk_fail("ctucan unbind: WRITE %u: status %x", k, st);
 	for (u = 0; u < 2; u++)
 		for (; taken[u] != posted[u]; taken[u]++, n++)
-			if (!mk_gio_done(u, RX + taken[u] % RX_SLOTS, &st, 0) ||
+			if (!mk_gio_done(client[u], RX + taken[u] % RX_SLOTS, &st, 0) ||
 			    st != UDI_STAT_TERMINATED)
 				return mk_fail("ctucan unbind: READ: status %x", st);
 	if (mk_bound("udi_ctucan") != 1 || mk_bound("giomap") != 2 ||
@@ -853,9 +856,15 @@ sja1000(void)
 	frame_t f, g;
 	int u;
 
+	if (mk_gio_size(0) == CAN_FRAME_SIZE) {
+		client[0] = 1;
+		client[1] = 2;
+		client[2] = 0;
+	}
 	if (!card[1] || card[0]->irq != card[1]->irq || mk_gio_units() != 3 ||
-	    mk_gio_size(0) != CAN_FD_FRAME_SIZE || mk_gio_size(1) != CAN_FD_FRAME_SIZE ||
-	    mk_gio_size(2) != CAN_FRAME_SIZE)
+	    mk_gio_size(client[0]) != CAN_FD_FRAME_SIZE ||
+	    mk_gio_size(client[1]) != CAN_FD_FRAME_SIZE ||
+	    mk_gio_size(client[2]) != CAN_FRAME_SIZE)
 		return mk_fail("ctucan and SJA1000: %d units", mk_gio_units());
 	if (start(0, 500000, 2000000, 0, 0, 0) != UDI_OK ||
 	    start(1, 500000, 2000000, 0, 0, 0) != UDI_OK ||
