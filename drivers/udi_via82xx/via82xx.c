@@ -1989,4 +1989,3 @@ static udi_gcb_init_t gcb_init_list[] = {
 udi_init_t udi_init_info = {
 	&primary_init, NULL, ops_init_list, cb_init_list, gcb_init_list, NULL
 };
-
