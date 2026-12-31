@@ -52,6 +52,7 @@
 #define P_DAC_MASK	0x3c6
 #define P_DAC_INDEX	0x3c8		/* then r, g, b of each colour, 6 bits */
 #define P_DAC_DATA	0x3c9
+#define P_MISC_R	0x3cc
 #define P_GFX		0x3ce
 #define P_CRTC		0x3d4
 #define P_STATUS1	0x3da		/* a read makes P_ATTR expect an index */
@@ -64,6 +65,7 @@
 #define CRTC_H_DISP	1
 #define CRTC_V_DISP	0x12
 #define CRTC_PROTECT	0x11		/* bit 7 write protects 0 to 7 */
+#define MISC_COLOUR	0x01		/* P_CRTC and P_STATUS1 are not at 0x3bx */
 #define ATTR_ON		0x20		/* with the index: show the palette's colours */
 
 #define VG_WIDTH	320
@@ -186,6 +188,7 @@ typedef struct vg_rdata {
 	udi_boolean_t	lit;		/* a mode is set */
 	udi_boolean_t	dpms_off;	/* and the screen sleeps */
 	udi_ubit8_t	fmt;		/* of the client's pixels */
+	udi_ubit8_t	misc;		/* what P_MISC_W has */
 	/* client requests: q[0] is being served */
 	udi_cb_t	*q[VG_QLEN];
 	int		qk[VG_QLEN];	/* Q_* kind of each */
@@ -280,10 +283,11 @@ vm_run(vg_rdata_t *rd, udi_pio_handle_t pio, vg_done_t *done)
 
 /* Dark: without the video signal, and with the overscan colour, which is
  * black, instead of the picture. QEMU looks only at the second. The memory
- * keeps the picture. */
+ * keeps the picture. The firmware may have left P_STATUS1 at 0x3ba. */
 static void
 s_dark(vg_rdata_t *rd)
 {
+	s_out(rd, P_MISC_W, rd->misc | MISC_COLOUR);
 	s_set(rd, P_SEQ, SEQ_CLOCKING, vg_seq[SEQ_CLOCKING] | SEQ_SCREEN_OFF);
 	s_in(rd, P_STATUS1);
 	s_out(rd, P_ATTR, 0);
@@ -322,12 +326,11 @@ s_mode(vg_rdata_t *rd)
 	udi_ubit8_t *dac = (udi_ubit8_t *)rd->mem + VM_DATA;
 	udi_ubit32_t i;
 
-	/* first, so that P_CRTC and P_STATUS1 are where we expect them */
-	s_out(rd, P_MISC_W, VG_MISC);
 	s_dark(rd);
 	/* the clock may only change while the sequencer is stopped */
 	s_set(rd, P_SEQ, SEQ_RESET, 0x01);
-	s_out(rd, P_MISC_W, VG_MISC);
+	rd->misc = VG_MISC;
+	s_out(rd, P_MISC_W, rd->misc);
 	for (i = SEQ_CLOCKING + 1; i < NELEM(vg_seq); i++)
 		s_set(rd, P_SEQ, i, vg_seq[i]);
 	s_set(rd, P_SEQ, SEQ_RESET, vg_seq[SEQ_RESET]);
@@ -1059,6 +1062,7 @@ probe_done(vg_rdata_t *rd, udi_status_t st)
 				 (unsigned)s_val(rd, 3));
 		st = UDI_STAT_CANNOT_BIND;
 	}
+	rd->misc = s_val(rd, 4);
 	bind_finish(rd, st);
 }
 
@@ -1074,6 +1078,7 @@ bind_window_got(udi_cb_t *gcb, udi_pio_handle_t h)
 	s_in(rd, P_SEQ);
 	s_out(rd, P_SEQ, 2);
 	s_in(rd, P_SEQ);
+	s_in(rd, P_MISC_R);
 	vm_run(rd, rd->regs, probe_done);
 }
 

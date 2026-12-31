@@ -493,6 +493,10 @@ static void again(void)
 	qt_check(qt_bound("udi_vga") == 1 && qt_display_bound(0), "the driver binds again");
 	expect_screen("and leaves the picture alone");
 	qt_check(flush(1, &whole, 1) == UDI_STAT_INVALID_STATE, "it has no mode yet");
+	/* Firmware for a monochrome screen has the status port elsewhere. */
+	vga_out(0x3c2, vga_in(0x3cc) & ~1u);
+	qt_check(off() == UDI_OK && !active(), "off, without a mode of its own");
+	expect_dark("a monochrome screen of the firmware");
 	/* The first read of the sequencer's data port checks the mode. */
 	qt_inject("vga", 0, 0x3c5, 0, 1);
 	qt_check(set_mode(W, H, XRGB, 0, &pitch) == UDI_STAT_HW_PROBLEM && !active(),

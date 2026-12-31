@@ -21,7 +21,8 @@ this board also shows as a whole, outside the driver's window.
   an unbind with eight, the first one ends and seven are terminated. The picture
   stays. `qt_display_pause()` holds the driver up while they are sent, as it
   never waits for this device.
-* The driver binds again and leaves the picture alone. A mode that does not
+* The driver binds again and leaves the picture alone, until the client turns the
+  screen off, also with the registers where a monochrome screen has them. A mode that does not
   arrive in the registers is an error, and the next one works. Registers that
   read as all ones or as zero are no VGA.
 * `spread`: with `plat_reg_shift` 2, which this board does not have, there is no
