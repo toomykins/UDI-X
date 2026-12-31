@@ -24,7 +24,8 @@ static struct {
 	const struct qt_child *child;
 	unsigned regset, count;
 	uint32_t offset, value;
-} injection;
+} injections[4];
+#define N_INJECTIONS (sizeof injections / sizeof *injections)
 
 /* ---- configuration space ------------------------------------------------- */
 
@@ -355,23 +356,45 @@ void qt_mapped_access(const struct qt_mapping *m, uint32_t offset, uint8_t *byte
 
 void qt_inject(const char *device, unsigned regset, uint32_t offset, uint32_t value, unsigned count)
 {
-	injection.child = named(device);
-	injection.regset = regset;
-	injection.offset = offset;
-	injection.value = value;
-	injection.count = count;
+	memset(injections, 0, sizeof injections);
+	qt_inject_also(device, regset, offset, value, count);
 }
 
-unsigned qt_injections_left(void) { return injection.count; }
+void qt_inject_also(const char *device, unsigned regset, uint32_t offset, uint32_t value, unsigned count)
+{
+	unsigned i;
+
+	for (i = 0; injections[i].count; i++)
+		if (i == N_INJECTIONS - 1)
+			qt_fatal("too many injections");
+	injections[i].child = named(device);
+	injections[i].regset = regset;
+	injections[i].offset = offset;
+	injections[i].value = value;
+	injections[i].count = count;
+}
+
+unsigned qt_injections_left(void)
+{
+	unsigned i, n = 0;
+
+	for (i = 0; i < N_INJECTIONS; i++)
+		n += injections[i].count;
+	return n;
+}
 
 bool qt_injected(const struct qt_mapping *m, uint32_t offset, uint32_t *value)
 {
-	if (!injection.count || m->child != injection.child || m->regset != injection.regset ||
-	    offset != injection.offset)
-		return false;
-	injection.count--;
-	*value = injection.value;
-	return true;
+	unsigned i;
+
+	for (i = 0; i < N_INJECTIONS; i++)
+		if (injections[i].count && m->child == injections[i].child && m->regset == injections[i].regset &&
+		    offset == injections[i].offset) {
+			injections[i].count--;
+			*value = injections[i].value;
+			return true;
+		}
+	return false;
 }
 
 /* ---- interrupts ---------------------------------------------------------------------- */

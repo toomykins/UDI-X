@@ -128,7 +128,7 @@ still bound and checks, for every test:
 | Files for `-drive` and the like | `.prepare`, `qt_pattern`, `qt_save`, `qt_save_sparse`, `qt_load`, `{dir}` in `.args` |
 | The far end of a serial line or NIC | `.links`, `{link:NAME}` in `.args`, `qt_send`, `qt_receive`, `qt_send_frame`, `qt_receive_frame` |
 | Interrupts seen, kept back | `qt_interrupts`, `qt_hold_interrupts` |
-| Device errors | `qt_inject`: the next reads of a register return a given value |
+| Device errors | `qt_inject`, `qt_inject_also`: the next reads of a register return a given value |
 | QEMU's monitor and events | `qt_qmp`, `qt_qmp_event` |
 | An input line, such as a button | `qt_set_line` |
 | An output line, such as a GPIO pin | `qt_line_level`, with the device in `.intercept` |

@@ -210,8 +210,10 @@ unsigned long qt_unclaimed(void);
 /* Keep interrupts from the drivers, or let them through again. */
 void qt_hold_interrupts(bool hold);
 /* The next count driver reads at this offset of a register set return value.
- * They still reach the device. */
+ * They still reach the device. qt_inject ends earlier injections, qt_inject_also
+ * adds to them, up to 4. */
 void qt_inject(const char *device, unsigned regset, uint32_t offset, uint32_t value, unsigned count);
+void qt_inject_also(const char *device, unsigned regset, uint32_t offset, uint32_t value, unsigned count);
 unsigned qt_injections_left(void);
 unsigned long qt_dma_in_use(void);
 
