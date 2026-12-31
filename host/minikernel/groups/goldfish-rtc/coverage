@@ -1,0 +1,7 @@
+# Read by the Makefile, build.sh, run-group.sh, tools/driver_matrix.py and
+# tools/export_source.py. The format is in groups/README.md.
+archs     rv64
+variants  deaf
+package   udi_goldfish_rtc
+category  Platform, serial and time
+history   QEMU virt time and alarms
