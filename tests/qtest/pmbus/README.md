@@ -12,11 +12,11 @@ gets. It reads and writes limits and settings on the bus itself, past the driver
   range, limits, and the status with a page for each output.
 * `adm1266`: 17 voltages, with exponents from -16 to 3 that differ from page to page.
 * `adm1272`: values and limits against the test's own formula, with each of the four ranges, and
-  that its configuration comes back. Shunts other than the default one are checked by calling the
+  that a chip which measures once goes on measuring. Its configuration comes back. Shunts other than the default one are checked by calling the
   driver's `number.c` alone.
 * `read-only`: an ADM1272 that must be left alone.
-* `max31785`: duty, speed and automatic control of each fan, that the old settings come back at
-  unbind, also if the chip does not answer once, and a fan that is not there.
+* `max31785`: duty, speed and automatic control of a fan, by speed too if the firmware had that, a
+  setting that the chip does not take, that the old settings come back at unbind, also if the chip does not answer once, and a fan that is not there.
 * `max34451`: 16 voltages, 5 temperatures, limits and status.
 * `currents`: a MAX34451 with other uses for some inputs, and with an old and a new revision.
 * `sunxi`: four chips, with 32 requests at once.

@@ -504,18 +504,19 @@ static void adm1272(void)
 
 	i2c_unbind_busy("pmbus", 0, HWMON_GIO_OP_READ, 0, 8);
 	qt_check(chip(0x10, 0, 0xd4, 2) == 0x3f35 && chip(0x10, 0, 0xd3, 1) == 1, "the configuration is as before");
-	/* The other ranges, and the last time a chip that was stopped */
+	/* The other ranges, on a chip that measures the input voltage only, and
+	 * just once. The last time it was stopped as well. */
 	for (k = 0; k < 4; k++) {
 		ranges = (k & 1) | (k & 2) << 4;
 		chip_set(0x10, 0, 0xd4, 2, 0x0004 | ranges);
 		chip_set(0x10, 0, 0xd3, 1, k < 3);
 		qt_rescan();
-		wrong += !places(0, adm1272_places, 5) || chip(0x10, 0, 0xd4, 2) != (0x000e | ranges) || chip(0x10, 0, 0xd3, 1) != 1;
+		wrong += !places(0, adm1272_places, 5) || chip(0x10, 0, 0xd4, 2) != (0x001e | ranges) || chip(0x10, 0, 0xd3, 1) != 1;
 		wrong += adm1272_wrong(ranges);
 		qt_unbind("pmbus");
 		wrong += chip(0x10, 0, 0xd4, 2) != (0x0004 | ranges) || chip(0x10, 0, 0xd3, 1) != (k < 3);
 	}
-	qt_check(!wrong, "each combination of its ranges");
+	qt_check(!wrong, "each combination of its ranges, and it goes on measuring");
 }
 
 /* The board wants it left alone. */
@@ -558,6 +559,13 @@ static void max31785(void)
 		 chip(0x52, 2, 0x3b, 2) == 4200 && value(0, 2) == 12600, "one with a speed to keep");
 	qt_check(set_fan(0, 3, PMBUS_FAN_AUTO, 0) == UDI_OK && fan_is(0, 3, PMBUS_FAN_AUTO, 0) && chip(0x52, 3, 0x3b, 2) == 0xffff,
 		 "one that the chip controls");
+	/* The configuration that comes back is not the one that was written,
+	 * although the speed is. */
+	all_bytes(0x11);
+	qt_check(set_fan(0, 1, PMBUS_FAN_SPEED, 0x1111) == UDI_STAT_HW_PROBLEM &&
+		 set_fan(0, 1, PMBUS_FAN_SPEED, 0x1112) == UDI_STAT_HW_PROBLEM, "one whose setting the chip did not take");
+	all_bytes(-1);
+	chip_set(0x52, 1, 0x3a, 1, 0x80);
 	qt_check(set_fan(0, 2, PMBUS_FAN_DUTY, 0) == UDI_OK && fan_is(0, 2, PMBUS_FAN_DUTY, 0) && value(0, 2) == 0 &&
 		 chip(0x52, 2, 0x3a, 1) == 0x80, "one that stands still");
 	qt_check(set_fan(0, 0, PMBUS_FAN_DUTY, 10001) == UDI_STAT_NOT_UNDERSTOOD && set_fan(0, 0, PMBUS_FAN_DUTY, -1) == UDI_STAT_NOT_UNDERSTOOD &&
@@ -598,6 +606,9 @@ static void max31785(void)
 	qt_rescan();
 	qt_check(mk_gio_units() == 1 && mk_gio_size(0) == 22 && fan_is(0, 3, PMBUS_FAN_SPEED, 900) && value(0, 3) == 2700,
 		 "bound again, with five fans, one of which keeps its speed");
+	qt_check(set_fan(0, 3, PMBUS_FAN_DUTY, 5000) == UDI_OK && chip(0x52, 4, 0x3a, 1) == 0x80 &&
+		 set_fan(0, 3, PMBUS_FAN_AUTO, 0) == UDI_OK && fan_is(0, 3, PMBUS_FAN_AUTO, 0) && chip(0x52, 4, 0x3a, 1) == 0xc0 &&
+		 chip(0x52, 4, 0x3b, 2) == 0xffff, "back to automatic, by speed as the firmware had it");
 	set_fan(0, 3, PMBUS_FAN_DUTY, 5000);
 	/* It does not answer when its settings should come back. The driver must
 	 * go on, and not write to another page. */
