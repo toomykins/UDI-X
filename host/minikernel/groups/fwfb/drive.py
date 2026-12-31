@@ -53,7 +53,7 @@ def usb_picture(width, height, panel):
     source = (Path(__file__).resolve().parent / "font.h").read_text(encoding="ascii")
     font = {c[-1]: [int(row, 16) for row in rows.split(",")]
             for c, rows in re.findall(r"\{ '(\\?.)', \{ ([^}]*) \}", source)}
-    scale = 1 if width < 960 else width // 480
+    scale = max(1, min(width // 480, height // 200))
     cols, rows = 64, 16
     left, top = (width - cols * 6 * scale) // 2, (height - rows * 10 * scale) // 2
     white, black, back = b"\xff\xff\xff", b"\0\0\0", b"\x20\x20\x40"

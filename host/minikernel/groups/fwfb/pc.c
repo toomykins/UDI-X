@@ -34,10 +34,14 @@ dot(char c, unsigned x, unsigned y)		/* within a cell of 6 by 10 */
 	return 0;
 }
 
+/* How large a dot is. The panel of 64 by 16 characters has to fit on very wide
+ * screens too. */
 static unsigned
-scale(unsigned width)
+scale(unsigned width, unsigned height)
 {
-	return width < 960 ? 1 : width / 480;
+	unsigned z = width / 480 < height / 200 ? width / 480 : height / 200;
+
+	return z ? z : 1;
 }
 
 /* ---- the kernel's log, before the driver has the screen -------------------------------- */
@@ -127,7 +131,7 @@ pc_setup(void)
 	    fb->height < 200 || !mk_mmio_map(fb->base, fb->size))
 		return;
 	log.fb = *fb;
-	log.scale = scale(fb->width);
+	log.scale = scale(fb->width, fb->height);
 	log.cols = fb->width / (6 * log.scale);
 	log.rows = fb->height / (10 * log.scale);
 	for (y = 0; y < fb->height; y++)
@@ -265,7 +269,7 @@ open_screen(void)
 	pc.h = i->max_height;
 	pc.fmt = i->formats & UDI_X_DISPLAY_FMT_MASK(UDI_X_DISPLAY_FMT_XRGB8888) ?
 		 UDI_X_DISPLAY_FMT_XRGB8888 : UDI_X_DISPLAY_FMT_RGB565;
-	pc.scale = scale(pc.w);
+	pc.scale = scale(pc.w, pc.h);
 	pc.left = (pc.w - COLS * 6 * pc.scale) / 2;
 	pc.top = (pc.h - ROWS * 10 * pc.scale) / 2;
 	return set_mode(pc.w, pc.h) == UDI_OK;
