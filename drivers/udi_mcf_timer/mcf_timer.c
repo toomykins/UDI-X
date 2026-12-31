@@ -266,6 +266,7 @@ typedef struct {
 
 	/* requests, one at a time */
 	udi_boolean_t	busy;
+	udi_boolean_t	in_next;		/* next_request is looping */
 	udi_gio_xfer_cb_t *first, *last;
 	udi_boolean_t	starting;		/* the one that runs is a START */
 
@@ -395,7 +396,7 @@ send_event(rdata_t *rd)
 {
 	udi_gio_event_cb_t *cb = rd->event_cb;
 
-	if (cb == NULL || !rd->event_due)
+	if (cb == NULL || !rd->event_due || !rd->child_bound)
 		return;
 	rd->event_due = FALSE;
 	rd->event_cb = NULL;
@@ -524,6 +525,8 @@ have_read(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 	}
 	if (mode == TIMER_GIO_STOPPED)
 		ticks = 0;
+	else if (ticks >= rd->period / rd->divisor)
+		ticks = 0;		/* no such value: the device is wrong */
 	else if (rd->pit)
 		ticks = rd->period / rd->divisor - 1 - ticks;
 	put32(r->bytes, mode);
@@ -619,21 +622,19 @@ quiet(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 	udi_gio_unbind_ack(UDI_MCB(gcb, udi_gio_bind_cb_t));
 }
 
-/* Called whenever something has ended. */
-static void
-next_request(rdata_t *rd)
+/* Start whatever is due. FALSE if there is nothing. */
+static udi_boolean_t
+start_next(rdata_t *rd)
 {
 	udi_gio_xfer_cb_t *cb = rd->first;
 	udi_gio_bind_cb_t *unbind = rd->child_unbind;
 
-	if (rd->busy)
-		return;
 	if (rd->stop_due) {
 		rd->stop_due = FALSE;
 		rd->busy = TRUE;
 		udi_pio_trans(stopped_once, UDI_GCB(rd->bus_cb), rd->regs, L_STOP,
 			      NULL, NULL);
-		return;
+		return TRUE;
 	}
 	if (cb != NULL) {
 		rd->first = ((request_t *)UDI_GCB(cb)->scratch)->next;
@@ -642,7 +643,7 @@ next_request(rdata_t *rd)
 			run(rd, cb);
 		else
 			answer(cb, UDI_STAT_TERMINATED);
-		return;
+		return TRUE;
 	}
 	if (unbind != NULL && rd->event_cb != NULL) {
 		rd->child_unbind = NULL;
@@ -651,7 +652,22 @@ next_request(rdata_t *rd)
 		rd->mode = TIMER_GIO_STOPPED;
 		rd->busy = TRUE;
 		udi_pio_trans(quiet, UDI_GCB(unbind), rd->regs, L_STOP, NULL, NULL);
+		return TRUE;
 	}
+	return FALSE;
+}
+
+/* Called whenever something has ended. What ends within start_next comes back
+ * here, so this is a loop: the client decides how many requests wait. */
+static void
+next_request(rdata_t *rd)
+{
+	if (rd->in_next)
+		return;
+	rd->in_next = TRUE;
+	while (!rd->busy && start_next(rd))
+		;
+	rd->in_next = FALSE;
 }
 
 /* ---- udi_gio provider ------------------------------------------------------------ */
