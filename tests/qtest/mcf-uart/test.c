@@ -332,6 +332,45 @@ static void set_line_keeps_input(void)
 	qt_hold_interrupts(false);
 }
 
+/* The transmitter takes n characters at the next look and no more. The model
+ * always has room, the hardware for two characters at most. */
+static void takes(unsigned n)
+{
+	inject(USR, TXRDY, n + 1);	/* the driver's first look is for input */
+	qt_inject_also(qt_case->devices[0]->name, 0, USR, 0, ~0u);
+}
+
+static void trickle(void)
+{
+	static const unsigned steps[] = { 1, 2, 1, 3, 5, 31, 40, 40 };
+	const struct mk_serial_tx *tx = mk_serial_tx();
+	unsigned long bytes = tx->bytes;
+	unsigned i, k, right = 0, sent = 0;
+
+	want[0] = 'x';
+	want[1] = 'y';
+	qt_pattern(want + 2, 100, 12);
+	/* Only the tick looks, so that each step is one look. */
+	qt_hold_interrupts(true);
+	inject(USR, 0, ~0u);
+	mk_serial_write(want + 2, 100);
+	mk_serial_ctrl(0, UDI_X_SERIAL_CTRL_SEND_XCHAR, 'x');
+	mk_serial_ctrl(1, UDI_X_SERIAL_CTRL_SEND_XCHAR, 'y');
+	qt_check(answer(0, 100) == UDI_OK && answer(1, 100) == UDI_OK && !qt_available("line"),
+		 "100 bytes and two SEND_XCHAR wait");
+	for (i = 0; i < sizeof steps / sizeof *steps; i++) {
+		k = steps[i] < 32 ? steps[i] : 32;	/* the driver's limit */
+		k = k < 102 - sent ? k : 102 - sent;
+		takes(steps[i]);
+		right += qt_receive("line", got, 64, 25) == k && !memcmp(got, want + sent, k);
+		sent += k;
+	}
+	qt_check(right == i && sent == 102 && !tx->waiting && tx->bytes - bytes == 100,
+		 "%u of %u times what the transmitter takes goes out, in order and once", right, i);
+	inject(USR, 0, 0);
+	qt_hold_interrupts(false);
+}
+
 static void xon_xoff(void)
 {
 	static const struct mk_serial_line line = {
@@ -363,9 +402,18 @@ static void xon_xoff(void)
 		qt_run(20000);
 	}
 	qt_check(k < LOTS && qt_receive("line", &c, 1, 100) == 1 && c == 0x13, "XOFF is sent after %zu bytes", k);
+	/* The transmitter is full, and then takes three characters. */
+	qt_hold_interrupts(true);
+	inject(USR, 0, ~0u);
+	mk_serial_write((const uint8_t *)"0123456789", 10);
 	n = read_all(got, LOTS);
 	qt_check(n == k && !memcmp(got, want, k), "they all arrive");
-	qt_check(qt_receive("line", &c, 1, 100) == 1 && c == 0x11 && !qt_available("line"), "then XON is sent");
+	takes(3);
+	n = qt_receive("line", got, 8, 25);
+	qt_check(n == 3 && !memcmp(got, "\x11" "01", 3), "then XON is sent, before what waits");
+	inject(USR, 0, 0);
+	qt_hold_interrupts(false);
+	qt_check(sends("23456789") && !qt_available("line"), "and the rest once");
 	qt_check(set(&normal) == UDI_OK, "no flow control");
 }
 
@@ -542,6 +590,7 @@ static void full(void)
 	seven_bits();
 	flood();
 	set_line_keeps_input();
+	trickle();
 	xon_xoff();
 	busy();
 	stuck();
@@ -694,6 +743,11 @@ static void registers(void)
 		 wrote(from, UOP1, 1), "SET_MODEM turns RTS off and on");
 
 	from = traced();
+	qt_send("line", "i", 1);
+	qt_check(QT_WAIT(mk_serial_read(got, 1), 10) && wrote(from, UIMR, 0) && last(UIMR) == 0x82,
+		 "an interrupt is masked until the driver has seen to it");
+
+	from = traced();
 	inject(USR, IDLE_TX | OE, 1);
 	qt_run(50000);
 	qt_check(wrote(from, UCR, 0x40), "an overrun is reset");
@@ -787,6 +841,69 @@ static void gone(void)
 	qt_check(sends("back"), "and sends");
 }
 
+static bool suspend(void)
+{
+	return qt_fault("no-suspend") || mk_serial_power(0) == UDI_OK;
+}
+
+/* SUSPEND holds everything. The device loses its registers meanwhile. */
+static void suspends(void)
+{
+	static const struct mk_serial_line line = { 9600, 7, EVEN, STOP_1, 0, 0, 0 };
+	const struct mk_serial_tx *tx = mk_serial_tx();
+	unsigned long interrupts;
+	bool ok;
+
+	if (!bound())
+		return;
+	qt_check(set(&line) == UDI_OK && umr1() == 0x02 && reg(UMR) == 7, "7 bits and even parity");
+	write_all((const uint8_t *)"on", 2);
+	qt_check(sends("on") && control(UDI_X_SERIAL_CTRL_DRAIN, 1000) == UDI_OK, "it sends");
+
+	qt_check(suspend(), "SUSPEND");
+	qt_write(base() + UIMR, 1, QT_BIG, 0);
+	qt_write(base() + UCR, 1, QT_BIG, 0x20);
+	qt_write(base() + UCR, 1, QT_BIG, 0x30);
+	qt_write(base() + UCR, 1, QT_BIG, 0x10);
+	qt_write(base() + UMR, 1, QT_BIG, 0);
+	qt_write(base() + UMR, 1, QT_BIG, 0);
+	interrupts = qt_interrupts(NULL);
+	mk_serial_write((const uint8_t *)"later", 5);
+	mk_serial_ctrl(0, UDI_X_SERIAL_CTRL_DRAIN, 0);
+	qt_send("line", "in", 2);
+	qt_run(200000);
+	qt_check(!qt_available("line") && tx->waiting == 1 && !answered(0) && !mk_serial_read(got, 1) && !umr1() &&
+		 !reg(UMR) && qt_interrupts(NULL) == interrupts, "nothing happens while it is suspended");
+	ok = !(mk_serial_rx_flags() & UDI_X_SERIAL_RX_STATE_LOST);
+	qt_check(mk_serial_power(1) == UDI_OK && umr1() == 0x02 && reg(UMR) == 7, "RESUME writes the registers");
+	qt_check(sends("later") && answer(0, 100) == UDI_OK && !tx->waiting, "what waited is sent");
+	qt_check(read_all(got, 8) == 2 && !memcmp(got, "in", 2) && qt_interrupts(NULL) > interrupts, "it receives");
+	qt_check(ok && (mk_serial_rx_flags() & UDI_X_SERIAL_RX_STATE_LOST), "the client is told");
+
+	/* A break whose time ends meanwhile, and a request behind it. */
+	mk_serial_ctrl(0, UDI_X_SERIAL_CTRL_BREAK, 100);
+	mk_serial_set_line(1, &normal);
+	qt_run(50000);
+	ok = suspend();
+	qt_run(200000);
+	ok &= !answered(0) && !answered(1);
+	qt_check(ok && mk_serial_power(1) == UDI_OK && answer(0, 100) == UDI_OK && answer(1, 1000) == UDI_OK &&
+		 umr1() == 0x13, "a break ends after RESUME, and SET_LINE follows");
+	write_all((const uint8_t *)"\xff", 1);
+	qt_check(sends("\xff"), "it sends 8 bits");
+
+	ok = suspend();
+	mk_serial_write((const uint8_t *)"never", 5);
+	mk_serial_ctrl(0, UDI_X_SERIAL_CTRL_DRAIN, 0);
+	qt_run(50000);
+	qt_unbind("mcfuart");
+	qt_check(ok && !tx->waiting && tx->terminated == 1 && answer(0, 0) == UDI_STAT_TERMINATED &&
+		 !qt_available("line"), "unbinding while suspended returns both requests");
+	qt_send("line", "?", 1);
+	qt_run(50000);
+	qt_check(!(reg(USR) & RXRDY), "and the receiver is off");
+}
+
 /* Without an interrupt the driver polls every 20 ms. */
 static const struct qt_device polled_uart = {
 	.name = "polled", .compatible = { "fsl,mcf-uart" },
@@ -826,6 +943,8 @@ const struct qt_case qt_cases[] = {
 	{ CASE("registers", mcf5208evb, 2, mcf5208_uart[0], registers, USED, TRACED), TRACE },
 	{ CASE("an5206-registers", an5206, 2, mcf5206_uart[0], registers, USED, TRACED), TRACE },
 	{ CASE("gone", mcf5208evb, 2, fickle, gone, USED) },
+	{ CASE("suspend", mcf5208evb, 2, mcf5208_uart[0], suspends, USED) },
+	{ CASE("an5206-suspend", an5206, 2, mcf5206_uart[0], suspends, USED) },
 	{ CASE("polled", mcf5208evb, 2, polled_uart, polled, USED) },
 	{0}
 };

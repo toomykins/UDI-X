@@ -21,6 +21,8 @@ On the first port of each board as well:
   full and all arrive later. Without flow control the lost ones are counted and
   reported.
 * SET_LINE keeps the characters that wait in the device, which it has to reset.
+* A transmitter that takes 1 to 31 characters at a time, by injection, gets each
+  once and in order. The model always has room.
 * XOFF stops the transmitter, SEND_XCHAR passes it and XON starts it again. The
   driver sends both itself as its buffer fills and empties.
 * DRAIN, SET_LINE and BREAK wait for the end of the last character. With the
@@ -33,16 +35,21 @@ On the first port of each board as well:
 More cases:
 
 * `registers` and `an5206-registers` read the driver's register writes from QEMU's
-  trace, as the model ignores the clock, RTS and breaks: eight line settings in
-  full and in order, ten impossible ones that change nothing, RTS, both ends of a
-  break, and that a client that leaves does not disturb what is still being sent.
+  trace, as the model ignores the clock, RTS and breaks: eight line settings in full
+  and in order, ten impossible ones that change nothing, RTS, both ends of a break,
+  that an interrupt is masked while it is served, and that a client that leaves does
+  not disturb what is still being sent.
+* `suspend` and `an5206-suspend`: SUSPEND holds output, a DRAIN and input, and the
+  device loses its registers meanwhile. RESUME writes them again, what waited goes
+  on and the client is told. A break ends after RESUME. Unbind while suspended
+  returns the requests.
 * `gone` loses the device during a request, refuses seven wrong devices or
   descriptions and binds again.
 * `polled` has no interrupt.
 
 `make check-qtest-faults GROUP=mcf-uart` withholds the interrupts, changes a byte in
-each direction, sends another character for XOFF and expects other divisors. Each
-run must fail.
+each direction, sends another character for XOFF, does not suspend and expects other
+divisors. Each run must fail.
 
 The model has no baud rate, computes no parity, always has room to transmit and
 always has CTS on. Errors other than a break are raised only by injection here. A

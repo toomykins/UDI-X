@@ -44,6 +44,8 @@ processor's clock on the MCF5206.
   processors have a line each.
 - One character of transmit buffer, three of receive buffer. No DMA, external
   clock, loopback, multidrop or RS-485.
+- RESUME resets the UART, so up to three characters that arrived while it was
+  suspended are lost. The client gets `UDI_X_SERIAL_RX_STATE_LOST`.
 - DRAIN, BREAK and SET_LINE notice the end of the last character at a 20 ms tick.
 
 ## Tests
@@ -52,4 +54,4 @@ processor's clock on the MCF5206.
 on `mcf5208evb` and `an5206`. Its [README](../../tests/qtest/mcf-uart/README.md) lists
 the checks and what the model leaves out.
 
-Untested: real hardware, SUSPEND, RESUME, and a register access that fails.
+Untested: real hardware, and a register access that fails.
