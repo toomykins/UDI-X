@@ -453,6 +453,38 @@ static unsigned answered(int unit, unsigned status, unsigned count)
 	return x.status;
 }
 
+/* Let one interrupt through, and the driver work until the next one. */
+static void one_interrupt(void)
+{
+	const char *name = qt_case->devices[0]->name;
+	unsigned long before = qt_interrupts(name);
+	unsigned i;
+
+	qt_hold_interrupts(false);
+	for (i = 0; i < 100 && qt_interrupts(name) == before; i++)
+		qt_poll();
+	qt_hold_interrupts(true);
+	if (qt_interrupts(name) != before + 1)
+		qt_fatal("%lu interrupts instead of one", qt_interrupts(name) - before);
+	qt_run(1000);
+}
+
+/* A read whose last interrupt sees this status. */
+static unsigned answered_last(int unit, unsigned status, unsigned size, struct xfer *x)
+{
+	unsigned i;
+
+	qt_hold_interrupts(true);
+	start(unit, 0, ROM, 0, x, size);
+	qt_run(1000);
+	for (i = 0; i < size; i++)		/* the address, and all but one */
+		one_interrupt();
+	qt_inject(qt_case->devices[0]->name, 0, I2SR, status, HANDLER_READS);
+	qt_hold_interrupts(false);
+	finish(unit, 0, x);
+	return x->status;
+}
+
 static unsigned ms_since(uint64_t since) { return (unsigned)((qt_now() - since) / 1000000); }
 
 static void errors(void)
@@ -476,6 +508,17 @@ static void errors(void)
 			 status);
 		qt_check(rom_reads(unit, 0x20 * i, 300), "the next transfer is good");
 	}
+
+	/* The PowerPC chips make the STOP by themselves after a byte that they
+	 * do not acknowledge, so the bus may be free when the last byte's
+	 * interrupt comes. */
+	transfer(unit, ROM, "\1", 2, 0);
+	for (i = 1; i <= 2; i++) {
+		x[0].status = answered_last(unit, 0x82, i, &x[0]);
+		qt_check(x[0].status == UDI_OK && !qt_injections_left() && !memcmp(x[0].data, rom + 0xff + i, i),
+			 "%u bytes are good if the STOP comes by itself", i);
+	}
+	qt_check(rom_reads(unit, 0, 300), "the next transfer is good");
 
 	/* Another master is faster, or has the bus for a while, or for ever. */
 	qt_inject(name, 0, I2SR, 0x91, START_READS);

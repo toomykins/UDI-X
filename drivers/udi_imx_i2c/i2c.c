@@ -547,18 +547,20 @@ static void
 step(rdata_t *rd)
 {
 	udi_ubit8_t stat = rd->stat;
+	udi_boolean_t last = rd->phase == P_RX && rd->n_in - rd->pos == 1;
 
 	rd->have_event = FALSE;
 	rd->progress = TRUE;
 	if (stat & SR_IAL) {
 		finish(rd, UDI_STAT_ABORTED);
-	} else if (!(stat & SR_IBB)) {
-		/* The bus is ours until the STOP. */
+	} else if (!(stat & SR_IBB) && !last) {
+		/* The bus is ours until the STOP. The PowerPC chips make that
+		 * by themselves after a byte that is not acknowledged. */
 		udi_debug_printf("udi_imx_i2c: status %02x in phase %d with %02x\n",
 				 (unsigned)stat, rd->phase, (unsigned)(rd->addr >> 1));
 		reset(rd, UDI_STAT_HW_PROBLEM);
 	} else if (rd->phase == P_RX) {
-		if (rd->n_in - rd->pos == 1)
+		if (last)
 			finish(rd, rd->result);
 		else
 			receive(rd, rd->n_in - rd->pos - 1);
