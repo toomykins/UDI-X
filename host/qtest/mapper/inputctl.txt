@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Input test client with LEDs and flow control
+supplier 1
+contact 2
+name 3
+shortname inputctl
+release 3 0.1
+requires udi 0x101
+requires udi_x_input 0x091
+module inputctl
+source_files inputctl.c qt_input.h
+region 0
+meta 1 udi_x_input
+parent_bind_ops 1 0 1 1
+message 101 Keyboard
+message 102 Mouse
+message 103 Wheel mouse
+device 101 1 input_kinds ubit32 1
+device 102 1 input_kinds ubit32 2
+device 103 1 input_kinds ubit32 6
