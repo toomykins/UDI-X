@@ -39,6 +39,8 @@ static struct unit {
 	struct qt_display_events events;
 	int hold;
 	unsigned n_held;
+	size_t edid_size;
+	unsigned char edid[QT_DISPLAY_EDID];
 	udi_x_display_event_cb_t *held[HELD];
 } units[QT_DISPLAYS];
 
@@ -146,6 +148,12 @@ static void answered(udi_cb_t *gcb, udi_status_t status)
 const udi_x_display_bind_cb_t *qt_display_bound(unsigned unit) { return units[unit].bound; }
 struct qt_display_events *qt_display_events(unsigned unit) { return &units[unit].events; }
 
+const unsigned char *qt_display_edid(unsigned unit, size_t *size)
+{
+	*size = units[unit].edid_size;
+	return units[unit].edid;
+}
+
 void qt_display_hold(unsigned unit, int hold)
 {
 	struct unit *u = &units[unit];
@@ -242,8 +250,12 @@ unsigned qt_display_power(unsigned unit, int resume)
 
 static void connector_ack(udi_x_display_conn_cb_t *cb, udi_status_t st)
 {
+	struct unit *u = ((region_t *)UDI_GCB(cb)->context)->u;
+
+	u->edid_size = 0;
 	if (cb->edid_buf != NULL) {
-		mk_printf("FAIL: rawdisplay: an EDID, which this client does not take yet\n");
+		u->edid_size = cb->edid_buf->buf_size;
+		udi_buf_read(cb->edid_buf, 0, u->edid_size < QT_DISPLAY_EDID ? u->edid_size : QT_DISPLAY_EDID, u->edid);
 		udi_buf_free(cb->edid_buf);
 		cb->edid_buf = NULL;
 	}

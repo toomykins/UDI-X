@@ -18,6 +18,7 @@
 
 #define QT_DISPLAYS		2	/* in the order in which they were bound */
 #define QT_DISPLAY_REQUESTS	12	/* at a time, for each */
+#define QT_DISPLAY_EDID		512	/* bytes that the client keeps */
 #define QT_DISPLAY_LOST		0xffffffffu	/* no such display, or no answer */
 
 /* The common part, gcb, belongs to the client. */
@@ -42,6 +43,10 @@ struct qt_display_events {
 /* The driver's bind_ack, or NULL while the display is not bound. */
 const udi_x_display_bind_cb_t *qt_display_bound(unsigned unit);
 struct qt_display_events *qt_display_events(unsigned unit);
+/* The EDID that came with the last answer to a connector request. *size is 0 if
+ * there was none, and that of the driver's buffer if it was longer than
+ * QT_DISPLAY_EDID. */
+const unsigned char *qt_display_edid(unsigned unit, size_t *size);
 /* Keep the event control blocks from now on, or return them. An unbind cannot
  * end while the client has one. */
 void qt_display_hold(unsigned unit, int hold);
