@@ -407,6 +407,8 @@ static void every(void)
 	qt_check(qt_interrupts(NULL) >= 40u * (unsigned)children(), "%lu interrupts", qt_interrupts(NULL));
 	qt_unbind("zynqspi");
 	qt_check(restored(), "after unbind the registers are as they were, and the controller is off");
+	if (ctl()->kind == OSPI)
+		only_says(SAYS_DMA, NULL, NULL);
 }
 
 /* ---- details ------------------------------------------------------------------------------ */
@@ -622,6 +624,7 @@ static void odd(void)
 		 plain_read(1, want, 4096 + 512, 256) && plain_read(1, want, 4096 + 768, 256),
 		 "programs of 255, 17, 14 and 254 bytes read back");
 	free(want);
+	only_says(SAYS_WORDS, NULL, NULL);
 }
 
 static uint32_t took(uint64_t since)
@@ -772,6 +775,8 @@ static void errors(void)
 	if (ctl()->flags & SPI_LIM_F_FLASH)
 		qt_check(flash(0, FAST3, 78, b, 4) == UDI_OK && !memcmp(b, want + 78, 4), "with flash reads");
 	free(want);
+	if (ctl()->kind == OSPI)
+		only_says(SAYS_DMA, NULL, NULL);
 }
 
 /* Boards described wrongly, and what firmware may leave. */
@@ -934,6 +939,8 @@ static void unbind(void)
 	qt_rescan();
 	ready();
 	qt_check(id_right(0) && id_right(last), "bound again it works");
+	if (ctl()->kind == OSPI)
+		only_says(SAYS_DMA, NULL, NULL);
 }
 
 /* On silicon, the DMA engine and the processor do not see the window at the
@@ -968,6 +975,54 @@ static void mux(void)
 	qt_unbind("zynqspi");
 	qt_check(qt_read(at, 4, QT_LITTLE) == 3, "unbind restores the multiplexer");
 	free(want);
+	only_says(SAYS_DMA, SAYS_READ, SAYS_WRITE);
+}
+
+/* The DMA engine cannot deliver in QEMU 8.2, so the test does it: it takes the
+ * addresses and sizes from the registers, writes the data to memory and lets
+ * the registers say that all is done. This is the driver's half of the way. */
+static void dma(void)
+{
+	static uint8_t got[2 * 16384 + 1000];
+	const char *dev = qt_case->devices[0]->name;
+	uint8_t *want = contents(0);
+	uint32_t at = 20003, from = at & ~3u, end = at + sizeof got, size;
+	unsigned st, i;
+
+	ready();
+	memset(got, 0x5a, sizeof got);
+	qt_hold_interrupts(true);
+	mk_gio_start(0, 0, SPI_GIO_OP_READ_FLASH, settings(at, FAST4), got, sizeof got);
+	for (i = 0; i < 3; i++) {
+		uint32_t memory;
+
+		if (!QT_WAIT(reg(0x68) == from, 100))
+			qt_fatal("part %u does not begin at %x but at %x", i, from, reg(0x68));
+		size = reg(0x6c);
+		/* The first time, QEMU's engines run and count, although what
+		 * they move is not the data. It gives the source an address
+		 * of its own then. */
+		memory = reg(0x1800) - (size - reg(0x1804));
+		qt_check((reg(0) & 0x8001) == 0x8001 && reg(0x04) == (0x0c | 8u << 24) && (reg(0x14) & 15) == 3 &&
+			 reg(0x1000) == (i ? 0xc0000000 : size) && reg(0x1c) == 0xc0000000 && !reg(0x1828) && !reg(0x1028) &&
+			 !reg(0x64), "part %u: DMA from the window, fast read with 4 address bytes", i);
+		qt_check(size && !(size % 4) && size <= 16384 + 8 && from + size <= end + 3 && !(memory % 4),
+			 "%u bytes from %x to %x", size, from, memory);
+		memcpy(qt_ram(memory, size), want + from, size);
+		qt_inject(dev, 0, 0x60, 0x20, 1);
+		qt_inject_also(dev, 0, 0x1814, 2, 1);
+		qt_inject_also(dev, 0, 0x1014, 0, 1);
+		if (!QT_WAIT(!qt_injections_left(), 100))
+			qt_fatal("nobody looks at the DMA engine");
+		from = (at + 16384 * (i + 1)) & ~3u;
+	}
+	qt_check(QT_WAIT(mk_gio_done(0, 0, &st, NULL), 100) && st == UDI_OK && !memcmp(got, want + at, sizeof got),
+		 "what is in memory reaches the client, %u bytes", (unsigned)sizeof got);
+	qt_check(!reg(0x64), "the processor did not read");
+	free(want);
+	qt_hold_interrupts(false);
+	/* its own engine never ends the second part */
+	only_says(SAYS_DMA, SAYS_RUNNING, NULL);
 }
 
 /* ---- cases --------------------------------------------------------------------------------- */
@@ -991,6 +1046,7 @@ const struct qt_case qt_cases[] = {
 	CASE("versal-ospi-commands", versal, ospi, commands, ON_OSPI),
 	OSPI_CASE("versal-ospi-odd", ospi, odd, "it wants whole words, but Linux writes other lengths to the hardware too"),
 	OSPI_CASE("versal-ospi-mux", ospi_mux, mux, BLOCKED ", nor a processor that has the window"),
+	OSPI_CASE("versal-ospi-dma", ospi, dma, BLOCKED),
 	CASE("spi-clocks", zcu102, spi_mp_0, clocks, MTD(0, 0)),
 	CASE("qspi-clocks", zynq, qspi7000, clocks, ON_QSPI),
 	CASE("gqspi-clocks", zcu102, gqspi, clocks, ON_GQSPI),

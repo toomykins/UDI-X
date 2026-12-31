@@ -16,6 +16,7 @@ each chip select and speaks the chips' protocol.
 | `zcu102-gqspi` | `xlnx.usmp-gqspi`, `xlnx.csu_dma` | The same with 4 chips on two buses, and 48 flash reads, by DMA from 4 bytes on |
 | `versal-ospi` | `xlnx.versal-ospi` | The same with 4 chips and read commands of up to 256 bytes. The flash reads are done by the processor after DMA has failed, see below |
 | `versal-ospi-commands`, `-odd` | | A page program in pieces, with 3 address bytes, of lengths that are not whole words, and one across the end of a page, which is refused |
+| `versal-ospi-dma` | | The driver's half of a DMA transfer: the test takes the addresses from the registers and writes the data to memory in the engine's place |
 | `versal-ospi-mux` | | The multiplexer of the window is switched for each use and restored |
 | `*-clocks` | | The configuration register holds values worked out by hand for seven modes and clocks. Two slower ones are refused |
 | `*-refused` | | Impossible requests are refused, 10 to 20 for each controller. A held chip select takes no other settings, and requests for other chips wait for the end of the hold |
@@ -31,7 +32,7 @@ What this does not show:
 * `xlnx.csu_dma` moves data for the ZynqMP only. On the Versal, QEMU 8.2 does not let it
   read the controller's window ("Blocked re-entrant IO" in `qemu.log`). Later versions
   exempt the window from that check. The cases that read flash there allow the model's
-  complaint about it, and so any other complaint of the model.
+  complaint about it, and check that it has no other.
 * `versal-ospi-mux`: the model wants the multiplexer the other way round for the
   processor, so no data can arrive when the driver switches it. The case checks the
   register's values and that the failures are reported.

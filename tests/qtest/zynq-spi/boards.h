@@ -3,6 +3,8 @@
 
 /* The SPI and flash controllers of a Zynq-7000, ZynqMP and Versal, and the
  * boards. Include it after defining SETUP, their setup function. */
+#include <stdio.h>
+#include <string.h>
 #include "qtest.h"
 
 #define MHZ	1000000u
@@ -43,6 +45,55 @@ static const __attribute__((unused)) struct qt_board
 		   .setup = SETUP, .ram_base = 0, .ram_size = 128 * MIB, .intercept = { .path = "/machine/soc/gic" } },
 	versal = { .name = "xlnx-versal-virt", .qemu = "aarch64", .machine = "xlnx-versal-virt", .setup = SETUP,
 		   .ram_base = 0, .ram_size = 128 * MIB, .intercept = { .path = "/machine/xlnx-versal/apu-gic" } };
+
+/* What the models of the Versal say if a case lets them, see README.md. The first
+ * ends without a new line. A ? is any character. */
+#define SAYS_DMA	"xlnx_csu_dma_read: Bad address 000000000000?000 for mem read"
+#define SAYS_READ	"OSPI AHB rd while DAC disabled"
+#define SAYS_WRITE	"OSPI AHB wr while DAC disabled"
+#define SAYS_RUNNING	"size_pre_write: Starting DMA while already running."
+#define SAYS_WORDS	"OSPI indirect op num bytes not word aligned"
+
+static __attribute__((unused)) bool begins(const char *text, const char *with)
+{
+	while (*with && *text && (*with == '?' || *with == *text))
+		with++, text++;
+	return !*with;
+}
+
+/* .guest_errors lets everything through. Unbind, and allow these only. */
+static __attribute__((unused)) void only_says(const char *a, const char *b, const char *c)
+{
+	const char *const allowed[] = { a, b, c };
+	static char text[65536];
+	const char *p = text;
+	unsigned i, n = 0;
+	FILE *f;
+
+	if (qt_bound("zynqspi"))
+		qt_unbind("zynqspi");
+	qt_qemu_finish();
+	f = fopen(qt_path("guest-errors.log"), "r");
+	if (!f)
+		qt_fatal("no log of the model");
+	text[fread(text, 1, sizeof text - 1, f)] = '\0';
+	fclose(f);
+	/* what the board says before the test begins */
+	while (begins(p, "/machine/xlnx-versal/") && strchr(p, '\n'))
+		p = strchr(p, '\n') + 1;
+	for (;;) {
+		while (*p == '\n')
+			p++;
+		for (i = 0; i < 3; i++)
+			if (allowed[i] && begins(p, allowed[i]))
+				break;
+		if (i == 3)
+			break;
+		p += strlen(allowed[i]);
+		n++;
+	}
+	qt_check(!*p && n, "the model says %u times what it has to, and nothing else%s%.80s", n, *p ? ": " : "", p);
+}
 
 /* The boards' chips, with the images cs0.img to cs3.img */
 #define MTD(unit, n)	"-drive", "if=mtd,index=" #unit ",format=raw,file={dir}/cs" #n ".img"

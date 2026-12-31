@@ -103,6 +103,8 @@ static void run(void)
 		 reads(2 * n_chips - 1, n_chips - 1, size - most(), most()), "bound again it reads");
 	for (i = 0; i < n_chips; i++)
 		free(want[i]);
+	if (qt_case->guest_errors)
+		only_says(SAYS_DMA, NULL, NULL);
 }
 
 #define CASE(title, b, device, ...) { .name = title, .board = &b, .devices = QT_DEVICES(&device), \

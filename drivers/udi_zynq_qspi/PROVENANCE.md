@@ -94,7 +94,7 @@ and `GROUP=zynq-spi-nor`, with `udi_spinor` on the chips.
 * Never run on hardware.
 * **The Versal's DMA has not been seen to deliver data.** In QEMU 8.2 the engine cannot
   read the window: a check against re-entrance stops it. The tests see it fail and the
-  processor take over. The DMA engine of the ZynqMP, which is of the same kind, works.
+  processor take over. One test plays the engine, to check what the driver does. The DMA engine of the ZynqMP, which is of the same kind, works.
 * One data line only.
 * One chip select on the Zynq-7000's Quad-SPI. A second chip shares its pin with the first and is
   chosen by a bit that QEMU has in another register than Linux, so it could not be tested.
