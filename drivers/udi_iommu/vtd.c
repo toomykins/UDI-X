@@ -382,6 +382,7 @@ init(rdata_t *rd)
 	for (bus = 0; bus < 256; bus++)
 		entry_set(rd->root + 4 * bus, others | C_PRESENT, 0, page_handle(rd, root));
 	unattached(rd);
+	rd->old_faults = TRUE;
 }
 
 /* ---- page tables, section 9.8 -------------------------------------------------------------- */
@@ -475,7 +476,8 @@ next_faults(rdata_t *rd, job_t *j)
 	} else {
 		udi_memcpy(record, r, sizeof record);	/* the steps come over it */
 		if (record[3].value & FAULT_F) {
-			take_record(rd, record);
+			if (!rd->old_faults)
+				take_record(rd, record);
 			(void)step_write(j, rd->fault_reg + 16 * (udi_ubit32_t)rd->fault_at + 12,
 					 FAULT_F);
 			rd->fault_at = (udi_ubit16_t)((rd->fault_at + 1) % rd->fault_regs);
@@ -486,6 +488,7 @@ next_faults(rdata_t *rd, job_t *j)
 		}
 	}
 	rd->fault_step = -1;
+	rd->old_faults = FALSE;
 	if (rd->overflow) {
 		lost_fault(rd);
 		(void)step_write(j, R_FSTS, FSTS_PFO);

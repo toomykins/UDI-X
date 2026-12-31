@@ -233,6 +233,7 @@ struct rdata {
 	udi_boolean_t	overflow;
 	udi_ubit16_t	log_head;	/* AMD */
 	udi_ubit16_t	fault_at, fault_left;	/* VT-d */
+	udi_boolean_t	old_faults;	/* VT-d: those from before the bind */
 	int		fault_step;	/* of the job, or -1 */
 };
 
