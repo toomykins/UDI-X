@@ -291,7 +291,8 @@ stage_5(void)
 		return fail(5, "udi.o has no driver for a disk. Add one to the build command, such as\n"
 			    "  udi_vioblk, udi_ahci or udi_nvme");
 	if (kit_disk_count() == 0)
-		return fail(5, "no driver found a disk. kit_check(4) shows which devices are there");
+		return fail(5, "no driver found a disk. kit_check(4) shows which devices are there. If the\n"
+			    "  driver has its device: is the bus address right that kit_dma_memory() got?");
 	data = kit_alloc(BYTES);
 	for (disk = 0; disk < kit_disk_count(); disk++)
 		failed |= check_disk(disk, data);
@@ -394,6 +395,8 @@ kit_check(int stage)
 	failed = checks[stage - 1]();
 	kit_print(KIT_SAYS "at most %s of %s KiB of the heap were in use so far\n",
 		  kit_number((kit_heap_most() + 1023) >> 10), kit_number(kit_heap_size() >> 10));
+	if (stage >= 5)
+		kit_name_silent_interrupts();
 	if (stage >= 5 && kit_dma_size() != 0)
 		kit_print(KIT_SAYS "%s of %s KiB for DMA are in use\n",
 			  kit_number((kit_dma_used() + 1023) >> 10), kit_number(kit_dma_size() >> 10));

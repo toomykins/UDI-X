@@ -94,6 +94,7 @@ struct kit_known *kit_device_of(struct _udi_dev_node *node);
 int kit_run_interrupts(void);
 int kit_attached(void), kit_polled(void);	/* how many devices */
 int kit_find_lost_interrupts(void);		/* when nothing goes on: 1 if there was one */
+void kit_name_silent_interrupts(void);		/* after a device was in use */
 
 /* modules.c */
 void kit_load_modules(void);

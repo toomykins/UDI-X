@@ -1,0 +1,250 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+
+"""
+What is on the other side of QEMU's devices: the images of the disks, and a program that
+plays the network. Both work out by themselves what the kernel of traffic.c must have done, and
+compare every byte. Nothing here believes what the kernel prints.
+"""
+import random
+import re
+import socket
+import struct
+import threading
+import zlib
+
+
+class Wrong(Exception):
+    pass
+
+
+def number_of(text, label):
+    found = re.search(re.escape(label) + r" (\d+)", text)
+    if not found:
+        raise Wrong(f"it did not print {label!r}")
+    return int(found[1])
+
+
+def difference(got, wanted):
+    if len(got) != len(wanted):
+        return f"{len(got)} bytes, not {len(wanted)}"
+    at = next(i for i in range(len(got)) if got[i] != wanted[i])
+    return f"byte {at} is {got[at]:#04x}, not {wanted[at]:#04x}"
+
+
+# ---- disks ----
+
+KIB = 1024
+SIZE = 2048 * KIB
+
+
+def disk_byte(disk, at):			# disk_byte() of traffic.c
+    return (at * 31 + (at >> 9) * 7 + (at >> 17) + disk * 13 + 5) & 0xFF
+
+
+class Disk:
+    """An image with random contents. `written': traffic.c writes to it. Else it stays as it is."""
+
+    def __init__(self, number, device, where, written, block=512):
+        self.number, self.block, self.written = number, block, written
+        self.path = where / f"disk{number}.img"
+        self.before = random.Random(f"disk {number}").randbytes(SIZE)
+        self.path.write_bytes(self.before)
+        self.device = device
+
+    def options(self):
+        name = f"disk{self.number}"
+        drive, _, device = self.device.rpartition(" ")
+        if drive.startswith("bad="):		# QEMU reports an error for this block
+            return ["-drive", f"if=none,id={name},driver=blkdebug,image.driver=raw,image.file.driver=file,"
+                    f"image.file.filename={self.path},inject-error.0.event=none,inject-error.0.iotype=read,"
+                    f"inject-error.0.sector={drive[4:]},inject-error.0.errno=5",
+                    "-device", device.replace("DISK", name)]
+        # ide-hd and nvme get their block size from the device, which also needs whole blocks.
+        size = f",logical_block_size={self.block},physical_block_size={self.block}" if self.block != 512 else ""
+        return ["-drive", f"if=none,id={name},format=raw,cache=unsafe,file={self.path}"
+                + (",readonly=on" if drive == "readonly" else ""), "-device", device.replace("DISK", name) + size]
+
+    def after(self):
+        image = bytearray(self.before)
+        if self.written:
+            blocks = SIZE // self.block
+            for first, count in (0, 1), (blocks - 1, 1), (7, 1), (100, 160 * KIB // self.block + 1):
+                for at in range(first * self.block, (first + count) * self.block):
+                    image[at] = disk_byte(self.number, at)
+        return bytes(image)
+
+    def check_image(self):
+        got, wanted = self.path.read_bytes(), self.after()
+        if got != wanted:
+            raise Wrong(f"the image of disk {self.number} is wrong: {difference(got, wanted)}")
+
+    def check(self, text):
+        """traffic.c has read the whole disk before it wrote anything."""
+        line = (f"test: disk {self.number} blocks {SIZE // self.block} of {self.block} "
+                f"checksum {zlib.crc32(self.before)}\n")
+        if line not in text:
+            raise Wrong(f"it did not print {line.strip()!r}")
+        self.check_image()
+
+    def check_stage(self, text):
+        """kit_check(5) prints a checksum of the first and the last 64 KiB."""
+        sum_ = zlib.crc32(self.before[:64 * KIB] + self.before[-64 * KIB:])
+        if not re.search(rf"KIT 5 PASS: disk {self.number} \([^)]+\), {SIZE // self.block} blocks of {self.block} "
+                         rf"bytes, checksum {sum_:08x}\n", text):
+            raise Wrong(f"it did not print the checksum {sum_:08x} of disk {self.number}")
+        self.check_image()
+
+
+# ---- the network ----
+
+FRAMES = 120					# that the kernel sends first
+RETURNED = 200					# that it must return
+WINDOW = 16
+TYPE, TYPE_END, TYPE_VLAN = 0x88B5, 0x88B6, 0x8100
+US = bytes.fromhex("025544490001")
+NOBODY = bytes.fromhex("025544490099")
+
+
+def mac_of(number):
+    return bytes.fromhex("5254001234") + bytes([0x56 + number])
+
+
+def size_of_frame(n):				# size_of_frame() of traffic.c
+    return (14, 15, 59, 60, 61, 1514, 1513, 64)[n] if n < 8 else 14 + n * 397 % 1501
+
+
+class Network:
+    """The other end of one card's cable: QEMU's socket network, each frame after its size.
+    It waits for the kernel's own frames, then sends its own and gets them back."""
+
+    def __init__(self, number, device, answers=True):
+        self.number, self.mac, self.answers = number, mac_of(number), answers
+        self.device = device
+        # udi_vionet hands over what is for other addresses too, and no frame above 1514.
+        self.others, self.tagged = (1, 0) if "virtio" in device else (0, 1)
+        self.ours, self.theirs = socket.socketpair()
+        self.got, self.over, self.news = [], False, threading.Condition()
+        chance = random.Random(f"card {number}")
+        self.sent = []
+        for n in range(RETURNED):
+            size = (60, 1514, 61, 1513)[n] if n < 4 else chance.randint(60, 1514)
+            to = b"\xff" * 6 if n % 8 == 1 else self.mac
+            self.sent.append(to + US + struct.pack(">H", TYPE) + chance.randbytes(size - 14))
+        self.thread = threading.Thread(target=self.play)
+
+    def options(self):
+        name = f"net{self.number}"
+        return ["-netdev", f"socket,id={name},fd={self.theirs.fileno()}", "-device",
+                f"{self.device},netdev={name},mac={self.mac.hex(':')}"]
+
+    def start(self):
+        self.theirs.close()			# QEMU has its own copy
+        self.thread.start()
+
+    def everything(self):
+        frames = list(self.sent)
+        # This is for somebody else, so nothing may come back.
+        frames.insert(50, NOBODY + US + struct.pack(">H", TYPE) + b"not for you" * 20)
+        # As long as a frame can be: the kernel counts it.
+        frames.insert(100, self.mac + US + struct.pack(">HHH", TYPE_VLAN, 5, TYPE) + b"tagged" * 250)
+        frames.append(self.mac + US + struct.pack(">H", TYPE_END) + bytes(46))
+        return frames
+
+    def send(self):
+        """At most WINDOW frames wait for their answer. With more than a card has buffers for,
+        it drops some, in QEMU as in hardware."""
+        try:
+            for n, frame in enumerate(self.everything()):
+                with self.news:
+                    self.news.wait_for(lambda: self.over or n - (len(self.got) - FRAMES) < WINDOW)
+                self.ours.sendall(struct.pack(">I", len(frame)) + frame)
+        except OSError:
+            pass				# the kernel has ended: the comparison will tell
+
+    def play(self):
+        waiting = b""
+        sender = threading.Thread(target=self.send, daemon=True)
+        with self.ours:
+            while True:
+                try:
+                    data = self.ours.recv(65536)
+                except ConnectionError:
+                    break
+                if not data:
+                    break
+                waiting += data
+                while len(waiting) >= 4 and len(waiting) >= 4 + (size := struct.unpack(">I", waiting[:4])[0]):
+                    with self.news:
+                        self.got.append(waiting[4:4 + size])
+                        self.news.notify()
+                    waiting = waiting[4 + size:]
+                    if len(self.got) == FRAMES and self.answers:
+                        sender.start()
+        with self.news:
+            self.over = True
+            self.news.notify()
+
+    def stop(self):
+        self.thread.join()
+
+    def wanted(self):
+        for n in range(FRAMES):
+            yield b"\xff" * 6 + self.mac + struct.pack(">H", TYPE) + \
+                bytes((n * 17 + i * 3 + (i >> 8)) & 0xFF for i in range(14, size_of_frame(n)))
+        for frame in self.sent:
+            yield US + self.mac + frame[12:14] + bytes(b ^ 0xFF for b in frame[14:])
+
+    def check(self, text):
+        """Each frame, in order. A card may fill up a small frame with zeros."""
+        wanted = list(self.wanted())
+        for n, (got, right) in enumerate(zip(self.got, wanted)):
+            if got != right and got != right.ljust(60, b"\0"):
+                raise Wrong(f"frame {n} of card {self.number} is wrong: {difference(got, right)}")
+        if len(self.got) != len(wanted):
+            raise Wrong(f"card {self.number} sent {len(self.got)} frames, not {len(wanted)}")
+        line = f"test: card {self.number} sent {FRAMES} returned {RETURNED} for others {self.others} tagged {self.tagged}\n"
+        if line not in text:
+            raise Wrong(f"it did not print {line.strip()!r}")
+
+
+# ---- QEMU's own network, for stage 6 ----
+
+class UserNetwork:
+    """-netdev user, with a record of all frames that QEMU writes itself"""
+
+    def __init__(self, number, device, where):
+        self.number, self.mac, self.device = number, mac_of(number), device
+        self.path = where / f"net{number}.pcap"
+
+    def options(self):
+        name = f"net{self.number}"
+        return ["-netdev", f"user,id={name},restrict=on", "-object",
+                f"filter-dump,id=dump{self.number},netdev={name},file={self.path}", "-device",
+                f"{self.device},netdev={name},mac={self.mac.hex(':')}"]
+
+    def start(self):
+        pass
+
+    def stop(self):
+        pass
+
+    def frames(self):
+        data, at = self.path.read_bytes(), 24
+        while at < len(data):
+            size = struct.unpack("<I", data[at + 8:at + 12])[0]
+            yield data[at + 16:at + 16 + size]
+            at += 16 + size
+
+    def check(self, text):
+        frames = list(self.frames())
+        question = b"\xff" * 6 + self.mac + bytes.fromhex("0806 0001 0800 0604 0001") + self.mac + \
+            bytes([10, 0, 2, 15]) + bytes(6) + bytes([10, 0, 2, 2])
+        if question.ljust(60, b"\0") not in frames:
+            raise Wrong("the question was not on the network as it must be")
+        answers = [f for f in frames if f[:6] == self.mac and f[12:14] == b"\x08\x06" and f[20:22] == b"\0\2"]
+        if not answers:
+            raise Wrong("QEMU did not answer")
+        line = f"KIT 6 PASS: card 0 (udi_em) {self.mac.hex(':')}, 10.0.2.2 is at {answers[0][22:28].hex(':')}\n"
+        if line not in text:
+            raise Wrong(f"it did not print {line.strip()!r}")

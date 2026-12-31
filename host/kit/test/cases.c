@@ -188,8 +188,31 @@ host_pci_write(unsigned address, unsigned offset, unsigned width, uint32_t value
 #endif
 
 #ifdef CASE_interrupts
-int host_irq_on(unsigned irq, int level) { return irq == 3 && !level && irq_serial_on(); }
+int
+host_irq_on(unsigned irq, int level)
+{
+	if (irq != 3 || level)
+		return 0;
+	irq_mask(irq, 0);
+	return 1;
+}
 void host_irq_off(unsigned irq) { say("test: host_irq_off ", irq); }
+#endif
+
+/* It says yes, and then no interrupt gets to the kit. */
+#if defined(CASE_irq_silent) || defined(CASE_irq_cli) || defined(CASE_irq_masked)
+int
+host_irq_on(unsigned irq, int level)
+{
+	(void)level;
+#ifdef CASE_irq_masked
+	(void)irq;
+#else
+	irq_mask(irq, 0);
+#endif
+	return 1;
+}
+void host_irq_off(unsigned irq) { irq_mask(irq, 1); }
 #endif
 
 #ifdef CASE_idle
@@ -256,7 +279,7 @@ kernel_main(void)
 	size -= 4;
 #endif
 #ifdef CASE_memory_stack
-	memory = (void *)((uintptr_t)&size & ~(uintptr_t)0xFFFF);
+	memory = (void *)(((uintptr_t)&size & ~(uintptr_t)15) - 2048);	/* the calls below are there */
 #endif
 #ifdef CASE_memory_kernel
 	memory = (void *)0x100000;		/* where the kernel is, up to its stack */
@@ -292,6 +315,12 @@ kernel_main(void)
 #endif
 #ifdef CASE_dma
 	kit_dma_memory(spare, (uintptr_t)spare, sizeof spare);
+#endif
+#ifdef CASE_dma_wrong				/* the bus address is that of other memory */
+	kit_dma_memory(spare, 0x2000000, sizeof spare);
+#endif
+#ifdef CASE_dma_high				/* or of none: a kernel's own address, say */
+	kit_dma_memory(spare, 0x80000000, sizeof spare);
 #endif
 #ifdef CASE_device_empty
 	add_port(0x2F8, 0, 1, 0x0501);
@@ -334,7 +363,13 @@ kernel_main(void)
 #if defined(CASE_ticks_no_handler)
 	irq_start(0);				/* interrupts are on, but the tick is not */
 #endif
-#ifdef CASE_ticks_off
+#if defined(CASE_irq_silent) || defined(CASE_irq_cli) || defined(CASE_irq_masked)
+	irq_start(0);
+#endif
+#ifdef CASE_irq_silent
+	irq_silent = 1;
+#endif
+#if defined(CASE_ticks_off) || defined(CASE_irq_cli)
 	__asm__ __volatile__("cli");
 #endif
 	kit_start(memory, size);
@@ -377,7 +412,7 @@ kernel_main(void)
 	failed = kit_check(CHECK);
 #endif
 #ifdef CASE_interrupts
-	say("test: serial interrupts ", serial_interrupts);
+	say("test: serial interrupts ", irq_count[3]);
 #endif
 #ifdef CASE_more
 	say("test: host_more_memory calls ", more_calls);

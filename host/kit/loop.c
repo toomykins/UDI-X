@@ -161,7 +161,10 @@ kit_wait_pass(void)
 			  kit_number(kit_divide(now - wait_started, 1000000, &rest)));
 		next_notice = now + NOTICE;
 		kit_heap_give_up();
-		did |= kit_find_lost_interrupts();
+		if (kit_find_lost_interrupts())
+			did = 1;
+		else if (kit_dma_used() != 0)
+			kit_print("  Is the bus address right that kit_dma_memory() got?\n");
 	}
 	return did;
 }

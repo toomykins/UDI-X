@@ -164,14 +164,17 @@ int kit_disk_info(int disk, struct kit_disk *info);
  * have been read or written. A request that goes past the end is KIT_BAD and does nothing. */
 int kit_disk_read(int disk, uint64_t block, size_t count, void *data);
 int kit_disk_write(int disk, uint64_t block, size_t count, const void *data);
-/* What was written is safe from a power failure only after this. */
+/* A disk can keep what you wrote in its own memory for a while. This makes it store all. */
 int kit_disk_flush(int disk);
-/* Every disk is read-only until you call this for it. */
+/* Every disk is read-only until you call this for it. A driver can still refuse: udi_ahci
+ * and udi_nvme write only to QEMU's disks. */
 int kit_disk_allow_writes(int disk);
 
 /* Network cards. Whole Ethernet frames of 14 to 1514 bytes, without the checksum. Neither
- * call waits: frames go out and come in while the kit works, so call kit_poll() often.
- * Give kit_net_receive() a buffer of 1518 bytes or more, as a frame can have a VLAN tag. */
+ * call waits: frames go out and come in while the kit works, so call kit_poll() often. If
+ * you do not, the card drops frames when its buffers are full.
+ * Give kit_net_receive() a buffer of 1518 bytes or more, as a frame can have a VLAN tag.
+ * Look at the first 6 bytes: some cards also give you what is for other addresses. */
 int kit_net_count(void);
 int kit_net_address(int card, uint8_t address[6]);
 int kit_net_link(int card);				/* 1: there is a link */

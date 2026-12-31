@@ -18,6 +18,7 @@ static struct {
 	unsigned irq;
 	int polled;
 	volatile unsigned char came;		/* kit_irq() writes this at any time */
+	volatile unsigned char ever;		/* this too, and it stays */
 } handlers[HANDLERS];
 
 static int
@@ -76,7 +77,7 @@ osdep_register_isr(int (*handler)(void *), udi_cb_t *gcb, void *context, void *c
 	handlers[i].handler = handler;
 	handlers[i].context = context;
 	handlers[i].irq = d->irq[which];
-	handlers[i].came = 0;
+	handlers[i].came = handlers[i].ever = 0;
 	handlers[i].polled = 1;
 	handlers[i].device = d;
 	((osdep_intr_t *)attachment)->slot = i;
@@ -153,6 +154,22 @@ kit_find_lost_interrupts(void)
 	return found;
 }
 
+/* Many drivers look at their device from time to time without an interrupt. Then all works,
+ * only slowly, and nothing is left for the function above to find. So after a disk or a card
+ * has worked, this names the PCI devices for which kit_irq() was never called. */
+void
+kit_name_silent_interrupts(void)
+{
+	int i;
+
+	for (i = 0; i < HANDLERS; i++)
+		if (handlers[i].device != NULL && !handlers[i].polled && !handlers[i].ever &&
+		    kit_is_pci(handlers[i].device))
+			kit_print(KIT_SAYS "kit_irq(%u) was not called so far, for %s. If that device was in use,\n"
+				  "  its interrupt does not arrive, and all is slower than without interrupts.\n",
+				  (udi_ubit32_t)handlers[i].irq, kit_name_of(handlers[i].device));
+}
+
 /* The only function that may run at any time, and it touches nothing else. */
 void
 kit_irq(unsigned irq)
@@ -161,5 +178,5 @@ kit_irq(unsigned irq)
 
 	for (i = 0; i < HANDLERS; i++)
 		if (handlers[i].device != NULL && handlers[i].irq == irq)
-			handlers[i].came = 1;
+			handlers[i].came = handlers[i].ever = 1;
 }

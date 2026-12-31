@@ -5,7 +5,8 @@
 """
 Tests of host/kit in QEMU, for a 64-bit and a 32-bit PC.
 
-    python3 -B host/kit/test/run.py 1 2 3 4         the example kernel, stage by stage
+    python3 -B host/kit/test/run.py 1 2 3 4 5 6     the example kernel, stage by stage
+    python3 -B host/kit/test/run.py traffic         disks and network cards, at each level
     python3 -B host/kit/test/run.py mistakes        one kernel for each mistake
     python3 -B host/kit/test/run.py replaced        shortcuts that the kernel replaces
     python3 -B host/kit/test/run.py template        host.c as it is, and filled in
@@ -13,8 +14,9 @@ Tests of host/kit in QEMU, for a 64-bit and a 32-bit PC.
     python3 -B host/kit/test/run.py faults          break the kit: the tests must see it
     python3 -B host/kit/test/run.py mistakes clock_ms      only this case
 
---show prints what the kernels printed. The stages and `replaced' are also looked at from
-outside: the bytes on the serial line, the wall clock, and the devices that QEMU has.
+--show prints what the kernels printed. Much is also looked at from outside: the images of
+the disks and the frames on the network (outside.py), the bytes on the serial line, the wall
+clock, and the devices that QEMU has.
 """
 import argparse
 import concurrent.futures
@@ -26,7 +28,10 @@ import subprocess
 import sys
 import threading
 import time
+import zlib
 from pathlib import Path
+
+from outside import RETURNED, Disk, Network, UserNetwork, Wrong, number_of
 
 TEST = Path(__file__).resolve().parent
 KIT = TEST.parent
@@ -40,24 +45,33 @@ PORT = "udi_uart16550"
 STUCK = str(TEST / "stuck")
 
 
-class Wrong(Exception):
-    pass
-
-
 class Case:
-    """One kernel: what it is built with, and what it must print."""
+    """One kernel: what it is built with, and what it must print. `disks' and `cards' are made
+    for each run, from the directory of the kernel: see outside.py."""
 
     def __init__(self, name, *texts, use=None, define=(), drivers=(), qemu=(), status=BAD, hangs=False,
-                 never=(), look=None, bits=(64, 32)):
+                 never=(), look=None, bits=(64, 32), disks=(), cards=(), monitor=None, source="cases.c"):
         self.name, self.texts = name, texts
         self.use = [name] if use is None else use
         self.define, self.drivers, self.qemu = list(define), tuple(drivers), list(qemu)
         self.status, self.hangs, self.never, self.look = status, hangs, never, look
-        self.bits = bits
+        self.bits, self.disks, self.cards, self.monitor, self.source = bits, disks, cards, monitor, source
 
 
 def checked(stage):
     return [f"CHECK={stage}"]
+
+
+def disk(device, number=0, written=False, block=512):
+    return lambda where: Disk(number, device, where, written, block)
+
+
+def talks(device, number=0):			# a card with QEMU's own network
+    return lambda where: UserNetwork(number, device, where)
+
+
+def plays(device, number=0):			# a card with ours
+    return lambda where: Network(number, device)
 
 
 # ---- what a beginner gets wrong ----
@@ -151,9 +165,36 @@ MISTAKES = [
          use=["stuck_interrupt", "no_clock"], drivers=[STUCK]),
     Case("stuck_interrupt", "still waiting for stuck, which is starting, after 10 seconds", drivers=[STUCK],
          hangs=True),
+    # stages 5 and 6
+    Case("no_disk_driver", "KIT 5 FAIL: udi.o has no driver for a disk", use=[], define=checked(5)),
+    Case("no_disk", "vioblk: no device for it was found", "KIT 5 FAIL: no driver found a disk", use=[],
+         define=checked(5), drivers=["udi_vioblk"]),
+    Case("no_card_driver", "KIT 6 FAIL: udi.o has no driver for a network card", use=[], define=checked(6)),
+    Case("no_card", "udi_em: no device for it was found", "KIT 6 FAIL: no driver found a network card", use=[],
+         define=checked(6), drivers=["udi_em"]),
+    Case("no_link", "KIT 6 FAIL: card 0 has no link after 5 seconds", use=["dma"], define=checked(6),
+         drivers=["udi_em"], cards=[talks("e1000,addr=5")], monitor="set_link net0 off"),
+    Case("nobody", "KIT 6 FAIL: nobody answered for 10.0.2.2", use=["dma"], define=checked(6), drivers=["udi_em"],
+         cards=[lambda where: Network(0, "e1000,addr=5", answers=False)]),
+    Case("dma_wrong_disk", "still waiting for vioblk, which is starting, after 10 seconds",
+         "Is the bus address right that kit_dma_memory() got?", use=["dma_wrong"], define=checked(5),
+         drivers=["udi_vioblk"], disks=[disk("virtio-blk-pci,drive=DISK,addr=5")], hangs=True),
+    Case("dma_wrong_ahci", "KIT 5 FAIL: no driver found a disk", "is the bus address right", use=["dma_wrong"],
+         define=checked(5), drivers=["udi_ahci"], disks=[disk("ide-hd,drive=DISK,bus=ahci.0")],
+         qemu=["-device", "ahci,id=ahci,addr=7"]),
+    Case("dma_high", "udi_nvme did not accept its device", "KIT 5 FAIL: no driver found a disk", define=checked(5),
+         drivers=["udi_nvme"], disks=[disk("nvme,drive=DISK,serial=1,addr=8")]),
+    Case("dma_wrong_card", "KIT 6 FAIL: nobody answered for 10.0.2.2", "is the bus address right", use=["dma_wrong"],
+         define=checked(6), drivers=["udi_em"], cards=[talks("e1000,addr=6")]),
+    # interrupts that do not reach the kit: the devices must work all the same
+    *(Case(f"{why}_disk", "has interrupted, but kit_irq(10) was not called", "The kit now polls the device",
+           "KIT 5 PASS", use=[why, "dma"], define=checked(5), drivers=["udi_vioblk"], status=GOOD,
+           disks=[disk("virtio-blk-pci,drive=DISK,addr=5")]) for why in ("irq_silent", "irq_cli", "irq_masked")),
+    *(Case(f"{why}_card", "KIT 6 PASS", "kit_irq(10) was not called so far, for PCI 00:06.0", use=[why, "dma"],
+           define=checked(6), drivers=["udi_em"], status=GOOD, cards=[talks("e1000,addr=6")])
+      for why in ("irq_silent", "irq_cli", "irq_masked")),
     # the check of a stage that is not there
-    Case("no_stage", "KIT 5 FAIL: this version of the kit has checks for the stages 1 to 4", use=[],
-         define=checked(5)),
+    Case("no_stage", "KIT 7 FAIL: the stages are 1 to 6", use=[], define=checked(7)),
 ]
 
 
@@ -177,10 +218,6 @@ def look_at_serial(run):
     if f"sent {len(greeting)} bytes, returned {len(SENT)}" not in run.text:
         raise Wrong("the kit counted other bytes than those on the line")
     run.note = f"{len(run.line)} bytes compared on the line"
-
-
-def number_of(text, label):
-    return int(re.search(re.escape(label) + r" (\d+)", text)[1])
 
 
 def look_at_more(run):
@@ -232,8 +269,101 @@ REPLACED = [
          look=look_at_interrupts),
     Case("stack", "KIT 4 PASS", define=["CHECK=4", "WITH_PORT"], drivers=[PORT, "udi_em"], use=["stack", "dma"],
          status=GOOD, look=look_at_stack, qemu=["-device", "e1000,addr=5"]),
+    Case("stack_disk", "KIT 5 PASS", define=checked(5), drivers=["udi_nvme"], use=["stack", "dma"], status=GOOD,
+         look=look_at_stack, disks=[disk("nvme,drive=DISK,serial=1,addr=8")]),
+    Case("stack_card", "KIT 6 PASS", define=checked(6), drivers=["udi_em"], use=["stack", "dma"], status=GOOD,
+         look=look_at_stack, cards=[talks("e1000,addr=6")]),
     Case("dma", "udi_em drives PCI 00:05.0 (8086:100e)", "started, 1 devices", drivers=["udi_em"], status=GOOD,
          qemu=["-device", "e1000,addr=5"]),
+]
+
+
+# ---- data on disks and network cards, at each level ----
+
+VIRTIO, AHCI, NVME = "virtio-blk-pci,drive=DISK,addr=5", "ahci,id=ahci,addr=7", "nvme,drive=DISK,serial=1,addr=8"
+SATA = "ide-hd,drive=DISK,bus=ahci.0"
+BAD_BLOCK = 300
+E1000, REALTEK, VIRTIO_NET = "e1000,addr=6", "rtl8139,addr=9", "virtio-net-pci,addr=10"
+
+
+def look_at_traffic(run):
+    for d in run.disks:
+        d.check(run.text)
+    for c in run.cards:
+        c.check(run.text)
+    # test_card() writes a mark for every eighth frame, and begins again with each card.
+    marks = b"".join(b"0123456789abcdef"[n % 16:n % 16 + 1] for n in range((RETURNED + 3) // 8)) * len(run.cards)
+    if run.line != marks:
+        raise Wrong(f"the serial line has {bytes(run.line)!r}, not {marks!r}")
+    run.note = f"{len(run.disks)} images, {sum(len(c.got) for c in run.cards)} frames compared"
+
+
+def look_at_error(run):
+    before = run.disks[0].before
+    wanted = zlib.crc32(before[:BAD_BLOCK * 512] + before[(BAD_BLOCK + 1) * 512:(BAD_BLOCK + 2) * 512])
+    if number_of(run.text, "checksum around the bad block") != wanted:
+        raise Wrong("the blocks around the bad one have other data")
+    run.disks[0].check_image()
+    run.note = "the blocks around the bad one compared"
+
+
+def look_at_level(run):
+    look_at_traffic(run)
+    text = run.text
+    if "test: interrupts in use" in text:
+        # Every device that has a driver must have come through its interrupt.
+        used = {n for n in range(16) if number_of(text, "test: interrupts in use") >> n & 1}
+        times = {int(n): int(c) for n, c in re.findall(r"^test: interrupt (\d+) came (\d+)", text, re.M)}
+        came = set(times)
+        if 3 not in used or not used - {3} or used != came:
+            raise Wrong(f"interrupts {sorted(used)} are in use, and {sorted(came)} came")
+        # If the kit let them come only once, timers in the drivers would hide it.
+        if min(times.values()) < 20:
+            raise Wrong(f"too few interrupts: {times}")
+        run.note += f", interrupts {times}"
+    if "test: halts" in text:
+        if number_of(text, "of 1000 us halted") < 500:
+            raise Wrong("the CPU was not halted while there was nothing to do")
+        run.note += f", {number_of(text, 'of 1000 us halted') / 10:.0f}% of an idle second halted"
+    for name in "host_more_memory", "host_pci_read":
+        if f"test: {name} calls" in text and number_of(text, f"test: {name} calls") < 1:
+            raise Wrong(f"{name}() was not called")
+
+
+def moves(name, drivers, disks, cards, *levels, qemu=()):
+    return Case(f"traffic_{name}", "test: begin", "test: end", use=[], define=levels, drivers=[PORT, *drivers],
+                disks=[disk(d, i, True, *more) for i, (d, *more) in enumerate(disks)],
+                cards=[plays(c, i) for i, c in enumerate(cards)], qemu=qemu, status=GOOD, look=look_at_level,
+                source="traffic.c", never=("FAIL", "STOP", "polls the device"))
+
+
+ON_AHCI = ["-device", AHCI]
+ALL = (["udi_vioblk", "udi_ahci", "udi_nvme", "udi_em", "udi_rtl8139", "udi_vionet"],
+       [(VIRTIO,), (SATA,), (NVME, 4096)], [E1000, REALTEK, VIRTIO_NET])
+FIRST = (["udi_vioblk", "udi_em"], [(VIRTIO,)], [E1000])
+SECOND = (["udi_ahci", "udi_rtl8139"], [(SATA,)], [REALTEK])
+THIRD = (["udi_nvme", "udi_vionet"], [(NVME, 4096)], [VIRTIO_NET])
+
+TRAFFIC = [
+    # the simple functions only: polled and copied
+    moves("virtio_e1000", *FIRST),
+    moves("ahci_rtl8139", *SECOND, qemu=ON_AHCI),
+    moves("nvme_virtio", *THIRD),
+    # one shortcut replaced at a time, and the same test again
+    moves("virtio_e1000_irq", *FIRST, "WITH_IRQ"),
+    moves("ahci_rtl8139_irq", *SECOND, "WITH_IRQ", qemu=ON_AHCI),
+    moves("nvme_virtio_irq", *THIRD, "WITH_IRQ"),
+    moves("virtio_e1000_halt", *FIRST, "WITH_IRQ", "WITH_HALT"),
+    moves("virtio_e1000_more", *FIRST, "WITH_MORE"),
+    moves("virtio_e1000_pci", *FIRST, "WITH_OWN_PCI"),
+    # a disk that is write-protected, and one with a bad block
+    Case("traffic_protected", "test: end", use=[], define=["DISK_REFUSES"], drivers=[PORT, "udi_vioblk"],
+         disks=[disk("readonly " + VIRTIO)], status=GOOD, look=look_at_traffic, source="traffic.c"),
+    Case("traffic_bad_block", "test: end", use=[], define=[f"DISK_ERROR={BAD_BLOCK}"], drivers=[PORT, "udi_vioblk"],
+         disks=[disk(f"bad={BAD_BLOCK} " + VIRTIO)], status=GOOD, look=look_at_error, source="traffic.c"),
+    # all devices together, with none and with all of them replaced
+    moves("all", *ALL, qemu=ON_AHCI),
+    moves("all_replaced", *ALL, "WITH_IRQ", "WITH_HALT", "WITH_MORE", "WITH_OWN_PCI", qemu=ON_AHCI),
 ]
 
 
@@ -249,6 +379,18 @@ def look_at_pci(run):
     run.note = f"{len(found)} devices compared with QEMU's"
 
 
+def look_at_disks(run):
+    for d in run.disks:
+        d.check_stage(run.text)
+    run.note = f"{len(run.disks)} images compared"
+
+
+def look_at_network(run):
+    look_at_disks(run)
+    run.cards[0].check(run.text)
+    run.note += ", question and answer compared"
+
+
 STAGES = {
     1: Case("stage 1", "KIT 1 PASS: a UDI driver wrote and read back 65536 bytes", status=GOOD, never=("FAIL", "STOP")),
     2: Case("stage 2", "KIT 1 PASS", "KIT 2 PASS: the clock moves in steps of", status=GOOD, never=("FAIL", "STOP")),
@@ -259,6 +401,14 @@ STAGES = {
             never=("FAIL", "STOP"), look=look_at_pci,
             qemu=["-device", "pci-serial-2x,addr=5", "-device", "e1000,addr=6,multifunction=on",
                   "-device", "virtio-rng-pci,addr=6.3,disable-modern=on"]),
+    5: Case("stage 5", "KIT 4 PASS", "KIT 5 PASS: disk 0 (VIRTIO VIRTIO BLOCK 0001), 4096 blocks",
+            "KIT 5 PASS: disk 1 (ATA QEMU HARDDISK", "KIT 5 PASS: disk 2 (NVMe QEMU NVMe Ctrl", "all is well",
+            drivers=[PORT, "udi_vioblk", "udi_ahci", "udi_nvme"], status=GOOD, never=("FAIL", "STOP"),
+            look=look_at_disks, qemu=ON_AHCI,
+            disks=[disk("readonly " + VIRTIO), disk(SATA, 1), disk(NVME, 2, block=4096)]),
+    6: Case("stage 6", "KIT 5 PASS", "KIT 6 PASS: card 0 (udi_em)", "all is well",
+            drivers=[PORT, "udi_vioblk", "udi_em"], status=GOOD, never=("FAIL", "STOP"), look=look_at_network,
+            disks=[disk("readonly " + VIRTIO)], cards=[talks(E1000)]),
 }
 
 
@@ -325,16 +475,26 @@ class Run:
 
     def __init__(self, kernel, case, limit):
         self.text, self.line, self.times, self.note = "", bytearray(), [], ""
+        self.disks = [make(kernel.parent) for make in case.disks]
+        self.cards = [make(kernel.parent) for make in case.cards]
         ours, theirs = socket.socketpair()
-        with ours:
-            with theirs:
+        operator, monitor = socket.socketpair()
+        with ours, operator:
+            with theirs, monitor:
+                fds = [theirs.fileno(), monitor.fileno(),
+                       *(c.theirs.fileno() for c in self.cards if isinstance(c, Network))]
+                more = [o for d in self.disks + self.cards for o in d.options()]
+                if case.monitor:		# what somebody types there right at the start
+                    more += ["-chardev", f"socket,id=monitor,fd={monitor.fileno()}", "-mon", "chardev=monitor"]
+                    operator.sendall(case.monitor.encode() + b"\n")
                 self.child = subprocess.Popen(
                     ["timeout", str(limit), "qemu-system-x86_64", "-nodefaults", "-display", "none", "-no-reboot",
                      "-m", "64", "-kernel", str(kernel), "-serial", "stdio", "-chardev",
                      f"socket,id=line,fd={theirs.fileno()}", "-serial", "chardev:line",
-                     "-device", "isa-debug-exit,iobase=0xf4,iosize=1", "-device", "VGA,addr=2", *case.qemu],
-                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                    pass_fds=[theirs.fileno()])
+                     "-device", "isa-debug-exit,iobase=0xf4,iosize=1", "-device", "VGA,addr=2", *case.qemu, *more],
+                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, pass_fds=fds)
+            for card in self.cards:
+                card.start()
             other = threading.Thread(target=self.answer, args=(ours,))
             other.start()
             try:
@@ -344,6 +504,8 @@ class Run:
                     self.child.terminate()		# only this one: timeout passes it on to its QEMU
                 self.status = self.child.wait()
                 other.join()
+                for card in self.cards:
+                    card.stop()
 
     def read(self, case):
         for raw in self.child.stdout:
@@ -409,7 +571,7 @@ def one(builder, bits, case, stage, show, limit=LIMIT):
         if stage:
             sources, define = [builder.kit / "example/main.c"], [f"STAGE={stage}"]
         else:
-            sources = [builder.kit / "test/irq.c", builder.kit / "test/cases.c"]
+            sources = [builder.kit / "test/irq.c", builder.kit / "test" / case.source]
             define = [f"CASE_{u}" for u in case.use] + case.define
         kernel, text = builder.kernel(bits, case.name, sources, define, case.drivers)
         if kernel is None:
@@ -523,6 +685,27 @@ FAULTS = [
     ("serial.c", "result = (long)mk_serial_read(data, size);",
      "result = (long)mk_serial_read(data, size);\n\tif (result > 9)\n\t\t((char *)data)[9] ^= 1;", "stages", 3),
     ("pci.c", "for (slot = 0; slot < 32", "for (slot = 0; slot < 6", "stages", 4),
+    # Of these the kernel sees nothing: only the comparison outside does.
+    ("disk.c", "at += (size_t)n * info.block_size;", "at += (size_t)n * info.block_size;\n\t\tif (!write)\n\t\t\tat[-1] ^= 1;",
+     "stages", 5),
+    ("disk.c", "smap_u32 low = (smap_u32)block,", "smap_u32 low = (smap_u32)block ^ (info.writable != 0),", "traffic",
+     "traffic_virtio_e1000"),
+    ("disk.c", "count > info.blocks - block || ", "", "traffic", "traffic_nvme_virtio"),
+    ("net.c", "mk_nic_tx(card, frame, (unsigned)size)", "mk_nic_tx(card, frame, (unsigned)size - (size == 1513))",
+     "traffic", "traffic_virtio_e1000"),
+    ("net.c", "return result < 0 ? KIT_NONE : result;",
+     "if (result == 1513)\n\t\t((uint8_t *)frame)[700] ^= 4;\n\treturn result < 0 ? KIT_NONE : result;", "traffic",
+     "traffic_ahci_rtl8139"),
+    # The kernel does something else than it says: is it believed?
+    ("test/traffic.c", "(unsigned)disk * 13 + 5)", "(unsigned)disk * 13 + 6)", "traffic", "traffic_nvme_virtio"),
+    ("test/traffic.c", "frame[i] ^= 0xFF;", "frame[i] ^= 0xFE;", "traffic", "traffic_virtio_e1000"),
+    # DMA and interrupts
+    ("dma.c", "*bus = blocks[i].bus;", "*bus = blocks[i].bus + 4096;", "stages", 5),
+    ("interrupts.c", "if (ran[i] && handlers[i].device", "if (0 && ran[i] && handlers[i].device", "traffic",
+     "traffic_ahci_rtl8139_irq"),
+    ("interrupts.c", "handlers[i].came = handlers[i].ever = 1;", "handlers[i].ever = 1;", "traffic",
+     "traffic_virtio_e1000_irq"),
+    ("interrupts.c", "handlers[i].polled = 1;\n\t\tif (kit_is_pci", "if (kit_is_pci", "mistakes", "irq_silent_disk"),
 ]
 
 
@@ -549,7 +732,7 @@ def test_fault(options, number):
     bits = (options.bits or [64])[0]
     try:
         builder = Builder(broken_kit(place, file, old, new), place / "build", 1)
-        case = STAGES[name] if group == "stages" else {c.name: c for c in MISTAKES + REPLACED}[name]
+        case = STAGES[name] if group == "stages" else {c.name: c for c in MISTAKES + REPLACED + TRAFFIC}[name]
         builder.udi(bits, case.drivers)
         error, _, text = one(builder, bits, case, name if group == "stages" else 0, True, 20)
         if error is None:
@@ -575,7 +758,7 @@ def main():
     parser.add_argument("--output", type=Path, default=ROOT / "build/kit")
     parser.add_argument("--kit", type=Path, default=KIT, help=argparse.SUPPRESS)
     options = parser.parse_args()
-    groups = {"mistakes": MISTAKES, "replaced": REPLACED}
+    groups = {"mistakes": MISTAKES, "replaced": REPLACED, "traffic": TRAFFIC}
     names = {c.name: c for g in groups.values() for c in g}
     todo, only = [], [w for w in options.what if w in names]
     for word in options.what:
