@@ -1387,7 +1387,7 @@ caps_done(bx_rdata_t *rd, udi_status_t st)
 		bind_finish(rd, st);
 		return;
 	}
-	/* rd->n == 0: no GETCAPS script ran; assume QEMU's limits */
+	/* rd->n == 0: no GETCAPS script ran; assume a limit */
 	rd->max_w = rd->n == 0 ? 0 : (udi_ubit16_t)s_val(rd, 1);
 	rd->max_h = rd->n == 0 ? 0 : (udi_ubit16_t)s_val(rd, 2);
 	if (rd->max_w < 640 || rd->max_h < 480) {
@@ -1434,20 +1434,20 @@ probe_done(bx_rdata_t *rd, udi_status_t st)
 	rd->vga = s_val(rd, 37) == 5 && s_val(rd, 39) == 2;
 	rd->vga_misc = (udi_ubit8_t)s_val(rd, 40);
 	/*
-	 * Maximum resolution: GETCAPS, unless the firmware left the
-	 * display on (GETCAPS needs it off; we do not blank a console
-	 * just to learn limits we can assume).
+	 * Maximum resolution: GETCAPS.  It leaves a screen that the firmware
+	 * has lit alone, as ENABLED does not change.  bochs-display has no
+	 * GETCAPS: it would return the size of the last mode.
 	 */
-	if (s_val(rd, 2) & DISPI_ENABLED) {
-		s_begin(rd);
+	s_begin(rd);
+	if (!rd->vga) {
 		caps_done(rd, UDI_OK);
 		return;
 	}
-	s_begin(rd);
-	DW(rd, DISPI_ENABLE, DISPI_GETCAPS);
+	w = s_val(rd, 2) & ~(udi_ubit32_t)DISPI_GETCAPS;
+	DW(rd, DISPI_ENABLE, w | DISPI_GETCAPS);
 	DR(rd, DISPI_XRES);
 	DR(rd, DISPI_YRES);
-	DW(rd, DISPI_ENABLE, 0);
+	DW(rd, DISPI_ENABLE, w);
 	vm_run(rd, rd->mmio, caps_done);
 }
 

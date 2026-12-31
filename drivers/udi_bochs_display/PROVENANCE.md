@@ -63,7 +63,7 @@ QEMU 8.2.2 on x86-64, RV64 and AArch64 guests of the minikernel:
   The driver then offers what the first block and the DMT list have.
 - bochs-display has no way to turn dark that QEMU shows: with DISPI off a
   screendump still has the last picture.  Its maximum size is not
-  reported by the device and is taken as 2560x1600.
+  reported by the device, which has no GETCAPS, and is taken as 2560x1600.
 - `VGA` with `mmio=off` has no BAR2 and is refused.  The driver does not
   use the legacy ports.
 - No interrupts, no vblank and no events, as the device has none.
