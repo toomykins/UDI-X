@@ -60,8 +60,11 @@ Open questions:
 * A transfer that makes no progress in six looks of the timer ends with
   `UDI_STAT_TIMEOUT`, after about 6 ms at fast clocks. The chip select goes idle
   first. The port cannot drop the words in its FIFO, so the driver waits until
-  they are out. If it does not become idle, later transfers fail with
-  `UDI_STAT_HW_PROBLEM` and are not started.
+  they are out. A later transfer waits about 5 ms for a port that is not idle
+  and then fails with `UDI_STAT_HW_PROBLEM`, without being started.
+* Words can stay in the FIFOs when the port is switched off, by firmware or by
+  an unbind after a failure. The first transfer after the next bind sends them
+  first, while the chip selects on pins are idle. A device on SSPFSSOUT receives them.
 * Unbind returns all requests with `UDI_STAT_TERMINATED`, makes the chip selects
   idle, even in the middle of a word, and switches the port off.
 * Other makers' versions, such as those of ST and LSI, have another
@@ -82,7 +85,10 @@ no effect, and there is no SSPFSSOUT, receive timeout or overrun. QEMU's
 * Untested because the model has no such thing: that the bits on the wire
   follow the mode and clock (only the register values are checked), the receive
   timeout interrupt, and SSPFSSOUT.
-* Untested: a shared interrupt, and unbind during `udi_buf_write`.
+* No other device has shared the interrupt line. The test only injects a masked
+  status of 0, which the driver has to leave unclaimed.
+* The test cannot unbind during `udi_buf_write`, as this host completes it at
+  once. It was tried by hand, with a driver changed to delay the call.
 * No DMA, slave mode, or Texas Instruments and Microwire frames.
 * A client that keeps a chip select held stops all others. There is no
   time limit.

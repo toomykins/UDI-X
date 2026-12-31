@@ -142,7 +142,7 @@
 /* one byte of an ID, the highest first, shifted into R1 */
 #define ID_BYTE(reg)	SHL(R1, 8), IN(R0, reg), ANDI(R0, 0xFF), { UDI_PIO_OR + R1, B4, R0 }
 
-#define L_START		1	/* 1: words of another transfer are still there */
+#define L_START		1	/* 1: not idle, or gone. Look again later */
 #define L_SERVICE	2	/* empty the receive FIFO and send as much */
 #define L_MASK		3
 #define L_ID		4
@@ -154,7 +154,7 @@ static udi_pio_trans_t reg_list[] = {
 	SHR(R0, INT_BITS), SKIPZ(R0), BR(12),
 	IN(R0, R_SR), STORE(M_SR, R0),
 	ANDI(R0, SR_BSY | SR_TFE), IMM(R1, SR_TFE), { UDI_PIO_XOR + R0, B4, R1 },
-	SKIPZ(R0), BR(12),
+	SKIPZ(R0), BR(13),
 	IMM(R2, FIFO),
 	LABEL(10),				/* left by a failed transfer */
 	IN(R0, R_SR), ANDI(R0, SR_RNE), SKIPNZ(R0), BR(11),
@@ -169,6 +169,17 @@ static udi_pio_trans_t reg_list[] = {
 	IMM(R0, INT_ROR | INT_RT), OUT(R0, R_ICR),
 	PUT(R_CR1, M_CR1),
 	ENDI(0),
+	/* Words that did not go out before the port was switched off do so
+	 * now, while the chip selects on pins are idle. */
+	LABEL(13),
+	IMM(R2, FIFO),
+	LABEL(14),
+	IN(R0, R_SR), ANDI(R0, SR_RNE), SKIPNZ(R0), BR(15),
+	IN(R0, R_DR),
+	ADDI(R2, MINUS(1)), SKIPZ(R2), BR(14),
+	LABEL(15),
+	IN(R0, R_CR1), ANDI(R0, CR1_SSE), SKIPZ(R0), BR(12),
+	IMM(R0, CR1_SSE), OUT(R0, R_CR1),
 	LABEL(12),
 	ENDI(1),
 
@@ -308,6 +319,7 @@ typedef struct {
 	cs_t		cs[MAX_CS];
 
 	int		io, hw;
+	udi_boolean_t	starting;	/* HW_RUN, but not idle before */
 	udi_boolean_t	timer_on, tail_timer;
 	udi_boolean_t	event, expired;	/* reasons to look at the FIFOs */
 	udi_boolean_t	by_timer;	/* the reason for this look */
@@ -518,6 +530,10 @@ expired(udi_cb_t *gcb)
 	rd->timer_on = FALSE;
 	if (rd->hw == HW_CLEANUP) {
 		io(rd, IO_SETTLE, L_START);
+		return;
+	}
+	if (rd->starting) {
+		io(rd, IO_START, L_START);
 		return;
 	}
 	rd->expired = TRUE;
@@ -732,6 +748,7 @@ fail(rdata_t *rd, udi_status_t st)
 	stop_timer(rd);
 	rd->result = st;
 	rd->hw = HW_CLEANUP;
+	rd->starting = FALSE;
 	rd->held = FALSE;
 	rd->strikes = 0;
 	io(rd, IO_MASK, L_MASK);
@@ -751,6 +768,12 @@ io_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 	}
 	switch (was) {
 	case IO_START:
+		if (result != 0 && rd->mem[M_RIS] >> INT_BITS == 0 &&
+		    ++rd->strikes < STRIKES) {
+			start_timer(rd, 2 * wire_us(rd, FIFO) + 1000);
+			return;
+		}
+		rd->starting = FALSE;
 		if (result != 0) {
 			udi_debug_printf("pl022: not idle, status %x, interrupts %x\n",
 					 (unsigned)rd->mem[M_SR], (unsigned)rd->mem[M_RIS]);
@@ -835,6 +858,8 @@ next(rdata_t *rd)
 			continue;
 		}
 		rd->hw = HW_RUN;
+		rd->starting = TRUE;
+		rd->strikes = 0;
 		io(rd, IO_START, L_START);
 		return;
 	}
@@ -860,7 +885,7 @@ intr_event_ind(udi_intr_event_cb_t *cb, udi_ubit8_t flags)
 	udi_intr_event_rdy(cb);
 	/* It may be late: then everything is done already, or a new chunk
 	 * gets an extra look. */
-	if (rd->hw != HW_RUN || rd->copying)
+	if (rd->hw != HW_RUN || rd->starting || rd->copying)
 		return;
 	rd->event = TRUE;
 	if (rd->io == IO_NONE)

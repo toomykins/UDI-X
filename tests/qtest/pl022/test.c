@@ -561,6 +561,8 @@ static void unbind(void)
 {
 	static uint8_t data[2][12][4096];
 	unsigned status, n, terminated = 0, busy = 0, ok = 0, i;
+	unsigned long before, taken[12];
+	uint8_t loop[64], want[64];
 	int cs;
 
 	ready(2);
@@ -586,15 +588,30 @@ static void unbind(void)
 	qt_check(terminated == 17 && !ok, "unbind ends the other %u", terminated);
 	qt_check(!selected() && !reg(IMSC) && !reg(CR1), "nobody is selected and the port is off");
 
-	/* In the middle of a transfer that works, at many different moments. */
+	/* Blind to what had arrived, the driver began the display's transfer on
+	 * top of the card's. The port is off, so the words cannot leave. */
 	qt_inject("ssi0", 0, SR, 0x03, 0);
+	qt_check((reg(SR) & 0x15) == 0x14, "both FIFOs still hold words: SR %02x", reg(SR));
+	qt_rescan();
+	qt_pattern(want, sizeof want, 4);
+	memcpy(loop, want, sizeof loop);
+	status = xfer(OLED, LOOP, MHZ, loop, sizeof loop);
+	qt_check(status == UDI_OK && !memcmp(loop, want, sizeof want), "bound again, the driver gets rid of them");
+	qt_unbind("pl022");
+
+	/* In the middle of a transfer that works, at many different moments:
+	 * the number of interrupts taken tells them apart. */
 	for (i = 0, terminated = ok = 0; i < 12; i++) {
 		qt_rescan();
 		if (mk_gio_units() != 2)
 			qt_fatal("not bound again");
+		before = qt_interrupts("ssi0");
 		mk_gio_start(SD, 0, SPI_GIO_OP_XFER, settings(HOLD, MHZ), data[0][0], 4096);
 		for (n = 0; n < 40 * i; n++)
 			qt_poll();
+		taken[i] = qt_interrupts("ssi0") - before;
+		if (i && taken[i] <= taken[i - 1])
+			break;
 		qt_unbind("pl022");
 		if (mk_gio_done(SD, 0, &status, NULL)) {
 			terminated += status == UDI_STAT_TERMINATED;
@@ -603,7 +620,8 @@ static void unbind(void)
 		if (selected())
 			break;
 	}
-	qt_check(i == 12 && terminated + ok == 12 && terminated > 3, "12 more: %u cut short, %u complete", terminated, ok);
+	qt_check(i == 12 && terminated == 12 && !ok, "%u more cut short, %u complete", terminated, ok);
+	qt_check(i == 12 && taken[0] == 0 && taken[11] > 300, "after 0 to %lu interrupts", taken[i < 12 ? i : 11]);
 }
 
 #define LM3S(function) { .name = #function, .board = &lm3s6965evb, .devices = QT_DEVICES(&lm3s_ssi0), \
