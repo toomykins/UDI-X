@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# USB Audio Class 1.0 playback: a udi_usbdi client on the AudioControl
+# interface and a udi_x_audio provider with one child. The protocol number
+# keeps it away from Audio Class 2.0 (0x20). See PROVENANCE.md.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 USB Audio Class 1.0 playback driver
+supplier 1
+contact 2
+name 3
+shortname udi_uaudio
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_usbdi 0x091
+requires udi_x_audio 0x091
+
+meta 1 udi_usbdi
+meta 2 udi_x_audio
+
+parent_bind_ops 1 0 1 1	# udi_usbdi client: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_audio provider: one child
+
+message 101 USB audio control interface
+message 102 QEMU USB audio
+device 101 1 usb_intfc_class ubit32 1 usb_intfc_subclass ubit32 1 usb_intfc_protocol ubit32 0
+# QEMU's card has the undefined protocol number 4 but is of version 1.0.
+device 102 1 usb_intfc_class ubit32 1 usb_intfc_subclass ubit32 1 usb_intfc_protocol ubit32 4 usb_vendor_id ubit32 0x46F4 usb_product_id ubit32 0x0002
+
+module udi_uaudio
+region 0
+
+source_files uaudio.c
