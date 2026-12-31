@@ -127,8 +127,9 @@ static udi_pio_trans_t cfg_list[] = {
 };
 
 #define L_PROBE		1	/* read all, clear WDT_TIMEOUT if set */
-#define L_TIMERS	2	/* new preload values, then L_RELOAD */
+#define L_TIMERS	2	/* new preload values, clear WDT_TIMEOUT, L_RELOAD */
 #define L_RELOAD	3	/* count again from preload value 1 */
+#define L_EXPIRED	4	/* read WDT_TIMEOUT */
 
 #define UNLOCK		IMM(R0, UNLOCK1), OUT(R0, B2, R_RELOAD), \
 			IMM(R0, UNLOCK2), OUT(R0, B2, R_RELOAD)
@@ -137,6 +138,7 @@ static udi_pio_trans_t reg_list[] = {
 	LABEL(L_TIMERS),
 	UNLOCK, PUT(R_TIMER1, B4, M_TIMER1),
 	UNLOCK, PUT(R_TIMER2, B4, M_TIMER2),
+	UNLOCK, IMM(R1, RELOAD_TIMEOUT), OUT(R1, B2, R_RELOAD),
 	LABEL(L_RELOAD),
 	UNLOCK, IMM(R1, RELOAD_RELOAD), OUT(R1, B2, R_RELOAD),
 	BR(9),
@@ -148,18 +150,21 @@ static udi_pio_trans_t reg_list[] = {
 	LABEL(9),
 	GET(M_TIMER1, B4, R_TIMER1),
 	GET(M_TIMER2, B4, R_TIMER2),
+	ENDI(0),
+	LABEL(L_EXPIRED),
+	GET(M_RELOAD, B2, R_RELOAD),
 	ENDI(0)
 };
 
 #define NELEM(a)	(sizeof (a) / sizeof ((a)[0]))
 
 /* What each kind of work does, step by step. */
-enum { S_END, S_STATE, S_CONFIG, S_LOCK, S_PROBE, S_TIMERS, S_RELOAD };
+enum { S_END, S_STATE, S_CONFIG, S_LOCK, S_PROBE, S_TIMERS, S_RELOAD, S_EXPIRED };
 enum { W_NONE, W_BIND, W_START, W_SET, W_STOP, W_PING, W_STATUS };
-static const udi_ubit8_t plans[][4] = {
+static const udi_ubit8_t plans[][5] = {
 	{ S_END },
 	{ S_STATE, S_PROBE, S_END },		/* W_BIND */
-	{ S_CONFIG, S_TIMERS, S_LOCK, S_END },	/* W_START */
+	{ S_CONFIG, S_TIMERS, S_LOCK, S_EXPIRED, S_END },	/* W_START */
 	{ S_CONFIG, S_TIMERS, S_STATE, S_END },	/* W_SET, while stopped */
 	/* The datasheet warns about an expiry close to the disabling. */
 	{ S_RELOAD, S_LOCK, S_END },		/* W_STOP */
@@ -312,6 +317,10 @@ step(rdata_t *rd)
 		h = rd->regs;
 		label = L_RELOAD;
 		break;
+	case S_EXPIRED:
+		h = rd->regs;
+		label = L_EXPIRED;
+		break;
 	default:
 		work_done(rd);
 		return;
@@ -333,6 +342,18 @@ begin(rdata_t *rd, int work, udi_ubit32_t ticks)
 	rd->work = work;
 	rd->pos = 0;
 	step(rd);
+}
+
+/* After W_START: does the timer count as it should? A short one may already
+ * have expired, which in QEMU without a reset also clears the enable bit. */
+static udi_boolean_t
+started(rdata_t *rd)
+{
+	if (rd->config & (CONFIG_NO_OUTPUT | CONFIG_1MHZ))
+		return FALSE;
+	if (!(rd->lock & LOCK_ENABLE))
+		return (rd->mem[M_RELOAD] & RELOAD_TIMEOUT) != 0;
+	return !(rd->lock & LOCK_FREE_RUN);
 }
 
 static void
@@ -441,10 +462,9 @@ work_done(rdata_t *rd)
 	int work = rd->work;
 
 	rd->work = W_NONE;
-	/* The lock register was read last. Did it take the new value? */
-	if ((work == W_START && ((rd->lock & (LOCK_ENABLE | LOCK_FREE_RUN)) != LOCK_ENABLE ||
-				 (rd->config & (CONFIG_NO_OUTPUT | CONFIG_1MHZ)))) ||
-	    (work == W_STOP && (rd->lock & LOCK_ENABLE)))
+	/* Did the lock register take the new value? */
+	if (rd->status == UDI_OK && ((work == W_START && !started(rd)) ||
+				     (work == W_STOP && (rd->lock & LOCK_ENABLE))))
 		rd->status = UDI_STAT_HW_PROBLEM;
 	if (work == W_BIND) {
 		bind_done(rd);

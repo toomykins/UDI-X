@@ -34,7 +34,11 @@ use. No code was copied from either, both are GPL.
   is set, it does not offer `STOP` and refuses to suspend while the timer
   runs.
 * The timeout bit survives the reset. The driver reads it at bind, reports
-  `UDI_X_WDT_BOOT_WATCHDOG` and clears it for the next boot.
+  `UDI_X_WDT_BOOT_WATCHDOG` and clears it for the next boot. After an expiry
+  that did not reset the machine, a new bind reports the same.
+* A start succeeds if the enable bit reads back as set. A timeout of a few
+  milliseconds can be over by then, so a set timeout bit also counts. Each
+  start clears that bit first.
 
 Open questions for `udi_x_wdt`:
 
@@ -58,6 +62,7 @@ Open questions for `udi_x_wdt`:
   with GPIO 32. The driver cannot detect either.
 * The driver compares the preload registers with what it wrote, unless they
   read as zero as in QEMU. So that comparison has not run. The tests time
-  expiries of up to 1.7 s. Longer timeouts are accepted but were not waited
-  for.
+  expiries of up to 4 s. A timeout of 140 s was timed by hand, on x86-64 and
+  RV64 with `-icount shift=6,sleep=off`: 140023 and 140002 ms by the guest's
+  clock. Longer ones are accepted but were not waited for.
 * The refusal of a function that reads as all ones has not run.
