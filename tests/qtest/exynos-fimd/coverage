@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    smdkc210 nuri
+package   udi_exynos_fimd
+category  Display, sound and input
