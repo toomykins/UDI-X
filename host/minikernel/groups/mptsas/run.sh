@@ -73,6 +73,11 @@ verify() {
   count "^udi_mptsas: adapter reset\$" 2 "adapter resets"
   want "^udi_mptsas: unbound: [0-9]+ commands, [1-9][0-9]+ interrupts, .* 2 resets\$" \
     "unbind of the first adapter"
-  want "^udi_mptsas: unbound: [0-9]+ commands, [1-9][0-9]{2} interrupts, [0-9]{1,2} late replies, 0 resets\$" \
+  want "^udi_mptsas: unbound: [0-9]+ commands, [1-9][0-9]+ interrupts, [0-9]+ late replies, 0 resets\$" \
     "unbind of the second adapter"
+  # One interrupt can bring many replies, on a busy host above all. So do not ask
+  # for a number of interrupts, but that they brought most of the replies.
+  awk '/^udi_mptsas: unbound: .* late replies, 0 resets$/ { seen = 1; if ($7 * 4 > $3) late = 1 }
+       END { exit !seen || late }' "$RUN/log" ||
+    fail "the timer found more than a quarter of the second adapter's replies"
 }
