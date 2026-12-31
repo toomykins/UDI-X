@@ -3975,7 +3975,7 @@ shrk_tx_cb(udi_cb_t *cb, udi_cb_t *new_cb)
 	shrktx_rdata_t *dv = cb->context;
 	udi_nic_tx_cb_t *tx_cb = UDI_MCB(new_cb, udi_nic_tx_cb_t );
 	udi_nic_tx_cb_t *tmpcb;
-	udi_index_t i = 1; /* starts with one because first goes to dv */
+	udi_ubit32_t i = 1; /* starts with one because first goes to dv */
 
 	DEBUG01(("shrk_tx_cb(cb %x new_cb %x) dv %x flags %x\n", cb, new_cb, dv, dv->flags));
 
