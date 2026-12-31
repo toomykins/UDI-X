@@ -825,8 +825,9 @@ vc_config_changed(vio_dev_t *v)
 {
 	vc_rdata_t *rd = RD(v);
 
-	/* Only the status can change. The library's PIO engine is free here:
-	 * it has just read the device status for this call. */
+	/* Also called once the device runs, because a change during the bind
+	 * raises no interrupt. Only the status can change. The library's PIO
+	 * engine is free here: it has just finished a script. */
 	if (!v->broken && !v->gone &&
 	    vio_cfg_xfer(v, 0, NULL, 0, VC_CFG_STATUS, 4, rd->cfg, vc_status_read))
 		return;
@@ -966,7 +967,7 @@ const vio_driver_t vio_driver = {
 	VC_NVQ, { 64, 8, 0 },		/* VC_NSLOT * VC_DATA_DESC, VC_CTL_DESC */
 	VC_OPS_INTR, VC_CB_INTR_ATTACH, VC_CB_INTR_EVENT, VC_CB_INTR_DETACH,
 	VC_CB_GCB,
-	vc_start, NULL, vc_queue_intr, vc_config_changed, vc_release
+	vc_start, vc_config_changed, vc_queue_intr, vc_config_changed, vc_release
 };
 
 /* ---- udi_gio provider ----------------------------------------------------------------- */
