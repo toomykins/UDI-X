@@ -29,8 +29,9 @@ verify() {
     want "^udi_viocrypto: device needs a reset " "device failure"
     ;;
   *)
-    result 12
+    result 13
     reject "DMA pages lost" "lost pages"
+    reject "^udi_viocrypto: close of session " "refusal to close a session"
     count "^udi_viocrypto: request timed out\$" 4 "requests that timed out"
     want "^udi_viocrypto: released .* 8 late," "answers after the client had left"
     ;;

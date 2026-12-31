@@ -50,14 +50,17 @@ would need the same operations, which is an argument for a common interface.
   VIRTIO 1.2 does not describe it. The driver does not support it.
 * A device reset neither closes sessions nor stops requests that the backend's
   throttle holds back. Their results are written to memory after the reset. That
-  is why the driver closes sessions itself and gives up pages.
+  is why the driver closes sessions itself and gives up pages. According to the
+  source, such an answer would also go into the queue of a driver that has bound
+  to the device again. The new driver could take it for an answer to a request
+  of its own. This was not tried.
 
 ## Limits
 
 * AES-CBC with keys of 128, 192 and 256 bits, no padding. No hash, MAC, AEAD,
   chained or stateless requests.
 * Devices with one data queue. Others are refused, because their control queue
-  has another number.
+  has another number. So are devices whose data queue has fewer than 64 entries.
 * virtio-PCI with INTx only.
 
 ## Tested
@@ -68,6 +71,7 @@ RV64 and AArch64. See
 
 Untested: other backends and devices, a device that is not ready or changes its
 status, a control request that times out, a smaller `max_size`, removal of the
-device, failed allocations and big-endian hosts. An error status from the device
+device, failed allocations and big-endian hosts. The refusal of a small queue was
+seen only with a driver changed to ask for one. An error status from the device
 was seen only with a driver changed for the purpose, as the driver refuses
 beforehand what QEMU would.

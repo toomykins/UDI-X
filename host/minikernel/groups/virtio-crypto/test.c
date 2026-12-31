@@ -20,7 +20,7 @@
 static const mk_pci_dev_t *dev;
 static mk_u8 msg[IV + MAX + IV];	/* one request */
 static mk_u8 whole[PIECES * MAX];	/* the long message */
-static mk_u8 many[MK_GIO_SLOTS][IV + 4096];
+static mk_u8 many[MK_GIO_SLOTS][IV + MAX];
 static mk_u32 n_enc, n_enc_bytes, n_dec, n_dec_bytes;
 
 /* mk_host() with a format */
@@ -314,7 +314,8 @@ chain(void)
 	       mk_fail("crypto message: close: status %x", st);
 }
 
-/* Twelve requests at once, encrypting and decrypting with different keys. */
+/* Twelve requests at once, encrypting and decrypting with different keys. They
+ * are as long as possible, so four of them need all the descriptors they can. */
 static int
 parallel(void)
 {
@@ -334,7 +335,7 @@ parallel(void)
 	for (k = 0; k < 2; k++) {		/* encrypt all, then decrypt all */
 		for (i = 0; i < MK_GIO_SLOTS; i++)
 			if (mk_gio_start(0, i, VIOCRYPTO_OP_CRYPT, h[(i & 1) * 2 + k], many[i],
-					 IV + 4096) != 0)
+					 IV + MAX) != 0)
 				return mk_fail("crypto parallel: request %u not sent", i);
 		for (i = 0; i < MK_GIO_SLOTS; i++) {
 			st = answer(i, MS, 0);
@@ -343,7 +344,7 @@ parallel(void)
 		}
 		for (bad = 0, i = 0; i < MK_GIO_SLOTS; i++)
 			bad += mk_pattern(310 + i, IV) == many[i][IV] &&
-			       mk_pattern(310 + i, IV + 4095) == many[i][IV + 4095];
+			       mk_pattern(310 + i, IV + MAX - 1) == many[i][IV + MAX - 1];
 		if (bad != (k ? MK_GIO_SLOTS : 0U))
 			return mk_fail("crypto parallel: pass %u: %u buffers are plain", k, bad);
 	}
@@ -351,8 +352,8 @@ parallel(void)
 		for (k = 0; k < sizeof many[i]; k++)
 			if (many[i][k] != mk_pattern(310 + i, k))
 				return mk_fail("crypto parallel: request %u, byte %u is wrong", i, k);
-	n_enc += MK_GIO_SLOTS, n_enc_bytes += MK_GIO_SLOTS * 4096;
-	n_dec += MK_GIO_SLOTS, n_dec_bytes += MK_GIO_SLOTS * 4096;
+	n_enc += MK_GIO_SLOTS, n_enc_bytes += MK_GIO_SLOTS * MAX;
+	n_dec += MK_GIO_SLOTS, n_dec_bytes += MK_GIO_SLOTS * MAX;
 	for (k = 0; k < 4; k++)
 		if ((st = close_session(h[k])) != UDI_OK)
 			return mk_fail("crypto parallel: close %u: status %x", k, st);
@@ -478,6 +479,26 @@ limits(void)
 	return mk_pass("crypto: queue of %u and %u sessions, no more", room, VIOCRYPTO_SESSIONS);
 }
 
+/* QEMU's backend has 256 sessions (MAX_NUM_SESSIONS). More than that, one
+ * after the other, work only if CLOSE really ends them there. */
+static int
+reuse(void)
+{
+	enum { SESSIONS = 300 };
+	mk_u8 key[32];
+	unsigned st, i;
+	mk_u32 h;
+
+	fill(key, 410, 32);
+	for (i = 0; i < SESSIONS; i++) {
+		if ((h = open_session(i & 1, key, 32, &st)) == 0)
+			return mk_fail("crypto: session %u in a row: status %x", i, st);
+		if ((st = close_session(h)) != UDI_OK)
+			return mk_fail("crypto: close %u in a row: status %x", i, st);
+	}
+	return mk_pass("crypto: %u sessions one after the other", SESSIONS);
+}
+
 /* With INTx off in the PCI command register, only the timer can tell. */
 static int
 no_interrupt(void)
@@ -531,7 +552,7 @@ hold(int first, int n)
 	if ((st = crypt(held_session, 0, msg, 4096)) != UDI_OK)
 		return mk_fail("crypto hold: the first request: status %x", st);
 	for (i = first; i < first + n; i++) {
-		fill(many[i], 510 + i, sizeof many[i]);
+		fill(many[i], 510 + i, IV + 4096);
 		if (mk_gio_start(0, i, VIOCRYPTO_OP_CRYPT, held_session, many[i],
 				 IV + 4096) != 0)
 			return mk_fail("crypto hold: request %d not sent", i);
@@ -679,7 +700,7 @@ stuck(void)
 		return mk_fail("no memory for block %u", i);
 	if (!mk_host("release", 0, 0))
 		return 0;
-	mk_udi_run(200);
+	mk_udi_run(1000);	/* the driver's timer, too, must not run any more */
 	for (bad = 0, i = 0; i < BLOCKS; i++) {
 		for (k = 0; k < 4096; k++)
 			bad += block[i][k] != 0x5A;
@@ -741,7 +762,7 @@ test(void)
 		(void)broken();
 	else
 		(void)(information() && vectors() && lengths() && chain() && parallel() &&
-		       refusals() && limits() && no_interrupt() && timeout() && recovery() &&
+		       refusals() && limits() && reuse() && no_interrupt() && timeout() && recovery() &&
 		       unbind());
 	(void)mk_host("end", 0, 0);
 }
