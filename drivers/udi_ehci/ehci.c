@@ -132,15 +132,15 @@
  */
 #define CI_CAP_OFFSET		0x100
 #define CI_MIN_LEN		0xAC	/* from there, with USBMODE */
-#define CI_ID			0x000	/* of the block */
-#define CI_ID_MASK		0x00003F3FUL	/* number, its complement */
-#define CI_ID_VALUE		0x00003A05UL
+#define CI_ID			0x000	/* of the block; never 0 */
 #define CI_HCC_LPM		0x00020000UL	/* in HCCPARAMS: another
 						   layout, USBMODE at 0xC8 */
 #define CI_TXFILLTUNING		0x24	/* from the operational registers */
 #define CI_USBMODE		0x68
 #define CI_USBMODE_CM		0x00000003	/* 0 idle, 2 device, 3 host */
 #define CI_USBMODE_HOST		0x00000003
+#define CI_USBMODE_SDIS		0x00000010	/* a whole packet in the FIFO
+						   before it is sent */
 #define CI_PS_PHY		0xF2000000UL	/* PTS, STS, PTW, PTS2 */
 #define CI_PS_SPEED(x)		(((x) >> 26) & 3)	/* PSPD */
 #define CI_PSPD_HIGH		2
@@ -705,6 +705,7 @@ typedef struct ehci_rdata {
 	udi_boolean_t	platform;	/* platform node: no config space */
 	udi_boolean_t	chipidea;	/* a ChipIdea core's node */
 	udi_boolean_t	ci_known;	/* its ID register is there */
+	udi_boolean_t	ci_sdis;	/* it must not stream */
 	udi_ubit32_t	ci_phy;		/* CI_PS_PHY as the platform set it */
 	udi_ubit32_t	cap_off;	/* of the capability registers */
 	udi_ubit32_t	map_len;	/* register set 0 bytes mapped */
@@ -998,8 +999,9 @@ watch_step(ehci_rdata_t *rd, udi_status_t st)
  * After a reset of a ChipIdea core: host mode, and the PHY interface that
  * the platform had chosen.  The mode bits must stick, except in QEMU's
  * usb-chipidea, which has neither them nor an ID register and is always
- * a host.  Tegra20: TXFILLTUNING threshold 10 and no scheduler overhead,
- * written whole as Linux does.
+ * a host.  i.MX25 and i.MX6Q: no streaming, as in Linux, so that the
+ * transmit FIFO cannot run dry within a packet.  Tegra20: TXFILLTUNING
+ * threshold 10 and no scheduler overhead, written whole as Linux does.
  */
 static void
 ci_after_reset(ehci_rdata_t *rd)
@@ -1007,7 +1009,8 @@ ci_after_reset(ehci_rdata_t *rd)
 	ehci_eng_t *e = &rd->eng;
 	udi_ubit32_t op = rd->caplen;
 
-	RMW(e, op + CI_USBMODE, ~(udi_ubit32_t)CI_USBMODE_CM, CI_USBMODE_HOST);
+	RMW(e, op + CI_USBMODE, ~(udi_ubit32_t)CI_USBMODE_CM, CI_USBMODE_HOST |
+	    (rd->ci_sdis ? CI_USBMODE_SDIS : 0));
 	if (CI_KNOWN(rd))
 		POLL(e, op + CI_USBMODE, CI_USBMODE_CM, CI_USBMODE_HOST);
 	if (TEGRA_HOST)
@@ -1058,7 +1061,7 @@ step(ehci_rdata_t *rd, udi_status_t st)
 	switch (rd->step) {
 	case S_CI_ID:
 		v = s_val(e, rd->e_tmp[0]);
-		rd->ci_known = (v & CI_ID_MASK) == CI_ID_VALUE;
+		rd->ci_known = v != 0;
 		udi_debug_printf("ehci: ChipIdea core, ID 0x%08x%s\n",
 				 (udi_ubit32_t)v,
 				 rd->ci_known ? "" : " (not implemented)");
@@ -5047,7 +5050,7 @@ bind_mem_got(udi_cb_t *gcb, void *mem)
 
 	rd->eng.mem = mem;
 	rd->init_i = 0;
-	rd->platform = rd->chipidea = rd->ci_known = FALSE;
+	rd->platform = rd->chipidea = rd->ci_known = rd->ci_sdis = FALSE;
 	rd->cap_off = 0;
 	rd->map_len = EHCI_MAP_LEN;
 	udi_instance_attr_get(bind_attr_got, gcb, "bus_type", 0, rd->attr,
@@ -5089,11 +5092,13 @@ bind_attr_got(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t len)
 		"compatible3", "compatible4", "compatible5", "compatible6",
 		"compatible7"
 	};
-	/* the ChipIdea nodes of udiprops.txt */
+	/* the ChipIdea nodes of udiprops.txt, first those that must not
+	   stream */
 	static const char *const ci_names[] = {
 		"fsl,imx25-usb", "fsl,imx6q-usb", "fsl,imx6ul-usb",
 		"fsl,imx7d-usb", "xlnx,zynq-usb-2.20a"
 	};
+#define CI_NAMES_SDIS	2
 	udi_boolean_t more;
 	unsigned i;
 #endif
@@ -5157,6 +5162,7 @@ bind_attr_got(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t len)
 		for (i = 0; more && i < NELEM(ci_names); i++)
 			if (udi_strcmp((char *)rd->attr, ci_names[i]) == 0) {
 				rd->chipidea = TRUE;
+				rd->ci_sdis = i < CI_NAMES_SDIS;
 				more = FALSE;
 			}
 		break;
