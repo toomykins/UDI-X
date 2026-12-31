@@ -306,7 +306,9 @@ outgoing(void)
 	return mk_pass("nic%d: sent 14 to 1514 bytes, with interrupts", no);
 }
 
-/* Both ways at once, five times. Each turn wraps a ring. */
+/* Both ways at once, eight times, which wraps both rings. A turn has fewer
+ * frames than there are receive descriptors: a guest that gets no processor time
+ * would lose the others. */
 static int
 burst(void)
 {
@@ -315,14 +317,14 @@ burst(void)
 
 	if (!counters(&c, 1))
 		return 0;
-	for (turn = 0; turn < 5; turn++, seed += 100) {
-		for (i = 0; i < 40; i++)
+	for (turn = 0; turn < 8; turn++, seed += 100) {
+		for (i = 0; i < 25; i++)
 			if (!send(seed + (mk_u32)i, 60 + i * 331 % 1455))
 				return 0;
-		if (!ask("swap", mac, seed, "40"))
+		if (!ask("swap", mac, seed, "25"))
 			return 0;
-		for (i = 0; i < 40; i++)
-			if (!expect(mac, seed + 50, i, 40, 60 + i * 331 % 1455))
+		for (i = 0; i < 25; i++)
+			if (!expect(mac, seed + 50, i, 25, 60 + i * 331 % 1455))
 				return 0;
 	}
 	if (!counters(&c, 0))
@@ -450,8 +452,6 @@ is_seed(mk_u32 s)
 	return at == 14;
 }
 
-/* More frames than anybody has buffers for, and nobody reads them. The client
- * takes the first ones at some time, so the lost ones can be in the middle. */
 /* The same frames, but the chip is restarted before the driver looks at the
  * counter of missed frames, and once more later. Each frame counts once. */
 static int
@@ -481,6 +481,8 @@ restarted(void)
 	return alive();
 }
 
+/* More frames than anybody has buffers for, and nobody reads them. The client
+ * takes the first ones at some time, so the lost ones can be in the middle. */
 static int
 overrun(void)
 {
@@ -512,13 +514,22 @@ static int
 link(void)
 {
 	udi_nic_info_cb_t c;
+	int i;
 
-	if (!ask("link", all, 0, "off") || !mk_wait(link_is_down, 3000) || !counters(&c, 0) ||
+	if (!ask("link", all, 0, "off") || !mk_wait(link_is_down, 3000) || !counters(&c, 1) ||
 	    c.link_is_active || c.link_mbps != 0)
 		return mk_fail("nic%d: link not down", no);
+	/* These cannot be sent, which the chip reports in their descriptors. */
+	for (i = 0; i < 20; i++)
+		if (!send(seed, 100))
+			return 0;
+	mk_udi_run(100);
+	if (!counters(&c, 0) || c.tx_errors != 20 || c.tx_packets || c.tx_discards)
+		return mk_fail("nic%d: no link: %u sent, %u errors, %u discarded", no,
+			       c.tx_packets, c.tx_errors, c.tx_discards);
 	if (!ask("link", all, 0, "on") || !mk_wait(link_is_up, 3000))
 		return mk_fail("nic%d: link not up again", no);
-	return alive() && mk_pass("nic%d: link down and up reported", no);
+	return alive() && mk_pass("nic%d: link down and up reported, 20 frames failed", no);
 }
 
 /* The chip stops by itself. Frames sent now must not be lost,
