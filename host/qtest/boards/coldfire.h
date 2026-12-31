@@ -55,4 +55,9 @@ static const struct qt_device mcf5206_uart[] = {
 	.attrs = { QT_U32("plat_clock_frequency", MCF5206_CLOCK) },	\
 }
 #define MCF5206_PENDING(BIT)	(qt_read(0x1000003a, 2, QT_BIG) >> (BIT) & 1)
+
+#define MCF5208_SDRAMC(NAME) {						\
+	.name = (NAME), .compatible = { "fsl,mcf5208-sdramc" },		\
+	.regs = { { .base = 0xfc0a8000, .size = 0x4000, .widths = 4 } }, \
+}
 #endif
