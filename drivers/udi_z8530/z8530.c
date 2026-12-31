@@ -2484,6 +2484,16 @@ bind_mem_got(udi_cb_t *gcb, void *mem)
 	udi_cb_alloc(bind_io_gcb, gcb, Z_CB_GCB, UDI_NULL_CHANNEL);
 }
 
+static udi_boolean_t
+mapped(chip_t *c, udi_pio_handle_t h)
+{
+	if (!UDI_HANDLE_IS_NULL(h, udi_pio_handle_t))
+		return TRUE;
+	udi_debug_printf("udi_z8530: the registers cannot be mapped\n");
+	bind_end(c, UDI_STAT_RESOURCE_UNAVAIL);
+	return FALSE;
+}
+
 /* one byte wide: there is no byte order */
 #define MAP(got, gcb, c, list, n) \
 	udi_pio_map(got, gcb, 0, 0, (c)->variant->len, list, n, \
@@ -2495,6 +2505,8 @@ bind_pio_got(udi_cb_t *gcb, udi_pio_handle_t h)
 	chip_t *c = gcb->context;
 
 	c->pio = h;
+	if (!mapped(c, h))
+		return;
 	udi_mem_alloc(bind_mem_got, gcb, M_CHIP_SIZE, UDI_MEM_MOVABLE);
 }
 
@@ -2666,6 +2678,8 @@ bind_isr_got(udi_cb_t *gcb, udi_pio_handle_t h)
 	chip_t *c = gcb->context;
 
 	c->intr[c->at].isr = h;
+	if (!mapped(c, h))
+		return;
 	udi_channel_spawn(bind_intr_chan, c->active_cb, c->active_cb->channel,
 			  (udi_index_t)c->at, Z_OPS_IRQ, c);
 }
