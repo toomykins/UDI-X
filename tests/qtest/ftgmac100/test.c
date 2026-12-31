@@ -166,6 +166,13 @@ static void ethernet(void)
 	/* one often tells of a frame each way */
 	qt_check(interrupts > 425, "%lu interrupts", interrupts);
 
+	/* The MAC does not pad. The buffers have held longer frames. */
+	nic_frame(f, nic_peer, mac, 20, 301);
+	mk_nic_tx(0, f, 20);
+	memset(f + 20, 0, 40);
+	len = (int)qt_receive_frame(wire, got, sizeof got, 1000);
+	qt_check(len == 60 && !memcmp(f, got, 60), "20 bytes are padded with zeroes: %d", len);
+
 	/* 1518 bytes with a VLAN tag, the longest that Ethernet has */
 	nic_frame(f, mac, nic_peer, sizeof f, 300);
 	f[12] = 0x81;
@@ -175,7 +182,7 @@ static void ethernet(void)
 	qt_check(len == sizeof f && !memcmp(f, got, sizeof f), "a tagged frame of 1518 bytes received: %d", len);
 
 	i = info_of(0);
-	qt_check(i.tx_packets == 25 + 400 && i.rx_packets == 23 + 1 + 1 + 400 + 1 && !i.tx_errors && !i.rx_errors &&
+	qt_check(i.tx_packets == 25 + 400 + 1 && i.rx_packets == 23 + 1 + 1 + 400 + 1 && !i.tx_errors && !i.rx_errors &&
 		 !i.tx_discards, "the driver counts %u sent, %u received and no error", i.tx_packets, i.rx_packets);
 	nic_flood(wire, mac, 0);
 	nic_unbind("ftgmac100", wire, mac);
@@ -344,7 +351,8 @@ static void filter(void)
 	qt_check(passes(mac, mac) && nic_out("wire1", mac, 200, 2), "frames pass");
 	i = info_of(0);
 	qt_check(i.interface_is_active && !i.rx_errors, "no receive error");
-	nic_unbind("ftgmac100", "wire1", mac);
+	qt_check(ctrl(UDI_NIC_SET_CURR_MAC, other, 6, 0, UDI_OK) && passes(other, other), "the other address again");
+	nic_unbind("ftgmac100", "wire1", other);
 	check_stopped(d, mac);
 }
 
