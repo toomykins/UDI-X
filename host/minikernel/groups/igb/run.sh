@@ -29,6 +29,8 @@ verify() {
   count "^udi_igb: the PHY is not free\$" 1 "report of the busy PHY"
   count "^udi_igb: the transmitter hangs\$" 1 "hang report"
   # The user NIC has little to do. More interrupts would be its neighbour's.
-  count "^udi_igb: unbound after [1-9][0-9]{2,} interrupts, 3 resets\$" 1 "unbind of the test NIC"
-  count "^udi_igb: unbound after [1-9][0-9]? interrupts, 0 resets\$" 1 "unbind of the user NIC"
+  # It takes 7. The test NIC takes some 100 on a quiet host and up to 330 on a
+  # busy one, where fewer frames share an interrupt.
+  count "^udi_igb: unbound after ([5-9]|[1-9][0-9]+)[0-9] interrupts, 3 resets\$" 1 "unbind of the test NIC"
+  count "^udi_igb: unbound after ([1-4][0-9]|[1-9]) interrupts, 0 resets\$" 1 "unbind of the user NIC"
 }
