@@ -430,7 +430,8 @@ typedef struct {
 
 	int		phase, io;
 	int		msg;
-	udi_ubit32_t	wait_left;	/* ms for this phase */
+	udi_timestamp_t	wait_from;	/* start of this phase, */
+	udi_ubit32_t	wait_ms;	/* and its limit */
 	udi_boolean_t	hard;		/* the last reset was a hard one */
 	udi_boolean_t	want_reset;
 	udi_boolean_t	shared;		/* the IOC knows our memory */
@@ -1349,6 +1350,13 @@ give_up(rdata_t *rd, const char *why)
 	go(rd);
 }
 
+static void
+set_wait(rdata_t *rd, udi_ubit32_t ms)
+{
+	rd->wait_from = udi_time_current();
+	rd->wait_ms = ms;
+}
+
 /* A message unit reset stops the IOC's work and keeps its firmware running.
  * The hard one restarts the chip, which also ends a fault. */
 static void
@@ -1358,7 +1366,7 @@ start_reset(rdata_t *rd, udi_boolean_t hard)
 	rd->phase = PH_RESET;
 	rd->hard = hard;
 	rd->want_reset = rd->event = rd->poll = FALSE;
-	rd->wait_left = hard ? HARD_MS : SOFT_MS;
+	set_wait(rd, hard ? HARD_MS : SOFT_MS);
 	if (hard) {
 		rd->n_reset++;
 		udi_debug_printf("udi_mptsas: adapter reset\n");
@@ -1380,7 +1388,10 @@ start_failed(rdata_t *rd, const char *why)
 static void
 wait_more(rdata_t *rd, const char *what)
 {
-	if (spend(&rd->wait_left, POLL))
+	/* By the clock: 3000 timers of 10 ms can take much longer than 30 s. */
+	udi_time_t t = udi_time_since(rd->wait_from);
+
+	if (t.seconds * 1000 + t.nanoseconds / 1000000 >= rd->wait_ms)
 		start_failed(rd, what);
 	else
 		start_timer(rd, POLL);
@@ -1515,7 +1526,7 @@ answered(rdata_t *rd)
 	case MSG_IOC_INIT:
 		rd->shared = TRUE;
 		rd->phase = PH_OPER;
-		rd->wait_left = REPLY_MS;
+		set_wait(rd, REPLY_MS);
 		io(rd, IO_PHASE, L_STATE);
 		return;
 	default:
@@ -1561,7 +1572,7 @@ phase_done(rdata_t *rd, udi_ubit16_t result)
 			return;
 		}
 		rd->phase = PH_ANSWER;
-		rd->wait_left = rd->msg == MSG_PORT_ENABLE ? ENABLE_MS : REPLY_MS;
+		set_wait(rd, rd->msg == MSG_PORT_ENABLE ? ENABLE_MS : REPLY_MS);
 		io(rd, IO_PHASE, L_INT);
 		return;
 	case PH_ANSWER:
