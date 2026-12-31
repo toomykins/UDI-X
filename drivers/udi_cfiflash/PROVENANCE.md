@@ -49,7 +49,7 @@ locks and one-time programmable areas, and a translation layer above it.
 The platform bus does not pass on the `bank-width` property. The driver tries a
 bus of 4, 2 and 1 bytes, and chips with one, two or four bus words to a word of
 their own. The answer tells how many chips share the bus and at which end
-their low byte is. So one, two or four chips side by side work, x8, x16 or x32,
+their low byte is. This allows for one, two or four chips side by side, x8, x16 or x32,
 in little- and big-endian wiring. The probe writes F0h and FFh to offset 0 and
 98h to the query address. Nodes should name real flash only.
 
@@ -73,9 +73,9 @@ What the models do differently:
 
 * On `sh4eb`'s `r2d`, a big-endian board, `cfi.pflash02` is set to little-endian.
   It programs data that way, and reads it so in the first 42 reads after a
-  command, but later as big-endian. Data written there comes back with the bytes of each word swapped. The
-  driver finds the flash on the big-endian `r2d`, sees the wrong data and
-  reports each write as failed. That board does not work.
+  command, but later as big-endian. So data written comes back with the bytes
+  of each word swapped. The driver finds the flash, sees the wrong data and
+  reports writes as failed. That board does not work.
 * On the little-endian `malta` the board code swaps the bytes of the first
   3.9 MiB in memory when it starts, but not in the image. The test uses the
   big-endian one.
