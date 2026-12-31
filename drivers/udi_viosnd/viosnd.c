@@ -198,6 +198,7 @@ struct sn_rdata {
 	udi_ubit8_t	n_ep;
 	sn_jack_t	jack[SN_JACKS];
 	udi_ubit8_t	n_jack;
+	udi_ubit32_t	plugged, unplugged;	/* by events since JACK_INFO */
 	udi_ubit32_t	builtin[2];	/* endpoints without a jack, by dir */
 	udi_ubit8_t	n_term;
 
@@ -1047,6 +1048,14 @@ device_event(sn_rdata_t *rd, udi_ubit32_t code, udi_ubit32_t data)
 	switch (code) {
 	case VSND_EVT_JACK_CONNECTED:
 	case VSND_EVT_JACK_DISCONNECTED:
+		if (data < SN_JACKS) {	/* newer than an answer on its way */
+			rd->plugged &= ~SN_BIT(data);
+			rd->unplugged &= ~SN_BIT(data);
+			if (code == VSND_EVT_JACK_CONNECTED)
+				rd->plugged |= SN_BIT(data);
+			else
+				rd->unplugged |= SN_BIT(data);
+		}
 		if (data >= rd->n_jack)
 			return;
 		rd->jack[data].present = code == VSND_EVT_JACK_CONNECTED;
@@ -1320,7 +1329,9 @@ parse_jacks(sn_rdata_t *rd)
 		j->nid = vio_le32(p + VSND_INFO_NID);
 		j->cfg = vio_le32(p + VSND_JACK_DEFCONF);
 		j->caps = vio_le32(p + VSND_JACK_CAPS);
-		j->present = p[VSND_JACK_CONNECTED] != 0;
+		j->present = (rd->plugged & SN_BIT(i)) ||
+			     (p[VSND_JACK_CONNECTED] != 0 &&
+			      !(rd->unplugged & SN_BIT(i)));
 		/* the default devices CD and Line In to Digital In */
 		j->dir = HDCFG_DEVICE(j->cfg) == 3 ||
 			 (HDCFG_DEVICE(j->cfg) >= 8 &&
@@ -1463,6 +1474,7 @@ bind_step(sn_rdata_t *rd, udi_status_t st)
 		rd->step = P_JACKS;
 		rd->n_jack = 0;
 		if (rd->n_jack_cfg > 0) {
+			rd->plugged = rd->unplugged = 0;
 			query(rd, VSND_R_JACK_INFO, rd->n_jack_cfg,
 			      VSND_JACK_LEN, bind_step);
 			return;

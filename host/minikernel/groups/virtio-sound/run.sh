@@ -29,7 +29,7 @@ verify() {
   if [ "$VARIANT" = faults ]; then
     bindings viosnd 4
     bindings sndclient 4
-    result 17
+    result 18
     return
   fi
   bindings viosnd 1

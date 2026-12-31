@@ -331,6 +331,29 @@ jack_events(void)
 	return no_event(0);
 }
 
+/* Jacks change after the device has described them, but before the driver sees
+ * the answer. The events are newer. */
+static int
+jacks_while_binding(void)
+{
+	udi_x_audio_bind_cb_t b;
+	msg_t m;
+
+	REQUIRE(call(0, SND_UNBIND, NULL) == UDI_OK);
+	memset(&b, 0, sizeof b);
+	b.meta_version = UDI_X_AUDIO_VERSION;
+	hold(&dev, CONTROL);
+	REQUIRE(snd_send(0, SND_BIND, &b) && held(CONTROL, VSND_R_JACK_INFO, &m));
+	set32(m.reply, VSND_S_OK);
+	item(m.reply + 4, 48);
+	m.reply[4 + VSND_JACK_CONNECTED] = 1;
+	REQUIRE(device_event(VSND_EVT_JACK_DISCONNECTED, 0, 8));
+	REQUIRE(device_event(VSND_EVT_JACK_CONNECTED, 1, 8));
+	pass(&dev);
+	REQUIRE(answer(0, SND_BIND, &b) == UDI_OK && b.n_controls == 2);
+	return jack(0) == 0 && jack(1) == 1 && no_event(0);
+}
+
 /* ---- streams ------------------------------------------------------------------------- */
 
 static pcm_t
@@ -745,6 +768,7 @@ fault_tests(void)
 	CHECK(everything_known(), "jacks and channel maps");
 	CHECK(jack_controls(), "a presence control for each jack");
 	CHECK(jack_events(), "jack events");
+	CHECK(jacks_while_binding(), "jack events while the client binds");
 	CHECK(open_refused(), "bad SET_PARAMS and PREPARE replies");
 	CHECK(parameters(), "SET_PARAMS as the device gets it");
 	CHECK(bad_stream(), "the device refuses PREPARE and START");

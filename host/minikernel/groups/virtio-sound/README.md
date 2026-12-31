@@ -67,6 +67,7 @@ once, and the test replaces it in memory:
 * a descriptor number in the used ring that does not exist
 * a request without an answer, while another stream plays on
 
-It also takes the device's part on the event queue, for jack and XRUN events.
+It also takes the device's part on the event queue, for jack and XRUN events,
+some of them newer than a `JACK_INFO` answer that the driver has yet to read.
 QEMU never uses that queue. The test cannot raise its interrupt, so another
 request does.
