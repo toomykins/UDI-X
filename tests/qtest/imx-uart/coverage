@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    sabrelite mcimx7d-sabre mcimx6ul-evk kzm imx25-pdk
+package   udi_imx_uart
+category  Platform, serial and time
