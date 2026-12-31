@@ -23,6 +23,7 @@
 #define VEND_SPEC 0xc0			/* of a uSDHC: bit 8 keeps the clock on between commands */
 #define STATUS	0x30			/* normal and error interrupt status */
 #define DATA_CRC 0x0020803bu		/* in it: a complete transfer with a data CRC error */
+#define COMMAND_DONE 0x00000001u	/* in it: only the command is complete */
 #define NO_ANSWER 0x00010000u		/* and no response to a command */
 #define PRESENT	0x24
 #define SENDING	0x01ff0002u		/* in it: a card is there and still sends */
@@ -213,6 +214,10 @@ static void show(void)
 {
 	hide(false);
 }
+static void crc_error(void)
+{
+	qt_inject(slot()->dev.name, 0, slot()->srs + STATUS, DATA_CRC & ~COMMAND_DONE, ~0u);
+}
 static void still_sending(void)
 {
 	/* The driver looks twice: after the command and after the transfer. */
@@ -339,7 +344,14 @@ static void errors(void)
 	qt_inject(s->dev.name, 0, s->srs + STATUS, DATA_CRC | NO_ANSWER, ~0u);
 	n = mk_block_read(0, 4096, 8, got);
 	qt_check(n < 0, "repeated errors are reported (%d)", n);
-	qt_inject(s->dev.name, 0, s->srs + STATUS, 0, 0);
+	/* The model ends command and transfer at once. Here the error comes later. The
+	 * driver polls, as no value read clears the interrupt. */
+	qt_hold_interrupts(true);
+	qt_inject(s->dev.name, 0, s->srs + STATUS, COMMAND_DONE, ~0u);
+	qt_after(25000, crc_error);
+	n = mk_block_read(0, 4096, 8, got);
+	qt_check(n < 0, "and so are errors after the command (%d)", n);
+	hide(false);
 	qt_check(reads(4096, 8, want), "the next read works");
 	write_errors();
 

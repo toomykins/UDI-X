@@ -26,7 +26,8 @@ controllers of ten boards:
   Cards are identified at 100 to 400 kHz. `icicle` starts with the PHY in an eMMC
   mode, which the driver must undo.
 * An injected data CRC error gives no wrong data, and no write that is reported as done
-  but not in the image file. Repeated errors are reported. A read whose completion
+  but not in the image file. Repeated errors are reported, with the command or later,
+  while data moves. A read whose completion
   stays hidden is given up and repeated.
 * On the uSDHC and `smdkc210`, a Transfer Complete does not end a read while Present
   State, as injected, shows that the data lines are still in use.
