@@ -33,3 +33,16 @@ demo:
 source:
 	python3 -B tools/driver_matrix.py --check
 	python3 -I tools/export_source.py full
+
+# host/minikernel/groups/fwfb/README.md: a USB drive for a PC with UEFI. Nothing
+# here writes to a device.
+.PHONY: fwfb-usb check-fwfb-usb
+fwfb_usb := build/fwfb-usb.img
+fwfb-usb:
+	MK_ONLY=fwfb sh host/minikernel/build.sh
+	python3 -I host/minikernel/uefi_image.py grub build/minikernel/mk+fwfb.bin $(fwfb_usb) \
+	  auto group=fwfb variant=usb
+	@echo "built $(fwfb_usb)"
+
+check-fwfb-usb: fwfb-usb
+	FWFB_IMAGE=$(CURDIR)/$(fwfb_usb) MK_ONLY=fwfb sh host/minikernel/run-qemu.sh fwfb.usb

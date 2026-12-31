@@ -17,11 +17,11 @@ jobs:
       matrix:
         include:
           - target: check
-            packages: qemu-system-x86 seabios
+            packages: qemu-system-x86 seabios ovmf grub-common grub-efi-amd64-bin grub-pc-bin
           - target: check-rv64
             packages: qemu-system-misc gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf
           - target: check-arm64
-            packages: qemu-system-arm gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
+            packages: qemu-system-arm qemu-efi-aarch64 gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install kernel tools
