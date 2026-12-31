@@ -14,6 +14,7 @@
 
 #define DRIVER		"udi_i8255x"
 #define SLOT5		"00:05.0"	/* on the PC */
+#define SLOT5_BDF	(5 << 3)
 #define KEPT		40		/* 32 receive buffers and 8 control blocks */
 
 /* Registers in BAR 0 */
@@ -47,7 +48,7 @@ static void ethernet(void)
 	nic_unbind(DRIVER, "wire", mac);
 }
 
-static uint64_t registers(void) { return qt_pci_read(5 << 3, 0x10, 4) & ~0xfu; }
+static uint64_t registers(void) { return qt_pci_read(SLOT5_BDF, 0x10, 4) & ~0xfu; }
 
 /* The chip needs a moment to accept a command, and the driver has to wait.
  * QEMU never does, so the command register shows a command that is not there. A
@@ -68,15 +69,36 @@ static void busy(void)
 	qt_run(2000);
 	qt_check((qt_read(registers(), 2, QT_LITTLE) & RU_STATE) != RU_READY, "the receive unit has stopped");
 	qt_inject(SLOT5, 0, SCB_CMD, 1, qt_fault("never-accepted") ? 1100 : 1);
-	for (i = 0; i < KEPT; i++)
-		good += nic_in(mac, 300, i, 0);
-	qt_check(good == KEPT && !qt_injections_left(), "%u of %u frames survive a busy start of the receiver",
-		 good, KEPT);
+	while (good < KEPT && nic_in(mac, 300, good, 0))
+		good++;
+	if (!qt_check(good == KEPT && !qt_injections_left(), "%u of %u frames survive a busy start of the receiver",
+		      good, KEPT))
+		return;
 	qt_inject(SLOT5, 0, SCB_CMD, 0x10, 500);
 	qt_check(nic_out("wire", mac, 300, 100) && !qt_injections_left(), "a frame is sent after a millisecond");
 	nic_send("wire", mac, 300, 101);
 	qt_check(nic_in(mac, 300, 101, 0), "and one received");
 	qt_run(1000);			/* the client gives its buffer back */
+}
+
+/* Without bus mastering the chip never finishes a list. The driver leaves with
+ * the first frame in the chip and the others behind it, and all of them have to
+ * be freed. */
+static void hang(void)
+{
+	uint8_t frame[300], got[2048];
+	unsigned queued;
+
+	if (!nic_ready(mac))
+		return;
+	qt_pci_write(SLOT5_BDF, 4, 2, qt_pci_read(SLOT5_BDF, 4, 2) & (qt_fault("no-hang") ? 0xffffu : ~4u));
+	nic_frame(frame, nic_peer, mac, sizeof frame, 1);
+	for (queued = 0; queued < 12 && QT_WAIT(!mk_nic_tx(0, frame, sizeof frame), 100); queued++)
+		;
+	qt_check(queued == 12 && !qt_receive_frame("wire", got, sizeof got, 100), "%u frames wait in the driver",
+		 queued);
+	qt_unbind(DRIVER);
+	qt_check(!qt_receive_frame("wire", got, sizeof got, 100), "none was sent");
 }
 
 /* Bind to a chip whose register reads as this so many times. The one next to
@@ -121,6 +143,9 @@ const struct qt_case qt_cases[] = {
 	CASE("sun4u", sun4u, ethernet, "i82551,bus=pciB" MAC),
 	CASE("g3beige", g3beige, ethernet, "i82557b" MAC),
 	CASE("busy", pc, busy, "i82801,addr=5" MAC),
+	{ .name = "hang", .board = &pc, .links = { "wire" }, .run = hang,
+	  .guest_errors = "the chip may not reach memory",
+	  .args = QT_LIST("-netdev", "socket,id=wire,fd={link:wire}", "-device", "i82558b,addr=5" MAC) },
 	CASE("refused", pc, refused, "i82559er,addr=5,netdev=wire,mac=52:14:00:12:34:58", "-device", "i82562,addr=6"),
 	CASE("group-address", pc, group_address, "i82562,addr=6" MAC, "-device", "i82550,addr=5,mac=53:54:00:12:34:56"),
 	{0}

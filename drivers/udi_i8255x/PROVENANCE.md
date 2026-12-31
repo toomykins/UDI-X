@@ -69,7 +69,7 @@ left allocated. See the [test](../../tests/qtest/i8255x/README.md).
   ICH's trouble with commands at 10 Mb/s half duplex) are not worked around.
 * The PHY negotiates by itself. The driver never changes its settings.
 * No checksum offload, VLAN handling, flow control, wake-up or MSI.
-* QEMU's model writes a frame's status before its length and data, against
+* QEMU 9.2's source writes a frame's status before its length and data, against
   the order that the chip keeps and the driver relies on. A guest that looks
   at that very moment could take an incomplete frame. This was not seen in
   90,000 frames on three architectures.
