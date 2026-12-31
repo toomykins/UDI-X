@@ -39,8 +39,9 @@ Open questions:
 
 ## Behaviour
 
-* Rates come from the registers. A rate that does not fit into 32 bits is reported as 0,
-  unknown.
+* Rates come from the registers, without their fraction. A rate that does not fit into 32
+  bits is reported as 0, unknown. A new rate is the highest whose whole number is not above
+  the one asked for.
 * The SD/MMC clock and its PLL can be set, turned on and off. The PLL runs while
   somebody holds either. The others belong to CPUs and memory: they can be held, which
   has no effect, and not changed.
@@ -71,4 +72,4 @@ Open questions:
   the Ethernet, SATA, SD/MMC and PL330 controllers coherent (`arch/arm/mach-highbank/highbank.c`).
   Whoever sets up the platform has to write them.
 * Not tested: more than four requests of one consumer at a time, a consumer that dies
-  without a detach, and a register access that fails.
+  without a detach, a request with reserved flags, and a register access that fails.

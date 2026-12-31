@@ -209,7 +209,9 @@ rate_of(rdata_t *rd, udi_ubit8_t clock)
 	}
 }
 
-/* The F and Q bits for the highest rate up to the wanted one, or 0. */
+/* The F and Q bits for the highest rate up to the wanted one, or 0. Rates are
+ * reported without their fraction and compared so, here and below: who asks
+ * for a rate that was reported gets it. */
 static udi_ubit32_t
 pll_bits(rdata_t *rd, udi_ubit32_t rate)
 {
@@ -220,9 +222,10 @@ pll_bits(rdata_t *rd, udi_ubit32_t rate)
 	f = rate / ref;
 	rest = rate % ref;
 	for (q = 1; q <= PLL_MAX_Q; q++) {
-		/* f and rest of twice the rate */
-		f = 2 * f + (rest >= ref - rest);
-		rest = rest >= ref - rest ? rest - (ref - rest) : 2 * rest;
+		/* f and rest of (rate + 1) * 2 to the power q, minus 1 */
+		rest = 2 * rest + 1;
+		f = 2 * f + rest / ref;
+		rest %= ref;
 		if (f > 256)
 			return 0;
 		if (f > (PLL_MIN - 1) / ref)
@@ -237,9 +240,9 @@ emmc_divider(udi_ubit32_t source, udi_ubit32_t rate)
 {
 	if (source == 0 || rate == 0)
 		return EMMCDIV + 1;
-	if (rate >= source / 2 + source % 2)
+	if (rate >= source / 2)
 		return 0;
-	return (source - 1) / (2 * rate);
+	return source / (2 * (rate + 1));
 }
 
 /* ---- what a call does ---------------------------------------------------- */
@@ -343,7 +346,7 @@ plan_rate(rdata_t *rd, udi_x_clk_req_cb_t *cb, udi_index_t slot, udi_ubit8_t clo
 	udi_ubit32_t v, source;
 	udi_boolean_t set = cb->op == UDI_X_CLK_OP_SET_RATE;
 
-	if (!from_emmcpll(clock) || cb->flags != 0)
+	if (!from_emmcpll(clock))
 		return UDI_STAT_NOT_SUPPORTED;
 	if (set && is_held(rd, clock, slot))
 		return UDI_STAT_INVALID_STATE;
@@ -376,6 +379,8 @@ plan_request(rdata_t *rd, udi_x_clk_req_cb_t *cb, udi_index_t slot)
 	slot_t *s = &rd->slot[slot];
 	udi_ubit8_t clock;
 
+	if (cb->flags != 0)		/* reserved */
+		return UDI_STAT_NOT_SUPPORTED;
 	switch (cb->op) {
 	case UDI_X_CLK_OP_ENABLE:
 	case UDI_X_CLK_OP_DISABLE:
