@@ -60,6 +60,7 @@ quiet(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 	(void)st;
 	(void)result;
 	p->child_unbind = NULL;
+	p->quieting = FALSE;
 	gio_children_ops.gio_unbind_req_op(UDI_MCB(gcb, udi_gio_bind_cb_t));
 }
 
@@ -69,13 +70,15 @@ finish_unbind(gio_platform_t *p)
 {
 	udi_gio_bind_cb_t *cb = p->child_unbind;
 
-	if (cb == NULL || p->gio.req != NULL || p->child.q_n != 0 ||
+	/* Requests that end inside each other come here more than once. */
+	if (cb == NULL || p->quieting || p->gio.req != NULL || p->child.q_n != 0 ||
 	    (p->kind->events && p->event_cb == NULL))
 		return;
 	if (p->event_cb != NULL)
 		udi_cb_free(UDI_GCB(p->event_cb));
 	p->event_cb = NULL;
 	p->events = 0;
+	p->quieting = TRUE;
 	if (p->kind->forget != NULL)
 		p->kind->forget(p);
 	if (p->kind->quiet != 0)

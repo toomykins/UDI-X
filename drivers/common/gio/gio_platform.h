@@ -60,6 +60,7 @@ struct gio_platform {
 	udi_ubit32_t	reg_size;
 	udi_ubit32_t	clock_hz;	/* 0: the node does not say */
 	udi_ubit8_t	n_lines;	/* interrupts the device has */
+	udi_ubit8_t	n_name;		/* place of kind->compatible in the list, 0: first */
 	udi_pio_handle_t regs;
 
 	/* private */
@@ -69,13 +70,14 @@ struct gio_platform {
 	udi_boolean_t	io_busy, timer_on, running;
 	udi_pio_handle_t intr_regs;		/* until the bridge takes it over */
 	udi_channel_t	intr_channel[GIO_PLATFORM_LINES];
-	udi_ubit8_t	n_attached, n_intr_cbs, n_name;
+	udi_ubit8_t	n_attached, n_intr_cbs;
 	udi_ubit8_t	attr[UDI_MAX_ATTR_SIZE];
 	udi_ubit8_t	word[4];		/* of gio_platform_reply_word() */
 	udi_gio_event_cb_t *event_cb;		/* NULL: the client has it */
 	udi_ubit32_t	events;			/* codes to report */
 	udi_ubit8_t	last_event;
 	udi_gio_bind_cb_t *child_unbind;	/* waits for the request and the event */
+	udi_boolean_t	quieting;		/* and then for kind->quiet */
 	udi_ubit32_t	n_intr;
 	udi_mgmt_cb_t	*unbind;
 };
