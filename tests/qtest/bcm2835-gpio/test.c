@@ -304,26 +304,45 @@ static void sdcard(void)
 
 /* ---- writes, as QEMU traces them ------------------------------------------------------ */
 
+/* The system timer counts microseconds. An alarm shows up in the trace among
+ * the writes, and so tells what was written before it and what after. */
+#define SYSTIMER	0x3f003000
+#define  COUNTER	(SYSTIMER + 0x04)
+#define  COMPARE(n)	(SYSTIMER + 0x0c + 4 * (n))
+#define ALARM		0x1000		/* the offset that stands for one */
+
+static void set_alarm(unsigned n, unsigned us)
+{
+	qt_write(COMPARE(n), 4, QT_LITTLE, (uint32_t)qt_read(COUNTER, 4, QT_LITTLE) + us);
+}
+
 struct write { unsigned offset; uint32_t value; };
 static struct write writes[1000];
 
-/* Returns the number of register writes since the last call. */
+/* Returns the number of register writes and alarms since the last call. */
 static unsigned traced(void)
 {
 	static unsigned before;
 	FILE *log = fopen(qt_path("guest-errors.log"), "r");
 	unsigned long long address, value;
-	unsigned n = 0;
+	unsigned n = 0, alarm;
 	char line[300], *at;
 
 	qt_qemu_finish();
-	while (log && fgets(line, sizeof line, log))
+	while (log && fgets(line, sizeof line, log)) {
+		struct write w;
+
 		if (strstr(line, "'bcm2835_gpio'") && (at = strstr(line, " addr ")) &&
-		    sscanf(at, " addr %llx value %llx", &address, &value) == 2) {
-			if (n >= before && n - before < 1000)
-				writes[n - before] = (struct write){ (unsigned)(address & 0xfff), (uint32_t)value };
-			n++;
-		}
+		    sscanf(at, " addr %llx value %llx", &address, &value) == 2)
+			w = (struct write){ (unsigned)(address & 0xfff), (uint32_t)value };
+		else if ((at = strstr(line, "bcm2835_systmr_timer_expired")) && sscanf(at, "%*s timer #%u", &alarm) == 1)
+			w = (struct write){ ALARM, alarm };
+		else
+			continue;
+		if (n >= before && n - before < 1000)
+			writes[n - before] = w;
+		n++;
+	}
 	if (log)
 		fclose(log);
 	n -= before;
@@ -366,12 +385,16 @@ static void registers(void)
 	qt_check(n == UDI_OK && WRITES({ CLR + 4, 0x03c0 }, { SET + 4, 0x0c30 }), "pins go low before others go high");
 
 	n = 0;
+	/* The manual wants 150 cycles twice, 7.8 us at 19.2 MHz. */
+	set_alarm(1, 8);
+	set_alarm(3, 18);
 	start = qt_now();
 	n += request(GPIO_GIO_OP_SET_PULL, 40, qt_fault("other-resistor") ? GPIO_GIO_PULL_DOWN : GPIO_GIO_PULL_UP, NULL,
 		     0) == UDI_OK;
 	start = qt_now() - start;
-	qt_check(n && WRITES({ PUD, 2 }, { PUDCLK + 4, 1 << 8 }, { PUD, 0 }, { PUDCLK + 4, 0 }),
-		 "a pull-up is clocked into pin 40");
+	qt_check(n && WRITES({ PUD, 2 }, { ALARM, 1 }, { PUDCLK + 4, 1 << 8 }, { ALARM, 3 }, { PUD, 0 },
+			     { PUDCLK + 4, 0 }),
+		 "a pull-up is clocked into pin 40, with a wait before and during the clock");
 	qt_check(start >= 16000, "that takes %u us", (unsigned)(start / 1000));
 	n = request(GPIO_GIO_OP_SET_PULL, 31, GPIO_GIO_PULL_DOWN, NULL, 0);
 	qt_check(n == UDI_OK && WRITES({ PUD, 1 }, { PUDCLK, 1u << 31 }, { PUD, 0 }, { PUDCLK, 0 }), "a pull-down into 31");
@@ -505,7 +528,7 @@ const struct qt_case qt_cases[] = {
 	CASE("sdcard", raspi2b, sdcard, &raspi2b_gpio), .prepare = card_image,
 	  .args = QT_LIST("-drive", "file={dir}/card.img,if=sd,format=raw") },
 	CASE("registers", raspi2b, registers, &raspi2b_gpio),
-	  .args = QT_LIST("-trace", "memory_region_ops_write"),
+	  .args = QT_LIST("-trace", "memory_region_ops_write", "-trace", "bcm2835_systmr_timer_expired"),
 	  .guest_errors = "the log holds the trace of register writes" },
 	CASE("inflight", raspi2b, inflight, &raspi2b_gpio) },
 	CASE("choice", raspi2b, choice, &cut, &bcm2711, &raspi2b_gpio) },

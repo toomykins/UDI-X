@@ -16,7 +16,8 @@ output line of the model, which is the outside view of the pins.
   five it is not, and as inputs it comes back.
 * `registers`: QEMU's trace of register writes shows what the model ignores or cannot
   tell apart. An output has its level before it is one, a pin passes through "input"
-  between two functions, and pull resistors are set as the manual says. Pins, banks,
+  between two functions, and pull resistors are set as the manual says. Two alarms of
+  the system timer in the same trace show that both waits for a resistor are there. Pins, banks,
   functions, sizes and operations that do not exist are refused and write nothing, and
   neither do bind and unbind. A block that reads as all ones is refused.
 * `inflight`: twelve requests at once all take effect. When an unbind overtakes twelve,
