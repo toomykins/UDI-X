@@ -1031,7 +1031,7 @@ start_set(rdata_t *rd, udi_x_audio_stream_cb_t *cb, udi_status_t *status)
 	return (unsigned)set;
 }
 
-/* One after the other, then all at once. TRUE: a PIO list runs. */
+/* One after the other, then all at once. TRUE: a PIO list runs, or it waits. */
 static udi_boolean_t
 start_streams(rdata_t *rd, stream_t *st, udi_x_audio_stream_cb_t *cb)
 {
@@ -1044,6 +1044,10 @@ start_streams(rdata_t *rd, stream_t *st, udi_x_audio_stream_cb_t *cb)
 			op_done(rd, st, status);
 			return FALSE;
 		}
+		/* The ADC has failed, and its last copy still runs: until
+		 * cap_copied(), and then stream_failed(). */
+		if ((set >> EP_ADC & 1) && rd->st[EP_ADC].copying)
+			return TRUE;
 		rd->op_mask = (udi_ubit8_t)set;
 		rd->op_step = 1;
 		cb->link_mask = set;
