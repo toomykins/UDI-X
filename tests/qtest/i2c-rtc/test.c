@@ -244,6 +244,90 @@ static void m41t80(void)
 	qt_check(reads_injected(0xc5, 1, start, true), "with a halted oscillator the time is invalid");
 }
 
+/* ---- a memory in place of the clock ---------------------------------------------- */
+
+/*
+ * QEMU's EEPROM at the address of the clock. It has the same way of addressing,
+ * but keeps what is written to it. So it shows what the models of the clocks do
+ * not: any register content, and what a setting leaves in every register.
+ */
+struct content {
+	uint8_t regs[8];	/* seconds to year, control */
+	struct mk_rtc_time t;
+	bool invalid;
+};
+
+static void contents(const struct content *c, unsigned n, unsigned first)
+{
+	struct mk_rtc_result r;
+
+	for (; n--; c++) {
+		twi_own_write(RTC, first, c->regs, 8);
+		r = request(MK_RTC_GET, NULL);
+		qt_check(c->t.year ? is(&r, c->t) && r.invalid == c->invalid : r.ok && r.invalid, "registers %sare %s",
+			 hex(c->regs, 8), c->t.year ? c->invalid ? "this time, but it is not to be trusted" : "this time" : "no time");
+	}
+}
+
+/* Set the clock with this in all registers, and compare them all. */
+static void leaves(uint8_t before, const struct mk_rtc_time *t, const uint8_t *regs, unsigned first, unsigned n)
+{
+	uint8_t want[32], got[32];
+	struct mk_rtc_result r;
+
+	memset(want, before, sizeof want);
+	twi_own_write(RTC, 0, want, sizeof want);
+	memcpy(want + first, regs, n);
+	want[first + 1] ^= qt_fault("changed-register");
+	r = request(MK_RTC_SET, t);
+	twi_own_read(RTC, 0, got, sizeof got);
+	qt_check(r.ok && !memcmp(got, want, sizeof want), "a setting over %02x writes %sfrom register %u on, and nothing else",
+		 before, hex(got + first, n), first);
+	qt_check(reads(*t), "and is read back");
+}
+
+static const struct mk_rtc_time evening = { 2031, 8, 22, 23, 15, 7, 5 };
+
+static void memory_ds1338(void)
+{
+	static const struct content c[] = {
+		{ { 0x07, 0x15, 0x71, 0x01, 0x22, 0x08, 0x31, 0x00 }, { 2031, 8, 22, 23, 15, 7, 5 }, false },	/* 11 PM */
+		{ { 0x07, 0x15, 0x72, 0x01, 0x22, 0x08, 0x31, 0x93 }, { 2031, 8, 22, 12, 15, 7, 5 }, false },	/* 12 PM */
+		{ { 0x07, 0x15, 0x52, 0x01, 0x22, 0x08, 0x31, 0x93 }, { 2031, 8, 22, 0, 15, 7, 5 }, false },	/* 12 AM */
+		{ { 0x07, 0x15, 0x61, 0x01, 0x22, 0x08, 0x31, 0x93 }, { 2031, 8, 22, 13, 15, 7, 5 }, false },	/* 1 PM */
+		{ { 0x07, 0x15, 0x23, 0x01, 0x22, 0x08, 0x31, 0x20 }, { 2031, 8, 22, 23, 15, 7, 5 }, true },	/* OSF */
+		{ { 0x87, 0x15, 0x23, 0x01, 0x22, 0x08, 0x31, 0x00 }, { 2031, 8, 22, 23, 15, 7, 5 }, true },	/* CH */
+		{ { 0x59, 0x59, 0x23, 0x01, 0x29, 0x02, 0x28, 0x00 }, { 2028, 2, 29, 23, 59, 59, 2 }, false },
+		{ { 0x07, 0x15, 0x60, 0x01, 0x22, 0x08, 0x31, 0x00 }, { 0 }, true },	/* 0 PM */
+		{ { 0x07, 0x15, 0x73, 0x01, 0x22, 0x08, 0x31, 0x00 }, { 0 }, true },	/* 13 PM */
+		{ { 0x07, 0x15, 0x24, 0x01, 0x22, 0x08, 0x31, 0x00 }, { 0 }, true },
+		{ { 0x07, 0x60, 0x23, 0x01, 0x22, 0x08, 0x31, 0x00 }, { 0 }, true },
+		{ { 0x0a, 0x15, 0x23, 0x01, 0x22, 0x08, 0x31, 0x00 }, { 0 }, true },
+		{ { 0x07, 0x15, 0x23, 0x01, 0x29, 0x02, 0x27, 0x00 }, { 0 }, true },
+		{ { 0x07, 0x15, 0x23, 0x01, 0x22, 0x13, 0x31, 0x00 }, { 0 }, true },
+		{ { 0x07, 0x15, 0x23, 0x01, 0x22, 0x08, 0xa1, 0x00 }, { 0 }, true },
+		{ { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, { 0 }, true },
+	};
+
+	contents(c, sizeof c / sizeof *c, 0);
+	leaves(0xff, &evening, (const uint8_t[]){ 0x07, 0x15, 0x23, 0x06, 0x22, 0x08, 0x31, 0xdf }, 0, 8);
+	leaves(0x00, &evening, (const uint8_t[]){ 0x07, 0x15, 0x23, 0x06, 0x22, 0x08, 0x31, 0x00 }, 0, 8);
+}
+
+static void memory_m41t80(void)
+{
+	static const struct content c[] = {
+		{ { 0x07, 0x15, 0x23, 0x01, 0x22, 0x08, 0x31, 0x20 }, { 2031, 8, 22, 23, 15, 7, 5 }, false },
+		{ { 0x07, 0x15, 0xe3, 0x01, 0x22, 0x08, 0x31, 0x20 }, { 2031, 8, 22, 23, 15, 7, 5 }, false },	/* CEB, CB */
+		{ { 0x87, 0x15, 0x23, 0x01, 0x22, 0x08, 0x31, 0x20 }, { 2031, 8, 22, 23, 15, 7, 5 }, true },	/* ST */
+		{ { 0x07, 0x15, 0x24, 0x01, 0x22, 0x08, 0x31, 0x20 }, { 0 }, true },
+		{ { 0x07, 0x15, 0x23, 0x01, 0x31, 0x04, 0x31, 0x20 }, { 0 }, true },
+	};
+
+	contents(c, sizeof c / sizeof *c, 1);
+	leaves(0xff, &evening, (const uint8_t[]){ 0x07, 0x15, 0x23, 0x06, 0x22, 0x08, 0x31 }, 1, 7);
+}
+
 /* ---- errors --------------------------------------------------------------------------- */
 
 static void errors(void)
@@ -339,6 +423,7 @@ static const struct qt_device
 #define CLOCK(model, base, clock) \
 	"-device", model ",bus=i2c,address=0x68", "-rtc", "base=" base ",clock=" clock
 #define BASE "2026-07-04T17:06:05"
+#define MEMORY	"-device", "at24c-eeprom,bus=i2c,address=0x68,rom-size=256"
 const struct qt_case qt_cases[] = {
 	{ .name = "ds1338-h3", .board = &orangepi_pc, .devices = QT_DEVICES(&ds1338_h3), .run = ds1338,
 	  .args = QT_LIST(CLOCK("ds1338", "2027-12-31T23:59:58", "vm")) },
@@ -354,6 +439,10 @@ const struct qt_case qt_cases[] = {
 	  .args = QT_LIST(CLOCK("ds1338", BASE, "host")) },
 	{ .name = "m41t80", .board = &orangepi_pc, .devices = QT_DEVICES(&m41t80_h3), .run = m41t80,
 	  .args = QT_LIST(CLOCK("m41t80", "2026-07-04T23:59:59", "vm"), TWI_TRACE), TWI_TRACED },
+	{ .name = "memory-ds1338", .board = &orangepi_pc, .devices = QT_DEVICES(&ds1338_h3), .run = memory_ds1338,
+	  .args = QT_LIST(MEMORY) },
+	{ .name = "memory-m41t80", .board = &orangepi_pc, .devices = QT_DEVICES(&m41t80_h3), .run = memory_m41t80,
+	  .args = QT_LIST(MEMORY) },
 	{ .name = "errors", .board = &orangepi_pc, .devices = QT_DEVICES(&two_h3), .run = errors,
 	  .args = QT_LIST(CLOCK("ds1338", BASE, "host")) },
 	{ .name = "shared", .board = &cubieboard, .devices = QT_DEVICES(&shared_a10), .prepare = prepare_rom, .run = shared,

@@ -37,16 +37,18 @@ chip, but not believed: QEMU's M41T80 counts from 0, and the chips do not check 
 ## Tests
 
 `make check-qtest GROUP=i2c-rtc` with QEMU 8.2.2: `ds1338` on `orangepi-pc` and
-`cubieboard`, `m41t80` on `orangepi-pc`. See the
-[test](../../tests/qtest/i2c-rtc/README.md).
+`cubieboard`, `m41t80` on `orangepi-pc`. A plain memory at the clock's address,
+`at24c-eeprom`, shows register contents that these models never have, and what a
+setting writes. See the [test](../../tests/qtest/i2c-rtc/README.md).
 
 ## Limits
 
 * Never run on hardware.
-* QEMU's M41T80 ignores writes. What the driver sends to set it is checked, but not
-  that a chip takes it.
+* QEMU's M41T80 ignores writes. That a setting reaches the right registers and is
+  accepted is only shown with the memory.
 * QEMU has no DS1307. Its profile is tested with the DS1338.
-* Not tested: the afternoon in 12-hour format, which the model never returns.
+* The DS1307 and the M41T80 have no flag for a stop in the past, such as an empty
+  battery. If the registers hold a date then, it is taken as valid.
 * The M41T80's alarm, the DS13xx's memory, and the outputs are not used.
 * The chips' many relatives differ in registers or flags and are not listed.
 * Nothing is done at a suspend. A transfer that runs then may time out, and is

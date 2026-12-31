@@ -20,12 +20,17 @@ driver here.
   left alone.
 * **M41T80**: the time and, as the model ignores writes, that a setting is
   reported as failed after its bytes were sent three times.
+* **A memory in place of the clock**, `at24c-eeprom` at its address, for the DS1338
+  and the M41T80. Twenty-one register contents, with 12-hour times before and after
+  noon, stopped oscillators and impossible dates, have to be read right. After a
+  setting over ones or zeros 32 registers are compared. This is the only place where
+  a setting of the M41T80 succeeds.
 * **Errors**: lost arbitrations, a bus error, a bus without interrupts, a clock
   that is absent, unbinding with a request outstanding, and binding again.
 * **A clock and an EEPROM** on one bus, used at the same time.
 
 `make check-qtest-faults GROUP=i2c-rtc` starts QEMU on another day, changes a
-register behind the driver's back and withholds the interrupts. Each run must fail.
+register behind the driver's back or in what is expected, and withholds the interrupts. Each run must fail.
 
 QEMU's models:
 
