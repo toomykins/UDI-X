@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# The AC'97 audio function of the south bridges VT82C686A/B and VT8231, and its
+# primary codec, a udi_x_audio provider with one child. The VT8233 and later
+# (1106:3059) have other registers. The modem function next to it (1106:3068)
+# is not matched either: see PROVENANCE.md.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 VIA VT82C686 AC'97 audio driver
+supplier 1
+contact 2
+name 3
+shortname udi_via82xx
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_audio 0x091
+
+meta 1 udi_bridge
+meta 2 udi_x_audio
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_audio provider: one child
+
+message 101 VIA VT82C686 AC'97 audio controller
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x1106 pci_device_id ubit32 0x3058
+
+module udi_via82xx
+region 0
+
+source_files via82xx.c ../common/ac97/ac97_codec.c ../common/ac97/ac97_codec.h
