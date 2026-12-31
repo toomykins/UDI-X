@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **233 driver packages** and 17 additional property files.
-The public suite runs code from **224 packages**. The scope ranges from
+This tree has **241 driver packages** and 17 additional property files.
+The public suite runs code from **232 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 62 |
 | QEMU on x86-64 only | 24 |
 | QEMU on other architectures | 11 |
-| QEMU device model without a guest CPU (qtest) | 117 |
+| QEMU device model without a guest CPU (qtest) | 125 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -151,6 +151,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_sja1000`](drivers/udi_sja1000/udiprops.txt) · [notes](drivers/udi_sja1000/PROVENANCE.md)<br>SJA1000 CAN controllers on PCI cards | **QEMU × 3** | QEMU CAN frames between two cards | — | — |
 | [`udi_smc91x`](drivers/udi_smc91x/udiprops.txt) · [notes](drivers/udi_smc91x/PROVENANCE.md)<br>SMSC LAN91C111 Ethernet driver | **QEMU qtest** | — | — | — |
 | [`udi_smsc`](drivers/udi_smsc/udiprops.txt) · [notes](drivers/udi_smsc/PROVENANCE.md)<br>SMSC LAN95xx USB Ethernet | **Compile only** | Model LAN9512 on xHCI. One EHCI unbind failed. | — | `udi_usbdi` |
+| [`udi_stellaris_enet`](drivers/udi_stellaris_enet/udiprops.txt) · [notes](drivers/udi_stellaris_enet/PROVENANCE.md)<br>Stellaris Ethernet driver | **QEMU qtest** | — | — | — |
 | [`udi_sun4i_emac`](drivers/udi_sun4i_emac/udiprops.txt) · [notes](drivers/udi_sun4i_emac/PROVENANCE.md)<br>Allwinner A10 EMAC Ethernet driver | **QEMU qtest** | — | — | — |
 | [`udi_sun8i_emac`](drivers/udi_sun8i_emac/udiprops.txt) · [notes](drivers/udi_sun8i_emac/PROVENANCE.md)<br>Allwinner sun8i EMAC Ethernet driver | **QEMU qtest** | QEMU Orange Pi interrupts | — | — |
 | [`udi_ubt`](drivers/udi_ubt/udiprops.txt) · [notes](drivers/udi_ubt/PROVENANCE.md)<br>Bluetooth HCI USB transport | **Compile only** | Model Bluetooth HCI and ACL echo | AC100 HCI commands and two discovery runs | `udi_usbdi`, `udi_x_bt` |
@@ -193,6 +194,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_es1370`](drivers/udi_es1370/udiprops.txt) · [notes](drivers/udi_es1370/PROVENANCE.md)<br>Ensoniq AudioPCI ES1370 audio driver | **QEMU × 3** | QEMU playback and capture | — | `udi_x_audio` |
 | [`udi_exynos_fimd`](drivers/udi_exynos_fimd/udiprops.txt) · [notes](drivers/udi_exynos_fimd/PROVENANCE.md)<br>Samsung Exynos display controller (FIMD) | **QEMU qtest** | — | — | `udi_x_display` |
 | [`udi_gma950`](drivers/udi_gma950/udiprops.txt) · [notes](drivers/udi_gma950/PROVENANCE.md)<br>Intel GMA 950 display (945G/GM/GSE) | **Compile only** | Model display modes | 901 internal display | `udi_x_display` |
+| [`udi_gpio_keys`](drivers/udi_gpio_keys/udiprops.txt) · [notes](drivers/udi_gpio_keys/PROVENANCE.md)<br>GPIO keys driver | **QEMU qtest** | — | — | `udi_x_input` |
 | [`udi_gus`](drivers/udi_gus/udiprops.txt) · [notes](drivers/udi_gus/PROVENANCE.md)<br>Gravis UltraSound audio driver | **QEMU x86-64** | QEMU playback | — | `udi_x_audio` |
 | [`udi_hda`](drivers/udi_hda/udiprops.txt) · [notes](drivers/udi_hda/PROVENANCE.md)<br>Intel High Definition Audio driver | **QEMU × 3** | QEMU ICH6 duplex and ICH9 output | — | `udi_x_audio` |
 | [`udi_i8042`](drivers/udi_i8042/udiprops.txt) · [notes](drivers/udi_i8042/PROVENANCE.md)<br>PC keyboard controller with PS/2 keyboard and mouse | **QEMU x86-64** | Model PS/2 input | 901 keyboard | `udi_x_input` |
@@ -205,6 +207,8 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_sb16`](drivers/udi_sb16/udiprops.txt) · [notes](drivers/udi_sb16/PROVENANCE.md)<br>Sound Blaster 16 audio driver | **QEMU x86-64** | QEMU playback | — | `udi_x_audio` |
 | [`udi_sii9022`](drivers/udi_sii9022/udiprops.txt) · [notes](drivers/udi_sii9022/PROVENANCE.md)<br>SiI9022 HDMI transmitter driver | **QEMU qtest** | — | — | — |
 | [`udi_sm501`](drivers/udi_sm501/udiprops.txt) · [notes](drivers/udi_sm501/PROVENANCE.md)<br>Silicon Motion SM501 display | **QEMU qtest** | — | — | `udi_x_display` |
+| [`udi_ssd0303`](drivers/udi_ssd0303/udiprops.txt) · [notes](drivers/udi_ssd0303/PROVENANCE.md)<br>Solomon Systech SSD0303 OLED panel, 96x16 driver | **QEMU qtest** | — | — | `udi_x_display` |
+| [`udi_ssd0323`](drivers/udi_ssd0323/udiprops.txt) · [notes](drivers/udi_ssd0323/PROVENANCE.md)<br>Solomon Systech SSD0323 OLED panel, 128x64 driver | **QEMU qtest** | — | — | `udi_x_display` |
 | [`udi_sunfb`](drivers/udi_sunfb/udiprops.txt) · [notes](drivers/udi_sunfb/PROVENANCE.md)<br>Sun TCX, S24 and cgthree frame buffers | **QEMU qtest** | — | — | `udi_x_display` |
 | [`udi_uaudio`](drivers/udi_uaudio/udiprops.txt) · [notes](drivers/udi_uaudio/PROVENANCE.md)<br>USB Audio Class 1.0 playback driver | **QEMU × 3** | QEMU playback on xHCI and UHCI | — | `udi_usbdi`, `udi_x_audio` |
 | [`udi_vga`](drivers/udi_vga/udiprops.txt) · [notes](drivers/udi_vga/PROVENANCE.md)<br>Memory-mapped VGA without extensions (320x200, 256 colours) | **QEMU qtest** | QEMU mode 13h | — | `udi_x_display` |
@@ -306,6 +310,10 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_sse_counter`](drivers/udi_sse_counter/udiprops.txt) · [notes](drivers/udi_sse_counter/PROVENANCE.md)<br>Arm SSE system counter driver | **QEMU qtest** | — | — | — |
 | [`udi_sse_timer`](drivers/udi_sse_timer/udiprops.txt) · [notes](drivers/udi_sse_timer/PROVENANCE.md)<br>Arm SSE system timer driver | **QEMU qtest** | — | — | — |
 | [`udi_ssif`](drivers/udi_ssif/udiprops.txt) · [notes](drivers/udi_ssif/PROVENANCE.md)<br>IPMI SMBus system interface driver | **QEMU x86-64** | — | — | — |
+| [`udi_stellaris_adc`](drivers/udi_stellaris_adc/udiprops.txt) · [notes](drivers/udi_stellaris_adc/PROVENANCE.md)<br>Stellaris ADC driver | **QEMU qtest** | — | — | — |
+| [`udi_stellaris_gptm`](drivers/udi_stellaris_gptm/udiprops.txt) · [notes](drivers/udi_stellaris_gptm/PROVENANCE.md)<br>Stellaris timer driver | **QEMU qtest** | — | — | — |
+| [`udi_stellaris_i2c`](drivers/udi_stellaris_i2c/udiprops.txt) · [notes](drivers/udi_stellaris_i2c/PROVENANCE.md)<br>Stellaris I2C driver | **QEMU qtest** | — | — | — |
+| [`udi_stellaris_sysctl`](drivers/udi_stellaris_sysctl/udiprops.txt) · [notes](drivers/udi_stellaris_sysctl/PROVENANCE.md)<br>Stellaris clock and reset driver | **QEMU qtest** | — | — | `udi_x_clk`, `udi_x_reset` |
 | [`udi_stm32_periph`](drivers/udi_stm32_periph/udiprops.txt) · [notes](drivers/udi_stm32_periph/PROVENANCE.md)<br>STM32 SPI, ADC, timer and external interrupt driver | **QEMU qtest** | QEMU STM32F2 and F4 SPI flash, ADC, timers and external interrupts | — | — |
 | [`udi_stm32_usart`](drivers/udi_stm32_usart/udiprops.txt) · [notes](drivers/udi_stm32_usart/PROVENANCE.md)<br>STM32 USART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_sun4m`](drivers/udi_sun4m/udiprops.txt) · [notes](drivers/udi_sun4m/PROVENANCE.md)<br>Sun sun4m system device driver | **QEMU qtest** | — | — | — |
@@ -561,6 +569,13 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`spi-nor`](tests/qtest/spi-nor/README.md) | ast2600-evb, sabrelite | `udi_spinor` |
 | [`spi-sd`](tests/qtest/spi-sd/README.md) | lm3s6965evb, sifive_u | `udi_spisd` |
 | [`spi-sd-slot`](tests/qtest/spi-sd-slot/README.md) | lm3s6965evb, sifive_u | `udi_spisd` |
+| [`stellaris-adc`](tests/qtest/stellaris-adc/README.md) | lm3s6965evb, lm3s811evb | `udi_stellaris_adc` |
+| [`stellaris-enet`](tests/qtest/stellaris-enet/README.md) | lm3s6965evb | `udi_stellaris_enet` |
+| [`stellaris-gamepad`](tests/qtest/stellaris-gamepad/README.md) | lm3s6965evb | `udi_gpio_keys` |
+| [`stellaris-gptm`](tests/qtest/stellaris-gptm/README.md) | lm3s6965evb, lm3s811evb | `udi_stellaris_gptm` |
+| [`stellaris-i2c`](tests/qtest/stellaris-i2c/README.md) | lm3s6965evb, lm3s811evb | `udi_stellaris_i2c` |
+| [`stellaris-oled`](tests/qtest/stellaris-oled/README.md) | lm3s811evb, lm3s6965evb | `udi_ssd0303`, `udi_ssd0323` |
+| [`stellaris-sysctl`](tests/qtest/stellaris-sysctl/README.md) | lm3s6965evb, lm3s811evb | `udi_stellaris_sysctl` |
 | [`stm32-misc`](tests/qtest/stm32-misc/README.md) | netduinoplus2, netduino2 | `udi_stm32_periph` |
 | [`stm32-usart`](tests/qtest/stm32-usart/README.md) | netduinoplus2, netduino2, stm32vldiscovery | `udi_stm32_usart` |
 | [`sun-fb`](tests/qtest/sun-fb/README.md) | SS-5, SS-20 | `udi_sunfb` |
