@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **78 driver packages** and 11 additional property files.
-The public suite runs code from **68 packages**. The scope ranges from
+This tree has **79 driver packages** and 11 additional property files.
+The public suite runs code from **69 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 32 |
 | QEMU on x86-64 only | 5 |
 | QEMU on other architectures | 1 |
-| QEMU device model without a guest CPU (qtest) | 20 |
+| QEMU device model without a guest CPU (qtest) | 21 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -33,7 +33,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  64 packages. QEMU means an emulated device. Model means a synthetic
+  65 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -171,6 +171,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_itco`](drivers/udi_itco/udiprops.txt) · [notes](drivers/udi_itco/PROVENANCE.md)<br>Intel ICH9 TCO watchdog | **QEMU x86-64** | QEMU q35 watchdog expiry and reset | — | `udi_x_wdt` |
 | [`udi_mv64xxx_i2c`](drivers/udi_mv64xxx_i2c/udiprops.txt) · [notes](drivers/udi_mv64xxx_i2c/PROVENANCE.md)<br>Allwinner I2C controller driver | **QEMU qtest** | — | — | — |
 | [`udi_pl011`](drivers/udi_pl011/udiprops.txt) · [notes](drivers/udi_pl011/PROVENANCE.md)<br>ARM PrimeCell UART (PL011) | **QEMU AArch64** | QEMU Arm virt live unbind | — | `udi_x_serial` |
+| [`udi_pl022`](drivers/udi_pl022/udiprops.txt) · [notes](drivers/udi_pl022/PROVENANCE.md)<br>Arm PL022 SPI controller driver | **QEMU qtest** | QEMU SPI SD card, flash and OLED display | — | — |
 | [`udi_pvpanic`](drivers/udi_pvpanic/udiprops.txt) · [notes](drivers/udi_pvpanic/PROVENANCE.md)<br>QEMU pvpanic device driver | **QEMU × 3** | QEMU guest panic events | — | — |
 | [`udi_resnull`](drivers/udi_resnull/udiprops.txt)<br>Resources-already-on clock and reset provider | **Compile only** | QEMU Orange Pi with resources already enabled | — | `udi_x_clk`, `udi_x_reset` |
 | [`udi_rtc`](drivers/udi_rtc/udiprops.txt) · [notes](drivers/udi_rtc/PROVENANCE.md)<br>PC real-time clock (MC146818A) | **QEMU x86-64** | Model CMOS time and alarm | — | `udi_x_rtc` |
@@ -244,6 +245,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`imx-wdt`](tests/qtest/imx-wdt/README.md) | imx25-pdk, kzm, sabrelite, mcimx6ul-evk, mcimx7d-sabre | `udi_imx2_wdt` |
 | [`pci-hosts`](tests/qtest/pci-hosts/README.md) | virt, sun4u, g3beige, pc | `udi_em` |
 | [`pl011`](tests/qtest/pl011/README.md) | virt, raspi0 | `udi_pl011` |
+| [`pl022`](tests/qtest/pl022/README.md) | lm3s6965evb, highbank | `udi_pl022` |
 | [`pl050`](tests/qtest/pl050/README.md) | versatilepb, vexpress-a9 | `udi_pl050` |
 | [`sdhci-platform`](tests/qtest/sdhci-platform/README.md) | raspi2b, sabrelite, mcimx6ul-evk, mcimx7d-sabre, smdkc210, npcm750-evb, palmetto-bmc, ast2500-evb, ast2600-evb, microchip-icicle-kit | `udi_sdhci` |
 | [`sun8i-emac`](tests/qtest/sun8i-emac/README.md) | orangepi-pc, bpim2u | `udi_sun8i_emac` |
