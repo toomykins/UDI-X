@@ -15,7 +15,7 @@ above it.
 | `read-only` | `highbank` | Without `%ahci_allow_writes` a write is refused and the image stays the same. The controller names 32 ports in 4 KiB of registers (injected), and the driver binds and reads |
 | `sbsa` | `sbsa-ref` | Two disks and a CD on three of six ports, with all RAM and so all DMA above 1 TiB |
 | `ncq` | `sbsa-ref` | The checks below with `%ahci_ncq`. QEMU's trace shows queued reads and writes |
-| `*-irq` | each | Reads from a slow disk end by interrupt, not by the driver's 2 ms poll |
+| `*-irq` | each | Reads from a slow disk end by interrupt, not by the driver's 2 ms poll. So they do after a bus error (injected) and the reset of the link |
 
 * Reads of 1 to 128 blocks, and of the last block, equal the image file. Reads past
   the end are refused.

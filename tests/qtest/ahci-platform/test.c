@@ -384,13 +384,11 @@ static void one_disk(void)
 static void hang(void)
 {
 	int unit = bound(1, 64), n;
-	unsigned long interrupts;
 	uint64_t start;
 
 	if (unit < 0)
 		return;
 	qt_pattern(want, sizeof want, 1);
-	interrupts = qt_interrupts("sata");
 	qt_inject("sata", 0, PORT(0) + CI, 1, ~0u);
 	start = qt_now();
 	n = mk_block_read((unsigned)unit, 0, 8, got);
@@ -401,7 +399,6 @@ static void hang(void)
 		 (unsigned long long)(qt_now() - start) / 1000000);
 	qt_inject("sata", 0, PORT(0) + CI, 0, 0);
 	qt_check(QT_WAIT(reads((unsigned)unit, 0, 8, BLOCK, want), 5000), "and the next read works");
-	qt_check(qt_interrupts("sata") > interrupts, "with interrupts");
 	qt_unbind("udi_ahci");
 }
 
@@ -465,25 +462,35 @@ static void ports(void)
  * under way when the driver looks right after the start, and ends while the
  * virtual clock stands. The driver learns this from the interrupt, or else
  * when it polls, every 2 ms. */
-static void waits(void)
+static void slow_reads(unsigned unit)
 {
-	int unit = bound(1, 64);
-	unsigned long interrupts;
+	unsigned long interrupts = qt_interrupts("sata");
+	uint64_t start = qt_now();
 	unsigned i, good = 0;
-	uint64_t start;
 
-	if (unit < 0)
-		return;
-	memset(want, 0, sizeof want);
-	interrupts = qt_interrupts("sata");
-	start = qt_now();
 	for (i = 0; i < 20; i++)
-		good += reads((unsigned)unit, i, 8, BLOCK, want);
+		good += reads(unit, i, 8, BLOCK, want);
 	start = (qt_now() - start) / 1000;
 	interrupts = qt_interrupts("sata") - interrupts;
 	/* A busy PC can delay the first look beyond the end of a read. */
 	qt_check(good == 20 && interrupts >= 15 && start < 10000,
 		 "%u of 20 reads end with %lu interrupts, in %llu us", good, interrupts, (unsigned long long)start);
+}
+
+static void waits(void)
+{
+	int unit = bound(1, 64), n;
+
+	if (unit < 0)
+		return;
+	memset(want, 0, sizeof want);
+	slow_reads((unsigned)unit);
+	/* The same after a recovery. */
+	qt_inject("sata", 0, PORT(0) + IS, HBFS, 1);
+	n = mk_block_read((unsigned)unit, 0, 8, got);
+	qt_check(!qt_injections_left() && reg(PORT(0) + SCTL) == 0x300, "a bus error leads to a reset of the link (%d)",
+		 n);
+	slow_reads((unsigned)unit);
 	qt_unbind("udi_ahci");
 }
 
