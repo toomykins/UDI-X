@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# The system level control registers (SLCR) of the Xilinx Zynq-7000, a child of the
+# platform bus (meta/platform/udi_x_platform.h: register set 0, and
+# plat_clock_frequency, the rate of PS_CLK). A provider of udi_x_clk and udi_x_reset
+# (0x091 drafts), with one child for each consumer, and of udi_gio with the
+# operations in ../udi_syscon_power/syscon_power_gio.h.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Zynq-7000 clock, reset and power driver
+supplier 1
+contact 2
+name 3
+shortname zynq_slcr
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_gio 0x101
+requires udi_x_clk 0x091
+requires udi_x_reset 0x091
+
+meta 1 udi_bridge
+meta 2 udi_x_clk
+meta 3 udi_x_reset
+meta 4 udi_gio
+
+parent_bind_ops 1 0 1 1	# platform bus: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_clk provider: one child for each consumer
+child_bind_ops 3 0 3	# udi_x_reset provider: the same
+child_bind_ops 4 0 4	# udi_gio provider: software reset
+
+message 101 Xilinx Zynq-7000 SLCR
+device 101 1 bus_type string platform compatible string xlnx,zynq-slcr
+
+module udi_zynq_slcr
+region 0
+
+source_files slcr.c slcr_clocks.h ../common/gio/gio_children.c ../common/gio/gio_children.h ../udi_syscon_power/syscon_power_gio.h
