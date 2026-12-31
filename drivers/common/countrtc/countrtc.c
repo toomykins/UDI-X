@@ -239,19 +239,6 @@ answer(udi_x_rtc_time_cb_t *cb, udi_status_t st)
 	udi_x_rtc_time_ack(cb, st);
 }
 
-/* The engine is free, and its request, if any, is over. */
-static void
-finish(clock_t *c, udi_status_t st)
-{
-	udi_x_rtc_time_cb_t *cb = c->cur;
-
-	c->cur = NULL;
-	c->eng = E_IDLE;
-	if (cb != NULL)
-		answer(cb, st);
-	kick(c);
-}
-
 static void
 send_event(clock_t *c)
 {
@@ -268,6 +255,22 @@ send_event(clock_t *c)
 	e->reserved2 = 0;
 	e->when.sec = e->when.nsec = 0;
 	udi_x_rtc_event_ind(e);
+}
+
+/* The engine is free, and its request, if any, is over. The
+ * answer goes before an event: the client must know that its alarm was set
+ * when it hears that it has come. */
+static void
+finish(clock_t *c, udi_status_t st)
+{
+	udi_x_rtc_time_cb_t *cb = c->cur;
+
+	c->cur = NULL;
+	c->eng = E_IDLE;
+	if (cb != NULL)
+		answer(cb, st);
+	send_event(c);
+	kick(c);
 }
 
 /* The time that a register list read, and the flags that go with it. */
@@ -313,7 +316,6 @@ lose_alarm(clock_t *c)
 		c->event_due = TRUE;
 	}
 	c->alarm_on = FALSE;
-	send_event(c);
 	finish(c, UDI_STAT_HW_PROBLEM);
 }
 
@@ -388,7 +390,6 @@ clock_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 		if (c->reached) {
 			c->reached = FALSE;
 			c->event_due = TRUE;
-			send_event(c);
 			st = UDI_OK;		/* the alarm has come */
 		}
 		finish(c, st == UDI_OK ? UDI_OK : UDI_STAT_HW_PROBLEM);
