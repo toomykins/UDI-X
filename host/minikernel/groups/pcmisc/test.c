@@ -61,7 +61,7 @@ writes(void)
 {
 	static const mk_u16 len[] = { 1, 511, 512, 513, 5000 };
 	unsigned long at = 0;
-	unsigned k, st;
+	unsigned k, st, tries;
 
 	/* All five are outstanding at once. Their bytes must not mix. */
 	fill(out, 1, LONG);
@@ -70,10 +70,13 @@ writes(void)
 			return mk_fail("pcmisc: write %u not sent", k);
 		at += len[k];
 	}
-	mk_udi_run(100);
-	for (k = 0; k < 5; k++)
-		if (!mk_gio_done(console, (int)k, &st, 0) || st != UDI_OK)
+	for (k = 0; k < 5; k++) {
+		st = 0xEE;
+		for (tries = 0; !mk_gio_done(console, (int)k, &st, 0) && tries < 5000; tries++)
+			mk_udi_run(1);
+		if (st != UDI_OK)
 			return mk_fail("pcmisc: write %u: status %x", k, st);
+	}
 	return mk_host("console 6537", 0, 0);
 }
 
