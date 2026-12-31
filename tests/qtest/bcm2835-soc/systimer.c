@@ -249,6 +249,12 @@ void systimer_errors(void)
 	qt_run(200);
 	qt_check(!qt_injections_left() && qt_unclaimed() == 1 && look(0).expired == 1, "nor are registers that are gone");
 
+	/* Bits 4 to 31 mean nothing. */
+	qt_inject("timer", 0, CS, 0xabcdef0 | BIT(0), 2);
+	st = start_us(0, TIMER_GIO_ONCE, 50);
+	qt_run(200);
+	qt_check(st == UDI_OK && !qt_injections_left() && !qt_unclaimed() && look(0).expired == 1, "undefined status bits change nothing");
+
 	qt_inject("timer", 0, CS, ONES, 4);
 	qt_check(start_us(0, TIMER_GIO_ONCE, 50) == UDI_STAT_HW_PROBLEM && stop(0) == UDI_STAT_HW_PROBLEM && look(0).mode == 99 &&
 		 mk_gio(0, SYSTIMER_GIO_OP_COUNTER, 0, b, 8, 100) == UDI_STAT_HW_PROBLEM && !qt_injections_left(),

@@ -44,7 +44,6 @@
 
 /* registers, 32 bits */
 #define R_STATUS	0x00		/* a bit for each compare register, 1 clears it */
-#define  STATUS_ALL	0x0F
 #define R_COUNT		0x04
 #define R_COUNT_HI	0x08
 #define R_COMPARE(n)	(0x0C + 4 * (n))
@@ -89,7 +88,6 @@ enum {
 #define SUB(r, s)	{ UDI_PIO_SUB + (r), B4, (s) }
 #define XOR(r, s)	{ UDI_PIO_XOR + (r), B4, (s) }
 #define ANDI(r, v)	{ UDI_PIO_AND_IMM + (r), B4, (v) }	/* clears bits 16 to 31 */
-#define SHR(r, n)	{ UDI_PIO_SHIFT_RIGHT + (r), B4, (n) }
 #define DELAY(us)	{ UDI_PIO_DELAY, 0, (us) }
 #define LABEL(n)	{ UDI_PIO_LABEL, 0, (n) }
 #define BR(n)		{ UDI_PIO_BRANCH, 0, (n) }
@@ -110,8 +108,9 @@ enum {
 #define L_STOP		4
 #define L_COUNT		5
 
-/* The bus may read all ones where nothing answers. */
-#define CHECK	IN(R0, R_STATUS), SHR(R0, 4), SKIPZ(R0), ENDI(1)
+/* The bus may read all ones where nothing answers. Of the status only bits 0 to 3
+ * are defined, so the others do not count. */
+#define CHECK	IN(R0, R_STATUS), ADDI(R0, 1), SKIPNZ(R0), ENDI(1)
 /* The status bit is cleared after the new value is set. If that has arrived
  * already, the driver finds out from the counter, which is read last. */
 #define SET	LOAD(R2, W_COMPARE), OUTX(R1, R2), \
@@ -159,7 +158,7 @@ static udi_pio_trans_t reg_list[] = {
 	ENDI(0), \
 	LABEL(1), LABEL(2), LABEL(3), \
 	IN(R0, R_STATUS), \
-	MOV(R1, R0), SHR(R1, 4), SKIPZ(R1), BR(9),	/* absent */ \
+	MOV(R1, R0), ADDI(R1, 1), SKIPNZ(R1), BR(9),	/* absent */ \
 	ANDI(R0, 1 << (n)), SKIPNZ(R0), BR(9), \
 	OUT(R0, R_STATUS), \
 	ENDI(1), \
