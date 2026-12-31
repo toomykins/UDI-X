@@ -17,7 +17,7 @@ register, divider, hold bit or number differed. No Linux or QEMU code was copied
 
 ## Interface
 
-A provider of [`udi_x_clk`](../../meta/clk/udi_x_clk.h), a draft of version 0.9, with a child
+A provider of [`udi_x_clk`](../../udiref-2001-09-30/meta/clk/udi_x_clk.h), a draft of version 0.9, with a child
 for each of four consumers. The numbers in a grant are those of the device tree binding.
 `plat_clock_frequency` is the rate of the oscillator, 19.2 MHz if it is missing. The driver has
 the same shape as `udi_sun8i_ccu`.
