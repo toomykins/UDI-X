@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **212 driver packages** and 17 additional property files.
-The public suite runs code from **203 packages**. The scope ranges from
+This tree has **213 driver packages** and 17 additional property files.
+The public suite runs code from **204 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 62 |
 | QEMU on x86-64 only | 22 |
 | QEMU on other architectures | 11 |
-| QEMU device model without a guest CPU (qtest) | 98 |
+| QEMU device model without a guest CPU (qtest) | 99 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -33,7 +33,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  126 packages. QEMU means an emulated device. Model means a synthetic
+  127 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -313,6 +313,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_vioserial`](drivers/udi_vioserial/udiprops.txt) · [notes](drivers/udi_vioserial/PROVENANCE.md)<br>virtio console device driver | **QEMU × 3** | — | — | `udi_x_serial` |
 | [`udi_xtfpga`](drivers/udi_xtfpga/udiprops.txt) · [notes](drivers/udi_xtfpga/PROVENANCE.md)<br>Xtensa FPGA board registers driver | **QEMU qtest** | — | — | `udi_x_clk` |
 | [`udi_z8530`](drivers/udi_z8530/udiprops.txt) · [notes](drivers/udi_z8530/PROVENANCE.md)<br>Zilog Z8530 serial controller | **QEMU qtest** | — | — | `udi_x_serial`, `udi_x_input` |
+| [`udi_zynq_qspi`](drivers/udi_zynq_qspi/udiprops.txt) · [notes](drivers/udi_zynq_qspi/PROVENANCE.md)<br>Zynq and Versal SPI and flash controller driver | **QEMU qtest** | QEMU Cadence SPI, Zynq QSPI, ZynqMP GQSPI and Versal OSPI with CSU DMA | — | — |
 | [`udi_zynqmp_rtc`](drivers/udi_zynqmp_rtc/udiprops.txt) · [notes](drivers/udi_zynqmp_rtc/PROVENANCE.md)<br>Zynq UltraScale+ and Versal real-time clock | **QEMU qtest** | — | — | `udi_x_rtc` |
 
 ## AC100 development packages
@@ -552,6 +553,8 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`xgmac`](tests/qtest/xgmac/README.md) | highbank, midway | `udi_xgmac` |
 | [`xhci-platform`](tests/qtest/xhci-platform/README.md) | sbsa-ref, microvm, xlnx-zcu102, xlnx-versal-virt | `udi_versal_usb2`, `udi_xhci` |
 | [`xtfpga`](tests/qtest/xtfpga/README.md) | kc705, kc705-nommu, lx60, lx200, ml605 | `udi_xtfpga` |
+| [`zynq-spi`](tests/qtest/zynq-spi/README.md) | xilinx-zynq-a9, xlnx-zcu102, xlnx-versal-virt | `udi_zynq_qspi` |
+| [`zynq-spi-nor`](tests/qtest/zynq-spi-nor/README.md) | xilinx-zynq-a9, xlnx-zcu102, xlnx-versal-virt | `udi_spinor` |
 | [`zynqmp-rtc`](tests/qtest/zynqmp-rtc/README.md) | xlnx-zcu102, xlnx-versal-virt | `udi_zynqmp_rtc` |
 
 ## Alternative manifests
