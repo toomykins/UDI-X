@@ -12,7 +12,7 @@ inputs, so the test sees the pins from outside.
   lines and registers are as the test's own record of them says. Unbinding and binding again
   change no pin.
 * `edges*`, on each board: all pins with no, rising, falling and both edges report exactly
-  the right ones, with one interrupt each. Pins that move while the interrupt is held back
+  the right ones, with one interrupt each, whether the pin is low or high at first. Pins that move while the interrupt is held back
   are all reported. An edge does not outlive a client. On `sabrelite` pins 15 and 16 are on
   different interrupts.
 * `ports`: four of the seven ports of `sabrelite` work side by side.

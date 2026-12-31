@@ -313,9 +313,32 @@ static bool moves(unsigned p, bool level, unsigned want)
 	return !want || code == p;
 }
 
+/* Ask for edges of a pin that is low or high. Those from before do not count. */
+static bool reports(unsigned p, unsigned e, bool first)
+{
+	unsigned rising = e & IMX_GPIO_GIO_RISING ? 1 : 0, falling = e & IMX_GPIO_GIO_FALLING ? 1 : 0;
+	unsigned other = (p + 19) % PINS, before = events();
+
+	/* The driver reads the level in DR, which for an output is what it should
+	 * be. An input has no such difference. */
+	write_pins(1u << p, first ? ~0u : 0);
+	drive(p, !first);
+	drive(p, first);
+	if (set_edges(p, e) != UDI_OK)
+		return false;
+	deliver();
+	if (events() != before) {
+		qt_log("pin %u is %s: an event before it moves", p, first ? "high" : "low");
+		return false;
+	}
+	return moves(p, !first, first ? falling : rising) && moves(p, !first, 0) &&
+		moves(p, first, first ? rising : falling) && moves(p, first, 0) &&
+		moves(other, true, 0) && moves(other, false, 0);
+}
+
 static void edges(void)
 {
-	unsigned p, e, n = 0, before;
+	unsigned p, e, first, n = 0, before;
 	unsigned long interrupts = qt_interrupts(NULL);
 
 	if (!bound("at first"))
@@ -326,21 +349,17 @@ static void edges(void)
 	}
 	qt_check(n == 2 * PINS && qt_interrupts(NULL) == interrupts, "nothing is reported at first");
 
-	for (p = n = 0; p < PINS; p++)
-		for (e = 0; e < 4; e++) {
-			unsigned other = (p + 19) % PINS;
-
-			/* An edge from before the request does not count. */
-			drive(p, true);
-			drive(p, false);
-			n += set_edges(p, e) == UDI_OK && moves(p, true, e & IMX_GPIO_GIO_RISING ? 1 : 0) &&
-				moves(p, true, 0) && moves(p, false, e & IMX_GPIO_GIO_FALLING ? 1 : 0) &&
-				moves(p, false, 0) && moves(other, true, 0) && moves(other, false, 0);
-			n += set_edges(p, 0) == UDI_OK && moves(p, true, 0) && moves(p, false, 0);
-		}
+	/* The pin is low when the client asks, and in the second round high. */
+	for (first = n = 0; first < 2; first++)
+		for (p = 0; p < PINS; p++)
+			for (e = 0; e < 4; e++)
+				n += reports(p, e, first) && set_edges(p, 0) == UDI_OK &&
+					moves(p, true, 0) && moves(p, false, 0);
 	qt_check(n == PINS * 8, "%u of %u settings report the edges they should", n, PINS * 8);
 	interrupts = qt_interrupts(NULL) - interrupts;
-	qt_check(interrupts == PINS * 4, "%lu interrupts", interrupts);
+	qt_check(interrupts == PINS * 8, "%lu interrupts", interrupts);
+
+	write_pins(~0u, 0);
 
 	/* Pins that move together, one that comes back and one that does not move. */
 	before = events();
@@ -670,6 +689,9 @@ static const struct qt_device half = {
 
 static void refused(void)
 {
+	set_reg(IMR, 1);
+	qt_rescan();
+	qt_check(reg(IMR) == 0, "the driver is tried, and turns the interrupts off");
 	qt_check(qt_bound("imxgpio") == 0 && mk_gio_units() == 0 && qt_interrupts(NULL) == 0,
 		 "the bind fails, and gives the first interrupt back");
 }

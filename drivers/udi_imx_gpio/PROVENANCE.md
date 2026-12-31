@@ -68,3 +68,5 @@ Open questions:
   i.MX1, 21 and 27 have other registers and are not matched.
 * Not tested: a client that keeps an event, a register access that fails, a second
   client, which is refused, and a platform bus that refuses the bind.
+* The test environment runs a register list at once, so no unbind has met a request
+  inside the driver yet. Those of the test were still on their way to it, or answered.
