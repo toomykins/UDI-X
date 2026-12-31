@@ -38,7 +38,7 @@ static const struct qt_device mx25_fec = {
 static const struct qt_device mx25_fec_10 = {
 	.name = "enet", .compatible = { "fsl,imx25-fec" },
 	.regs = { { .base = MX25_FEC, .size = 0x4000, .widths = 4 } }, .irqs = { QT_LINE(57) },
-	.attrs = { QT_STRING("fec_phy_mode", "rmii"), QT_U32("fec_fixed_link_mbps", 10) },
+	.attrs = { QT_U32("fec_fixed_link_mbps", 10) },
 };
 /* Outputs of the controller itself: frame sent, frame received, bus error. */
 static const struct qt_device mcf_fec = {
@@ -68,6 +68,7 @@ static void no_address(void)
 {
 	qt_write(MX25_FEC + R_PALR, 4, QT_LITTLE, 0);
 	qt_write(MX25_FEC + R_PAUR, 4, QT_LITTLE, 0);
+	qt_write(MX25_FEC + R_MIIGSK_CFGR, 4, QT_LITTLE, GSK_RMII);
 }
 static const struct qt_board imx25_no_address = {
 	.name = "imx25-pdk", .qemu = "arm", .machine = "imx25-pdk", .args = QT_LIST("-m", "128M"),
@@ -324,7 +325,9 @@ static void run_ul_enet2(void) { second(&ul_enet2, "imx.enet.1"); }
 static void run_mx7_enet1(void) { second(&mx7_enet1, "imx.enet.0"); }
 static void run_mx7_enet2(void) { second(&mx7_enet2, NULL); }
 
-/* Firmware has set no address, the clock is unknown and the link fixed. */
+/* Firmware has set RMII but no address, the clock is unknown and the link
+ * fixed. The driver resets the controller. What it found must be there again
+ * for the next bind. */
 static void run_no_firmware(void)
 {
 	static uint8_t own[6] = { 0x02, 0x46, 0x50, 0x03, 0x80, 0x01 };
@@ -334,10 +337,16 @@ static void run_no_firmware(void)
 	if (!begin(&mx25_fec_10, QT_LITTLE) || !nic_ready(own))
 		return;
 	qt_check(reg(R_PALR) == 0x02465003 && reg(R_PAUR) == 0x80018808, "a local address in the registers");
-	qt_check(reg(R_MSCR) == 63 << 1 && reg(R_MIIGSK_CFGR) == (GSK_RMII | GSK_10T), "slowest clock, 10 Mbit/s");
+	qt_check(reg(R_MSCR) == 63 << 1 && reg(R_MIIGSK_CFGR) == (GSK_RMII | GSK_10T),
+		 "slowest clock, 10 Mbit/s, firmware's RMII");
 	nic_send("wire", own, 300, 1);
 	qt_check(nic_in(own, 300, 1, QUIRKS) && nic_out("wire", own, 300, 2), "frames pass");
 	nic_unbind("udi_fec", "wire", own);
+	qt_check(!(reg(R_ECR) & ECR_ETHEREN) && reg(R_PALR) == 0x02465003 && reg(R_MIIGSK_CFGR) & GSK_RMII,
+		 "off, with address and RMII kept");
+	qt_rescan();
+	qt_check(qt_bound("udi_fec") == 1 && nic_ready(own) && reg(R_MIIGSK_CFGR) == (GSK_RMII | GSK_10T),
+		 "bound again as before");
 }
 
 #define WIRE	"-nic", "socket,fd={link:wire},mac=52:54:00:12:34:56"

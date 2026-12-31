@@ -13,7 +13,7 @@ the other end of the wire. It uses the common NIC checks in
 | `imx7-enet1`, `imx7-enet2` | `mcimx7d-sabre` | both ENETs of the i.MX7, the second with a fixed link |
 | `imx25` | `imx25-pdk` | FEC of the i.MX25 |
 | `mcf5208` | `mcf5208evb` | big-endian FEC of the ColdFire, three interrupt lines |
-| `no-firmware` | `imx25-pdk` | no station address, unknown clock, fixed 10 Mbit/s |
+| `no-firmware` | `imx25-pdk` | no station address, unknown clock, fixed 10 Mbit/s, RMII set by firmware only, a second bind |
 
 All cases but the last:
 

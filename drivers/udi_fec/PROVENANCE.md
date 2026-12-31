@@ -28,7 +28,7 @@ They are this driver's own.
 
 | Attribute | Type | If absent |
 |---|---|---|
-| `fec_phy_mode` | string: `mii`, `rmii`, `rgmii`, `rgmii-id`, ... | what firmware left in RCR |
+| `fec_phy_mode` | string: `mii`, `rmii`, `rgmii`, `rgmii-id`, ... | what firmware left in RCR, on the i.MX25 in MIIGSK_CFGR |
 | `fec_phy_addr` | number | the first PHY that answers |
 | `fec_fixed_link_mbps` | 10 or 100: full duplex, no PHY is asked | the PHY is polled |
 

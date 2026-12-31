@@ -626,16 +626,32 @@ op_filter(rdata_t *rd)
 	op_write(rd, R_RCR, rcr(rd));
 }
 
+/* What firmware may have set for the board, and a reset undoes: the station
+ * address and, on the i.MX25, the kind of interface. */
 static void
-op_start(rdata_t *rd)
+op_board(rdata_t *rd)
 {
 	const udi_ubit8_t *m = rd->mac;
 
-	op_write(rd, R_MSCR, mscr(rd));
 	op_write(rd, R_PALR, (udi_ubit32_t)m[0] << 24 | (udi_ubit32_t)m[1] << 16 |
 		 (udi_ubit32_t)m[2] << 8 | m[3]);
 	op_write(rd, R_PAUR, (udi_ubit32_t)m[4] << 24 | (udi_ubit32_t)m[5] << 16 |
 		 0x8808);
+	if (rd->variant & V_GASKET) {
+		op_write(rd, R_MIIGSK_ENR, 0);
+		op_poll(rd, R_MIIGSK_ENR, GSK_READY, 0);
+		op_write(rd, R_MIIGSK_CFGR, (rd->mode & RCR_RMII ? GSK_RMII : 0) |
+			 (rd->mbps == 10 ? GSK_10T : 0));
+		op_write(rd, R_MIIGSK_ENR, GSK_EN);
+		op_poll(rd, R_MIIGSK_ENR, GSK_READY, GSK_READY);
+	}
+}
+
+static void
+op_start(rdata_t *rd)
+{
+	op_write(rd, R_MSCR, mscr(rd));
+	op_board(rd);
 	op_write(rd, R_IAUR, 0);
 	op_write(rd, R_IALR, 0);
 	op_write(rd, R_RDSR, rd->page[0].bus + RX_RING_OFF);
@@ -644,14 +660,6 @@ op_start(rdata_t *rd)
 	if (rd->variant & V_ENET) {
 		op_write(rd, R_TFWR, TFWR_STRFWD);
 		op_write(rd, R_FTRL, MAX_RX);
-	}
-	if (rd->variant & V_GASKET) {
-		op_write(rd, R_MIIGSK_ENR, 0);
-		op_poll(rd, R_MIIGSK_ENR, GSK_READY, 0);
-		op_write(rd, R_MIIGSK_CFGR, (rd->mode & RCR_RMII ? GSK_RMII : 0) |
-			 (rd->mbps == 10 ? GSK_10T : 0));
-		op_write(rd, R_MIIGSK_ENR, GSK_EN);
-		op_poll(rd, R_MIIGSK_ENR, GSK_READY, GSK_READY);
 	}
 	op_filter(rd);
 	op_write(rd, R_TCR, rd->full ? TCR_FDEN : 0);
@@ -786,7 +794,8 @@ probe_step(rdata_t *rd, udi_status_t st)
 		op_begin(rd);
 		rd->got[0] = op_read(rd, R_PALR);
 		rd->got[1] = op_read(rd, R_PAUR);
-		rd->got[2] = op_read(rd, R_RCR);
+		rd->got[2] = op_read(rd, rd->variant & V_GASKET ?
+				     R_MIIGSK_CFGR : R_RCR);
 		op_quiet(rd);
 		/* a new speed can end the frame of an earlier user */
 		op_write(rd, R_MSCR, mscr(rd));
@@ -821,8 +830,11 @@ probe_step(rdata_t *rd, udi_status_t st)
 			m[5] = 0x01;
 			udi_debug_printf("udi_fec: firmware set no address\n");
 		}
-		if (!rd->mode_known)
+		if (!rd->mode_known) {
 			rd->mode = value(rd, 2) & (RCR_RMII | RCR_RGMII);
+			if (rd->variant & V_GASKET)
+				rd->mode = value(rd, 2) & GSK_RMII ? RCR_RMII : 0;
+		}
 		udi_debug_printf("udi_fec: %s, %02x:%02x:%02x:%02x:%02x:%02x\n",
 				 rd->variant & V_ENET ? "ENET" : "FEC", m[0],
 				 m[1], m[2], m[3], m[4], m[5]);
@@ -963,6 +975,10 @@ stop_step(rdata_t *rd, udi_status_t st)
 	if (rd->cstep++ == 0) {
 		op_begin(rd);
 		op_quiet(rd);
+		if (rd->cop == C_QUIT) {	/* for the next bind */
+			op_board(rd);
+			op_write(rd, R_RCR, rcr(rd));
+		}
 		op_run(rd);
 		return;
 	}
