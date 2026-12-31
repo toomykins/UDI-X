@@ -2025,8 +2025,8 @@ shrk_tx_dmah(udi_cb_t *cb, udi_dma_handle_t dmah)
 	} else {
 		dv->tx_sdmah[dv->index].next = NULL;
 		/* allocate memory for transmit descriptors */
-		udi_dma_mem_alloc(shrk_txdesc_alloc, cb,
-			dv->txd_cnst, UDI_DMA_OUT|UDI_DMA_LITTLE_ENDIAN,
+		udi_dma_mem_alloc(shrk_txdesc_alloc, cb, dv->txd_cnst,
+			UDI_DMA_IN|UDI_DMA_OUT|UDI_DMA_LITTLE_ENDIAN,
 			dv->max_desc, sizeof(txd_t), 0);
 	}
 }
@@ -3227,7 +3227,7 @@ shrkrx_rx_constraints_set(udi_cb_t *cb, udi_dma_constraints_t cnst,
 
 	/* allocate receive descriptors list */
 	udi_dma_mem_alloc(shrkrx_rxdesc_alloc, cb, cnst,
-		UDI_DMA_OUT|UDI_DMA_LITTLE_ENDIAN,
+		UDI_DMA_IN|UDI_DMA_OUT|UDI_DMA_LITTLE_ENDIAN,
 		rxdv->max_desc, sizeof(rxd_t), 0);
 }
 
