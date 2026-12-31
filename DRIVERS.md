@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **149 driver packages** and 13 additional property files.
-The public suite runs code from **140 packages**. The scope ranges from
+This tree has **157 driver packages** and 13 additional property files.
+The public suite runs code from **148 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 61 |
 | QEMU on x86-64 only | 11 |
 | QEMU on other architectures | 7 |
-| QEMU device model without a guest CPU (qtest) | 51 |
+| QEMU device model without a guest CPU (qtest) | 59 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -237,6 +237,14 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_resnull`](drivers/udi_resnull/udiprops.txt)<br>Resources-already-on clock and reset provider | **Compile only** | QEMU Orange Pi with resources already enabled | — | `udi_x_clk`, `udi_x_reset` |
 | [`udi_rtc`](drivers/udi_rtc/udiprops.txt) · [notes](drivers/udi_rtc/PROVENANCE.md)<br>PC real-time clock (MC146818A) | **QEMU x86-64** | Model CMOS time and alarm | — | `udi_x_rtc` |
 | [`udi_samsung_uart`](drivers/udi_samsung_uart/udiprops.txt) · [notes](drivers/udi_samsung_uart/PROVENANCE.md)<br>Samsung UART | **QEMU qtest** | — | — | `udi_x_serial` |
+| [`udi_sifive_gpio`](drivers/udi_sifive_gpio/udiprops.txt) · [notes](drivers/udi_sifive_gpio/PROVENANCE.md)<br>SiFive GPIO driver | **QEMU qtest** | — | — | — |
+| [`udi_sifive_otp`](drivers/udi_sifive_otp/udiprops.txt) · [notes](drivers/udi_sifive_otp/PROVENANCE.md)<br>SiFive OTP memory driver | **QEMU qtest** | — | — | — |
+| [`udi_sifive_pdma`](drivers/udi_sifive_pdma/udiprops.txt) · [notes](drivers/udi_sifive_pdma/PROVENANCE.md)<br>SiFive PDMA driver | **QEMU qtest** | — | — | — |
+| [`udi_sifive_prci`](drivers/udi_sifive_prci/udiprops.txt) · [notes](drivers/udi_sifive_prci/PROVENANCE.md)<br>SiFive clock and reset driver | **QEMU qtest** | — | — | `udi_x_clk`, `udi_x_reset` |
+| [`udi_sifive_pwm`](drivers/udi_sifive_pwm/udiprops.txt) · [notes](drivers/udi_sifive_pwm/PROVENANCE.md)<br>SiFive PWM driver | **QEMU qtest** | — | — | — |
+| [`udi_sifive_spi`](drivers/udi_sifive_spi/udiprops.txt) · [notes](drivers/udi_sifive_spi/PROVENANCE.md)<br>SiFive SPI controller driver | **QEMU qtest** | — | — | — |
+| [`udi_sifive_uart`](drivers/udi_sifive_uart/udiprops.txt) · [notes](drivers/udi_sifive_uart/PROVENANCE.md)<br>SiFive UART | **QEMU qtest** | — | — | `udi_x_serial` |
+| [`udi_sifive_wdt`](drivers/udi_sifive_wdt/udiprops.txt) · [notes](drivers/udi_sifive_wdt/PROVENANCE.md)<br>SiFive watchdog driver | **QEMU qtest** | — | — | `udi_x_wdt` |
 | [`udi_stm32_usart`](drivers/udi_stm32_usart/udiprops.txt) · [notes](drivers/udi_stm32_usart/PROVENANCE.md)<br>STM32 USART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_sun8i_ccu`](drivers/udi_sun8i_ccu/udiprops.txt) · [notes](drivers/udi_sun8i_ccu/PROVENANCE.md)<br>Allwinner H3/R40/A10 clock control unit (clocks and resets) | **QEMU qtest** | QEMU Orange Pi clocks and resets | — | `udi_x_clk`, `udi_x_reset` |
 | [`udi_sunxi_rtc`](drivers/udi_sunxi_rtc/udiprops.txt) · [notes](drivers/udi_sunxi_rtc/PROVENANCE.md)<br>Allwinner A10/A31/H3 real-time clock | **QEMU qtest** | QEMU H3 clock reads | — | `udi_x_rtc` |
@@ -410,6 +418,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`pl181`](tests/qtest/pl181/README.md) | versatilepb, vexpress-a9 | `udi_pl181` |
 | [`pl181-slot`](tests/qtest/pl181-slot/README.md) | versatilepb | `udi_pl181` |
 | [`sdhci-platform`](tests/qtest/sdhci-platform/README.md) | raspi2b, sabrelite, mcimx6ul-evk, mcimx7d-sabre, smdkc210, npcm750-evb, palmetto-bmc, ast2500-evb, ast2600-evb, microchip-icicle-kit | `udi_sdhci` |
+| [`sifive`](tests/qtest/sifive/README.md) | sifive_u, sifive_e, microchip-icicle-kit | `udi_sifive_gpio`, `udi_sifive_otp`, `udi_sifive_pdma`, `udi_sifive_prci`, `udi_sifive_pwm`, `udi_sifive_spi`, `udi_sifive_uart`, `udi_sifive_wdt` |
 | [`smc91c111`](tests/qtest/smc91c111/README.md) | versatilepb, versatileab, integratorcp, mainstone, realview-eb, realview-eb-mpcore, verdex | `udi_smc91x` |
 | [`spi-nor`](tests/qtest/spi-nor/README.md) | ast2600-evb, sabrelite | `udi_spinor` |
 | [`stm32-usart`](tests/qtest/stm32-usart/README.md) | netduinoplus2, netduino2, stm32vldiscovery | `udi_stm32_usart` |
