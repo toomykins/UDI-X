@@ -685,6 +685,26 @@ static void errors(void)
 	qt_inject("aaci", 0, SLFR, 0, 40);
 	qt_rescan();
 	qt_check(QT_WAIT(qt_bound(DRIVER) == 1, 3000), "a codec that answers later: bound");
+
+	/* QEMU's codec, but it is full when the driver looks, and at the next look the
+	 * last frames of the test filled it again. Each look reads SR before it
+	 * starts, 513 times to find a FIFO of 512 full, and at the end. */
+	qt_unbind(DRIVER);
+	qt_inject("aaci", 0, SR, 0x08, 1);
+	qt_inject_skip(514);
+	qt_inject_also("aaci", 0, SR, 0x08, 1);
+	qt_inject_skip(514);
+	qt_rescan();
+	if (qt_check(QT_WAIT(qt_bound(DRIVER) == 1, 3000) && !qt_injections_left(), "a codec that is full twice: bound"))
+		play(&again, true);
+}
+
+/* The bus refuses the interrupt, after the driver has set up the codec for variable
+ * rates. Nothing may be left, see the end of the log. */
+static void no_line(void)
+{
+	qt_check(QT_WAIT(qt_bound(DRIVER), 3000) == 0 && !(reg(MAINCR) & 1) && codec(0x2a) == 1,
+		 "no interrupt: set up, but not bound, and switched off");
 }
 
 /* ---- boards ------------------------------------------------------------------------------------- */
@@ -696,6 +716,10 @@ static const struct qt_device tag = { \
 DEVICE(motherboard, 0x10004000);
 DEVICE(rs1, 0x1c040000);
 DEVICE(cp, 0x1d000000);
+static const struct qt_device no_irq = {
+	.name = "aaci", .compatible = { "arm,pl041", "arm,primecell" },
+	.regs = { { .base = 0x10004000, .size = 0x1000, .widths = 4 } }
+};
 static const struct qt_device slow_link = {
 	.name = "aaci", .compatible = { "arm,pl041", "arm,primecell" },
 	.regs = { { .base = 0x10004000, .size = 0x1000, .widths = 4, .extra = link_access } },
@@ -729,6 +753,7 @@ const struct qt_case qt_cases[] = {
 	CASE("depth-32", integratorcp, cp, other, WAV, DEEP(32)),
 	CASE("depth-1024", integratorcp, cp, other, WAV, DEEP(1024)),
 	CASE("errors", versatilepb, motherboard, errors, NONE),
+	CASE("no-interrupt", versatilepb, no_irq, no_line, NONE),
 	{ .name = "link", .board = &versatilepb, .devices = QT_DEVICES(&slow_link), .run = link_case,
 	  .args = QT_LIST(NONE), .max_step_us = 250 },
 	{0}

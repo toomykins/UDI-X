@@ -12,7 +12,7 @@ boards.
 | `integratorcp` | 8 |
 | `vexpress-a15`, `realview-eb` | 512 |
 | `depth-32`, `depth-1024` | 32 and 1024, on `integratorcp` |
-| `errors` | 512, no sound output |
+| `errors`, `no-interrupt` | 512, no sound output |
 | `link` | 128, the test's own model |
 
 The driver plays into QEMU's WAV file backend. `wav.c` computes each signal again and
@@ -40,7 +40,8 @@ it played, when the codec still holds frames.
 that stands still and an impossible status are reported. A late answer is not an error, and
 an interrupt with no cause in this device is not claimed. The driver is not bound, and
 leaves nothing behind, with another part number, a dead codec, and a FIFO that is never
-full or too small.
+full or too small. A codec that is full when the driver looks, twice, is still recognised as
+QEMU's. In `no-interrupt` the bus refuses the interrupt, and the driver is not bound.
 
 `link` is needed because QEMU's codec swallows frames at any speed. `link.c`, written from the
 manual, sits between the driver and QEMU's device and has a FIFO that empties at 48 kHz, real

@@ -405,6 +405,7 @@ typedef struct rdata {
 	ac97_codec_t	ac97;
 	udi_ubit32_t	depth;		/* of the FIFO, in frames */
 	udi_boolean_t	greedy;		/* see the top */
+	udi_ubit8_t	emptied;	/* looks in a row, see probed() */
 
 	int		sio;
 	udi_boolean_t	pumping, again;
@@ -1254,9 +1255,12 @@ probed(rdata_t *rd)
 		return;
 	}
 	/* A codec that is greedy but full, from an earlier use, takes nothing
-	 * for a while. Others empty the FIFO before the next look. */
+	 * for a while. Others empty the FIFO before the next look. So does a
+	 * greedy one, but it is not full again twice in a row. */
 	rd->greedy = (m[M_AFTER] & SR_TXFE) != 0;
-	if (!rd->greedy && (rd->tries == 0 || !(m[M_BEFORE] & SR_TXFE))) {
+	rd->emptied = rd->tries > 0 && (m[M_BEFORE] & SR_TXFE) ?
+		      (udi_ubit8_t)(rd->emptied + 1) : 0;
+	if (!rd->greedy && rd->emptied < 2) {
 		bring_later(rd, "the FIFO does not empty");
 		return;
 	}
