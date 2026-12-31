@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# Freescale/NXP Fast Ethernet Controller (FEC) and its successor ENET, on the
+# platform bus: register set 0 is the controller, interrupt 0 its MAC
+# interrupt. PROVENANCE.md lists the attributes a node may add.
+#
+# Not listed, as they differ in ways nothing here has tested: i.MX27, i.MX28,
+# Vybrid, i.MX6SX, i.MX8 and the MCF5272 with its other register layout.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Freescale FEC and ENET Ethernet driver
+supplier 1
+contact 2
+name 3
+shortname udi_fec
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_nic 0x101
+
+meta 1 udi_bridge
+meta 2 udi_nic
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# NIC control (Tx and Rx are spawned from it)
+
+message 101 Freescale i.MX25 FEC
+device 101 1 bus_type string platform compatible string fsl,imx25-fec
+message 102 NXP i.MX6 ENET
+device 102 1 bus_type string platform compatible string fsl,imx6q-fec
+message 103 NXP i.MX6 UltraLite ENET
+device 103 1 bus_type string platform compatible string fsl,imx6ul-fec
+message 104 NXP i.MX7 ENET
+device 104 1 bus_type string platform compatible string fsl,imx7d-fec
+message 105 Freescale ColdFire FEC
+device 105 1 bus_type string platform compatible string fsl,mcf-fec
+
+module udi_fec
+region 0
+
+source_files fec.c fec_hw.h
