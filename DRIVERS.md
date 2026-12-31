@@ -427,6 +427,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`megasas`](host/minikernel/groups/megasas/README.md) | x86-64, RV64, AArch64 | `udi_megasas` |
 | [`mptsas`](host/minikernel/groups/mptsas/README.md) | x86-64, RV64, AArch64 | `udi_mptsas` |
 | [`ne2k`](host/minikernel/groups/ne2k/README.md) | x86-64, RV64, AArch64 | [`ne2000`](third_party/acess2/UDI/drivers/net_ne2000/udiprops.txt) |
+| [`ne2k-isa`](host/minikernel/groups/ne2k-isa/README.md) | x86-64 | [`ne2000`](third_party/acess2/UDI/drivers/net_ne2000/udiprops.txt) |
 | [`nvdimm`](host/minikernel/groups/nvdimm/README.md) | x86-64, AArch64 | `udi_nvdimm` |
 | [`parport`](host/minikernel/groups/parport/README.md) | x86-64 | `udi_parport` |
 | [`pc-testdev`](host/minikernel/groups/pc-testdev/README.md) | x86-64 | `udi_qtestdev` |
