@@ -201,6 +201,19 @@ static void set_rates(void)
 	a = clk(0, UDI_X_CLK_OP_SET_RATE, 2, 300 * MHZ);
 	qt_inject(DEVICE->name, 0, GEMPLL, 0, 0);
 	qt_check(a.status == UDI_STAT_HW_PROBLEM && !REG(GEMPLL1), "a PLL that does not lock: the clock stays off");
+	/* The consumer still holds it. By now the model's PLL has locked. */
+	a = clk(0, UDI_X_CLK_OP_SET_RATE, 2, 300 * MHZ);
+	qt_check(a.status == UDI_OK && a.state && REG(GEMPLL1) == CKE, "the same rate once more turns it on again");
+	POKE(GEMPLL1, 0);
+	a = clk(0, UDI_X_CLK_OP_SET_RATE, 2, 125 * MHZ);
+	qt_check(a.status == UDI_OK && a.state && REG(GEMPLL1) == CKE, "so does another rate");
+	POKE(GEMPLL1, 0);
+	qt_inject(DEVICE->name, 0, GEMPLL, PLL_125, 1);
+	a = clk(0, UDI_X_CLK_OP_ENABLE, 2, 0);
+	qt_check(a.status == UDI_STAT_HW_PROBLEM && !qt_injections_left() && !REG(GEMPLL1),
+		 "ENABLE fails while the PLL is not locked");
+	a = clk(0, UDI_X_CLK_OP_ENABLE, 2, 0);
+	qt_check(a.status == UDI_OK && a.state && REG(GEMPLL1) == CKE, "and works when it is");
 	clk(0, UDI_X_CLK_OP_DISABLE, 2, 0);
 }
 

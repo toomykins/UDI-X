@@ -489,6 +489,7 @@ plan_clk(rdata_t *rd, udi_x_clk_req_cb_t *cb)
 	slot_t *s = &rd->slot[rd->call.slot];
 	udi_ubit32_t setting = 0, now = reg(rd, U_GEMPLL);
 	udi_ubit8_t n, mine;
+	udi_boolean_t on;
 	const clk_t *c;
 
 	if (cb->op < UDI_X_CLK_OP_ENABLE || cb->op > UDI_X_CLK_OP_ROUND_RATE ||
@@ -508,10 +509,17 @@ plan_clk(rdata_t *rd, udi_x_clk_req_cb_t *cb)
 			return c->policy == ALWAYS_ON ? UDI_OK : UDI_STAT_NOT_SUPPORTED;
 		if (cb->op == UDI_X_CLK_OP_DISABLE)
 			let_go(rd, rd->call.slot, rd->entry);
-		else if (!mine) {
-			s->held |= (udi_ubit8_t)(1U << rd->entry);
-			rd->taken = TRUE;
-			if (rd->clk_holds[n]++ == 0)
+		else {
+			/* The output of a PLL that looks for its rate is no clock. */
+			if (rd->soc == &fu540 && !(now & (PLL_LOCK | PLL_BYPASS)))
+				return UDI_STAT_HW_PROBLEM;
+			if (!mine) {
+				s->held |= (udi_ubit8_t)(1U << rd->entry);
+				rd->taken = TRUE;
+				rd->clk_holds[n]++;
+			}
+			/* After a SET_RATE that failed it can be off and held. */
+			if ((rd->clk_holds[n] == 1 && !mine) || !is_on(rd, n))
 				add_write(rd, c->reg, c->enable, c->enable, c->ready);
 		}
 		return UDI_OK;
@@ -528,13 +536,17 @@ plan_clk(rdata_t *rd, udi_x_clk_req_cb_t *cb)
 	if (cb->op == UDI_X_CLK_OP_ROUND_RATE)
 		return UDI_OK;
 	rd->round = 0;
-	if ((now & PLL_SETTINGS) == setting && (now & PLL_LOCK))
-		return UDI_OK;
-	/* No output while the PLL looks for its new rate */
-	if (is_on(rd, n))
-		add_write(rd, c->reg, c->enable, 0, 0);
-	add_write(rd, U_GEMPLL, PLL_SETTINGS, setting, PLL_LOCK);
-	if (is_on(rd, n))
+	/* No output while the PLL looks for its new rate. One that failed to find
+	 * it left the clock off, also if this consumer holds it. */
+	on = is_on(rd, n);
+	if ((now & PLL_SETTINGS) != setting || !(now & PLL_LOCK)) {
+		if (on)
+			add_write(rd, c->reg, c->enable, 0, 0);
+		add_write(rd, U_GEMPLL, PLL_SETTINGS, setting, PLL_LOCK);
+		on = on || mine;
+	} else
+		on = mine && !on;
+	if (on)
 		add_write(rd, c->reg, c->enable, c->enable, 0);
 	return UDI_OK;
 }

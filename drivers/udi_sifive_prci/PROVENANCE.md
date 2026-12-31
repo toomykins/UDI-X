@@ -49,7 +49,9 @@ There is no device tree binding for the FE310. These numbers and the name
 
 - Nothing is changed at bind.
 - The Ethernet clock is stopped while its PLL gets a new rate. If the PLL does not lock
-  within about 10 ms, the request fails and the clock stays off.
+  within about 10 ms, the request fails and the clock stays off, also for a consumer that
+  holds it. The next SET_RATE or ENABLE that works turns it on again. ENABLE fails while the
+  PLL is not locked.
 - The driver writes both candidates for the enable bit and takes either for "on".
 - An oscillator that the CPU runs on is never turned off.
 
