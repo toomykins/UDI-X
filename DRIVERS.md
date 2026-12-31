@@ -222,6 +222,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`bochs-vga`](host/minikernel/groups/bochs-vga/README.md) | x86-64, RV64, AArch64 | `udi_bochs_display` |
 | [`edu`](host/minikernel/groups/edu/README.md) | x86-64, RV64, AArch64 | `udi_edu` |
 | [`ehci`](host/minikernel/groups/ehci/README.md) | x86-64, RV64, AArch64 | `udi_ehci`, `udi_uhci` |
+| [`em-variants`](host/minikernel/groups/em-variants/README.md) | x86-64, RV64, AArch64 | `udi_em` |
 | [`es1370`](host/minikernel/groups/es1370/README.md) | x86-64, RV64, AArch64 | `udi_es1370` |
 | [`esp`](host/minikernel/groups/esp/README.md) | x86-64, RV64, AArch64 | `udi_esp` |
 | [`hda-codecs`](host/minikernel/groups/hda-codecs/README.md) | x86-64, RV64, AArch64 | `udi_hda` |
