@@ -79,6 +79,8 @@
 #define CU_RXMAX	64	/* characters drained per service */
 #define CU_TXMAX	64	/* characters offered per service */
 #define CU_TICK_MS	20
+#define CU_NOROOM	4	/* one may come by chance, with a receive
+				   interrupt; more: the transmitter sticks */
 #define CU_LINE_WAIT	25	/* ticks SET_LINE waits for the FIFO */
 #define CU_NLOG		8	/* log records queued */
 #define CU_MEMSIZE	512
@@ -463,8 +465,9 @@ typedef struct cu_rdata {
 	udi_boolean_t	tx_idle;	/* last seen: nothing left to send */
 	udi_boolean_t	tx_wait;	/* a batch went out: wait for the TX
 					   interrupt or the tick */
-	udi_boolean_t	tx_full;	/* no room at the last batch: the TX
-					   interrupt waits for the tick */
+	udi_ubit8_t	tx_noroom;	/* batches in a row without room. At
+					   CU_NOROOM the TX interrupt waits
+					   for the tick */
 	udi_boolean_t	gone;
 
 	/* the io engine */
@@ -713,7 +716,7 @@ want_ier(cu_rdata_t *rd, udi_boolean_t tx)
 		ier |= INT_RBRK;
 	if (!rx_stopped(rd))
 		ier |= INT_RX;
-	if (tx && !rd->tx_full)
+	if (tx && rd->tx_noroom < CU_NOROOM)
 		ier |= INT_TEMPTY;
 	return ier;
 }
@@ -1071,10 +1074,11 @@ service_done(cu_rdata_t *rd)
 	sr = mword(rd, M_SR);
 	rd->tx_idle = (sr & (SR_TEMPTY | SR_TACTIVE)) == SR_TEMPTY &&
 		mword(rd, M_TXDONE) == 0;
-	if (mword(rd, M_TXDONE) != 0)
+	if (mword(rd, M_TXDONE) != 0) {
 		rd->tx_wait = TRUE;
-	else if (mword(rd, M_TXN) != 0)
-		rd->tx_full = TRUE;
+		rd->tx_noroom = 0;
+	} else if (mword(rd, M_TXN) != 0 && rd->tx_noroom < CU_NOROOM)
+		rd->tx_noroom++;
 	tx_sent(rd, mword(rd, M_TXDONE));
 	msr = mword(rd, M_MSR);
 	if (((msr ^ rd->msr) & MSR_LINES) || (msr & MSR_DELTAS)) {
@@ -1104,7 +1108,8 @@ tick(void *context, udi_ubit32_t nmissed)
 
 	rd->ticks += 1 + nmissed;
 	rd->svc_due = TRUE;
-	rd->tx_wait = rd->tx_full = FALSE;
+	rd->tx_wait = FALSE;
+	rd->tx_noroom = 0;
 	eng_kick(rd);
 	if (rd->k == K_LINE_DRAIN || rd->k == K_DRAIN ||
 	    rd->k == K_BREAK_DRAIN)
@@ -2252,7 +2257,8 @@ bind_probe_done(cu_rdata_t *rd)
 	rd->mcr = rd->ier = 0;
 	rd->sr = SR_REMPTY | SR_TEMPTY;
 	rd->tx_idle = TRUE;
-	rd->tx_wait = rd->tx_full = FALSE;
+	rd->tx_wait = FALSE;
+	rd->tx_noroom = 0;
 	udi_channel_spawn(bind_intr_chan, rd->active_cb,
 			  rd->active_cb->channel, 0, CU_OPS_IRQ, rd);
 }
@@ -2530,7 +2536,8 @@ cu_devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t op, udi_ubit8_t parent_id)
 			if (!rd->gone) {
 				rd->pending |= W_LINE;
 				rd->svc_due = TRUE;
-				rd->tx_wait = rd->tx_full = FALSE;
+				rd->tx_wait = FALSE;
+				rd->tx_noroom = 0;
 			}
 			if (rd->child == C_BOUND)
 				rd->pend_lost = TRUE;
