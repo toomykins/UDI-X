@@ -142,6 +142,8 @@ setup(void)
 		pci->irq = 0;
 	if (is_variant("nobar"))
 		mk_pci_write(pci->bdf, 0x18, 4, 0);
+	if (is_variant("nofb"))
+		mk_pci_write(pci->bdf, 0x10, 4, 0);
 	if (is_variant("leftover"))
 		leave_a_mess(&cards[0]);
 }
@@ -1029,7 +1031,7 @@ test(void)
 {
 	mk_udi_report();
 	/* The driver has to refuse the card. run.sh looks for the reason. */
-	if (is_variant("nobar") || is_variant("tiny")) {
+	if (is_variant("nobar") || is_variant("nofb") || is_variant("tiny")) {
 		if (mk_bound("udi_ati"))
 			mk_fail("the driver is bound");
 		else

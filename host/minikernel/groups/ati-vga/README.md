@@ -55,4 +55,5 @@ The short boots:
 * `noirq`: 128 MiB and no interrupt line. Flips work and events are refused.
 * `pair`: a Rage 128 Pro and an RV100 share an interrupt line, both with events
   and flips. After one is unbound, the other goes on.
-* `nobar` has no register BAR and `tiny` 2 MiB. The driver refuses both.
+* `nobar` has no address for the registers, `nofb` none for the video memory, and
+  `tiny` 2 MiB. The driver refuses all three.

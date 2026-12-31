@@ -20,7 +20,7 @@ case $VARIANT in
   badedid)  DEV="$CARD -device i2c-echo,bus=ati-vga.ddc,address=0x50" ;;
   noirq)    DEV="$CARD,vgamem_mb=128" ;;
   pair)     DEV="$CARD $OTHER" ;;
-  nobar)    DEV="$CARD" DRIVE= ;;	# the guest takes the register BAR away
+  nobar|nofb) DEV="$CARD" DRIVE= ;;	# the guest takes one of the BARs away
   tiny)     DEV="$CARD,vgamem_mb=2" DRIVE= ;;
 esac
 DEV="-vga none -device bochs-display,bus=$BUS,addr=f $DEV"
@@ -36,14 +36,17 @@ prepare() {
 
 verify() {
   case $VARIANT in
-    nobar|tiny)
+    nobar|nofb|tiny)
       bindings udi_ati 0
       bindings aticlient 0
-      if [ "$VARIANT" = tiny ]; then
-        want "^udi_ati: 00200000 bytes of video memory\$" "refusal of 2 MiB"
-      else
-        want "^udi_ati: ID 50461002, BARs [1-9a-f][0-9a-f]* and 00000000\$" "refusal without registers"
-      fi
+      case $VARIANT in
+        tiny)  want "^udi_ati: 00200000 bytes of video memory\$" "refusal of 2 MiB" ;;
+        nobar) want "^udi_ati: ID 50461002, BARs [1-9a-f][0-9a-f]* and 00000000\$" \
+                 "refusal without registers" ;;
+        # The type bits stay.
+        nofb)  want "^udi_ati: ID 50461002, BARs 00000008 and [1-9a-f][0-9a-f]*\$" \
+                 "refusal without video memory" ;;
+      esac
       result 1
       return ;;
     pair)

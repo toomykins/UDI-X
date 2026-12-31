@@ -44,7 +44,8 @@ the EDID parser are those of `udi_x_display_edid.h`.
 * "Off" and DPMS show the memory in 8 bits with a black palette. QEMU 8.2.2
   overwrites video memory if the chip's own blanking bit is used.
 * Requests run one at a time, eight at most. A ninth gets `UDI_STAT_BUSY`.
-* Bind refuses a chip without the register BAR or with less than 4 MiB.
+* Bind refuses a chip if one of its two BARs has no address or if it has less than
+  4 MiB.
 
 QEMU takes a new start address only when CRTC_EXT_CNTL is written, so a flip
 also rewrites that register with its old value.

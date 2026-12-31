@@ -1514,9 +1514,10 @@ config_done(void *rdata, udi_status_t st)
 	rdata_t *rd = rdata;
 
 	rd->id = value(rd, 0);
+	/* A BAR that nobody has assigned can still have its type bits. */
 	if (st == UDI_OK && ((rd->id != ID_RAGE128 && rd->id != ID_RV100) ||
-			     !value(rd, 1) || (value(rd, 1) & 1) ||
-			     !value(rd, 2) || (value(rd, 2) & 1))) {
+			     !(value(rd, 1) & ~0xFUL) || (value(rd, 1) & 1) ||
+			     !(value(rd, 2) & ~0xFUL) || (value(rd, 2) & 1))) {
 		udi_debug_printf("udi_ati: ID %08x, BARs %08x and %08x\n",
 				 (unsigned)rd->id, (unsigned)value(rd, 1),
 				 (unsigned)value(rd, 2));

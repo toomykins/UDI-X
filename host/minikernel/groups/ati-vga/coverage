@@ -1,6 +1,6 @@
 # The format is in groups/README.md.
 archs     x86_64 rv64 arm64
-variants  rv100 leftover bare badedid noirq pair nobar tiny
+variants  rv100 leftover bare badedid noirq pair nobar nofb tiny
 targets   check-display
 package   udi_ati
 category  Display, sound and input
