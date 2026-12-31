@@ -13,7 +13,7 @@ the other end of the wire.
 | `link` | `SS-5` | QEMU takes the link down. The driver notices by the frames that fail, tries by itself, and reports the link when it is back |
 | `damage` | `SS-5` | Receive descriptors with wrong lengths, flags and errors, and a transmit underflow, written to guest RAM |
 | `too-long` | `SS-5` | Frames of 1519 to 4000 bytes |
-| `recovery` | `SS-5` | A shared interrupt line, a memory error of either chip, a transmitter that stops, one that does nothing, an initialization that does not finish, a lost interrupt |
+| `recovery` | `SS-5` | A shared interrupt line, a memory error of either chip, a transmitter that stops, one that does nothing (24 frames leave later, in order), an error that stays, an initialization that does not finish, a lost interrupt |
 | `refused` | `SS-5` | No or a wrong address, no DMA2, another DMA controller, a LANCE that does not answer, no interrupt. The choice of the cable is kept |
 | `split` | `SS-5` | DMA memory on both sides of a 16 MiB boundary of the bus, which the LANCE cannot reach |
 

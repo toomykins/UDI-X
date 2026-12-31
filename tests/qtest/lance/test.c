@@ -488,12 +488,23 @@ static void recovery(void)
 	other_device = false;
 	qt_check(qt_unclaimed() > 0 && qt_interrupts("le") == before, "that of another device is refused");
 
-	/* no answer from memory, says the LANCE */
+	/* No answer from memory, says the LANCE. Its transmitter and receiver look
+	 * well, so that nothing else can be the reason to start again. */
 	qt_run(1100000);			/* the driver restarts once a second */
 	mark();
-	qt_inject("le", 0, LE_RDP, CSR0_MERR | 0x8000, 1);
+	qt_inject("le", 0, LE_RDP, CSR0_MERR | 0x8000 | CSR0_TXON | CSR0_RXON, 1);
 	qt_check(started_again(1500), "a memory error starts it again");
 	qt_check(both_ways(11), "frames pass");
+
+	/* The same after every start: the driver must not spin. */
+	qt_run(1100000);
+	qt_inject("le", 0, LE_RDP, CSR0_MERR | 0x8000 | CSR0_IDON | CSR0_TXON | CSR0_RXON, 1000);
+	qt_run(5000000);
+	n = 1000 - qt_injections_left();
+	qt_inject("le", 0, LE_RDP, 0, 0);
+	qt_check(n >= 9 && n <= 24, "one that stays: %u reads in 5 s, some for each second", n);
+	qt_run(1100000);
+	qt_check(both_ways(13), "frames pass");
 
 	/* and says the DMA2. Its interrupt has no other cause. */
 	qt_run(1100000);
@@ -523,12 +534,13 @@ static void recovery(void)
 	qt_check(!qt_receive_frame("wire", got, sizeof got, 10) && both_ways(31), "frames pass");
 
 	/* A LANCE that says it is well and sends nothing. The reset below is one
-	 * that the driver does not know of. */
+	 * that the driver does not know of. It must not find out from CSR0, which
+	 * reads well until the end. */
 	qt_run(1100000);
 	set_dma_reg(DMA_CSR, DMA_RESET);
 	set_dma_reg(DMA_CSR, 0);
 	set_dma_reg(DMA_BASE, 0);
-	qt_inject("le", 0, LE_RDP, CSR0_TXON | CSR0_RXON, 6);
+	qt_inject("le", 0, LE_RDP, CSR0_IDON | CSR0_TXON | CSR0_RXON, 1000);
 	/* as many as the client has control blocks: 16 fill the ring, 8 wait */
 	for (n = 0; n < 100; n++) {
 		nic_frame(f, nic_peer, mac, 700 + n, 40 + n);
@@ -537,7 +549,7 @@ static void recovery(void)
 	}
 	qt_check(n == 24 && !qt_receive_frame("wire", got, sizeof got, 1500), "%u frames do not leave", n);
 	sent = info().tx_packets;
-	qt_check(QT_WAIT(dma_reg(DMA_BASE) == 0xff000000, 6000), "the driver notices");
+	qt_check(QT_WAIT(dma_reg(DMA_BASE) == 0xff000000, 4000) && qt_injections_left(), "the driver notices");
 	qt_inject("le", 0, LE_RDP, 0, 0);
 	for (k = good = 0; k < n; k++) {
 		nic_frame(f, nic_peer, mac, 700 + k, 40 + k);
