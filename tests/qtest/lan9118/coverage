@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    vexpress-a9 vexpress-a15 realview-pb-a8 realview-pbx-a9 kzm smdkc210 mps2-an385 mps2-an386 mps2-an500 mps2-an511
+package   udi_lan9118
+category  Networking and radio
