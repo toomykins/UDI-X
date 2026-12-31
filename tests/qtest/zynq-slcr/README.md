@@ -6,7 +6,7 @@ QEMU's `xilinx-zynq_slcr`.
     make check-qtest GROUP=zynq-slcr
 
 * `rates`: all 48 clocks after a reset and with the registers of a ZC702, a bypassed and a
-  stopped PLL, and a clock from a pin. Nothing is written meanwhile.
+  stopped PLL, one that is both, and a clock from a pin. Nothing is written meanwhile.
 * `uarts`, `uarts-aarch64`: the clocks of the UARTs, which QEMU derives from the registers. Its
   trace gives the rate after each request: gate, eight rates, all three sources, all 63 rates that
   the divider can make, two consumers of

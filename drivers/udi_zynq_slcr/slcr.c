@@ -329,7 +329,9 @@ is_on(rdata_t *rd, const clk_t *c)
 
 	switch (c->kind) {
 	case K_PLL:
-		return (s[S_PLLS + c->arg] & (PLL_RESET | PLL_PWRDWN)) == 0;
+		/* A bypassed PLL passes PS_CLK on, also while it is off itself. */
+		return (s[S_PLLS + c->arg] & PLL_BYPASS) != 0 ||
+			(s[S_PLLS + c->arg] & (PLL_RESET | PLL_PWRDWN)) == 0;
 	case K_WATCHDOG:
 		return TRUE;
 	default:

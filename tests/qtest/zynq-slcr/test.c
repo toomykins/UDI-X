@@ -240,6 +240,9 @@ static void rates(void)
 	poke(ARM_PLL, PLL(40) | 2);
 	a = clk(0, UDI_X_CLK_OP_GET_RATE, 1, 0);
 	qt_check(a.status == UDI_OK && !a.rate && !a.state, "one that is off");
+	poke(ARM_PLL, PLL(40) | 0x13);
+	a = clk(0, UDI_X_CLK_OP_GET_RATE, 1, 0);
+	qt_check(a.rate == F && a.state, "one that is off and bypassed, so its clock runs");
 	poke(CAN_MIOCLK, 0x40);
 	qt_check(!clk(0, UDI_X_CLK_OP_GET_RATE, 2, 0).rate && clk(0, UDI_X_CLK_OP_GET_RATE, 3, 0).rate == F / 98 &&
 		 clk(0, UDI_X_CLK_OP_SET_RATE, 2, 1000000).status == UDI_STAT_NOT_SUPPORTED &&
