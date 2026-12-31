@@ -198,6 +198,7 @@ submit(rdata_t *rd, then_t *then, udi_ubit32_t limit_ms)
 	}
 	/* Else that response would be taken for the one to this request. */
 	rd->phase = DRAIN;
+	rd->again = FALSE;
 	rd->tries = 0;
 	rd->started = udi_time_current();
 	read_block(rd, READ_FIRST);
