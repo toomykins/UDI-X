@@ -1,0 +1,5 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    lm3s6965evb highbank
+package   udi_pl022
+category  Platform, serial and time
+history   QEMU SPI SD card, flash and OLED display
