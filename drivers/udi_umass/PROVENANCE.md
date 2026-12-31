@@ -10,3 +10,5 @@ other driver.
 
 This port introduced the read-only command allowlist (`cdb_allowed`)
 to protect the USB drive used for testing on the Eee PC.
+`writable.txt` builds the driver without it, for hosts whose disks are all
+scratch images.
