@@ -485,6 +485,9 @@ next_faults(rdata_t *rd, job_t *j)
 				read_record(rd, j);
 				return;
 			}
+			/* All were in use. The first may be again, and does not
+			 * interrupt if that was before the last was cleared. */
+			rd->fault_again = TRUE;
 		}
 	}
 	rd->fault_step = -1;
