@@ -332,7 +332,13 @@ void spi_errors(void)
 	commands = 0;
 	qt_check(xfer(0, 0, buffer, 10) == UDI_STAT_NOT_RESPONDING && xfer(0, 0, buffer, 10) == UDI_STAT_NOT_RESPONDING && !commands,
 		 "one that is gone is noticed");
+	qt_inject("spi", 0, 0, 0, 0);
+	qt_check(xfer(HOLD, 0, buffer, 1) == UDI_OK && active, "the chip is held again");
+	qt_inject("spi", 0, STATUS, ONES, ~0u);
+	st = xfer(0, 0, NULL, 0);
+	qt_check(st == UDI_STAT_NOT_RESPONDING, "a controller that is gone does not let go of it: status %u", st);
 	qt_inject("spi", 0, STATUS, 0xc1000000, ~0u);
+	commands = 0;
 	qt_check(xfer(0, 0, buffer, 10) == UDI_STAT_NOT_RESPONDING && !commands, "one that stays active after a reset is not used");
 	qt_inject("spi", 0, 0, 0, 0);
 	qt_check(chip_answers(), "and it works when it is back");

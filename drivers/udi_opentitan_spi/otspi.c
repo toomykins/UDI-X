@@ -515,7 +515,9 @@ was_reset(rdata_t *rd, udi_boolean_t ok)
 		}
 		return;
 	case FOR_ANSWER:
-		finish(rd, rd->result);
+		/* UDI_OK: it was to let go of the chip, and may not have */
+		finish(rd, ok || rd->result != UDI_OK ? rd->result :
+							UDI_STAT_NOT_RESPONDING);
 		return;
 	case FOR_QUIET:
 		gio_events_stopped(rd);
