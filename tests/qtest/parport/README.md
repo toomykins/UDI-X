@@ -10,9 +10,10 @@ printer gets to a file, which the test compares.
 |---|---|
 | `print` | Writes of 1 to 3000 bytes arrive unchanged, with exactly one interrupt for 16 bytes and without the help of the timer |
 | `errors` | The status register reports no paper, off line, a fault or busy, by injection. The write ends after 1 or 30 seconds, and so does the one behind it. The interrupt is off afterwards. A short fault is waited for. If the paper runs out in the middle, the driver's counter is the size of the file. |
-| `lost-interrupts` | No interrupt gets through. The driver changes to its timer after four and all data arrives |
+| `lost-interrupts` | Every other interrupt is lost, and the driver goes on using them. Then none gets through: it changes to its timer after four in a row. All data arrives |
 | `polled` | The same port, declared without an interrupt |
-| `unbind` | Three writes are terminated while the printer is busy and the driver leaves the port idle. A port that does not read back its data register is refused, without a leak. It works again after another bind |
+| `unbind` | Three writes are terminated while the printer is busy and the driver leaves the port idle. A port that does not read back its data or control register is refused, without a leak. It works again after another bind |
+| `stray-interrupts` | An interrupt is refused while the port's own is disabled, and claimed once, and then disabled, while it is enabled. A printer that gets ready just before the interrupt is enabled does not cost a timer period |
 
 `make check-qtest-faults GROUP=parport` changes a bit of the expected text,
 keeps back the interrupts, and leaves paper in the printer that should be out

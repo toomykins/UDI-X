@@ -171,17 +171,31 @@ static void errors(void)
 /* No interrupt gets through. The driver finds out and polls. */
 static void lost(void)
 {
-	uint64_t start = qt_now();
-	unsigned ms;
+	uint64_t start;
+	unsigned long irqs = 0;
+	unsigned i, ms;
 
 	if (!bound())
 		return;
+	/* One now and then is no reason to give up on them. */
+	qt_pattern(text, 20, 12);
+	for (i = 0; i < 5; i++) {
+		qt_hold_interrupts(true);
+		qt_check(print(10) == UDI_OK, "10 bytes without an interrupt");
+		printed(20 * i, 10);
+		qt_hold_interrupts(false);
+		irqs = qt_interrupts("lpt");
+		qt_check(print(10) == UDI_OK && qt_interrupts("lpt") == irqs + 1, "10 bytes with one");
+		printed(20 * i + 10, 10);
+	}
+
+	start = qt_now();
 	qt_pattern(text, 1600, 8);
 	qt_hold_interrupts(true);
 	qt_check(print(1600) == UDI_OK, "1600 bytes without interrupts");
 	ms = (unsigned)((qt_now() - start) / 1000000);
 	qt_check(ms >= 400 && ms < 1000, "that took %u ms, not 100 for each of the 100 bursts", ms);
-	printed(0, 1600);
+	printed(100, 1600);
 	qt_check(reg(CONTROL) == IDLE, "the port is idle");
 	qt_hold_interrupts(false);
 }
@@ -217,11 +231,14 @@ static void unbind(void)
 	text[0] = 0x5a;
 	printed(0, 1);
 
-	/* Nothing answers. Afterwards the port is back. */
-	qt_inject("lpt", 0, DATA, 0xff, EVER);
-	qt_rescan();
-	qt_check(qt_bound("udi_parport") == 0 && mk_gio_units() == 0, "an absent port is refused");
-	qt_inject("lpt", 0, DATA, 0, 0);
+	/* Nothing answers, or something without the control register. Afterwards
+	 * the port is back. */
+	for (i = DATA; i <= CONTROL; i += CONTROL - DATA) {
+		qt_inject("lpt", 0, i, 0xff, EVER);
+		qt_rescan();
+		qt_check(qt_bound("udi_parport") == 0 && mk_gio_units() == 0, "a port without register %d is refused", i);
+		qt_inject("lpt", 0, i, 0, 0);
+	}
 	qt_rescan();
 	bound();
 	qt_pattern(text, 50, 10);
@@ -229,10 +246,50 @@ static void unbind(void)
 	printed(1, 50);
 }
 
+/* Interrupts that the driver does not expect, and one that never comes. The
+ * model raises its line at the end of a strobe during which the interrupt was
+ * enabled. */
+static void stray(void)
+{
+	unsigned long irqs;
+	uint64_t start;
+
+	if (!bound())
+		return;
+	irqs = qt_interrupts("lpt");
+	set(CONTROL, IDLE | STROBE | INTR);
+	set(CONTROL, IDLE);
+	qt_run(1000);
+	qt_check(qt_unclaimed() > 0 && qt_interrupts("lpt") == irqs, "not claimed while the port's is disabled");
+	reg(STATUS);				/* takes it back */
+	qt_run(1000);
+	qt_unclaimed();
+
+	set(CONTROL, IDLE | STROBE | INTR);
+	set(CONTROL, IDLE | INTR);
+	qt_run(1000);
+	irqs = qt_interrupts("lpt") - irqs;
+	qt_check(irqs == 1 && reg(CONTROL) == IDLE, "claimed %lu time(s) while enabled, then control %02x", irqs,
+		 reg(CONTROL));
+	qt_pattern(text, 100, 11);
+	qt_check(print(100) == UDI_OK, "100 bytes after that");
+	printed(2, 100);			/* after the two strobes */
+	sent = 100;
+
+	/* The printer gets ready between the driver's last look (it takes eight)
+	 * and the enabling of the interrupt, which thus never comes. */
+	qt_inject("lpt", 0, STATUS, BUSY, 8);
+	start = qt_now();
+	qt_check(print(10) == UDI_OK && qt_now() - start < 50000000, "10 bytes, without waiting for the 100 ms timer");
+	printed(102, 10);
+	sent += 10;
+	status_is(0, "at the end");
+}
+
 #define CASE(title, function, device) \
 	{ .name = title, .board = &b160l, .devices = QT_DEVICES(device), .run = function, \
 	  .args = QT_LIST("-parallel", "file:{dir}/printer") }
 const struct qt_case qt_cases[] = {
 	CASE("print", print_text, &lpt), CASE("errors", errors, &lpt), CASE("lost-interrupts", lost, &lpt),
-	CASE("polled", polled, &lpt_polled), CASE("unbind", unbind, &lpt), {0}
+	CASE("polled", polled, &lpt_polled), CASE("unbind", unbind, &lpt), CASE("stray-interrupts", stray, &lpt), {0}
 };
