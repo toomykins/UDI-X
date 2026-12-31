@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **81 driver packages** and 11 additional property files.
-The public suite runs code from **71 packages**. The scope ranges from
+This tree has **82 driver packages** and 11 additional property files.
+The public suite runs code from **72 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 33 |
 | QEMU on x86-64 only | 5 |
 | QEMU on other architectures | 1 |
-| QEMU device model without a guest CPU (qtest) | 22 |
+| QEMU device model without a guest CPU (qtest) | 23 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -177,6 +177,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_pvpanic`](drivers/udi_pvpanic/udiprops.txt) · [notes](drivers/udi_pvpanic/PROVENANCE.md)<br>QEMU pvpanic device driver | **QEMU × 3** | QEMU guest panic events | — | — |
 | [`udi_resnull`](drivers/udi_resnull/udiprops.txt)<br>Resources-already-on clock and reset provider | **Compile only** | QEMU Orange Pi with resources already enabled | — | `udi_x_clk`, `udi_x_reset` |
 | [`udi_rtc`](drivers/udi_rtc/udiprops.txt) · [notes](drivers/udi_rtc/PROVENANCE.md)<br>PC real-time clock (MC146818A) | **QEMU x86-64** | Model CMOS time and alarm | — | `udi_x_rtc` |
+| [`udi_samsung_uart`](drivers/udi_samsung_uart/udiprops.txt) · [notes](drivers/udi_samsung_uart/PROVENANCE.md)<br>Samsung UART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_sun8i_ccu`](drivers/udi_sun8i_ccu/udiprops.txt) · [notes](drivers/udi_sun8i_ccu/PROVENANCE.md)<br>Allwinner H3/R40/A10 clock control unit (clocks and resets) | **QEMU qtest** | QEMU Orange Pi clocks and resets | — | `udi_x_clk`, `udi_x_reset` |
 | [`udi_sunxi_rtc`](drivers/udi_sunxi_rtc/udiprops.txt) · [notes](drivers/udi_sunxi_rtc/PROVENANCE.md)<br>Allwinner A10/A31/H3 real-time clock | **QEMU qtest** | QEMU H3 clock reads | — | `udi_x_rtc` |
 | [`udi_sunxi_wdt`](drivers/udi_sunxi_wdt/udiprops.txt) · [notes](drivers/udi_sunxi_wdt/PROVENANCE.md)<br>Allwinner A10/A31/H3 watchdog | **QEMU qtest** | QEMU H3 watchdog reset | — | `udi_x_wdt` |
@@ -242,6 +243,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`bcm2835-wdt`](tests/qtest/bcm2835-wdt/README.md) | raspi0 | `udi_bcm2835_wdt` |
 | [`cadence-gem`](tests/qtest/cadence-gem/README.md) | xilinx-zynq-a9, xlnx-zcu102, xlnx-versal-virt, sifive_u, microchip-icicle-kit | `udi_cadence_gem` |
 | [`cadence-uart`](tests/qtest/cadence-uart/README.md) | xilinx-zynq-a9, xlnx-zcu102 | `udi_cadence_uart` |
+| [`exynos-uart`](tests/qtest/exynos-uart/README.md) | smdkc210, nuri | `udi_samsung_uart` |
 | [`fec`](tests/qtest/fec/README.md) | sabrelite, mcimx6ul-evk, mcimx7d-sabre, imx25-pdk, mcf5208evb | `udi_fec` |
 | [`ftgmac100`](tests/qtest/ftgmac100/README.md) | palmetto-bmc, ast2500-evb, ast2600-evb | `udi_ftgmac100` |
 | [`imx-uart`](tests/qtest/imx-uart/README.md) | sabrelite, mcimx7d-sabre, mcimx6ul-evk, kzm, imx25-pdk | `udi_imx_uart` |
