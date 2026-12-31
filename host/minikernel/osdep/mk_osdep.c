@@ -23,6 +23,10 @@
  * buffer whose bus address is its pointer (mk_physio.c relies on this).
  * First fit over an address-ordered free list; blocks are 32-byte units
  * with a 32-byte header; free blocks coalesce with both neighbours.
+ *
+ * On a PC, ISA DMA reaches only 16 MiB, and the kernel's own variables may
+ * fill those. kernel.ld puts low_mem before them. Its blocks are on the same
+ * list, but only allocations with a limit get them.
  */
 #define HEAP_PAGES	4096			/* 16 MiB */
 #define UNIT		32UL
@@ -32,6 +36,11 @@ typedef struct blk { udi_size_t size; struct blk *next; udi_size_t magic, pad; }
 
 static blk_t *free_list;
 static udi_size_t heap_used, heap_base;
+static blk_t *heap_main;	/* the first block that anything may have */
+#ifndef MK_VIRT
+static udi_ubit8_t low_mem[4UL << 20]
+	__attribute__((section(".bss.low_mem"), aligned(MK_PAGE)));
+#endif
 
 static void
 heap_init(void)
@@ -42,6 +51,16 @@ heap_init(void)
 	free_list->size = HEAP_PAGES * MK_PAGE;
 	free_list->next = NULL;
 	free_list->magic = MAGIC_FREE;
+	heap_main = free_list;
+#ifndef MK_VIRT
+	/* The kernel's image is between the two: they never coalesce. */
+	free_list = (blk_t *)low_mem;
+	_OSDEP_ASSERT(free_list < heap_main);
+	heap_base = (udi_size_t)free_list;
+	free_list->size = sizeof low_mem;
+	free_list->next = heap_main;
+	free_list->magic = MAGIC_FREE;
+#endif
 }
 
 /* The first block's address is the heap's lowest: enough for a yes or no. */
@@ -70,6 +89,8 @@ mk_heap_alloc_below(udi_size_t size, udi_size_t align, udi_size_t limit)
 		udi_size_t pay = (udi_size_t)b + UNIT;
 		udi_size_t lead = ((pay + align - 1) & ~(align - 1)) - pay;
 
+		if (limit == 0 && b < heap_main)
+			continue;
 		if (lead != 0 && lead < UNIT)	/* lead must hold a block */
 			lead += align;
 		if (limit != 0 && (size > limit || pay + lead > limit - size))

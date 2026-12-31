@@ -428,8 +428,7 @@ osdep_get_pio_mapping(void *handle, struct _udi_dev_node *node)
  * memory there yet (an Rx buffer that is only reserved), gives it the
  * bounce block itself.  Elements are split at ELEMENT_LENGTH_BITS, and at
  * the boundaries that ADDR_FIXED_BITS sets (64 KiB for an ISA DMA page).
- * The heap starts just above the kernel, on x86-64 a few MiB from zero, so
- * that most of it is within reach of 24-bit ISA DMA.
+ * On x86-64 the heap has a part within reach of 24-bit ISA DMA (mk_osdep.c).
  */
 #define CVAL(dmah, id) _UDI_CONSTRAINT_VAL((dmah)->dma_constraints->attributes, (id))
 

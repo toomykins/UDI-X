@@ -18,11 +18,14 @@ SECTIONS
 	_load_end = .;
 	.bss : {
 		_bss_start = .;
+		*(.bss.low_mem)		/* mk_osdep.c: memory for ISA DMA */
+		_low_mem_end = .;
 		*(.bss .bss.*)
 		*(COMMON)
 		. = ALIGN(4096);
 		_bss_end = .;
 	}
 	_kernel_end = .;
+	ASSERT(_low_mem_end <= 0x1000000, "ISA DMA does not reach low_mem")
 	/DISCARD/ : { *(.comment) *(.note*) *(.eh_frame*) }
 }
