@@ -2492,7 +2492,8 @@ _udi_MA_match_drivers(_udi_driver_t *driver)
 	_udi_driver_t *drv;
 	udi_status_t status;
 	_udi_dev_node_t *node;
-	MA_unbound_node_elem_t end;
+	MA_unbound_node_elem_t place, end;
+	_OSDEP_EVENT_T done;
 
 	status = UDI_OK;
 
@@ -2501,7 +2502,7 @@ _udi_MA_match_drivers(_udi_driver_t *driver)
 	 * list.  Stop at what is the end now, or two such nodes never let
 	 * us finish.
 	 */
-	end.node = NULL;
+	place.node = end.node = NULL;
 	UDI_ENQUEUE_TAIL(&_udi_MA_unbound_node_list, &end.link);
 
 	UDI_QUEUE_FOREACH(&_udi_MA_unbound_node_list, elem, tmp) {
@@ -2524,7 +2525,13 @@ _udi_MA_match_drivers(_udi_driver_t *driver)
 		if (drv != driver)
 			continue;
 #endif
-		/* Remove the node from the unused list */
+		/*
+		 * Remove the node from the unused list.  While we wait for
+		 * the bind below, other nodes may leave the list, such as
+		 * those of unplugged USB devices, and `tmp' could be one of
+		 * them.  So keep our place with an element of our own.
+		 */
+		UDI_QUEUE_INSERT_AFTER(&q_el->link, &place.link);
 		UDI_QUEUE_REMOVE(&q_el->link);
 		_OSDEP_MEM_FREE(q_el);
 
@@ -2535,10 +2542,15 @@ _udi_MA_match_drivers(_udi_driver_t *driver)
 		 */
 		_OSDEP_DEV_NODE_INIT(driver, node);
 
+		/* Not node->event: the node may go before the wait ends. */
+		_OSDEP_EVENT_INIT(&done);
 		_udi_MA_bind(driver, node, _udi_operation_done,
-				&node->event, &driver->MA_status);
+				&done, &driver->MA_status);
 
-		_OSDEP_EVENT_WAIT(&node->event);
+		_OSDEP_EVENT_WAIT(&done);
+		_OSDEP_EVENT_DEINIT(&done);
+		tmp = place.link.next;
+		UDI_QUEUE_REMOVE(&place.link);
 		if (status == UDI_OK) {
 			status = driver->MA_status;
 		}
