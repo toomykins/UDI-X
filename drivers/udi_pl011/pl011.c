@@ -91,11 +91,12 @@
 #define P_OPS_SER	2
 #define P_OPS_IRQ	3
 
-#define P_CB_GCB	1
+#define P_CB_BIND	1	/* named by parent_bind_ops */
 #define P_CB_RX		2
 #define P_CB_INTR	3
 #define P_CB_INTR_EVENT	4
 #define P_CB_DETACH	5
+#define P_CB_GCB	6
 
 #define P_REGSET	0	/* the node's reg[0] */
 #define P_N_RX		4	/* rx cbs we own */
@@ -2597,6 +2598,7 @@ static udi_ops_init_t p_ops_init_list[] = {
 };
 
 static udi_cb_init_t p_cb_init_list[] = {
+	{ P_CB_BIND, P_META_BUS, UDI_BUS_BIND_CB_NUM, 0, 0, NULL },
 	{ P_CB_GCB, 0, 0, 0, 0, NULL },
 	{ P_CB_RX, P_META_SER, UDI_X_SERIAL_DATA_CB_NUM, 0, 0, NULL },
 	{ P_CB_INTR, P_META_BUS, UDI_BUS_INTR_ATTACH_CB_NUM, 0, 0, NULL },
