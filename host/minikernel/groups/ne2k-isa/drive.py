@@ -3,6 +3,7 @@
 """The far end of the "wire" card. See ../ne2k/drive.py and test.c."""
 
 from pathlib import Path
+import queue
 import struct
 import sys
 
@@ -23,7 +24,10 @@ class IsaWire(Wire):
         self.guest.answer()
         for i in range(ECHOES):
             size = 60 + i % 50
-            got = self.frames.get(timeout=60)  # the guest gives up first
+            try:
+                got = self.frames.get(timeout=60)  # the guest gives up first
+            except queue.Empty:
+                raise RuntimeError(f"echo: frame {i} did not come") from None
             self.guest.require(got == self.frame(i | 0x8000, size, self.host, self.card),
                                f"echo: frame {i} differs")
             self.sock.sendall(struct.pack(">I", size) + self.frame(i, size))
