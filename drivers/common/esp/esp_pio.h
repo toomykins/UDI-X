@@ -18,6 +18,9 @@
  *                  the engine did not move in ESP_M_LEFT and its error bits,
  *                  or 0, in ESP_M_DMA. R2 holds the chip's transfer counter
  *
+ * With ESP_ENGINE_LIST defined it leaves the FE_DMA_ ones out: another list does
+ * that work (esp.h).
+ *
  * They may use R0 to R6 and labels from 32 on. R4 keeps its value from
  * FE_DMA_SETUP to FE_DMA_GO. The two lists are then
  *
@@ -97,7 +100,8 @@
 #define ESP_M_MESSAGE	11
 #define ESP_M_ID	12
 #define ESP_M_CFG1	13
-#define ESP_M_WORDS	14
+#define ESP_M_MORE	14		/* ESP_E_MOVE has to run again */
+#define ESP_M_WORDS	16		/* even, for what follows it */
 
 /* ---- entry points: no start label above 7 ----------------------------------- */
 
@@ -113,6 +117,7 @@
 /* ---- elements ------------------------------------------------------------------ */
 
 #define P_IMM(r, v)	{ UDI_PIO_LOAD_IMM + (r), UDI_PIO_2BYTE, (v) }
+#define P_NOP		P_IMM(UDI_PIO_R0, 0)
 #define P_AND(r, v)	{ UDI_PIO_AND_IMM + (r), UDI_PIO_4BYTE, (v) }
 #define P_OR(r, v)	{ UDI_PIO_OR_IMM + (r), UDI_PIO_4BYTE, (v) }
 #define P_ORR(r, r2)	{ UDI_PIO_OR + (r), UDI_PIO_4BYTE, (r2) }
@@ -133,6 +138,13 @@
 #define P_IN(r, reg)	{ UDI_PIO_IN + UDI_PIO_DIRECT + (r), UDI_PIO_1BYTE, ESP_REG(reg) }
 #define P_OUT(reg, r)	{ UDI_PIO_OUT + UDI_PIO_DIRECT + (r), UDI_PIO_1BYTE, ESP_REG(reg) }
 #define P_SET(reg, v)	P_IMM(UDI_PIO_R0, (v)), P_OUT(reg, UDI_PIO_R0)
+
+#ifdef ESP_ENGINE_LIST
+#define FE_DMA_STOP	P_NOP
+#define FE_DMA_SETUP	P_NOP
+#define FE_DMA_GO	P_NOP
+#define FE_DMA_END	P_NOP
+#endif
 
 /* After a reset the chip wants a NOP first. */
 #define ESP_CHIP_RESET \

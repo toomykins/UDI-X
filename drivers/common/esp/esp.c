@@ -22,6 +22,11 @@
  * the client's buffer gets rid of it in the upper half of the window. One
  * that wants more than the client gave gets none: that would write garbage.
  *
+ * The DMA engine is either part of the chip's register set or has its own list,
+ * which runs before and after each transfer. A board without DMA has a list
+ * that moves the bytes. It gives up when the target makes a break, and a timer
+ * calls it again (pump).
+ *
  * CDBs go to the target as they are. After CHECK CONDITION the driver fetches
  * the sense data.
  *
@@ -71,7 +76,10 @@
 #define QUEUE		32		/* waiting commands, all units */
 #define EVENTS		4		/* interrupt event control blocks */
 
-#define SINK		(ESP_WINDOW / 2)	/* where unwanted data goes */
+/* the bounce buffer, and the half of it where unwanted data goes */
+#define WINDOW		((udi_ubit32_t)esp_front.window)
+#define SINK		(WINDOW / 2)
+#define NO_DMA		(esp_front.dma == NULL)
 
 /* milliseconds */
 #define T_RESET		1000		/* for the interrupt after a bus reset */
@@ -80,6 +88,8 @@
 #define T_SENSE		5000
 #define T_DEFAULT	30000		/* if the client sets no timeout */
 #define T_GRACE		500		/* for a command whose client leaves */
+#define T_POLL		1		/* between two looks at a slow target, */
+#define T_POLL_MAX	16		/* doubled up to this */
 
 /* bus phases, ESP_S_PHASE */
 #define PH_DATA_OUT	0
@@ -127,13 +137,15 @@ typedef struct esp {
 	/* bind */
 	udi_channel_event_cb_t *bound_cb;	/* until the bind completes */
 	udi_cb_t	*bus_gcb;	/* the bus bind cb; NULL: not bound */
-	udi_cb_t	*io_gcb, *timer_gcb;
+	udi_cb_t	*io_gcb, *timer_gcb, *poll_gcb;
 	udi_dma_constraints_t constraints;
 	udi_boolean_t	have_constraints;
 	udi_pio_handle_t regs;
+	udi_pio_handle_t engine;	/* if the front end has the list */
 	udi_pio_handle_t intr_regs;	/* until the bridge takes it over */
 	udi_ubit32_t	*mem;		/* ESP_M_* */
 	udi_dma_handle_t dmah;
+	udi_boolean_t	have_dma;
 	udi_ubit8_t	*window;
 	udi_ubit32_t	window_bus;
 	udi_buf_path_t	path;
@@ -149,6 +161,8 @@ typedef struct esp {
 	void		(*then)(struct esp *);
 	enum state	state;
 	udi_boolean_t	timer_on, expired;
+	udi_boolean_t	poll_on, poll;
+	udi_ubit8_t	poll_ms;
 	udi_intr_event_cb_t *ev[EVENTS];
 	udi_ubit8_t	ev_head, ev_n;
 	udi_ubit8_t	phase;
@@ -206,10 +220,13 @@ pio_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 	esp_t *e = gcb->context;
 
 	(void)buf;
-	(void)result;
-	if (st != UDI_OK && !e->closing) {
-		udi_debug_printf("udi_esp: register access failed (%x)\n",
-				 (unsigned)st);
+	if ((st != UDI_OK || result != 0) && !e->closing) {
+		if (st != UDI_OK)
+			udi_debug_printf("udi_esp: register access failed (%x)\n",
+					 (unsigned)st);
+		else
+			udi_debug_printf("udi_esp: unknown DMA engine (%x)\n",
+					 (unsigned)result);
 		e->then = out_of_service;
 	}
 	e->busy = FALSE;
@@ -217,12 +234,28 @@ pio_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 }
 
 static void
-pio(esp_t *e, udi_index_t label, void (*then)(esp_t *))
+trans(esp_t *e, udi_pio_handle_t h, udi_index_t label, void (*then)(esp_t *))
 {
 	udi_assert(!e->busy && e->then == NULL);
 	e->busy = TRUE;
 	e->then = then;
-	udi_pio_trans(pio_done, e->io_gcb, e->regs, label, NULL, e->mem);
+	udi_pio_trans(pio_done, e->io_gcb, h, label, NULL, e->mem);
+}
+
+static void
+pio(esp_t *e, udi_index_t label, void (*then)(esp_t *))
+{
+	trans(e, e->regs, label, then);
+}
+
+/* Run an entry point of the engine list, if there is one. */
+static void
+engine(esp_t *e, udi_index_t label, void (*then)(esp_t *))
+{
+	if (esp_front.engine != NULL)
+		trans(e, e->engine, label, then);
+	else
+		then(e);
 }
 
 static void
@@ -239,8 +272,10 @@ static void
 sync(esp_t *e, udi_ubit8_t dir, void (*then)(esp_t *))
 {
 	udi_assert(!e->busy && e->then == NULL);
-	e->busy = TRUE;
 	e->then = then;
+	if (NO_DMA)
+		return;
+	e->busy = TRUE;
 	udi_dma_sync(synced, e->io_gcb, e->dmah, e->at, e->chunk, dir);
 }
 
@@ -272,6 +307,24 @@ start_timer(esp_t *e, udi_ubit32_t ms)
 	t.nanoseconds = (ms % 1000) * 1000000UL;
 	e->timer_on = TRUE;
 	udi_timer_start(expired, e->timer_gcb, t);
+}
+
+static void
+poll_now(udi_cb_t *gcb)
+{
+	esp_t *e = gcb->context;
+
+	e->poll_on = FALSE;
+	e->poll = TRUE;
+	run(e);
+}
+
+static void
+stop_poll(esp_t *e)
+{
+	if (e->poll_on)
+		udi_timer_cancel(e->poll_gcb);
+	e->poll_on = e->poll = FALSE;
 }
 
 /* ---- the end of a command -------------------------------------------------------- */
@@ -451,6 +504,7 @@ out_of_service(esp_t *e)
 {
 	udi_debug_printf("udi_esp: %s is out of service\n", esp_front.name);
 	stop_timer(e);
+	stop_poll(e);
 	e->state = S_DEAD;
 	job_failed(e, UDI_STAT_HW_PROBLEM);
 	flush(e, UDI_STAT_HW_PROBLEM);
@@ -488,21 +542,74 @@ chip_ready(esp_t *e)
 }
 
 static void
+chip_init(esp_t *e)
+{
+	pio(e, ESP_L_INIT, chip_ready);
+}
+
+static void
 recover(esp_t *e, udi_status_t why)
 {
 	stop_timer(e);
+	stop_poll(e);
 	e->why = why;
 	e->state = S_DOWN;
-	pio(e, ESP_L_INIT, chip_ready);
+	engine(e, ESP_E_RESET, chip_init);
 }
 
 /* ---- transfers ------------------------------------------------------------------------ */
 
+/* The data port has 16-bit words with the first byte in the upper half. So the
+ * window has such words in the order of this CPU while ESP_E_MOVE works, and
+ * bytes otherwise. This turns the chunk from one into the other, both ways. */
+static void
+words(esp_t *e)
+{
+	udi_ubit8_t *p = e->window + e->at, first;
+	udi_ubit32_t n;
+
+	for (n = e->chunk / 2; n > 0; n--, p += 2) {
+		first = p[0];
+		*(udi_ubit16_t *)(void *)p = (udi_ubit16_t)(first << 8 | p[1]);
+	}
+}
+
+static void pump(esp_t *e);
+
+/* The target may have made a break. */
+static void
+moved(esp_t *e)
+{
+	udi_time_t t;
+
+	if (e->mem[ESP_M_MORE] == 0)
+		return;			/* the interrupt goes on */
+	t.seconds = 0;
+	t.nanoseconds = e->poll_ms * 1000000UL;
+	if (e->poll_ms < T_POLL_MAX)
+		e->poll_ms *= 2;
+	e->poll_on = TRUE;
+	udi_timer_start(poll_now, e->poll_gcb, t);
+}
+
+static void
+pump(esp_t *e)
+{
+	trans(e, e->engine, ESP_E_MOVE, moved);
+}
+
+static void
+transfer_command(esp_t *e)
+{
+	pio(e, e->xfer_label, NO_DMA ? pump : NULL);
+}
+
 static void
 transfer_go(esp_t *e)
 {
-	udi_dma_mem_barrier(e->dmah);
-	pio(e, e->xfer_label, NULL);
+	if (!NO_DMA)
+		udi_dma_mem_barrier(e->dmah);
+	engine(e, ESP_E_START, transfer_command);
 }
 
 /* DMA of `chunk' bytes at `at' in the window, for chip command cmd. */
@@ -519,6 +626,9 @@ transfer(esp_t *e, enum state state, udi_index_t label, udi_ubit8_t cmd,
 	e->mem[ESP_M_ADDR] = e->window_bus + at;
 	e->mem[ESP_M_IN] = in ? 1 : 0;
 	e->mem[ESP_M_LEFT] = e->mem[ESP_M_DMA] = 0;
+	e->poll_ms = T_POLL;
+	if (NO_DMA && !in)
+		words(e);
 	sync(e, in ? UDI_DMA_IN : UDI_DMA_OUT, transfer_go);
 }
 
@@ -527,7 +637,7 @@ static void
 data(esp_t *e, udi_boolean_t in)
 {
 	udi_ubit32_t at = e->io != NULL && e->job == J_IO ? 0 : e->done;
-	udi_ubit32_t n = e->in == in ? min32(e->len - e->done, ESP_WINDOW - at) : 0;
+	udi_ubit32_t n = e->in == in ? min32(e->len - e->done, WINDOW - at) : 0;
 
 	if (n == 0 && !in) {
 		udi_debug_printf("udi_esp: unit %02x wants more than %u bytes\n",
@@ -537,8 +647,13 @@ data(esp_t *e, udi_boolean_t in)
 	}
 	if (n == 0) {
 		e->surplus = TRUE;
-		at = ESP_WINDOW - SINK;
+		at = WINDOW - SINK;
 		n = SINK;
+	} else if (NO_DMA && (at & 1)) {
+		/* INQUIRY or sense data in pieces of an odd length. The port
+		 * cannot continue there. */
+		recover(e, UDI_SCSI_STAT_DEVICE_PHASE_ERROR);
+		return;
 	} else if (!in)
 		udi_buf_read(e->io->data_buf, e->done, n, e->window + at);
 	transfer(e, S_DATA, ESP_L_XFER, ESP_C_XFER, in, at, n);
@@ -602,7 +717,8 @@ data_arrived(esp_t *e)
  *
  * Coming in, the last byte of an odd number can stay in the FIFO for good. It
  * follows those that the engine moved. Sources differ on whether the chip has
- * counted it.
+ * counted it. Without DMA the engine list has counted what it stored, and that
+ * is all there is.
  */
 static void
 transfer_over(esp_t *e)
@@ -628,7 +744,7 @@ transfer_over(esp_t *e)
 			left--;
 	} else {
 		ok = !in || fifo == 0;
-		if (left < tc + fifo)
+		if (left < tc + fifo && !(in && NO_DMA))
 			left = tc + fifo;
 	}
 	if (!ok || left > e->chunk) {
@@ -645,6 +761,8 @@ transfer_over(esp_t *e)
 	if (!in)
 		e->done += e->chunk;
 	else if (e->chunk != 0) {
+		if (NO_DMA)
+			words(e);
 		sync(e, UDI_DMA_IN, data_arrived);
 		return;
 	}
@@ -751,11 +869,18 @@ io_job(esp_t *e)
 /* ---- the engine --------------------------------------------------------------------------- */
 
 static void
+transfer_result(esp_t *e)
+{
+	pio(e, ESP_L_RESULT, transfer_over);
+}
+
+static void
 interrupt(esp_t *e, udi_ubit16_t result)
 {
 	udi_ubit8_t stat = (udi_ubit8_t)(result >> 8), intr = (udi_ubit8_t)result;
 
 	e->n_intr++;
+	stop_poll(e);
 	if (e->state == S_RESET) {
 		if (!(intr & ESP_I_RESET))
 			return;		/* from before the reset */
@@ -795,7 +920,7 @@ interrupt(esp_t *e, udi_ubit16_t result)
 	}
 	if ((e->state == S_SELECT || e->state == S_DATA) && (intr & ESP_I_SERVICE)) {
 		e->phase = stat & ESP_S_PHASE;
-		pio(e, ESP_L_RESULT, transfer_over);
+		engine(e, ESP_E_END, transfer_result);
 	} else if (e->state == S_STATUS && (intr & ESP_I_DONE))
 		pio(e, ESP_L_STATUS, status_read);
 	else {
@@ -864,6 +989,11 @@ step(esp_t *e)
 	if (e->expired) {
 		e->expired = FALSE;
 		deadline(e);
+		return TRUE;
+	}
+	if (e->poll) {
+		e->poll = FALSE;
+		pump(e);
 		return TRUE;
 	}
 	if (e->state != S_IDLE || e->unbind != NULL)
@@ -1134,6 +1264,7 @@ static void got_gcb(udi_cb_t *gcb, udi_cb_t *new_cb);
 static void got_mem(udi_cb_t *gcb, void *mem);
 static void got_regs(udi_cb_t *gcb, udi_pio_handle_t h);
 static void got_intr_regs(udi_cb_t *gcb, udi_pio_handle_t h);
+static void got_engine(udi_cb_t *gcb, udi_pio_handle_t h);
 static void got_path(udi_cb_t *gcb, udi_buf_path_t path);
 static void got_constraints(udi_cb_t *gcb, udi_dma_constraints_t c, udi_status_t st);
 static void got_window(udi_cb_t *gcb, udi_dma_handle_t h, void *mem, udi_size_t gap,
@@ -1170,8 +1301,14 @@ got_gcb(udi_cb_t *gcb, udi_cb_t *new_cb)
 		udi_cb_alloc(got_gcb, gcb, CB_GCB, UDI_NULL_CHANNEL);
 		return;
 	}
-	e->timer_gcb = new_cb;
-	udi_mem_alloc(got_mem, gcb, ESP_M_WORDS * 4, UDI_MEM_MOVABLE);
+	if (e->timer_gcb == NULL) {
+		e->timer_gcb = new_cb;
+		udi_cb_alloc(got_gcb, gcb, CB_GCB, UDI_NULL_CHANNEL);
+		return;
+	}
+	e->poll_gcb = new_cb;
+	udi_mem_alloc(got_mem, gcb, ESP_M_WORDS * 4 + (NO_DMA ? WINDOW : 0),
+		      UDI_MEM_MOVABLE);
 }
 
 static void
@@ -1194,6 +1331,18 @@ static void
 got_intr_regs(udi_cb_t *gcb, udi_pio_handle_t h)
 {
 	((esp_t *)gcb->context)->intr_regs = h;
+	if (esp_front.engine != NULL)
+		udi_pio_map(got_engine, gcb, esp_front.engine_regset, 0,
+			    esp_front.engine_len, esp_front.engine,
+			    esp_front.n_engine, esp_front.engine_attr, 0, 0);
+	else
+		udi_buf_path_alloc(got_path, gcb);
+}
+
+static void
+got_engine(udi_cb_t *gcb, udi_pio_handle_t h)
+{
+	((esp_t *)gcb->context)->engine = h;
 	udi_buf_path_alloc(got_path, gcb);
 }
 
@@ -1204,6 +1353,13 @@ got_path(udi_cb_t *gcb, udi_buf_path_t path)
 
 	e->path = path;
 	e->have_path = TRUE;
+	if (NO_DMA) {
+		e->window_bus = ESP_M_WORDS * 4;
+		e->window = (udi_ubit8_t *)(e->mem + ESP_M_WORDS);
+		udi_channel_spawn(got_intr_channel, gcb, gcb->channel, 0,
+				  OPS_INTR, e);
+		return;
+	}
 	udi_dma_constraints_attr_set(got_constraints, gcb, e->constraints,
 				     esp_front.dma, esp_front.n_dma, 0);
 }
@@ -1219,7 +1375,7 @@ got_constraints(udi_cb_t *gcb, udi_dma_constraints_t c, udi_status_t st)
 	}
 	e->constraints = c;
 	udi_dma_mem_alloc(got_window, gcb, c, UDI_DMA_IN | UDI_DMA_OUT |
-			  UDI_DMA_LITTLE_ENDIAN, 1, ESP_WINDOW, 0);
+			  UDI_DMA_LITTLE_ENDIAN, 1, WINDOW, 0);
 }
 
 static void
@@ -1236,9 +1392,10 @@ got_window(udi_cb_t *gcb, udi_dma_handle_t h, void *mem, udi_size_t gap,
 	}
 	e->window = mem;
 	e->dmah = h;
+	e->have_dma = TRUE;
 	if (!single || sg->scgth_num_elements != 1 ||
 	    !(sg->scgth_format & UDI_SCGTH_32) ||
-	    sg->scgth_elements.el32p[0].block_length < ESP_WINDOW) {
+	    sg->scgth_elements.el32p[0].block_length < WINDOW) {
 		bind_fail(e, "DMA memory in pieces", UDI_STAT_RESOURCE_UNAVAIL);
 		return;
 	}
@@ -1306,12 +1463,13 @@ bus_unbind_ack(udi_bus_bind_cb_t *cb)
 	esp_t *e = UDI_GCB(cb)->context;
 	udi_mgmt_cb_t *mgmt = e->unbind;
 
-	if (e->window != NULL)
+	if (e->have_dma)
 		udi_dma_free(e->dmah);
 	if (e->have_path)
 		udi_buf_path_free(e->path);
 	udi_pio_unmap(e->regs);
 	udi_pio_unmap(e->intr_regs);
+	udi_pio_unmap(e->engine);
 	if (e->mem != NULL)
 		udi_mem_free(e->mem);
 	if (e->have_constraints)
@@ -1320,6 +1478,8 @@ bus_unbind_ack(udi_bus_bind_cb_t *cb)
 		udi_cb_free(e->io_gcb);
 	if (e->timer_gcb != NULL)
 		udi_cb_free(e->timer_gcb);
+	if (e->poll_gcb != NULL)
+		udi_cb_free(e->poll_gcb);
 	udi_cb_free(UDI_GCB(cb));
 	e->bus_gcb = NULL;
 	e->unbind = NULL;
@@ -1371,14 +1531,21 @@ quiet(esp_t *e)
 		leave_bus(e);
 }
 
+static void
+chip_quiet(esp_t *e)
+{
+	pio(e, ESP_L_QUIET, quiet);
+}
+
 /* No client is left. A scan may still be going on: the chip is reset. */
 static void
 teardown(esp_t *e)
 {
 	e->closing = TRUE;
 	stop_timer(e);
+	stop_poll(e);
 	if (e->intr_attached)
-		pio(e, ESP_L_QUIET, quiet);
+		engine(e, ESP_E_OFF, chip_quiet);
 	else
 		quiet(e);
 }

@@ -129,5 +129,6 @@ const esp_front_t esp_front = {
 	"Am53C974",
 	regs, NELEM(regs), intr, NELEM(intr),
 	UDI_PCI_BAR_0, REG_LEN, UDI_PIO_LITTLE_ENDIAN | UDI_PIO_STRICTORDER,
-	dma, NELEM(dma)
+	dma, NELEM(dma), ESP_WINDOW,
+	NULL, 0, 0, 0, 0
 };
