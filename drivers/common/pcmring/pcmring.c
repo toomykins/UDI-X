@@ -374,6 +374,7 @@ start_tick(pcmring_t *r)
 
 /* ---- sequences ---------------------------------------------------------- */
 
+static void ctl_end(pcmring_t *r, udi_status_t status);
 static void bind_fail(pcmring_t *r, const char *why, udi_status_t st);
 static void bind_intr(pcmring_t *r);
 
@@ -425,6 +426,11 @@ finish(pcmring_t *r)
 			st->failed = TRUE;
 		else
 			filled(r);
+		break;
+	case PCMRING_LEVELS:
+		/* A newer SET writes all of them again, and answers for all. */
+		if (r->status != UDI_OK && !r->dirty)
+			ctl_end(r, UDI_STAT_HW_PROBLEM);
 		break;
 	default:
 		break;

@@ -314,8 +314,10 @@ step_fn(pcmring_t *r, int seq, unsigned step, udi_ubit16_t result)
 		if (step == 0) {
 			(void)levels(r, r->mem + M_PAIRS);
 			pcmring_list(r, 0, L_WRITE);
-		} else if (result != 0)
+		} else if (result != 0) {
 			udi_debug_printf("udi_cs4231: the levels are not set\n");
+			r->status = UDI_STAT_HW_PROBLEM;
+		}
 		return step == 0;
 	case PCMRING_ACK:
 		if (step == 0)
