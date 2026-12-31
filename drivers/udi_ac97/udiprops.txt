@@ -32,4 +32,4 @@ device 101 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit3
 module udi_ac97
 region 0
 
-source_files ac97.c
+source_files ac97.c ../common/ac97/ac97_codec.c ../common/ac97/ac97_codec.h

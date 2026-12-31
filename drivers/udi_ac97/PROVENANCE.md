@@ -15,6 +15,9 @@ The code is original. The hardware facts come from
   leaves out,
 * the public AC'97 interface: codec registers, volume steps, variable rate.
 
+The codec itself, from its reset to the volume controls, is in
+[`common/ac97`](../common/ac97/ac97_codec.h), which `udi_via82xx` uses as well.
+
 No code was copied from QEMU or Linux, which are GPL. Intel's data sheet was
 not at hand. Check the driver against it before using it on a real 82801AA.
 

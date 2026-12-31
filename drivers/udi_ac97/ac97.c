@@ -34,6 +34,7 @@
 #include <udi_physio.h>
 #include <udi_pci.h>
 #include <udi_x_audio.h>
+#include "ac97_codec.h"
 
 #define META_BUS	1
 #define META_AUDIO	2
@@ -77,24 +78,7 @@
 #define CAS		0x34	/* codec semaphore: reading 0 takes it */
 #define BM_SIZE		0x40
 
-/* ---- codec registers (BAR 0), all 16 bits ------------------------------- */
-
-#define C_RESET		0x00
-#define C_MASTER	0x02
-#define C_PCM_OUT	0x18
-#define C_REC_SELECT	0x1A
-#define C_REC_GAIN	0x1C
-#define  MUTE		0x8000
-#define C_POWER		0x26
-#define  POWER_READY	0x000F	/* ADC, DAC, mixer, reference */
-#define C_EXT_ID	0x28
-#define C_EXT_CTL	0x2A
-#define  EXT_VRA	0x0001	/* variable rate audio */
-#define C_DAC_RATE	0x2C
-#define C_ADC_RATE	0x32
-#define C_VENDOR1	0x7C
-#define C_VENDOR2	0x7E
-#define MIX_SIZE	0x80
+#define MIX_SIZE	0x80		/* BAR 0: the codec, see ac97_codec.h */
 
 /* ---- limits ------------------------------------------------------------- */
 
@@ -293,52 +277,20 @@ static udi_pio_trans_t intr_list[] = {
 
 /* ---- what the client sees ----------------------------------------------- */
 
-#define EP_PLAY		0		/* also the index in st[] and stream ID */
-#define EP_CAPTURE	1
+#define EP_PLAY		AC97_DAC	/* also the index in st[] and stream ID */
+#define EP_CAPTURE	AC97_ADC
 #define ENDPOINTS	2
 
 /* Terminal 0 is the output. An input's ID is its Record Select code + 1. Left
  * out are the codec's own mixes (5 and 6), which are no connections, and the
  * phone (7). */
-#define T_OUT		0
+#define T_OUT		AC97_T_OUT
 static const udi_ubit16_t terminal_usage[] = {
 	UDI_X_AUDIO_TT_LINE, UDI_X_AUDIO_TT_MIC, UDI_X_AUDIO_TT_CD,
 	UDI_X_AUDIO_TT_ANALOG, UDI_X_AUDIO_TT_LEGACY, UDI_X_AUDIO_TT_LINE
 };
 #define TERMINALS	NELEM(terminal_usage)
 #define INPUTS		(((1UL << TERMINALS) - 1) & ~1UL)
-
-#define STEP		384		/* 1.5 dB */
-enum { CTL_MASTER, CTL_MASTER_MUTE, CTL_PCM, CTL_PCM_MUTE, CTL_GAIN,
-       CTL_GAIN_MUTE, CTL_INPUT, CONTROLS };
-
-static const struct {
-	udi_ubit8_t	reg, tkind, target;
-	udi_ubit16_t	usage;
-	/* volumes: field value 0, in dB steps, and the largest field value;
-	 * attenuations count down from the first, gains up */
-	udi_sbit16_t	first;
-	udi_ubit8_t	largest, gain;
-} controls[CONTROLS] = {
-	/* the master volume may have 63 steps, see B_WIDTH */
-	{ C_MASTER, UDI_X_AUDIO_TGT_TERMINAL, T_OUT, UDI_X_AUDIO_CU_VOLUME, 0, 31, 0 },
-	{ C_MASTER, UDI_X_AUDIO_TGT_TERMINAL, T_OUT, UDI_X_AUDIO_CU_MUTE, 0, 0, 0 },
-	{ C_PCM_OUT, UDI_X_AUDIO_TGT_ENDPOINT, EP_PLAY, UDI_X_AUDIO_CU_VOLUME, 8, 31, 0 },
-	{ C_PCM_OUT, UDI_X_AUDIO_TGT_ENDPOINT, EP_PLAY, UDI_X_AUDIO_CU_MUTE, 0, 0, 0 },
-	{ C_REC_GAIN, UDI_X_AUDIO_TGT_ENDPOINT, EP_CAPTURE, UDI_X_AUDIO_CU_VOLUME, 0, 15, 1 },
-	{ C_REC_GAIN, UDI_X_AUDIO_TGT_ENDPOINT, EP_CAPTURE, UDI_X_AUDIO_CU_MUTE, 0, 0, 0 },
-	{ C_REC_SELECT, UDI_X_AUDIO_TGT_ENDPOINT, EP_CAPTURE, UDI_X_AUDIO_CU_INPUT_SELECT, 0, 0, 0 }
-};
-
-static const struct {
-	udi_ubit16_t	hz;
-	udi_ubit32_t	bit;
-} rates[] = {
-	{ 8000, UDI_X_AUDIO_RATE_8000 }, { 11025, UDI_X_AUDIO_RATE_11025 },
-	{ 16000, UDI_X_AUDIO_RATE_16000 }, { 22050, UDI_X_AUDIO_RATE_22050 },
-	{ 32000, UDI_X_AUDIO_RATE_32000 }, { 44100, UDI_X_AUDIO_RATE_44100 },
-	{ 48000, UDI_X_AUDIO_RATE_48000 }	/* last: both converters stay there */
-};
 
 /* ---- state -------------------------------------------------------------- */
 
@@ -351,7 +303,6 @@ typedef struct {
 	udi_ubit8_t	*mem;		/* the descriptors, then the periods */
 	udi_ubit32_t	bus[1 + PERIODS_MAX];	/* of each page */
 	udi_dma_handle_t dmah;
-	udi_ubit32_t	rates;		/* what the converter takes */
 
 	udi_boolean_t	open, running;
 	udi_boolean_t	broken;		/* would not halt: hands off */
@@ -386,7 +337,6 @@ typedef struct {
 } stream_t;
 
 enum { SIO_NONE, SIO_BRING, SIO_SNAP, SIO_HALT, SIO_START, SIO_LVI, SIO_QUIET };
-enum { CO_READ, CO_WRITE, CO_SET };	/* SET: write and read back */
 enum { AT_CAS, AT_ACCESS, AT_STATUS };
 enum { CH_NONE, CH_BOUND, CH_UNBINDING };
 
@@ -412,10 +362,7 @@ typedef struct rdata {
 
 	int		step, tries;	/* bringing it up */
 	udi_boolean_t	up, leaving;
-	udi_boolean_t	vra;		/* the codec has rate registers */
-	udi_ubit32_t	codec_id;
-	udi_ubit16_t	shadow[CONTROLS];	/* a register, at its first control */
-	udi_ubit8_t	master_max;
+	ac97_codec_t	ac97;
 
 	int		sio;
 	stream_t	*sio_st;
@@ -964,16 +911,12 @@ ring_start(rdata_t *rd, stream_t *st)
 static udi_status_t
 open_check(rdata_t *rd, udi_x_audio_stream_cb_t *cb)
 {
-	unsigned i;
-
 	if (cb->endpoint >= ENDPOINTS)
 		return UDI_STAT_NOT_UNDERSTOOD;
 	if (rd->st[cb->endpoint].open)
 		return UDI_STAT_RESOURCE_UNAVAIL;
-	for (i = 0; i < NELEM(rates); i++)
-		if (rates[i].hz == cb->rate && (rd->st[cb->endpoint].rates & rates[i].bit))
-			break;
-	if (i == NELEM(rates) || cb->format != UDI_X_AUDIO_FMT_S16 ||
+	if (!(rd->ac97.rates[cb->endpoint] & ac97_rate_bit(cb->rate)) ||
+	    cb->format != UDI_X_AUDIO_FMT_S16 ||
 	    cb->channels != 2 || cb->flags != 0)
 		return UDI_STAT_NOT_SUPPORTED;
 	if (cb->period_frames < PERIOD_MIN || cb->period_frames > PERIOD_MAX ||
@@ -1253,16 +1196,16 @@ codec_step(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t status, udi_ubit16_t resu
 		rd->codec.at = AT_ACCESS;
 		rd->mix[N_VAL] = rd->codec.val;
 		udi_pio_trans(codec_step, gcb, rd->mix_regs, rd->codec.ok &&
-			      rd->codec.how != CO_READ ? L_WRITE : L_READ, NULL, rd->mix);
+			      rd->codec.how != AC97_READ ? L_WRITE : L_READ, NULL, rd->mix);
 		return;
 	case AT_ACCESS:
-		if (rd->codec.how == CO_SET && rd->codec.ok) {
-			rd->codec.how = CO_READ;
+		if (rd->codec.how == AC97_SET && rd->codec.ok) {
+			rd->codec.how = AC97_READ;
 			rd->codec.at = AT_CAS;
 			udi_pio_trans(codec_step, gcb, rd->bm_regs, L_CAS, NULL, rd->bm);
 			return;
 		}
-		if (rd->codec.how == CO_WRITE)
+		if (rd->codec.how == AC97_WRITE)
 			break;
 		rd->codec.at = AT_STATUS;
 		udi_pio_trans(codec_step, gcb, rd->bm_regs, L_RCS, NULL, rd->bm);
@@ -1276,92 +1219,6 @@ codec_step(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t status, udi_ubit16_t resu
 
 /* ---- controls ----------------------------------------------------------- */
 
-/* The first control of a register has its shadow. */
-static int
-shadow_of(int id)
-{
-	return id == CTL_INPUT ? id : id & ~1;
-}
-
-static udi_sbit32_t
-largest(rdata_t *rd, int id)
-{
-	return id == CTL_MASTER ? rd->master_max : controls[id].largest;
-}
-
-static udi_sbit32_t
-to_db(int id, unsigned field)
-{
-	return controls[id].gain ? (udi_sbit32_t)field * STEP :
-	       (controls[id].first - (udi_sbit32_t)field) * STEP;
-}
-
-static unsigned
-from_db(rdata_t *rd, int id, udi_sbit32_t v)
-{
-	udi_sbit32_t top = largest(rd, id);
-	udi_sbit32_t lo = controls[id].gain ? 0 : to_db(id, (unsigned)top);
-	udi_sbit32_t hi = controls[id].gain ? top * STEP : to_db(id, 0);
-
-	v = v < lo ? lo : v > hi ? hi : v;
-	v = controls[id].gain ? v : hi - v;	/* now 0 or more */
-	return (unsigned)((v + STEP / 2) / STEP);
-}
-
-static void
-ctl_values(rdata_t *rd, udi_x_audio_control_cb_t *cb)
-{
-	udi_ubit16_t v = rd->shadow[shadow_of(cb->id)];
-	unsigned mask = cb->id == CTL_MASTER ? 0x3F : 0x1F;
-	int i;
-
-	for (i = 0; i < UDI_X_AUDIO_CH_MAX; i++)
-		cb->value[i] = 0;
-	switch (controls[cb->id].usage) {
-	case UDI_X_AUDIO_CU_VOLUME:
-		cb->value[0] = to_db(cb->id, (unsigned)v >> 8 & mask);
-		cb->value[1] = to_db(cb->id, v & mask);
-		break;
-	case UDI_X_AUDIO_CU_MUTE:
-		cb->value[0] = (v & MUTE) != 0;
-		break;
-	default:
-		cb->value[0] = (v & 7) + 1;
-	}
-}
-
-static void
-ctl_info(rdata_t *rd, udi_x_audio_control_cb_t *cb)
-{
-	int id = cb->id;
-
-	cb->usage = controls[id].usage;
-	cb->target_kind = controls[id].tkind;
-	cb->target = controls[id].target;
-	cb->flags = UDI_X_AUDIO_CF_READ | UDI_X_AUDIO_CF_WRITE;
-	cb->n_values = 1;
-	cb->min = 0;
-	cb->max = cb->step = 1;
-	cb->label_msg = cb->reserved = 0;
-	switch (cb->usage) {
-	case UDI_X_AUDIO_CU_VOLUME:
-		cb->type = UDI_X_AUDIO_CT_DB;
-		cb->flags |= UDI_X_AUDIO_CF_PER_CHANNEL;
-		cb->n_values = 2;
-		cb->min = controls[id].gain ? 0 : to_db(id, (unsigned)largest(rd, id));
-		cb->max = to_db(id, controls[id].gain ? controls[id].largest : 0);
-		cb->step = STEP;
-		break;
-	case UDI_X_AUDIO_CU_MUTE:
-		cb->type = UDI_X_AUDIO_CT_BOOL;
-		break;
-	default:
-		cb->type = UDI_X_AUDIO_CT_ENUM;
-		cb->max = 31;		/* a terminal ID, see the interface */
-	}
-	ctl_values(rd, cb);
-}
-
 /* A GET or SET is through: the register's content is the answer. */
 static void
 ctl_done(rdata_t *rd, udi_boolean_t ok, udi_ubit16_t val)
@@ -1369,10 +1226,8 @@ ctl_done(rdata_t *rd, udi_boolean_t ok, udi_ubit16_t val)
 	udi_x_audio_control_cb_t *cb = rd->ctl;
 
 	rd->ctl = NULL;
-	if (ok) {
-		rd->shadow[shadow_of(cb->id)] = val;
-		ctl_values(rd, cb);
-	}
+	if (ok)
+		ac97_control_store(&rd->ac97, cb, val);
 	udi_x_audio_control_ack(cb, ok ? UDI_OK : UDI_STAT_HW_PROBLEM);
 	codec_next(rd);
 	pump(rd);
@@ -1381,25 +1236,12 @@ ctl_done(rdata_t *rd, udi_boolean_t ok, udi_ubit16_t val)
 static void
 ctl_run(rdata_t *rd, udi_x_audio_control_cb_t *cb)
 {
-	udi_ubit16_t v = rd->shadow[shadow_of(cb->id)];
-
 	rd->ctl = cb;
-	if (cb->op == UDI_X_AUDIO_CTL_GET) {
-		codec(rd, CO_READ, controls[cb->id].reg, 0, ctl_done);
-		return;
-	}
-	switch (controls[cb->id].usage) {
-	case UDI_X_AUDIO_CU_VOLUME:
-		v = (udi_ubit16_t)((v & MUTE) | from_db(rd, cb->id, cb->value[0]) << 8 |
-				   from_db(rd, cb->id, cb->value[1]));
-		break;
-	case UDI_X_AUDIO_CU_MUTE:
-		v = (udi_ubit16_t)((v & ~MUTE & 0xFFFF) | (cb->value[0] ? MUTE : 0));
-		break;
-	default:			/* checked in control_req() */
-		v = (udi_ubit16_t)((cb->value[0] - 1) * 0x101);
-	}
-	codec(rd, CO_SET, controls[cb->id].reg, v, ctl_done);
+	if (cb->op == UDI_X_AUDIO_CTL_GET)
+		codec(rd, AC97_READ, ac97_control_reg(cb->id), 0, ctl_done);
+	else
+		codec(rd, AC97_SET, ac97_control_reg(cb->id), ac97_control_new(&rd->ac97, cb),
+		      ctl_done);
 }
 
 /* The codec is free: a stream that opens goes first, then the controls. */
@@ -1413,11 +1255,11 @@ codec_next(rdata_t *rd)
 		return;
 	if (op != NULL && op->op == UDI_X_AUDIO_ST_OPEN && rd->op_step == 1) {
 		rd->op_step = 2;
-		if (!rd->vra) {
+		if (!rd->ac97.vra) {
 			opened(rd, TRUE, (udi_ubit16_t)op->rate);
 			return;
 		}
-		codec(rd, CO_SET, op->endpoint == EP_PLAY ? C_DAC_RATE : C_ADC_RATE,
+		codec(rd, AC97_SET, op->endpoint == EP_PLAY ? AC97_DAC_RATE : AC97_ADC_RATE,
 		      (udi_ubit16_t)op->rate, opened);
 		return;
 	}
@@ -1431,9 +1273,7 @@ codec_next(rdata_t *rd)
 
 /* ---- bringing it up ----------------------------------------------------- */
 
-enum { B_HALT, B_LINK = B_HALT + 3, B_READY, B_RESET, B_POWER, B_VENDOR1,
-       B_VENDOR2, B_EXT_ID, B_VRA, B_VRA_SET, B_RATE,
-       B_WIDTH = B_RATE + 2 * NELEM(rates), B_MASTER, B_PCM, B_GAIN, B_SELECT, B_END };
+enum { B_HALT, B_LINK = B_HALT + 3, B_READY, B_CODEC };
 
 static void bind_page(rdata_t *rd);
 
@@ -1448,16 +1288,6 @@ bind_fail(rdata_t *rd, const char *why, udi_status_t st)
 	udi_channel_event_complete(cb, st);
 }
 
-static void
-bring_codec(rdata_t *rd, udi_boolean_t ok, udi_ubit16_t val)
-{
-	if (!ok && rd->step != B_POWER) {
-		bind_fail(rd, "the codec does not answer", UDI_STAT_CANNOT_BIND);
-		return;
-	}
-	bring(rd, ok ? val : 0);
-}
-
 /* Not yet: once more in a while. */
 static void
 bring_wait(rdata_t *rd)
@@ -1468,21 +1298,39 @@ bring_wait(rdata_t *rd)
 		start_timer(rd, POLL_MS);
 }
 
-/* The step named last has finished, with val: a register or a result. */
 static void
-bring(rdata_t *rd, udi_ubit16_t val)
+bring_codec(rdata_t *rd, udi_boolean_t ok, udi_ubit16_t val)
+{
+	/* while it wakes up, it may not answer */
+	if (!ok && rd->ac97.reg != AC97_POWER) {
+		bind_fail(rd, "the codec does not answer", UDI_STAT_CANNOT_BIND);
+		return;
+	}
+	switch (ac97_bring(&rd->ac97, ok ? val : 0)) {
+	case AC97_ACCESS:
+		codec(rd, rd->ac97.how, rd->ac97.reg, rd->ac97.val, bring_codec);
+		return;
+	case AC97_AGAIN:
+		bring_wait(rd);
+		return;
+	case AC97_ABSENT:
+		bind_fail(rd, "no codec", UDI_STAT_CANNOT_BIND);
+		return;
+	default:
+		udi_debug_printf("udi_ac97: codec %08x, rates %x and %x, %d volume steps\n",
+				 (unsigned)rd->ac97.id, (unsigned)rd->ac97.rates[EP_PLAY],
+				 (unsigned)rd->ac97.rates[EP_CAPTURE], (int)rd->ac97.master_max);
+		bind_page(rd);
+	}
+}
+
+/* The step named last has finished with result. */
+static void
+bring(rdata_t *rd, udi_ubit16_t result)
 {
 	udi_ubit32_t w;
-	int i;
 
-	if (rd->step >= B_RATE && rd->step < (int)B_WIDTH) {
-		/* A converter that cannot do a rate shows another one. */
-		i = rd->step - B_RATE;
-		if (rates[i / 2].hz == val)
-			rd->st[i % 2].rates |= rates[i / 2].bit;
-	}
-	switch (rd->step) {
-	case B_READY:
+	if (rd->step == B_READY) {
 		w = rd->bm[M_STA];
 		if (w == 0xFFFFFFFFUL) {
 			bind_fail(rd, "no controller", UDI_STAT_CANNOT_BIND);
@@ -1493,60 +1341,11 @@ bring(rdata_t *rd, udi_ubit16_t val)
 			return;
 		}
 		rd->tries = 0;
-		break;
-	case B_POWER:
-		if ((val & POWER_READY) != POWER_READY) {
-			bring_wait(rd);
-			return;
-		}
-		break;
-	case B_VENDOR1:
-		rd->codec_id = (udi_ubit32_t)val << 16;
-		break;
-	case B_VENDOR2:
-		rd->codec_id |= val;
-		if (rd->codec_id == 0 || rd->codec_id == 0xFFFFFFFFUL) {
-			bind_fail(rd, "no codec", UDI_STAT_CANNOT_BIND);
-			return;
-		}
-		break;
-	case B_EXT_ID:
-		rd->vra = (val & EXT_VRA) != 0;
-		if (!rd->vra) {			/* 48 kHz only */
-			rd->st[0].rates = rd->st[1].rates = UDI_X_AUDIO_RATE_48000;
-			rd->step = B_WIDTH - 1;
-		}
-		break;
-	case B_WIDTH:
-		rd->master_max = (val & 0x2020) == 0x2020 ? 63 : 31;
-		break;
-	case B_MASTER:
-		rd->shadow[CTL_MASTER] = val;
-		break;
-	case B_PCM:
-		rd->shadow[CTL_PCM] = val;
-		break;
-	case B_GAIN:
-		rd->shadow[CTL_GAIN] = val;
-		break;
-	case B_SELECT:
-		rd->shadow[CTL_INPUT] = val;
-		break;
-	default:
-		if (rd->step <= B_LINK && val != 0) {
-			bind_fail(rd, "an engine does not halt", UDI_STAT_CANNOT_BIND);
-			return;
-		}
-	}
-
-	rd->step++;
-	if (rd->step >= B_RATE && rd->step < (int)B_WIDTH) {
-		i = rd->step - B_RATE;
-		codec(rd, CO_SET, i % 2 == EP_PLAY ? C_DAC_RATE : C_ADC_RATE,
-		      rates[i / 2].hz, bring_codec);
+	} else if (result != 0) {
+		bind_fail(rd, "an engine does not halt", UDI_STAT_CANNOT_BIND);
 		return;
 	}
-	switch (rd->step) {
+	switch (++rd->step) {
 	case B_HALT + 1:
 	case B_HALT + 2:
 		rd->bm[M_BASE] = rd->step == B_HALT + 1 ? PO : MC;
@@ -1558,50 +1357,9 @@ bring(rdata_t *rd, udi_ubit16_t val)
 	case B_READY:
 		sio(rd, SIO_BRING, L_SNAP, NULL);
 		return;
-	case B_RESET:
-		codec(rd, CO_WRITE, C_RESET, 0, bring_codec);
-		return;
-	case B_POWER:
-		codec(rd, CO_READ, C_POWER, 0, bring_codec);
-		return;
-	case B_VENDOR1:
-		codec(rd, CO_READ, C_VENDOR1, 0, bring_codec);
-		return;
-	case B_VENDOR2:
-		codec(rd, CO_READ, C_VENDOR2, 0, bring_codec);
-		return;
-	case B_EXT_ID:
-		codec(rd, CO_READ, C_EXT_ID, 0, bring_codec);
-		return;
-	case B_VRA:
-		codec(rd, CO_READ, C_EXT_CTL, 0, bring_codec);
-		return;
-	case B_VRA_SET:
-		codec(rd, CO_SET, C_EXT_CTL, (udi_ubit16_t)(val | EXT_VRA), bring_codec);
-		return;
-	case B_WIDTH:
-		/* A codec with 31 steps does not keep the sixth bit. */
-		codec(rd, CO_SET, C_MASTER, MUTE | 0x2020, bring_codec);
-		return;
-	/* As after the codec's reset: muted, and 0 dB. */
-	case B_MASTER:
-		codec(rd, CO_SET, C_MASTER, MUTE, bring_codec);
-		return;
-	case B_PCM:
-		codec(rd, CO_SET, C_PCM_OUT, MUTE | 0x0808, bring_codec);
-		return;
-	case B_GAIN:
-		codec(rd, CO_SET, C_REC_GAIN, MUTE, bring_codec);
-		return;
-	case B_SELECT:
-		codec(rd, CO_SET, C_REC_SELECT, 0, bring_codec);
-		return;
-	default:
-		udi_debug_printf("udi_ac97: codec %08x, rates %x and %x, %d volume steps\n",
-				 (unsigned)rd->codec_id, (unsigned)rd->st[EP_PLAY].rates,
-				 (unsigned)rd->st[EP_CAPTURE].rates, (int)rd->master_max);
-		bind_page(rd);
-		return;
+	default:			/* B_CODEC */
+		rd->ac97.converters = 2;
+		bring_codec(rd, TRUE, 0);
 	}
 }
 
@@ -1618,7 +1376,7 @@ ticked(udi_cb_t *gcb)
 	} else if (rd->step == B_READY)
 		sio(rd, SIO_BRING, L_SNAP, NULL);
 	else
-		codec(rd, CO_READ, C_POWER, 0, bring_codec);
+		codec(rd, rd->ac97.how, rd->ac97.reg, rd->ac97.val, bring_codec);
 }
 
 /* ---- interrupts --------------------------------------------------------- */
@@ -2018,11 +1776,11 @@ got_client_event(udi_cb_t *gcb, udi_cb_t *new_cb)
 	cb->max_req = MAX_REQ;
 	cb->n_ind = CLIENT_EVENTS;
 	cb->instance_flags = 0;
-	cb->function_id = rd->codec_id;
+	cb->function_id = rd->ac97.id;
 	cb->function_rev = cb->subsystem_id = 0;
 	cb->n_endpoints = ENDPOINTS;
 	cb->n_terminals = TERMINALS;
-	cb->n_controls = CONTROLS;
+	cb->n_controls = AC97_CONTROLS;
 	cb->flags = 0;
 	cb->bus_type = UDI_X_AUDIO_BUS_UNKNOWN;	/* there is none for AC'97 */
 	cb->reserved[0] = cb->reserved[1] = cb->reserved[2] = 0;
@@ -2074,7 +1832,7 @@ endpoint_req(udi_x_audio_endpoint_cb_t *cb)
 	cb->valid_bits_max = 16;
 	cb->channels_min = cb->channels_max = 2;
 	cb->n_fmtsets = 0;
-	cb->rates = rd->st[cb->id].rates;
+	cb->rates = rd->ac97.rates[cb->id];
 	cb->rate_min = cb->rate_max = 0;
 	for (i = 0; i < UDI_X_AUDIO_CH_MAX; i++)
 		cb->chmap[i] = UDI_X_AUDIO_CH_NONE;
@@ -2121,18 +1879,16 @@ control_req(udi_x_audio_control_cb_t *cb)
 
 	if (rd->child != CH_BOUND)
 		st = UDI_STAT_TERMINATED;
-	else if (cb->op > UDI_X_AUDIO_CTL_SET)
-		st = UDI_STAT_NOT_SUPPORTED;
-	else if (cb->id >= CONTROLS || (cb->op != UDI_X_AUDIO_CTL_INFO && cb->first_channel != 0))
+	else if (cb->id >= AC97_CONTROLS)
 		st = UDI_STAT_NOT_UNDERSTOOD;
-	else if (cb->op == UDI_X_AUDIO_CTL_SET && cb->id == CTL_INPUT &&
-		 (cb->value[0] <= T_OUT || cb->value[0] >= (udi_sbit32_t)TERMINALS))
-		st = UDI_STAT_NOT_UNDERSTOOD;
-	else if (cb->op == UDI_X_AUDIO_CTL_INFO) {
-		ctl_info(rd, cb);
+	else
+		st = ac97_control_check(cb, INPUTS);
+	if (st == UDI_OK && cb->op == UDI_X_AUDIO_CTL_INFO) {
+		ac97_control_info(&rd->ac97, cb);
 		udi_x_audio_control_ack(cb, UDI_OK);
 		return;
-	} else if (rd->ctl_n == MAX_REQ)
+	}
+	if (st == UDI_OK && rd->ctl_n == MAX_REQ)
 		st = UDI_STAT_BUSY;
 	if (st != UDI_OK) {
 		udi_x_audio_control_ack(cb, st);
@@ -2251,9 +2007,9 @@ enumerate_req(udi_enumerate_cb_t *cb, udi_ubit8_t level)
 		if (!rd->up)
 			break;
 		attr_word(&a[0], "audio_bus_type", UDI_X_AUDIO_BUS_UNKNOWN);
-		attr_word(&a[1], "audio_function_id", rd->codec_id);
+		attr_word(&a[1], "audio_function_id", rd->ac97.id);
 		attr_word(&a[2], "audio_locator", 0);
-		udi_snprintf(id, sizeof id, "%08x", (unsigned)rd->codec_id);
+		udi_snprintf(id, sizeof id, "%08x", (unsigned)rd->ac97.id);
 		attr_string(&a[3], "identifier", id);
 		attr_string(&a[4], "address_locator", "0");
 		cb->attr_valid_length = ATTRS;
