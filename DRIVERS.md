@@ -1,13 +1,13 @@
 # UDI-X driver coverage
 
-This tree has **148 driver packages** and 13 additional property files.
-The public suite runs code from **139 packages**. The scope ranges from
+This tree has **149 driver packages** and 13 additional property files.
+The public suite runs code from **140 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
 | Public suite | Packages |
 |---|---:|
-| QEMU on three architectures | 60 |
+| QEMU on three architectures | 61 |
 | QEMU on x86-64 only | 11 |
 | QEMU on other architectures | 7 |
 | QEMU device model without a guest CPU (qtest) | 51 |
@@ -162,6 +162,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_uhci`](drivers/udi_uhci/udiprops.txt) · [notes](drivers/udi_uhci/PROVENANCE.md)<br>UHCI USB host controller driver | **QEMU × 3** | Model hub and replug | 901 USB storage path | `udi_usbhc` |
 | [`udi_uhid`](drivers/udi_uhid/udiprops.txt) · [notes](drivers/udi_uhid/PROVENANCE.md)<br>USB HID keyboard, mouse and tablet | **QEMU × 3** | Model keyboard and mouse | AC100 mouse wheel in both directions | `udi_usbdi`, `udi_x_input` |
 | [`udi_umass`](drivers/udi_umass/udiprops.txt) · [notes](drivers/udi_umass/PROVENANCE.md)<br>USB mass storage (Bulk-Only Transport) | **QEMU × 3** | QEMU USB disk I/O | 901 USB stick and card reader reads | `udi_usbdi` |
+| [`udi_umtp`](drivers/udi_umtp/udiprops.txt) · [notes](drivers/udi_umtp/PROVENANCE.md)<br>USB Media Transfer Protocol driver | **QEMU × 3** | — | — | `udi_usbdi` |
 | [`udi_usbd`](drivers/udi_usbd/udiprops.txt) · [notes](drivers/udi_usbd/PROVENANCE.md)<br>USB bus driver | **QEMU × 3** | Model hub enumeration and detach | 901 USB storage and AC100 hub and device enumeration | `udi_usbhc`, `udi_usbdi` |
 | [`udi_uvc`](drivers/udi_uvc/udiprops.txt) · [notes](drivers/udi_uvc/PROVENANCE.md)<br>USB Video Class camera | **Compile only** | Model YUYV, MJPG and unplug | AC100 [Tegra profile](drivers/udi_uvc/tegra.txt), seven modes listed and 160×120 capture | `udi_usbdi`, `udi_x_video` |
 | [`udi_xhci`](drivers/udi_xhci/udiprops.txt)<br>xHCI USB 3 host controller driver | **QEMU × 3** | QEMU xHCI and NEC xHCI | — | `udi_usbhc` |
@@ -328,6 +329,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`ufs`](host/minikernel/groups/ufs/README.md) | x86-64, RV64, AArch64 | `udi_ufs` |
 | [`uftdi`](host/minikernel/groups/uftdi/README.md) | x86-64, RV64, AArch64 | `udi_uftdi` |
 | [`uhci`](host/minikernel/groups/uhci/README.md) | x86-64, RV64, AArch64 | `udi_uhci` |
+| [`umtp`](host/minikernel/groups/umtp/README.md) | x86-64, RV64, AArch64 | `udi_umtp` |
 | [`usb-audio`](host/minikernel/groups/usb-audio/README.md) | x86-64, RV64, AArch64 | `udi_uaudio` |
 | [`usb-bot`](host/minikernel/groups/usb-bot/README.md) | x86-64, RV64, AArch64 | `udi_umass` |
 | [`usb-bot-ro`](host/minikernel/groups/usb-bot-ro/README.md) | x86-64, RV64, AArch64 | `udi_umass` |
