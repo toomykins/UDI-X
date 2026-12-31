@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **224 driver packages** and 17 additional property files.
-The public suite runs code from **215 packages**. The scope ranges from
+This tree has **227 driver packages** and 17 additional property files.
+The public suite runs code from **218 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 62 |
 | QEMU on x86-64 only | 24 |
 | QEMU on other architectures | 11 |
-| QEMU device model without a guest CPU (qtest) | 108 |
+| QEMU device model without a guest CPU (qtest) | 111 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -33,7 +33,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  130 packages. QEMU means an emulated device. Model means a synthetic
+  131 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -204,6 +204,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_sb16`](drivers/udi_sb16/udiprops.txt) · [notes](drivers/udi_sb16/PROVENANCE.md)<br>Sound Blaster 16 audio driver | **QEMU x86-64** | QEMU playback | — | `udi_x_audio` |
 | [`udi_sii9022`](drivers/udi_sii9022/udiprops.txt) · [notes](drivers/udi_sii9022/PROVENANCE.md)<br>SiI9022 HDMI transmitter driver | **QEMU qtest** | — | — | — |
 | [`udi_sm501`](drivers/udi_sm501/udiprops.txt) · [notes](drivers/udi_sm501/PROVENANCE.md)<br>Silicon Motion SM501 display | **QEMU qtest** | — | — | `udi_x_display` |
+| [`udi_sunfb`](drivers/udi_sunfb/udiprops.txt) · [notes](drivers/udi_sunfb/PROVENANCE.md)<br>Sun TCX, S24 and cgthree frame buffers | **QEMU qtest** | — | — | `udi_x_display` |
 | [`udi_uaudio`](drivers/udi_uaudio/udiprops.txt) · [notes](drivers/udi_uaudio/PROVENANCE.md)<br>USB Audio Class 1.0 playback driver | **QEMU × 3** | QEMU playback on xHCI and UHCI | — | `udi_usbdi`, `udi_x_audio` |
 | [`udi_vga`](drivers/udi_vga/udiprops.txt) · [notes](drivers/udi_vga/PROVENANCE.md)<br>Memory-mapped VGA without extensions (320x200, 256 colours) | **QEMU qtest** | QEMU mode 13h | — | `udi_x_display` |
 | [`udi_via82xx`](drivers/udi_via82xx/udiprops.txt) · [notes](drivers/udi_via82xx/PROVENANCE.md)<br>VIA VT82C686 AC'97 audio driver | **QEMU qtest** | — | — | `udi_x_audio` |
@@ -256,6 +257,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_imx_timer`](drivers/udi_imx_timer/udiprops.txt) · [notes](drivers/udi_imx_timer/PROVENANCE.md)<br>i.MX timer driver | **QEMU qtest** | — | — | — |
 | [`udi_imx_uart`](drivers/udi_imx_uart/udiprops.txt) · [notes](drivers/udi_imx_uart/PROVENANCE.md)<br>Freescale/NXP i.MX UART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_integrator_timer`](drivers/udi_integrator_timer/udiprops.txt) · [notes](drivers/udi_integrator_timer/PROVENANCE.md)<br>Arm Integrator/CP timer driver | **QEMU qtest** | — | — | — |
+| [`udi_iommu`](drivers/udi_iommu/udiprops.txt) · [notes](drivers/udi_iommu/PROVENANCE.md)<br>Intel VT-d and AMD-Vi IOMMU driver | **QEMU qtest** | QEMU address translation for PCs | — | — |
 | [`udi_ipmi`](drivers/udi_ipmi/udiprops.txt) · [notes](drivers/udi_ipmi/PROVENANCE.md)<br>IPMI system interface driver | **QEMU x86-64** | — | — | — |
 | [`udi_ipoctal`](drivers/udi_ipoctal/udiprops.txt) · [notes](drivers/udi_ipoctal/PROVENANCE.md)<br>IP-Octal 232 serial ports on a TPCI200 carrier | **QEMU × 3** | QEMU TPCI200 with four modules | — | `udi_x_serial` |
 | [`udi_itco`](drivers/udi_itco/udiprops.txt) · [notes](drivers/udi_itco/PROVENANCE.md)<br>Intel ICH9 TCO watchdog | **QEMU x86-64** | QEMU q35 watchdog expiry and reset | — | `udi_x_wdt` |
@@ -325,6 +327,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_xtfpga`](drivers/udi_xtfpga/udiprops.txt) · [notes](drivers/udi_xtfpga/PROVENANCE.md)<br>Xtensa FPGA board registers driver | **QEMU qtest** | — | — | `udi_x_clk` |
 | [`udi_z8530`](drivers/udi_z8530/udiprops.txt) · [notes](drivers/udi_z8530/PROVENANCE.md)<br>Zilog Z8530 serial controller | **QEMU qtest** | — | — | `udi_x_serial`, `udi_x_input` |
 | [`udi_zynq_qspi`](drivers/udi_zynq_qspi/udiprops.txt) · [notes](drivers/udi_zynq_qspi/PROVENANCE.md)<br>Zynq and Versal SPI and flash controller driver | **QEMU qtest** | QEMU Cadence SPI, Zynq QSPI, ZynqMP GQSPI and Versal OSPI with CSU DMA | — | — |
+| [`udi_zynqmp_dma`](drivers/udi_zynqmp_dma/udiprops.txt) · [notes](drivers/udi_zynqmp_dma/PROVENANCE.md)<br>ZynqMP DMA driver | **QEMU qtest** | — | — | — |
 | [`udi_zynqmp_rtc`](drivers/udi_zynqmp_rtc/udiprops.txt) · [notes](drivers/udi_zynqmp_rtc/PROVENANCE.md)<br>Zynq UltraScale+ and Versal real-time clock | **QEMU qtest** | — | — | `udi_x_rtc` |
 
 ## AC100 development packages
@@ -509,6 +512,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`imx-uart`](tests/qtest/imx-uart/README.md) | sabrelite, mcimx7d-sabre, mcimx6ul-evk, kzm, imx25-pdk | `udi_imx_uart` |
 | [`imx-wdt`](tests/qtest/imx-wdt/README.md) | imx25-pdk, kzm, sabrelite, mcimx6ul-evk, mcimx7d-sabre | `udi_imx2_wdt` |
 | [`integrator-timer`](tests/qtest/integrator-timer/README.md) | integratorcp | `udi_integrator_timer` |
+| [`iommu-pc`](tests/qtest/iommu-pc/README.md) | q35 | `udi_iommu` |
 | [`lan9118`](tests/qtest/lan9118/README.md) | vexpress-a9, vexpress-a15, realview-pb-a8, realview-pbx-a9, kzm, smdkc210, mps2-an385, mps2-an386, mps2-an500, mps2-an511 | `udi_lan9118` |
 | [`lance`](tests/qtest/lance/README.md) | SS-5, SS-20 | `udi_lance` |
 | [`ls7a-rtc`](tests/qtest/ls7a-rtc/README.md) | virt | `udi_ls7a_rtc` |
@@ -552,6 +556,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`spi-sd-slot`](tests/qtest/spi-sd-slot/README.md) | lm3s6965evb, sifive_u | `udi_spisd` |
 | [`stm32-misc`](tests/qtest/stm32-misc/README.md) | netduinoplus2, netduino2 | `udi_stm32_periph` |
 | [`stm32-usart`](tests/qtest/stm32-usart/README.md) | netduinoplus2, netduino2, stm32vldiscovery | `udi_stm32_usart` |
+| [`sun-fb`](tests/qtest/sun-fb/README.md) | SS-5, SS-20 | `udi_sunfb` |
 | [`sun4i-emac`](tests/qtest/sun4i-emac/README.md) | cubieboard, bpim2u | `udi_sun4i_emac` |
 | [`sun4m`](tests/qtest/sun4m/README.md) | SS-5, SS-10, SS-20, SS-600MP, Voyager, LX, SS-4, SPARCClassic, SPARCbook | `udi_sun4m` |
 | [`sun8i-emac`](tests/qtest/sun8i-emac/README.md) | orangepi-pc, bpim2u | `udi_sun8i_emac` |
@@ -579,6 +584,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`xtfpga`](tests/qtest/xtfpga/README.md) | kc705, kc705-nommu, lx60, lx200, ml605 | `udi_xtfpga` |
 | [`zynq-spi`](tests/qtest/zynq-spi/README.md) | xilinx-zynq-a9, xlnx-zcu102, xlnx-versal-virt | `udi_zynq_qspi` |
 | [`zynq-spi-nor`](tests/qtest/zynq-spi-nor/README.md) | xilinx-zynq-a9, xlnx-zcu102, xlnx-versal-virt | `udi_spinor` |
+| [`zynqmp-dma`](tests/qtest/zynqmp-dma/README.md) | xlnx-zcu102, xlnx-versal-virt | `udi_zynqmp_dma` |
 | [`zynqmp-rtc`](tests/qtest/zynqmp-rtc/README.md) | xlnx-zcu102, xlnx-versal-virt | `udi_zynqmp_rtc` |
 
 ## Alternative manifests
