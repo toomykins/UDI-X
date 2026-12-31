@@ -1754,7 +1754,8 @@ nd_ctrl_req(udi_nic_ctrl_cb_t *cb)
 		break;
 	}
 	udi_nsr_ctrl_ack(cb, st);
-	if (st == UDI_OK && rd->enabled)
+	/* An enable that is under way may have used the old filter already. */
+	if (st == UDI_OK)
 		request(rd, what);
 }
 
