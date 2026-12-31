@@ -111,22 +111,47 @@ def selection(full):
     return files
 
 
+def target_of(dest, link):
+    """The path in the archive that a Markdown link points to, or None if it leaves it."""
+    target = link.partition("#")[0]
+    if not target or ":" in target:
+        return None
+    return posixpath.normpath(posixpath.join(posixpath.dirname(dest), target))
+
+
+def has(files, path):
+    return path in files or any(f.startswith(path + "/") for f in files)
+
+
+def demo_links(dest, data, files, collection):
+    """Replace links to what only the full collection has by its path."""
+    def replace(match):
+        text, link = match.groups()
+        path = target_of(dest, link)
+        if path is None or has(files, path):
+            return match[0]
+        if path in files.values():
+            moved = next(d for d, source in files.items() if source == path)
+            return f"[{text}]({posixpath.relpath(moved, posixpath.dirname(dest) or '.')})"
+        if has(collection, path):
+            return f"{text} (`{path}` in the full source)"
+        return match[0]
+    return re.sub(r"\[([^][]*)\]\(([^)\s]+)\)", replace, data.decode()).encode()
+
+
 def check_references(dest, data, files):
-    """Check local Markdown links and project contacts in each distribution."""
+    """Local Markdown links and project contacts that are wrong in this distribution."""
     if dest.endswith(".md"):
         for link in re.findall(r"\]\(([^)\s]+)\)", data.decode()):
-            target = link.partition("#")[0]
-            if not target or ":" in target:
-                continue
-            path = posixpath.normpath(posixpath.join(posixpath.dirname(dest), target))
-            if path not in files and not any(f.startswith(path + "/") for f in files):
-                raise SystemExit(f"{dest}: missing link target {link}")
+            path = target_of(dest, link)
+            if path is not None and not has(files, path):
+                yield f"{dest}: missing link target {link}"
     elif dest.endswith(".txt"):
         fields = [line.split() for line in data.splitlines()]
         if [b"message", b"1", b"UDI-X"] in fields:
             contact = [b"message", b"2", b"https://github.com/toomykins/UDI-X"]
             if [b"contact", b"2"] not in fields or contact not in fields:
-                raise SystemExit(f"{dest}: check the UDI-X contact")
+                yield f"{dest}: check the UDI-X contact"
 
 
 def entries(full):
@@ -136,19 +161,27 @@ def entries(full):
         extra = sorted(files.keys() - set(tracked.decode().split("\0")))
         if extra:
             raise SystemExit(f"Review untracked source files before packaging: {extra}")
+    collection = None
     if not full:
         files["README.md"] = "host/minikernel/README.md"
+        collection = selection(True)
     files[".gitignore"] = None
+    result, problems = [], []
     for dest, source in sorted(files.items()):
         if source is None:
-            yield dest, b"/build/\n__pycache__/\n"
-        else:
-            path = ROOT / source
-            if not path.is_file() or path.resolve() != path:
-                raise SystemExit(f"Expected regular file: {source}")
-            data = path.read_bytes()
-            check_references(dest, data, files)
-            yield dest, data
+            result.append((dest, b"/build/\n__pycache__/\n"))
+            continue
+        path = ROOT / source
+        if not path.is_file() or path.resolve() != path:
+            raise SystemExit(f"Expected regular file: {source}")
+        data = path.read_bytes()
+        if collection and dest.endswith(".md"):
+            data = demo_links(dest, data, files, collection)
+        problems.extend(check_references(dest, data, files))
+        result.append((dest, data))
+    if problems:
+        raise SystemExit("\n".join(problems))
+    return result
 
 
 def write_archive(full):
