@@ -7,7 +7,7 @@ case $MACHINE in virt*) BUS=pcie.0 ;; *) BUS=pci.0 ;; esac
 nic() { echo "-device pcnet,id=nic$1,netdev=n$1,bus=$BUS,addr=$((5 + $1)).0,romfile=,mac=52:54:00:50:43:0$1"; }
 DEV="-netdev user,id=n0 $(nic 0)"
 for n in 1 2; do
-  DEV="$DEV -netdev stream,id=n$n,server=on,addr.type=unix,addr.path=$RUN/net$n"
+  DEV="$DEV -netdev stream,id=n$n,server=on,addr.type=unix,addr.path=net$n"
   DEV="$DEV $(nic $n)"
 done
 DRIVE=drive.py

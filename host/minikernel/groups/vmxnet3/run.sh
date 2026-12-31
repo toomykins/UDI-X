@@ -6,7 +6,7 @@
 case $MACHINE in virt*) BUS=pcie.0 ;; *) BUS=pci.0 ;; esac
 DEV="-netdev user,id=user0,restrict=on"
 DEV="$DEV -device vmxnet3,id=nic0,bus=$BUS,addr=5.0,netdev=user0,mac=52:54:00:07:b0:01"
-DEV="$DEV -netdev stream,id=wire0,server=on,addr.type=unix,addr.path=$RUN/wire"
+DEV="$DEV -netdev stream,id=wire0,server=on,addr.type=unix,addr.path=wire"
 DEV="$DEV -device vmxnet3,id=nic1,bus=$BUS,addr=9.0,netdev=wire0,mac=52:54:00:07:b0:02"
 DRIVE=drive.py
 # drive.py damages one byte of a frame. The guest has to notice.

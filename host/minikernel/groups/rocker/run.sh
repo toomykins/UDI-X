@@ -12,7 +12,7 @@ case $MACHINE in
 esac
 DRIVE=drive.py
 for wire in a b c; do
-  DEV="$DEV -netdev stream,id=$wire,server=on,addr.type=unix,addr.path=$RUN/$wire"
+  DEV="$DEV -netdev stream,id=$wire,server=on,addr.type=unix,addr.path=$wire"
 done
 switch() {	# <name> <slot> <first address> <"netdev","netdev",...>
   printf ' -device {"driver":"rocker","name":"%s","bus":"%s","addr":"%s",' "$1" "$BUS" "$2"

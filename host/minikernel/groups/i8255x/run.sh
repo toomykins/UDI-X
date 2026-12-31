@@ -13,7 +13,7 @@ esac
 N=0
 for m in $MODELS; do
   if [ -n "$WIRE" ]; then
-    DEV="-netdev stream,id=n0,server=on,addr.type=unix,addr.path=$RUN/net"
+    DEV="-netdev stream,id=n0,server=on,addr.type=unix,addr.path=net"
     DRIVE=drive.py
   else
     DEV="$DEV -netdev user,id=n$N,restrict=on"

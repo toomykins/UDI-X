@@ -7,7 +7,7 @@
 case $MACHINE in virt*) BUS=pcie.0 ;; *) BUS=pci.0 ;; esac
 [ "$VARIANT" != corrupt ] || GUEST_FAILS=1
 prepare() { rm -f "$RUN/wire"; }
-DEV="-netdev stream,id=wire,server=on,addr.type=unix,addr.path=$RUN/wire"
+DEV="-netdev stream,id=wire,server=on,addr.type=unix,addr.path=wire"
 DEV="$DEV -device igb,id=nic,bus=$BUS,addr=4,netdev=wire,mac=52:54:00:1b:00:82,romfile="
 DEV="$DEV -netdev user,id=user"
 DEV="$DEV -device igb,bus=$BUS,addr=8,netdev=user,mac=52:54:00:1b:00:83,romfile="

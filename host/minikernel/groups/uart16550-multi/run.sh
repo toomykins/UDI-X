@@ -4,7 +4,7 @@
 # Slots 5, 9 and 13 share an interrupt line on all of these machines.
 case $MACHINE in pc*) BUS=pci.0 ;; *) BUS=pcie.0 ;; esac
 for p in 0 1 2 3 4 5 6; do
-  DEV="$DEV -chardev socket,id=port$p,path=$RUN/port$p,server=on,wait=off"
+  DEV="$DEV -chardev socket,id=port$p,path=port$p,server=on,wait=off"
 done
 SECOND=port1 THIRD=port2
 if [ "$VARIANT" = crossed ]; then
