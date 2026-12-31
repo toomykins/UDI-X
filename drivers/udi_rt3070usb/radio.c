@@ -412,7 +412,13 @@ static void completed(udi_usbdi_xfer_cb_t *x, udi_status_t st)
 			return;
 		if (!ok && x->ep_addr)
 			failed(r, "sending", x, st);
-		else if (!ok)
+		else if (!ok && !lost(x, st)) {
+			/* What became of the frame stays unknown. */
+			udi_debug_printf("rt3070: a report failed, going on: status %d usb %d bytes %d\n",
+			                 (int)st, (int)x->result, (int)x->actual);
+			++r->mute;
+			ok = 1;
+		} else if (!ok)
 			trouble(r, "a report", st, x->result, x->actual);
 		else
 			r->bad_out = 0;

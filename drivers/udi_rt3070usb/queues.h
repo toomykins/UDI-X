@@ -166,6 +166,13 @@ static void heal(struct radio *r)
 	udi_usbdi_pipe_req(r->pipe);
 }
 
+/* The device is gone or the transfer was ended from here. */
+static int lost(udi_usbdi_xfer_cb_t *x, udi_status_t st)
+{
+	return x->result == UDI_USB_NO_DEVICE || x->result == UDI_USB_ABORTED ||
+	       st == UDI_STAT_ABORTED;
+}
+
 /* As run_rxeof and run_txeof of if_run.c: clear a stall and go on. Without a
  * limit it would try for ever, so then the client starts the radio again. */
 static void failed(struct radio *r, const char *what, udi_usbdi_xfer_cb_t *x,
@@ -174,9 +181,7 @@ static void failed(struct radio *r, const char *what, udi_usbdi_xfer_cb_t *x,
 	int in = x == r->bulk;
 	if (r->fault || r->gone)
 		return;
-	if ((in ? ++r->bad_in > BAD_IN : ++r->bad_out > BAD_OUT) ||
-	    x->result == UDI_USB_NO_DEVICE ||
-	    x->result == UDI_USB_ABORTED || st == UDI_STAT_ABORTED) {
+	if ((in ? ++r->bad_in > BAD_IN : ++r->bad_out > BAD_OUT) || lost(x, st)) {
 		trouble(r, what, st, x->result, x->actual);
 		return;
 	}
@@ -443,6 +448,7 @@ static void change(struct radio *r)
 		r->postponed = 1;
 		return;
 	}
+	r->mute = 0;
 #endif
 	if (r->reading) {
 		r->aborting = 1;

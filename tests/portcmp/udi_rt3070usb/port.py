@@ -194,16 +194,12 @@ NO_STATE = {("REG", a) for a in (0x500, 0x580, 0x101C, 0x404, 0x7010, 0x7014, 0x
 INTENDED = [
     # Ranked by how well each explains the link that is lost after one or two minutes. None is proven: that takes the
     # adapter. "to check" is for the AC100, see "Which cause" in the driver's PROVENANCE.md.
-    {"name": "failed control read", "rank": 1,
-     "why": "TO FIX. The original leaves its counters alone and reads them a second later. The port stops "
-            "receiving and tells its client to start the radio again.",
-     "key": ".*", "where": r"^control "},
     {"name": "transmit reports", "rank": 3,
      "why": "For its rate control the original reads the counters 170c to 1714 every second and nothing for a single frame. The "
             "port reads 1718 after each frame until it has the report, up to 200 times, and the next frame waits for that. Its "
             "client hears of 0 or 1 repeats, and not how many.",
      "check": "the rates and outcomes in the log before the link goes, and whether 'no reports on sent frames' is there",
-     "key": "registers", "original": r"-|R REG 170c\.12", "ported": r"-|R REG 1718\.4"},
+     "key": "registers", "original": r"-|R REG 170c\.12( fails)?", "ported": r"-|R REG 1718\.4( fails)?"},
     {"name": "number of a sent frame", "rank": 3, "why": "What 1718 names the frame by. The original leaves it 0 and gets no reports.",
      "key": r"frame \d+ number", "original": "no", "ported": "yes"},
     {"name": "values of the queue", "rank": 4,
