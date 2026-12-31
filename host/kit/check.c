@@ -219,20 +219,183 @@ stage_4(void)
 	return 0;
 }
 
+/* ---- 5: a disk ---- */
+
+/* CRC-32, as zlib and gzip have it, so that anybody can compare it with the disk's image */
+static uint32_t
+checksum(uint32_t crc, const unsigned char *data, size_t size)
+{
+	int bit;
+
+	for (crc = ~crc; size--; data++)
+		for (crc ^= *data, bit = 0; bit < 8; bit++)
+			crc = crc >> 1 ^ (crc & 1 ? 0xEDB88320U : 0);
+	return ~crc;
+}
+
+static int
+disk_failed(int disk, const char *what, int result)
+{
+	kit_print("KIT 5 FAIL: disk %d %s (result %d).\n"
+		  "  If no disk works: is the bus address right that kit_dma_memory() got?\n",
+		  disk, what, result);
+	(void)kit_find_lost_interrupts();
+	return 1;
+}
+
+static int
+check_disk(int disk, unsigned char *data)
+{
+	struct kit_disk info;
+	uint32_t first = 0, again = 0;
+	size_t count;
+	int result, turn;
+
+	result = kit_disk_info(disk, &info);
+	if (result != 0)
+		return disk_failed(disk, "is there, but not ready", result);
+	count = BYTES / info.block_size;
+	if (count > info.blocks)
+		count = (size_t)info.blocks;
+	/* the start and the end, and all of it twice */
+	for (turn = 0; turn < 2; turn++) {
+		uint32_t *sum = turn == 0 ? &first : &again;
+
+		udi_memset(data, 0x55 * (turn + 1), BYTES);
+		result = kit_disk_read(disk, 0, count, data);
+		if (result != 0)
+			return disk_failed(disk, "did not read its first blocks", result);
+		*sum = checksum(0, data, count * info.block_size);
+		udi_memset(data, 0x55 * (turn + 1), BYTES);
+		result = kit_disk_read(disk, info.blocks - count, count, data);
+		if (result != 0)
+			return disk_failed(disk, "did not read its last blocks", result);
+		*sum = checksum(*sum, data, count * info.block_size);
+	}
+	if (first != again) {
+		kit_print("KIT 5 FAIL: disk %d gave other data the second time\n", disk);
+		return 1;
+	}
+	kit_print("KIT 5 PASS: disk %d (%s), %s blocks of %u bytes, checksum %08x\n", disk, info.name,
+		  kit_number(info.blocks), (udi_ubit32_t)info.block_size, first);
+	return 0;
+}
+
+static int
+stage_5(void)
+{
+	unsigned char *data;
+	int disk, failed = 0;
+
+	if (!kit_disk_linked())
+		return fail(5, "udi.o has no driver for a disk. Add one to the build command, such as\n"
+			    "  udi_vioblk, udi_ahci or udi_nvme");
+	if (kit_disk_count() == 0)
+		return fail(5, "no driver found a disk. kit_check(4) shows which devices are there");
+	data = kit_alloc(BYTES);
+	for (disk = 0; disk < kit_disk_count(); disk++)
+		failed |= check_disk(disk, data);
+	kit_free(data);
+	return failed;
+}
+
+/* ---- 6: network ---- */
+
+#define SECOND	1000000U
+
+/* Who has 10.0.2.2? That is QEMU itself with -netdev user, and we say that we are 10.0.2.15,
+ * as a guest there is by custom. */
+static const uint8_t question[42] = {
+	0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0, 0, 0, 0x08, 0x06,
+	0, 1, 0x08, 0, 6, 4, 0, 1,
+	0, 0, 0, 0, 0, 0, 10, 0, 2, 15,
+	0, 0, 0, 0, 0, 0, 10, 0, 2, 2
+};
+
+static int
+is_answer(const uint8_t *frame, long size, const uint8_t *us)
+{
+	return size >= 42 && udi_memcmp(frame, us, 6) == 0 && udi_memcmp(frame + 12, question + 12, 8) == 0 &&
+	       frame[20] == 0 && frame[21] == 2 && udi_memcmp(frame + 28, question + 38, 4) == 0;
+}
+
+/* Smaller frames are not allowed on a cable, so this one is filled up to 60 bytes. */
+static int
+ask(int card, const uint8_t *us)
+{
+	uint8_t frame[60];
+
+	udi_memset(frame, 0, sizeof frame);
+	udi_memcpy(frame, question, sizeof question);
+	udi_memcpy(frame + 6, us, 6);
+	udi_memcpy(frame + 22, us, 6);
+	return kit_net_send(card, frame, sizeof frame);
+}
+
+static int
+stage_6(void)
+{
+	uint8_t us[6], *frame;
+	uint64_t end;
+	int turn, result, done = 0;
+	long size;
+
+	if (!kit_net_linked())
+		return fail(6, "udi.o has no driver for a network card. Add one to the build command, such as\n"
+			    "  udi_em");
+	if (kit_net_count() == 0)
+		return fail(6, "no driver found a network card. kit_check(4) shows which devices are there");
+	for (end = kit_now() + 5 * SECOND; kit_net_link(0) != 1 && kit_now() < end;)
+		kit_run(10);
+	if (kit_net_address(0, us) != 0)
+		return fail(6, "card 0 is there, but not ready");
+	if (kit_net_link(0) != 1) {
+		(void)kit_find_lost_interrupts();
+		return fail(6, "card 0 has no link after 5 seconds. Is the cable in?");
+	}
+	frame = kit_alloc(2048);
+	for (turn = 0; turn < 3 && !done; turn++) {
+		result = ask(0, us);
+		if (result != 0) {
+			kit_free(frame);
+			kit_print("KIT 6 FAIL: card 0 did not take a frame (result %d)\n", result);
+			return 1;
+		}
+		for (end = kit_now() + SECOND; !done && kit_now() < end; kit_run(1))
+			while (!done && (size = kit_net_receive(0, frame, 2048)) > 0)
+				done = is_answer(frame, size, us);
+	}
+	if (done)
+		kit_print("KIT 6 PASS: card 0 (%s) %02x:%02x:%02x:%02x:%02x:%02x, 10.0.2.2 is at "
+			  "%02x:%02x:%02x:%02x:%02x:%02x\n", kit_net_driver(0), us[0], us[1], us[2], us[3], us[4],
+			  us[5], frame[22], frame[23], frame[24], frame[25], frame[26], frame[27]);
+	kit_free(frame);
+	if (done)
+		return 0;
+	fail(6, "nobody answered for 10.0.2.2. That address is QEMU's own with -netdev user. In another\n"
+		"  network nobody may have it. If you use QEMU: is the bus address right that\n"
+		"  kit_dma_memory() got?");
+	(void)kit_find_lost_interrupts();
+	return 1;
+}
+
 int
 kit_check(int stage)
 {
-	static int (*const checks[])(void) = { stage_1, stage_2, stage_3, stage_4 };
+	static int (*const checks[])(void) = { stage_1, stage_2, stage_3, stage_4, stage_5, stage_6 };
 	int failed;
 
 	kit_enter("kit_check");			/* only its tests: the checks make calls too */
 	kit_leave();
-	if (stage < 1 || stage > 4) {
-		kit_print("KIT %d FAIL: this version of the kit has checks for the stages 1 to 4\n", stage);
+	if (stage < 1 || stage > 6) {
+		kit_print("KIT %d FAIL: the stages are 1 to 6\n", stage);
 		return 1;
 	}
 	failed = checks[stage - 1]();
 	kit_print(KIT_SAYS "at most %s of %s KiB of the heap were in use so far\n",
 		  kit_number((kit_heap_most() + 1023) >> 10), kit_number(kit_heap_size() >> 10));
+	if (stage >= 5 && kit_dma_size() != 0)
+		kit_print(KIT_SAYS "%s of %s KiB for DMA are in use\n",
+			  kit_number((kit_dma_used() + 1023) >> 10), kit_number(kit_dma_size() >> 10));
 	return failed;
 }

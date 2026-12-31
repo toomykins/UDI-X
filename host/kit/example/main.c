@@ -51,6 +51,9 @@ host_map(uint64_t physical, size_t size)
 /* ---- the kernel ---- */
 
 static unsigned char heap[1024 * 1024] __attribute__((aligned(16)));
+#if STAGE >= 5
+static unsigned char dma[1024 * 1024] __attribute__((aligned(4096)));
+#endif
 
 void
 kernel_main(void)
@@ -67,6 +70,10 @@ kernel_main(void)
 	};
 
 	kit_add_device(&com2);
+#endif
+#if STAGE >= 5
+	/* This kernel sees memory where it is, so its address is what a device needs too. */
+	kit_dma_memory(dma, (uintptr_t)dma, sizeof dma);
 #endif
 	kit_start(heap, sizeof heap);
 	for (stage = 1; stage <= STAGE; stage++)

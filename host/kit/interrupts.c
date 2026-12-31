@@ -125,6 +125,34 @@ kit_run_interrupts(void)
 	return did;
 }
 
+/* After a long wait: ask the devices whose interrupts we rely on. If one says that it has
+ * interrupted, and the kernel did not call kit_irq(), interrupts do not work. Then the
+ * kernel must hear of it, and from here on the device is polled. */
+int
+kit_find_lost_interrupts(void)
+{
+	int i, found = 0;
+
+	for (i = 0; i < HANDLERS; i++) {
+		int slot = i;
+
+		if (handlers[i].device == NULL || handlers[i].polled || handlers[i].came ||
+		    (handlers[i].handler(&slot) & UDI_INTR_UNCLAIMED) || handlers[i].came)
+			continue;
+		found = 1;
+		kit_print(KIT_SAYS "%s has interrupted, but kit_irq(%u) was not called. host_irq_on(%u)\n"
+			  "  returned 1, so your handler must run and call it. The kit now polls the device.\n",
+			  kit_name_of(handlers[i].device), (udi_ubit32_t)handlers[i].irq,
+			  (udi_ubit32_t)handlers[i].irq);
+		if (!shared(i, HANDLERS))
+			host_irq_off(handlers[i].irq);
+		handlers[i].polled = 1;
+		if (kit_is_pci(handlers[i].device))
+			kit_pci_set(handlers[i].device, 0x400, 0);
+	}
+	return found;
+}
+
 /* The only function that may run at any time, and it touches nothing else. */
 void
 kit_irq(unsigned irq)

@@ -44,6 +44,19 @@ kit_dma_has(uintptr_t start, uintptr_t end)
 	return 0;
 }
 
+size_t kit_dma_used(void) { return lvx_dma_live_bytes(); }
+
+size_t
+kit_dma_size(void)
+{
+	size_t size = 0;
+	unsigned i;
+
+	for (i = 0; i < n_blocks; i++)
+		size += blocks[i].size;
+	return size;
+}
+
 /* The allocator asks for a block when it has no room left, and takes all of it. */
 static void *
 next_block(void *context, unsigned long size, unsigned long max_bus, unsigned long *bus,
@@ -99,14 +112,10 @@ void
 lvx_host_abort(void)
 {
 	const char *busy = kit_binding();
-	size_t size = 0;
-	unsigned i;
 
-	for (i = 0; i < n_blocks; i++)
-		size += blocks[i].size;
 	kit_stop("%s needs more memory for DMA than is left. It has %s bytes, of which %s are in use.\n"
 		 "  A device may also reach only low addresses. Give kit_dma_memory() more, or lower.",
-		 busy ? busy : "a driver", kit_number(size), kit_number(lvx_dma_live_bytes()));
+		 busy ? busy : "a driver", kit_number(kit_dma_size()), kit_number(kit_dma_used()));
 }
 
 /* Its messages are for Linux. The first one comes just before lvx_host_abort(). */

@@ -55,11 +55,15 @@ OLD = ["-w"]					# code of 2001, which other tests look after
 # What the metalanguage libraries of 2001 expect from their build
 META_FLAGS = {"gio": ["-DUDI_GIO_VERSION=0x101"], "bridge": ["-DUDI_PHYSIO_VERSION=0x101"],
               "network": ["-DUDI_NIC_VERSION=0x101"], "scsi": ["-DUDI_SCSI_VERSION=0x101"]}
-# The interfaces that the kit can use, with their client: (source, properties)
-CLIENTS = {"udi_x_blk": (MAPPERS / "blkmap_mk.c", KIT / "disk_in_memory.txt"),
-           "udi_x_serial": (MAPPERS / "serialmap_mk.c", MAPPERS / "serial.txt")}
-KIT_FILES = ("check", "clock", "defaults", "dma", "heap", "interrupts", "loop", "messages", "modules",
-             "pci", "registers", "serial", "start")
+# The interfaces that the kit can use, with their client: source, properties, more flags
+DISK, NET = REF / "mapper/common/disk", REF / "mapper/common/net"
+CLIENTS = {"udi_x_blk": (MAPPERS / "blkmap_mk.c", KIT / "disk_in_memory.txt", OURS),
+           "udi_x_serial": (MAPPERS / "serialmap_mk.c", MAPPERS / "serial.txt", OURS),
+           # SCSIMAP_ARM: a disk can be written to, but only after kit_disk_allow_writes().
+           "udi_scsi": (MAPPERS / "scsimap_mk.c", MAPPERS / "scsi.txt", [*OURS, "-DSCSIMAP_ARM", f"-I{DISK}"]),
+           "udi_nic": (MAPPERS / "netmap_mk.c", MAPPERS / "net.txt", [*OLD, f"-I{NET}"])}
+KIT_FILES = ("check", "clock", "defaults", "disk", "dma", "heap", "interrupts", "loop", "messages", "modules",
+             "net", "pci", "registers", "serial", "start")
 
 
 class Failure(Exception):
@@ -100,6 +104,7 @@ class Props:
         directory = self.path.parent
         files = words("source_files")
         self.sources = [directory / f for f in files if f.endswith(".c")]
+        self.headers = [directory / f for f in files if f.endswith(".h")]
         # Shared code is named by its path, as in ../virtio/virtio.c.
         self.includes = [f"-I{os.path.normpath(d)}" for d in
                          sorted({directory} | {(directory / f).parent for f in files})]
@@ -189,16 +194,21 @@ def make_plan(options):
     names += [n for n in dict.fromkeys(options.drivers) if n not in names]
     drivers = [find_driver(name) for name in names]
 
-    # Which interfaces, and so which clients
+    adapters = [Props(Path(a) / "udiprops.txt") for a in options.adapter]
+
+    # Which interfaces, and so which clients. A client can need an interface of its own.
     wanted = ["udi_bridge"]
-    for props in drivers:
+    for props in drivers + adapters:
         wanted += [m for m in props.requires if m in metas and m not in wanted]
     clients = [m for m in wanted if m in CLIENTS]
+    for meta in clients:
+        wanted += [m for m in Props(CLIENTS[meta][1]).requires if m in metas and m not in wanted]
+    usable = set(CLIENTS).union(*(a.requires for a in adapters))
     for name, props in zip(names, drivers):
         used = [m for m in props.requires if m in metas and m != "udi_bridge"]
-        if used and not set(used) & set(CLIENTS):
-            print(f"build.py: note: {name} will start, but this version of the kit cannot use it yet: "
-                  f"it has no client for {' or '.join(used)}", file=sys.stderr)
+        if used and not set(used) & usable:
+            print(f"build.py: note: {name} will start, but nothing can use it: the kit has no client for "
+                  f"{' or '.join(used)}. See --adapter", file=sys.stderr)
 
     # The environment, the kit, the interfaces and the bus
     objects = []
@@ -207,11 +217,12 @@ def make_plan(options):
             objects.append(plan.compile(f"env_{source.stem}", source,
                                         [*OLD, *ENV, "-Dudi_init_info=udi_env_init_info"]))
     has = [f"-DKIT_HAS_CHECKS={int(not options.no_checks)}",
-           f"-DKIT_HAS_SERIAL={int('udi_x_serial' in clients)}"]
+           *(f"-DKIT_HAS_{what}={int(meta in clients)}" for what, meta in
+             (("SERIAL", "udi_x_serial"), ("DISK", "udi_scsi"), ("NET", "udi_nic")))]
     vfio = REF / "env/linux-vfio"
     for name in KIT_FILES:
         objects.append(plan.compile(f"kit_{name}", KIT / f"{name}.c",
-                                    [*OURS, *ENV, *PHYSIO, *has, "-DUDI_X_BLK_VERSION=0x091", f"-I{MAPPERS}",
+                                    [*OURS, *ENV, *PHYSIO, *has, "-DUDI_X_BLK_VERSION=0x091", f"-I{MAPPERS}", f"-I{DISK}",
                                      f"-I{REF / 'mapper/common/bridge'}", f"-I{REF / 'meta/blk'}", f"-I{vfio}"]))
     objects.append(plan.compile("lvx_dma", vfio / "lvx_dma.c",
                                 [*OURS, *ENV, "-Dlvx_mem_alloc=osdep_mem_alloc", "-Dlvx_mem_free=osdep_mem_free",
@@ -237,11 +248,24 @@ def make_plan(options):
                                     [*OURS, *ENV, f"-I{MAPPERS}", "-Dudi_init_info=kit_timer_init_info"]))
         table.append((KIT / "timer.txt", "kit_timer_init_info"))
     for meta in clients:
-        source, properties = CLIENTS[meta]
+        source, properties, flags = CLIENTS[meta]
         label = f"{source.stem}_init_info"
         objects.append(plan.compile(f"client_{source.stem}", source,
-                                    [*OURS, *ENV, f"-I{MAPPERS}", *METAS, f"-Dudi_init_info={label}"]))
+                                    [*flags, *ENV, f"-I{MAPPERS}", *METAS, *Props(properties).options,
+                                     f"-Dudi_init_info={label}"]))
         table.append((properties, label))
+    # Clients from outside the kit. They may use kit.h, and their headers name what they show.
+    public = [KIT / "udikit.h"]
+    for props in adapters:
+        label = "adapter_" + re.sub(r"\W", "_", props.shortname) + "_init_info"
+        if not props.sources or not props.headers:
+            fail(f"{props.path}: source_files must name the .c files and the .h file of the adapter")
+        for source in props.sources:
+            objects.append(plan.compile(f"{label}_{source.stem}", source,
+                                        [*OURS, *ENV, f"-I{MAPPERS}", *METAS, *props.options, *props.includes,
+                                         f"-Dudi_init_info={label}"]))
+        table.append((props.path, label))
+        public += props.headers
 
     # The drivers. They see the public headers only, and keep their names to themselves.
     seen = {}
@@ -265,10 +289,11 @@ def make_plan(options):
     plan.steps.append(Step(modules, [sys.executable, "-I", ROOT / "tools/gen_sprops.py", "--target", "mk",
                                      "-o", modules, *(f"{p}:{s}" for p, s in table)], [p for p, _ in table]))
     objects.append(plan.compile("modules", modules, [*OURS, "-Wno-missing-field-initializers", *ENV]))
-    public = re.findall(r"\b(kit_\w+)\(", re.sub(r"/\*.*?\*/", "", (KIT / "udikit.h").read_text(), flags=re.S))
+    text = "".join(re.sub(r"/\*.*?\*/", "", h.read_text(), flags=re.S) for h in public)
+    shown = re.findall(r"\b(kit_\w+)\(", text)
     # The defaults of host_*, too: they are weak, so the kernel's own take their place.
     weak = re.findall(r"^DEFAULT\(.*?(host_\w+),", (KIT / "defaults.c").read_text(), flags=re.M)
-    plan.merge(output, objects, [*dict.fromkeys(public), *weak])
+    plan.merge(output, objects, [*dict.fromkeys(shown), *weak])
     return plan
 
 
@@ -340,6 +365,8 @@ def main():
     parser.add_argument("--cflags", default="", help="its flags for your processor, in one argument")
     parser.add_argument("--ld", help="default: the one that belongs to --cc")
     parser.add_argument("--objcopy", help="default: the one that belongs to --cc")
+    parser.add_argument("--adapter", action="append", default=[], metavar="DIR",
+                        help="add a client of your own for another interface, as example/rtc is one")
     parser.add_argument("--no-checks", action="store_true",
                         help="leave out udi_ramdisk and what else only kit_check() needs")
     parser.add_argument("--list", action="store_true", help="print the commands instead of running them")

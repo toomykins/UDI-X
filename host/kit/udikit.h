@@ -130,7 +130,7 @@ void kit_irq(unsigned irq);
 uint64_t kit_cpu_clock_us(unsigned long hz);
 
 /* Run the check of a stage and print a line with KIT, its number and PASS or FAIL.
- * Returns 0 if it passed. This version has the stages 1 to 4. */
+ * Returns 0 if it passed. The stages are 1 to 6. No check writes to a disk. */
 int kit_check(int stage);
 
 /* ---- the devices ----------------------------------------------------------------------
@@ -150,27 +150,28 @@ long kit_serial_write(int port, const void *data, size_t size);
 /* Does not wait. Returns how many bytes it had, which can be 0. */
 long kit_serial_read(int port, void *data, size_t size);
 
-/* ---- planned: stages 5 and 6 ------------------------------------------------------------
- * This version does not have the functions below. A kernel that calls one does not link. */
-
-/* Disks. Reads and writes wait until they are done, and there is one at a time. */
+/* Disks. Reads and writes wait until they are done, and there is one at a time. The data
+ * is copied, so your buffer can be anywhere and needs no alignment. */
 struct kit_disk {
 	uint64_t blocks;
 	uint32_t block_size;		/* bytes */
 	int writable;
-	char name[32];
+	char name[32];			/* as the disk calls itself */
 };
 int kit_disk_count(void);
 int kit_disk_info(int disk, struct kit_disk *info);
-/* Any number of blocks. Returns 0, or an error. */
+/* Any number of blocks. Returns 0, or an error. After KIT_FAILED some of the blocks may
+ * have been read or written. A request that goes past the end is KIT_BAD and does nothing. */
 int kit_disk_read(int disk, uint64_t block, size_t count, void *data);
 int kit_disk_write(int disk, uint64_t block, size_t count, const void *data);
+/* What was written is safe from a power failure only after this. */
 int kit_disk_flush(int disk);
 /* Every disk is read-only until you call this for it. */
 int kit_disk_allow_writes(int disk);
 
-/* Network cards. Whole Ethernet frames of 14 to 1514 bytes, without the checksum.
- * Neither call waits. */
+/* Network cards. Whole Ethernet frames of 14 to 1514 bytes, without the checksum. Neither
+ * call waits: frames go out and come in while the kit works, so call kit_poll() often.
+ * Give kit_net_receive() a buffer of 1518 bytes or more, as a frame can have a VLAN tag. */
 int kit_net_count(void);
 int kit_net_address(int card, uint8_t address[6]);
 int kit_net_link(int card);				/* 1: there is a link */

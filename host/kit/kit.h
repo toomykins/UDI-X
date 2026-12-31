@@ -60,8 +60,9 @@ void kit_wait_turn(void);
 int kit_wait_pass(void);		/* kit_wait_turn() in two parts, for the mappers */
 void kit_wait_idle(void);
 
-/* serial.c, in the check */
-int kit_serial_linked(void);
+/* serial.c, disk.c and net.c, for the check */
+int kit_serial_linked(void), kit_disk_linked(void), kit_net_linked(void);
+const char *kit_net_driver(int card);
 
 /* pci.c: the devices, of PCI and of kit_add_device() */
 struct kit_known {
@@ -92,6 +93,7 @@ struct kit_known *kit_device_of(struct _udi_dev_node *node);
 /* interrupts.c */
 int kit_run_interrupts(void);
 int kit_attached(void), kit_polled(void);	/* how many devices */
+int kit_find_lost_interrupts(void);		/* when nothing goes on: 1 if there was one */
 
 /* modules.c */
 void kit_load_modules(void);
@@ -106,5 +108,6 @@ int kit_timer_done(void);
 /* dma.c */
 void kit_dma_start(void);
 int kit_dma_has(uintptr_t start, uintptr_t end);	/* some of this memory */
+size_t kit_dma_used(void), kit_dma_size(void);
 
 #endif

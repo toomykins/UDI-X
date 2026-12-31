@@ -161,6 +161,7 @@ kit_wait_pass(void)
 			  kit_number(kit_divide(now - wait_started, 1000000, &rest)));
 		next_notice = now + NOTICE;
 		kit_heap_give_up();
+		did |= kit_find_lost_interrupts();
 	}
 	return did;
 }
