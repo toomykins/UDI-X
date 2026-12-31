@@ -70,6 +70,6 @@ ports' interrupts. No code was taken from it.
 Tested with QEMU 8.2.2 on x86-64 (`pc` and `q35`), RV64 and AArch64 (`virt`)
 by the drop-in group
 [`uart16550-multi`](../../host/minikernel/groups/uart16550-multi/README.md).
-Missing ports were only tried by changing the driver for a moment, as QEMU's
-cards always have them all. The platform bus shares the reworked bind and
+Missing ports, and the refused card, were only tried by changing the driver
+for a moment, as QEMU's cards always have all their ports. The platform bus shares the reworked bind and
 unbind code, and in this tree it is only compiled.
