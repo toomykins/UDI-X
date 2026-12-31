@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# ColdFire UART module: a child of the platform bus
+# (meta/platform/udi_x_platform.h: register set 0, interrupt 0 and
+# plat_clock_frequency, the bus clock) and a udi_x_serial provider.
+#
+# Messages 200-299 are the driver's log strings. Every argument is a
+# udi_ubit32_t.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 ColdFire UART
+supplier 1
+contact 2
+name 3
+shortname mcfuart
+release 4 0.1
+message 4 0.1
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_serial 0x091
+meta 1 udi_bridge
+meta 2 udi_x_serial
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_serial provider: one child
+message 101 ColdFire UART (device tree fsl,mcf-uart)
+device 101 1 bus_type string platform compatible string fsl,mcf-uart
+message 200 mcfuart: clock %u Hz
+message 201 mcfuart: no UART answers (UISR 0x%X, mode registers read back 0x%X 0x%X)
+message 202 mcfuart: register window of %u bytes is too small (%u needed)
+message 203 mcfuart: a clock of %u Hz (plat_clock_frequency) cannot give 9600 baud
+message 204 mcfuart: register access width %u, shift %u is not supported
+message 205 mcfuart: %u baud asked, divisor %u gives %u
+message 206 mcfuart: the registers read as all ones or fail; the device has gone away
+message 207 mcfuart: interrupt attach failed (status %u); polling every %u ms
+module udi_mcf_uart
+region 0
+source_files mcf_uart.c
