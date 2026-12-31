@@ -121,18 +121,20 @@
 			SKIPZ(R1), ENDI(0)
 
 /* R2: IRQ_VOICE and IRQ_DMA, if they are pending. Acknowledges them. The line
- * only drops, for the next edge, when nothing is left. */
+ * only drops, for the next edge, when nothing is left. R5 bounds it, in case
+ * the card never stops asking. */
 #define IRQ_VOICE	1
 #define IRQ_DMA		2
 #define ACKNOWLEDGE(voices, dma, done) \
 	IMM(R2, 0), IMM(R5, 40), \
 	LABEL(voices), \
+	ADDI(R5, 0xFFFF), SKIPNZ(R5), BR(done), \
 	SELECT(G_IRQ_SOURCE), IN(R1, GF_DATA_HIGH), ANDI(R1, IRQ_NONE), \
 	ADDI(R1, 0x10000 - IRQ_NONE), SKIPNZ(R1), BR(dma), \
-	ORI(R2, IRQ_VOICE), ADDI(R5, 0xFFFF), SKIPZ(R5), BR(voices), \
+	ORI(R2, IRQ_VOICE), BR(voices), \
 	LABEL(dma), \
 	SELECT(G_DMA), IN(R1, GF_DATA_HIGH), ANDI(R1, DMA_DATA_16), SKIPNZ(R1), BR(done), \
-	ORI(R2, IRQ_DMA), ADDI(R5, 0xFFFF), SKIPZ(R5), BR(voices), \
+	ORI(R2, IRQ_DMA), BR(voices), \
 	LABEL(done)
 
 #define L_PROBE		1	/* reset. Result 1: there is a GF1 with memory */
