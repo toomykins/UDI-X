@@ -43,6 +43,8 @@ ring, must have been overwritten. The boot also checks
 
 * an overrun, with the gap marked at the right buffer
 * playback and capture after UDI has not run for longer than the ring
+* the position after UDI has been late 24 times by 0.7 to 1.4 rings, for two
+  ring sizes
 * `STOP` and `START` with buffers queued
 * all three engines at once, with different rates, formats and periods
 * a second, idle card on the same interrupt line, which must not claim any

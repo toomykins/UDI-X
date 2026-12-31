@@ -364,6 +364,7 @@ typedef struct {
 	udi_ubit32_t	part;		/* and in the current one */
 	udi_ubit32_t	xruns;
 	udi_timestamp_t	looked, moved;	/* last look, last progress */
+	udi_ubit32_t	still;		/* looks without progress */
 
 	/* events that wait for a control block */
 	udi_boolean_t	ev_error;
@@ -707,7 +708,7 @@ service(rdata_t *rd, stream_t *st, udi_ubit32_t pos)
 {
 	udi_ubit32_t dwords = st->periods * st->frames * st->frame / 4;
 	udi_ubit32_t ring = st->periods * st->frames;
-	udi_ubit32_t at, n, went, could;
+	udi_ubit32_t at, n, went, could, ms;
 
 	at = pos >> 16;
 	if (at == dwords)			/* about to wrap */
@@ -720,12 +721,16 @@ service(rdata_t *rd, stream_t *st, udi_ubit32_t pos)
 		return;
 	}
 	at = at * 4 / st->frame;		/* in frames */
-	n = (at / st->frames + st->periods - st->slot) % st->periods;
-
-	/* If there was time for it, it may have gone round before. */
+	/* It may be in the same period as before, but earlier: nearly a lap. */
 	went = (at + ring - (st->slot * st->frames + st->part)) % ring;
-	could = ms_since(st->looked) / 10 * (st->rate / 100);
-	if (could >= ring && could > went)
+	n = (st->part + went) / st->frames;
+
+	/* If there was time for it, it may have gone round before. Take the
+	 * number of laps that fits best, as QEMU moves in steps of 10 ms. The
+	 * timer looks after half a ring, which must not count as a lap. */
+	ms = ms_since(st->looked);
+	could = ms < 60000 ? ms * st->rate / 1000 : ms / 1000 * st->rate;
+	if (could > ring / 4 * 3 && could > went)
 		n += (could - went + ring / 2) / ring * st->periods;
 	st->looked = udi_time_current();
 
@@ -735,9 +740,11 @@ service(rdata_t *rd, stream_t *st, udi_ubit32_t pos)
 		udi_debug_printf("udi_es1370: no interrupts, polling\n");
 		rd->no_irq = TRUE;
 	}
-	if (went != 0 || n != 0)
+	/* Once may be a coincidence, if the driver was late. */
+	if (went != 0) {
 		st->moved = st->looked;
-	else if (ms_since(st->moved) >= HANG_MS && !st->failed) {
+		st->still = 0;
+	} else if (++st->still >= 4 && ms_since(st->moved) >= HANG_MS && !st->failed) {
 		udi_debug_printf("udi_es1370: stream %d stands still\n", index_of(rd, st));
 		st->failed = TRUE;
 	}
@@ -900,6 +907,7 @@ sio_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t status, udi_ubit16_t result
 				continue;
 			st->running = TRUE;
 			st->looked = st->moved = udi_time_current();
+			st->still = 0;
 		}
 		start_tick(rd);
 		break;

@@ -31,7 +31,7 @@ verify() {
     bindings udi_es1370 2
     bindings es1370client 2
     count "^udi_es1370: unbound after 0 interrupts\$" 1 "idle card that left the interrupts alone"
-    result 12
+    result 14
     reject "^udi_es1370: (stream|no interrupts|bind)" "trouble report"
     return
   fi

@@ -865,6 +865,41 @@ late_driver(unsigned endpoint)
 		       endpoint == ADC ? "capture" : "playback", first);
 }
 
+/* Again and again the driver is late by about one ring, less or more. The engine
+ * is then found in the period it was in before, often at an earlier place. Nothing
+ * is queued, so each period counts as lost. */
+static int
+laps(unsigned periods)
+{
+	stream_t st = format(DAC1, 44100, S16, 2);
+	unsigned ring = PERIOD * periods * 1000 / 44100, i, rounds = 24;
+	unsigned long at, lost = client_events.lost;
+	mk_u64 start, until;
+
+	st.periods = (mk_u16)periods;
+	if (!OPEN(&st) || !START(&st))
+		return 0;
+	start = mk_ticks;
+	for (i = 0; i < rounds; i++) {
+		for (until = mk_ticks + ring * (70 + 3 * i) / 100; mk_ticks < until; )
+			mk_idle();
+		if (!POSITION(&st))
+			return 0;
+		at = (unsigned long)(mk_ticks - start) * 44100 / 1000;
+		if (position(&st) + PERIOD < at || position(&st) > at + PERIOD)
+			return mk_fail("es1370 laps: position %lu instead of %lu in round %u",
+				       position(&st), at, i);
+	}
+	if (!CLOSE(&st))
+		return 0;
+	mk_udi_run(10);
+	lost = client_events.lost - lost;
+	if (lost != position(&st) / PERIOD * PERIOD)
+		return mk_fail("es1370 laps: %lu frames lost at %lu", lost, position(&st));
+	return mk_pass("es1370 counts laps of %u ms while the driver is late %u times", ring,
+		       rounds);
+}
+
 /* STOP keeps what was not played, START goes on with it from position 0. */
 static int
 stop_start(void)
@@ -979,7 +1014,8 @@ recording(void)
 	       capture("U8 mono", 8000, U8, 1, 24, 512, 7) &&
 	       capture("S16 mono", 48000, S16, 1, 40, 998, 16) &&
 	       capture("U8 stereo", 16000, U8, 2, 24, 514, 2) && overrun() &&
-	       late_driver(DAC2) && late_driver(ADC) && stop_start() && all_engines() &&
+	       late_driver(DAC2) && late_driver(ADC) && laps(4) &&
+	       laps(2) && stop_start() && all_engines() &&
 	       capture("again", 44100, S16, 2, 40, PERIOD, PERIODS);
 }
 

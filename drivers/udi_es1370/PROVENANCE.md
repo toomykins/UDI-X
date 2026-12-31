@@ -40,7 +40,9 @@ Everything is muted at 0 dB after bind.
 * DMA runs in periods that the driver owns. Client buffers are copied.
 * The engines cannot be told where to stop. The driver silences what was
   played, so a late client hears silence. If the driver itself is late, the
-  engine repeats its ring. The driver finds this from the time that passed.
+  engine repeats its ring. The driver takes the number of laps that fits the
+  time that passed best. With the shortest rings, two periods of 512 frames,
+  QEMU's steps of 10 ms can make it wrong by one lap.
   Lost frames are counted, reported as an XRUN event and marked with
   `DF_DISCONT`.
 * `STOP` keeps the buffers that were not played to the end. `START` plays
