@@ -209,10 +209,18 @@ no_interrupt(void)
 	if (irqs != 0 || mk_ticks - start < 1900)
 		return mk_fail("pmem without INTx: %lu interrupts, %lu ms", irqs,
 			       mk_ticks - start);
-	mk_pass("pmem takes %d flushes at once, and ends them without interrupts",
-		VIOPMEM_FLUSHES);
+	/* The interrupt that was held back comes now. The driver has to see it
+	 * here: in the next check it would make the driver look at its queue
+	 * and find a flush that the test wants to stay open. */
+	irqs = mk_irq_count(dev[0]->irq);
 	intx(dev[0], 1);
-	return 1;
+	for (start = mk_ticks; mk_irq_count(dev[0]->irq) == irqs; mk_udi_run(1))
+		if (mk_ticks - start > MS)
+			return mk_fail("pmem with INTx again: no interrupt");
+	while (mk_udi_poll())
+		;
+	return mk_pass("pmem takes %d flushes at once, and ends them without interrupts",
+		       VIOPMEM_FLUSHES);
 }
 
 /* Again without INTx, so that the device's request is still open. */

@@ -21,7 +21,8 @@ devices and eight checks:
 * `READ`, `WRITE`, unknown operations and wrong lengths are refused.
 * With INTx disabled, eight flushes are sent and the ninth gets
   `UDI_STAT_BUSY`. The driver's timer completes the first, and then the other
-  seven, which share a request. QEMU's trace has two `fsync`s for them.
+  seven, which share a request. QEMU's trace has two `fsync`s for them. With
+  INTx enabled again the interrupt that was held back arrives.
 * Unbind with three flushes sent, one of them in the device, returns them as
   terminated, waits for the device and frees the memory.
 * The second device still answers afterwards. Then it is unbound too.
