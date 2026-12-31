@@ -119,6 +119,7 @@ void counter_run(void)
 	high = look().count;
 	qt_check(high >> 32 == 0x12345679 && high == count_now(), "the high half goes on: 0x%llx", (unsigned long long)high);
 	qt_inject("counter", 0, HIGH, 0x12345678, 1);
+	qt_inject_also("counter", 0, HIGH - 4, 0xffffffff, 1);
 	qt_check(look().count == count_now() && !qt_injections_left(), "and may do so during a READ");
 
 	n = request(SSE_COUNTER_GIO_OP_READ, 1, 0, w, 16) == UDI_STAT_NOT_UNDERSTOOD;

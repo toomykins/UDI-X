@@ -22,8 +22,8 @@ their firmware would.
 ## UART
 
 The test is at the other end of the line. It checks data in both directions, the divisor,
-XON/XOFF, overruns, FLUSH, DRAIN and unbind on six UARTs, with separate and with combined
-interrupts, and on one without any. `uart-choice` has devices that the driver refuses.
+XON/XOFF, overruns, FLUSH, DRAIN and unbind on six UARTs, with combined interrupts and with
+separate ones in both orders, and on one without any. `uart-choice` has devices that the driver refuses.
 
 ## Timers
 
@@ -73,4 +73,6 @@ busy or dead.
 
 * The 32 kHz timer of the SSE subsystems. The driver refuses such a clock.
 * `mps2-an386`, `-an500`, `-an521` and `mps3-an524`, which have the same devices.
+* That the UART driver clears the overrun flag. The model never sets it, so the test only
+  supplies its value.
 * The Stellaris watchdog's bit for the debugger: the model does not have it.

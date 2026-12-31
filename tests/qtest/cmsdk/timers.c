@@ -142,6 +142,24 @@ static void at_once(void)
 		 timer_look(0, 0).count == 1 && timer_look(0, 1).count == 1, "one interrupt for both timers is two events");
 }
 
+/* An expiry comes between the driver's reads: what it has read first belongs to
+ * the period before. */
+static void sse_race(void)
+{
+	uint32_t next;
+	struct timer_state s;
+
+	timer_start(0, 0, TIMER_GIO_REPEAT, MS);
+	qt_run(300);
+	next = reg(timer_base(0, 0) + S_NEXT);
+	qt_inject("timer0", 0, S_NEXT, next - AN547_SYSCLK / 1000, 1);
+	qt_inject_also("timer0", 0, S_COUNT, next - AN547_SYSCLK / 1000 - 1, 1);
+	s = timer_look(0, 0);
+	qt_check(!qt_injections_left() && !s.count && s.elapsed >= 300000 && s.elapsed < 400000,
+		 "READ while the period changes: %llu ns", (unsigned long long)s.elapsed);
+	timer_stop(0, 0);
+}
+
 void timer_run(void)
 {
 	int units = qt_case->devices[1] ? 2 : 1;
@@ -151,6 +169,8 @@ void timer_run(void)
 		timer_together(0, 0, units - 1, timer_hw->timers - 1);
 		if (timer_hw->timers == 2)
 			at_once();
+		if (timer_hw == &sse)
+			sse_race();
 	}
 	timer_all(units);
 }
