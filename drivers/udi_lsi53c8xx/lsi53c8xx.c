@@ -689,6 +689,15 @@ aborted(rdata_t *rd, target_t *t, udi_status_t st, udi_boolean_t reset)
 	finish(rd, t, UDI_SCSI_STAT_HD_ABORTED);
 }
 
+/* What the command will end with, unless that has been settled before: by a
+ * timeout, for instance, which this is a consequence of. */
+static void
+blame(target_t *t, udi_status_t st)
+{
+	if (t->fail == UDI_OK)
+		t->fail = st;
+}
+
 static void
 request_reset(rdata_t *rd, udi_status_t others, const char *why)
 {
@@ -739,7 +748,7 @@ mismatch(rdata_t *rd, target_t *t, udi_ubit32_t at)
 	udi_ubit32_t size = in && t->bucket ? BUCKET_SIZE : t->len;
 
 	if ((t->state != T_RUN && t->state != T_ABORT) || ++t->mismatches > MAX_MISMATCHES) {
-		t->fail = UDI_SCSI_STAT_DEVICE_PHASE_ERROR;
+		blame(t, UDI_SCSI_STAT_DEVICE_PHASE_ERROR);
 		request_reset(rd, UDI_SCSI_STAT_ABORTED_HD_BUS_RESET, "wrong phase");
 		return;
 	}
@@ -754,7 +763,7 @@ mismatch(rdata_t *rd, target_t *t, udi_ubit32_t at)
 			left++;
 	}
 	if (left > size) {
-		t->fail = UDI_STAT_HW_PROBLEM;
+		blame(t, UDI_STAT_HW_PROBLEM);
 		request_reset(rd, UDI_SCSI_STAT_ABORTED_HD_BUS_RESET, "bad byte count");
 		return;
 	}
@@ -786,7 +795,7 @@ message(rdata_t *rd, target_t *t)
 		return;
 	}
 	udi_debug_printf("lsi53c8xx: target %d: message %02x\n", ID(rd, t), (unsigned)msg);
-	t->fail = UDI_SCSI_STAT_DEVICE_PHASE_ERROR;
+	blame(t, UDI_SCSI_STAT_DEVICE_PHASE_ERROR);
 	request_reset(rd, UDI_SCSI_STAT_ABORTED_HD_BUS_RESET, "unexpected message");
 }
 
@@ -835,7 +844,7 @@ script_stop(rdata_t *rd, udi_ubit32_t dsps)
 		return;
 	case A_OVER_OUT:
 		/* Made-up data must not reach a disk. */
-		t->fail = UDI_STAT_DATA_OVERRUN;
+		blame(t, UDI_STAT_DATA_OVERRUN);
 		block(rd, t)[B_ABORT + 1] = MSG_ABORT;
 		t->state = T_ABORTING;
 		t->ticks = ABORT_TICKS;
@@ -846,7 +855,7 @@ script_stop(rdata_t *rd, udi_ubit32_t dsps)
 		mismatch(rd, t, rd->script.at[(dsps & 0xFF) == A_SHORT_IN ? S_IN : S_OUT]);
 		return;
 	case A_PHASE:
-		t->fail = UDI_SCSI_STAT_DEVICE_PHASE_ERROR;
+		blame(t, UDI_SCSI_STAT_DEVICE_PHASE_ERROR);
 		break;
 	default:				/* A_STRAY as well */
 		break;
@@ -884,8 +893,8 @@ looked(rdata_t *rd)
 		request_reset(rd, UDI_SCSI_STAT_ABORTED_RMT_BUS_RESET, "another device did one");
 	else if (sist0 & (SIST0_SGE | SIST0_PAR)) {
 		if (t != NULL)
-			t->fail = sist0 & SIST0_PAR ? UDI_SCSI_STAT_DEVICE_PARITY_ERROR :
-				  UDI_STAT_HW_PROBLEM;
+			blame(t, sist0 & SIST0_PAR ? UDI_SCSI_STAT_DEVICE_PARITY_ERROR :
+			      UDI_STAT_HW_PROBLEM);
 		request_reset(rd, UDI_SCSI_STAT_ABORTED_HD_BUS_RESET, "error on the bus");
 	} else if (sto || (sist0 & SIST0_UDC)) {
 		/* A timeout may show up as a disconnect too. */
