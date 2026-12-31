@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# ST M48T59 and M48T08 clocks with battery-backed RAM, and the Dallas DS1225Y
+# RAM: a platform bus child, a udi_x_rtc provider for the clock and a udi_gio
+# provider for the RAM. See PROVENANCE.md.
+#
+# "mk48t59" and "mk48t08" are Sun's names. Their years count from 1968.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 M48T59, M48T08 and DS1225Y driver
+supplier 1
+contact 2
+name 3
+shortname udi_m48t59
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_rtc 0x091
+requires udi_gio 0x101
+
+meta 1 udi_bridge
+meta 2 udi_x_rtc
+meta 3 udi_gio
+
+parent_bind_ops 1 0 1 1	# platform bus: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_rtc provider: the clock
+child_bind_ops 3 0 3	# udi_gio provider: the RAM
+
+message 101 ST M48T59 clock and RAM
+device 101 1 bus_type string platform compatible string st,m48t59
+message 102 ST M48T59 clock and RAM in a Sun workstation
+device 102 1 bus_type string platform compatible string mk48t59
+message 103 ST M48T08 clock and RAM
+device 103 1 bus_type string platform compatible string st,m48t08
+message 104 ST M48T08 clock and RAM in a Sun workstation
+device 104 1 bus_type string platform compatible string mk48t08
+message 105 Dallas DS1225Y RAM
+device 105 1 bus_type string platform compatible string dallas,ds1225y
+
+module udi_m48t59
+region 0
+
+source_files m48t59.c
