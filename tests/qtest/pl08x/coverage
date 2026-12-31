@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    versatilepb realview-pb-a8 mps2-an505
+package   udi_pl08x
+category  Platform, serial and time
