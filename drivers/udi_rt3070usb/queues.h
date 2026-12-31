@@ -413,7 +413,7 @@ static void tx_done(struct radio *r, udi_status_t st)
 static void tx_ready(udi_cb_t *cb, udi_buf_t *buf)
 {
 	struct radio *r = cb->context;
-	if (!buf || r->gone || r->closing) {
+	if (!buf || r->gone || r->closing || r->fault) {
 		if (buf) udi_buf_free(buf);
 		tx_done(r, UDI_STAT_RESOURCE_UNAVAIL);
 		return;
