@@ -46,9 +46,13 @@ write the address to the chip before the bind. QEMU has it there after reset.
   groups may pass, too. With more than 255 addresses all groups pass.
 * A PCI error, a receive overflow, garbled receive tags, ring indices that cannot
   be right, or a transmitter without progress for three seconds with a link
-  reset the chip. Frames on the ring are lost and counted as discarded.
+  reset the chip. Frames on the ring are lost and counted as discarded. A MAC
+  that does not stop within 50 ms does not keep the reset from being tried.
 * After the receive ring was empty, the driver writes the receive configuration
   register again with the same value. QEMU does not go on with a kick alone.
+  That this is harmless on a real chip is an assumption.
+* The slot time is 512 bytes only at 1000 Mbit/s half duplex, as IEEE 802.3 has
+  it. Linux sets 512 for half duplex at every speed.
 * If the chip does not finish a reset at unbind, the driver does not free its
   DMA memory, as the chip may still write to it.
 * After unbind the chip is reset, off, and has the firmware's address again.
@@ -70,7 +74,9 @@ unbinds and keeps its DMA memory.
   004c, 0051, 006b) and Sun's own chips (108e:1101 and 108e:2bad). The last also
   has a SerDes port, which this driver does not know.
 * Not reached by the test: a new client on a driver that stays bound, and an error
-  in the moment between starting the chip and using its rings.
+  in the moment between starting the chip and using its rings. Nor does it show
+  that a reset waits for callbacks that still use the rings: under qtest they
+  have always ended by then.
 * A PHY that needs settings of its own, or a reset line of the machine, is not
   supported. Linux has such code for several PHYs in Power Macs.
 * No Wake-on-LAN, pause frames, jumbo frames or checksum offload.
