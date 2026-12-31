@@ -54,17 +54,22 @@ With QEMU 8.2.2, on x86-64, RV64 and AArch64:
 
 * `make check-acpi-erst`: the device with records of up to 4, 8 and 256 KiB.
   See the [test](../../host/minikernel/groups/acpi-erst/README.md).
-* `make check-acpi-erst-busy`: a device that stays busy, by a change to what
-  the driver reads. See the
+* `make check-acpi-erst-busy`: a device that stays busy, fails or has odd
+  properties, by a change to what the driver reads. QEMU's device does none of
+  this. Also repeated binds, without a leak. See the
   [test](../../host/minikernel/groups/acpi-erst-busy/README.md).
 
 ## Limits
 
 * The device's other mode, with a store in directly mapped NVRAM, is refused.
   QEMU does not have it.
-* A list has at most 65536 IDs.
+* LIST fails with `UDI_STAT_HW_PROBLEM` if the store has more than 65535
+  records. This is how the driver recognises a list without an end. Not tested
+  with a store of that size.
 * If a client writes an ID that the store has, the old record is lost while
   the new one is copied. A crash of the host at that point can lose both.
-* Untested: a failing register access, a device that disappears within an
-  operation, a big-endian host, and the refusal of odd BARs, sizes or NVRAM at
-  bind. QEMU's device does not show any of these.
+* Registers and buffer are taken to be little-endian. QEMU's registers have the
+  byte order of the guest, so a big-endian guest would not work.
+* The driver checks for the device at the start of a request only. If it
+  disappears while a record or a list is copied, the rest may read as ones and
+  the request succeed. Not tested. QEMU cannot unplug the device.
