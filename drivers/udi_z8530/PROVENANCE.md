@@ -50,10 +50,14 @@ handling and `sun_input.c` are new.
   interrupt only at the data register and at two commands. So every list ends
   with Reset Highest IUS on both channels, which should be harmless on a real chip.
 * A break does not show in the model's RR3, and is found in RR0. Its interrupt
-  is off until a 20 ms timer sees the end.
+  is off until a 20 ms timer sees the end. While a break lasts, the handler also
+  claims interrupts of another chip on the same line, such as a Sun's second one.
+  An environment must therefore call every handler of a shared line, as those of
+  this project do.
 * That timer also covers lost interrupts and a node without one.
 * The clock of the rate generator is `plat_clock_frequency`, or 4.9152 MHz on a Sun and 3.6864 MHz
-  elsewhere. A rate that would be more than 3 % off is refused.
+  elsewhere, from 3.5 to 20 MHz. A rate that would be more than 3 % off is refused,
+  and so is a chip whose clock does not give 9600 baud.
 * The keyboard is reset at bind and asked three times. One that is plugged in
   later announces itself and gets its LEDs back.
 * A mouse does not tell its rate. The driver starts at 4800 baud and goes on to

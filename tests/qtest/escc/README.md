@@ -2,7 +2,7 @@
 
 [`udi_z8530`](../../../drivers/udi_z8530/PROVENANCE.md) with QEMU's `escc`, on
 SPARCstation 5 and SPARCstation LX, two Power Macintosh, a Quadra 800 and a NeXTcube.
-The boards differ in the spacing of the registers, the clock, the
+The boards differ in the spacing of the registers, the clock and its input, the
 interrupts and the polarity of CTS. On the Suns a second chip has the keyboard and
 the mouse.
 
@@ -23,7 +23,8 @@ with the test at the far end of both:
   reported with their character.
 * The client of one channel leaves and returns while the other goes on.
   Unbinding with output that waits and a break under way returns the requests
-  and turns the chip off. Bound again, both lines work.
+  and turns the chip off, also after SUSPEND. Bound again, both lines work.
+* New settings wait until the last character has left, also if RTS changes.
 
 The other cases are on a Sun:
 
@@ -34,9 +35,10 @@ The other cases are on a Sun:
   and a mouse at another rate are handled. Unbind with requests under way.
 * `both`: both chips at the same time.
 * `suspend`: SUSPEND holds output, keys and LED requests. RESUME restores the
-  settings, although one was changed, releases the keys and goes on.
+  settings, although one was changed, releases the keys and goes on. A chip that
+  is missing at RESUME is reported as gone.
 * `gone`: chips that read as all ones are reported as gone.
-* `refuse`: no chip, too few registers or a wrong clock are refused. A
+* `refuse`: no chip, too few registers, a slow clock and one without 9600 baud are refused. A
   node without interrupt and clock works.
 
 `make check-qtest-faults GROUP=escc` changes one bit on the line, asks for another
@@ -44,7 +46,7 @@ rate, presses another key, moves the mouse one step more, sets another LED, does
 not suspend, and withholds the interrupts. Each run must fail.
 
 Limits of the model: characters take no time, the transmitter is never full, and
-there are no FIFOs, parity errors, modem inputs or end of a break. These states
+there are no FIFOs, second clock input, parity errors, modem inputs or end of a break. These states
 are injected into the registers, except that the end of a break is
 untested. The `serials` client replaces `serial`, which serves one port.
 Not covered are a failed interrupt attach and a client that closes its channel
