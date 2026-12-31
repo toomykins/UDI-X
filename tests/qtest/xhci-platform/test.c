@@ -275,6 +275,16 @@ static void refused(uint32_t offset, uint32_t value, const char *what)
 	qt_check(qt_bound("udi_xhci") == xhcis() - 1, "%s is refused", what);
 }
 
+/* An error in the fifth read of USBSTS of a bring-up, when the controller runs. */
+static void refused_running(void)
+{
+	qt_inject("xhci0", 0, operational() + USBSTS, HOST_ERROR, 1);
+	qt_inject_skip(4);
+	qt_rescan();
+	qt_check(!qt_injections_left() && qt_bound("udi_xhci") == xhcis() - 1, "one that fails at its start is refused");
+	qt_check(!(reg(0, operational() + USBCMD) & 1), "and stopped");
+}
+
 static void xhci(void)
 {
 	unsigned i, n = xhcis();
@@ -316,6 +326,7 @@ static void xhci(void)
 	/* A bus that reads as all ones, and a controller that is never ready. */
 	refused(0, 0xffffffff, "an absent controller");
 	refused(operational() + USBSTS, NOT_READY, "a controller that does not get ready");
+	refused_running();
 	if (dwc3()) {
 		refused(GSNPSID, 0xffffffff, "an absent core");
 		refused(GSNPSID, 0x33313130, "another core");

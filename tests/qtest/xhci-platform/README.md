@@ -22,9 +22,10 @@ board instead of PCI, and [`udi_versal_usb2`](../../../drivers/udi_versal_usb2/P
 * A DWC_usb3 left as a device is reset and made a host, and keeps the board's bus
   settings. One left as a host is not reset. The PHYs are woken.
 * A host system error ends a read. The controller works after it is bound again.
-* Refused: a controller that reads as all ones or does not get ready, a core with another
-  ID, one that is only a device, one that does not become a host, and nodes with too few
-  registers (`*-window`, `*-doorbells`, `*-small`).
+* Refused: a controller that reads as all ones, does not get ready or fails at its
+  start (it must be left stopped), a core with another ID, one that is only a device, one
+  that does not become a host, and nodes with too few registers (`*-window`,
+  `*-doorbells`, `*-small`).
 * On the Versal a third device finds no slot, and the disk works on.
 * `sbsa-ref-ports` has 30 ports, the most in QEMU. The disk also works when the
   capability registers say that port power is switched, which the model never does.
