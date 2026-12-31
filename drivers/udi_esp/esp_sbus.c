@@ -37,7 +37,7 @@
 #define  CSR_3CLKS	0x00400000UL	/* 3 clocks per transfer, not 4 */
 #define  CSR_ID_SHIFT	28
 #define  CSR_ID_DMA2	0xA
-#define DMA_ADDR	0x4		/* counts up */
+#define DMA_ADDR	0x4		/* counts up, perhaps in the lower 24 bits only */
 #define DMA_LEN		0x10
 
 #define DRAIN_USEC	200		/* for the last 32 bytes */
@@ -87,7 +87,9 @@ static udi_pio_trans_t engine[] = {
 
 	/* The bytes that the engine moved are those that its address went on.
 	 * Going out it reads ahead. Coming in it may be rounded up. The core
-	 * compares with the chip's own count. */
+	 * compares with the chip's own count. After a window that ends at a
+	 * multiple of 16 MiB the upper 8 bits need not have followed, so only
+	 * the lower 24 count: they go to the top for the sign, and back. */
 	P_LABEL(ESP_E_END),
 	P_IMM(R5, DRAIN_USEC),
 	P_LABEL(41),
@@ -99,7 +101,9 @@ static udi_pio_trans_t engine[] = {
 	P_LOAD(R2, ESP_M_COUNT), P_LOAD(R0, ESP_M_ADDR),
 	{ UDI_PIO_ADD + R2, UDI_PIO_4BYTE, R0 },
 	P_IN4(R3, DMA_ADDR), { UDI_PIO_SUB + R2, UDI_PIO_4BYTE, R3 },
+	P_SHL(R2, 8),
 	{ UDI_PIO_CSKIP + R2, UDI_PIO_4BYTE, UDI_PIO_NNEG }, P_IMM(R2, 0),
+	{ UDI_PIO_SHIFT_RIGHT + R2, UDI_PIO_4BYTE, 8 },
 	P_STORE(ESP_M_LEFT, R2),
 	P_CSR_KEEP(CSR_3CLKS | CSR_INT_EN), P_OUT4(DMA_CSR, R1),
 	P_END(0),
