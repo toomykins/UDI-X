@@ -158,8 +158,8 @@ typedef const struct shrk_link_parms {
 #define SHRK_HEADERSZ    14        /* ethernet header size */
 #define SHRK_MINPACK     60        /* minimum packet size including header */
 #define SHRK_MAXPACK     (udi_ubit32_t)1518  /* max packet size header, crc */
-#define SHRK_RXALIGN     2         /* bytes needed to longword align MAXPACK */
-#define SHRK_RXMAXSZ     (SHRK_MAXPACK + SHRK_RXALIGN)
+#define SHRK_RXMAXSZ     (udi_ubit32_t)2048  /* buffer: takes too long frames */
+#define SHRK_RXBUF1SZ    (udi_ubit32_t)1024  /* its first half, for RBS1 */
 #define SHRK_TXMAXSZ     (SHRK_MAXPACK - 4)  /* subtract crc length */
 
 /* Multicast address */
@@ -423,7 +423,6 @@ typedef struct shrkrx_rdata {
 	udi_ubit32_t       max_desc;      /* maximum number rx descriptors */
 	udi_ubit32_t       rxpaddr;       /* phys addr of first rx descriptor */
 	udi_nic_rx_cb_t    *rxrdy_cb;     /* free receive control block chain */
-	udi_nic_rx_cb_t    *rxcb;         /* pending first NIC received cb */
 	shrk_dma_element_t *rx_sdmah;     /* rx dma handles */
 	shrk_dma_element_t *next_sdmah;   /* next rx dma handle */
 	udi_boolean_t      swap;          /* driver must swap endianness */
@@ -437,6 +436,11 @@ typedef struct shrkrx_rdata {
 	udi_ubit32_t       tx_underrun;   /* transmit underruns */
 	udi_ubit32_t       rx_overrun;    /* receive overruns */
 	udi_ubit32_t       rx_desc_unavail; /* out of rx descriptors */
+
+	udi_boolean_t      rx_run;        /* the ring is in use: link is up */
+	udi_boolean_t      rx_mapping;    /* a udi_dma_buf_map is outstanding */
+	udi_boolean_t      rx_nomap;      /* the last one failed */
+	udi_boolean_t      rx_sked;       /* shrkrx_sked_receive is running */
 
 	udi_ubit32_t       intr_event_cbs;  /* number intr_event cbs alloc'd */
 	udi_cb_t	   *log_cb;	    /* for async logging */
@@ -872,6 +876,9 @@ udi_dma_constraints_attr_set_call_t shrkrx_rx_constraints_set;
 void shrkrx_intr_buf(udi_cb_t *, udi_buf_t *);
 udi_cb_alloc_call_t shrkrx_intr_cb;
 void shrkrx_rx(shrkrx_rdata_t *);
+void shrkrx_queue(shrkrx_rdata_t *, udi_nic_rx_cb_t *);
+udi_size_t shrkrx_check_packet(shrkrx_rdata_t *, udi_ubit32_t);
+udi_nic_rx_cb_t *shrkrx_unmap(shrkrx_rdata_t *, udi_size_t);
 void shrk_clean_ring(shrktx_rdata_t *);
 void shrkrx_clean_ring(shrkrx_rdata_t *);
 udi_pio_trans_call_t shrkrx_intr_complete_pio;

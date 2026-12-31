@@ -2528,25 +2528,19 @@ shrkrx_gio_event_ind(udi_gio_event_cb_t *cb)
 		break;
 	case SHRK_GIO_NIC_LINK_UP:
 		DEBUG03(("shrkrx_gio_event_ind SHRK_GIO_NIC_LINK_UP\n"));
-		shrkrx_sked_receive(rxdv);	/* remap buffers */
 		rxdv->nic_state = ACTIVE;
+		rxdv->rx_run = TRUE;
+		shrkrx_sked_receive(rxdv);	/* remap buffers */
 		break;
 	case SHRK_GIO_NIC_LINK_DOWN:
 		DEBUG03(("shrkrx_gio_event_ind SHRK_GIO_NIC_LINK_DOWN\n"));
 		shrkrx_clean_ring(rxdv);
-		rxdv->pdi = rxdv->cdi = 0;
 		rxdv->nic_state = ENABLED;
 		break;
 	case SHRK_GIO_NIC_DISABLE:
 		DEBUG03(("shrkrx_gio_event_ind SHRK_GIO_NIC_DISABLE\n"));
+		/* the NSR doesn't give cbs back, so keep them for enable */
 		shrkrx_clean_ring(rxdv);
-#if 0 /* NSR doesn't give then back! */
-		if (rxdv->rxrdy_cb != NULL) {
-			udi_nsr_rx_ind(rxdv->rxrdy_cb);
-			rxdv->rxrdy_cb = NULL;
-		}
-#endif
-		rxdv->pdi = rxdv->cdi = 0;
 		rxdv->nic_state = BOUND;
 		break;
 	case SHRK_GIO_NIC_UNBIND:
@@ -3664,32 +3658,11 @@ void
 shrkrx_nd_rx_rdy(udi_nic_rx_cb_t *rxcb)
 {
 	shrkrx_rdata_t *rxdv = UDI_GCB(rxcb)->context;
-	udi_nic_rx_cb_t *lastcb;
-	udi_ubit32_t j = 0;
 
-#ifdef SHRK_DEBUG
-	udi_ubit32_t i = 0;
+	DEBUG13(("shrkrx_nd_rx_rdy(cb %x) cdi %d pdi %d\n", rxcb, rxdv->cdi,
+		rxdv->pdi));
 
-	for (lastcb = rxcb; lastcb; lastcb = lastcb->chain)
-		i++;
-#endif /* SHRK_DEBUG */
-
-	if (rxdv->rxrdy_cb != NULL) {
-	    for (j = 1, lastcb = rxdv->rxrdy_cb; lastcb->chain != NULL;
-							lastcb = lastcb->chain)
-		j++;
-	}
-
-	DEBUG13(("shrkrx_nd_rx_rdy(cb %x) received %d holding %d cbs "
-		"cdi %d pdi %d\n", rxcb, i, j, rxdv->cdi, rxdv->pdi));
-
-	/* enqueue cbs at end of list */
-	if (rxdv->rxrdy_cb == NULL) {
-		rxdv->rxrdy_cb = rxcb;
-	} else {
-		lastcb->chain = rxcb;
-	}
-
+	shrkrx_queue(rxdv, rxcb);
 	shrkrx_sked_receive(rxdv);
 }
 
@@ -5019,9 +4992,30 @@ shrk_clean_ring(shrktx_rdata_t *dv)
 }
 
 /*
+ * shrkrx_queue
+ *
+ * put a chain of control blocks and their buffers at the end of the list of
+ * those that wait for a receive descriptor
+ */
+void
+shrkrx_queue(shrkrx_rdata_t *rxdv, udi_nic_rx_cb_t *rxcb)
+{
+	udi_nic_rx_cb_t *lastcb;
+
+	if (rxdv->rxrdy_cb == NULL) {
+		rxdv->rxrdy_cb = rxcb;
+		return;
+	}
+	for (lastcb = rxdv->rxrdy_cb; lastcb->chain != NULL;
+						lastcb = lastcb->chain)
+		;
+	lastcb->chain = rxcb;
+}
+
+/*
  * shrkrx_sked_receive
  *
- * map buffers back onto receive ring
+ * map buffers back onto receive ring, one at a time, while the link is up
  */
 void
 shrkrx_sked_receive(shrkrx_rdata_t *rxdv)
@@ -5032,26 +5026,36 @@ shrkrx_sked_receive(shrkrx_rdata_t *rxdv)
 	DEBUG13(("shrkrx_sked_receive(rxdv %x) rxrdy_cb %x next_sdmah %x\n",
 				rxdv, rxdv->rxrdy_cb, rxdv->next_sdmah));
 
+	/*
+	 * The map callback may run before udi_dma_buf_map() returns.  It then
+	 * leaves the next buffer to this loop, so that the stack stays flat.
+	 */
+	if (rxdv->rx_sked)
+		return;
+	rxdv->rx_sked = TRUE;
+	rxdv->rx_nomap = FALSE;
+
 	/* don't need to explicity check ring because dmah's are 1-for-1 */
- 	if (rxdv->rxrdy_cb == NULL || rxdv->next_sdmah == NULL)
-			return;
+	while (rxdv->rx_run && !rxdv->rx_mapping && !rxdv->rx_nomap
+		&& rxdv->rxrdy_cb != NULL && rxdv->next_sdmah != NULL) {
 
-	rxcb = rxdv->rxrdy_cb;
-	rxdv->rxrdy_cb = rxcb->chain;
-	rxcb->chain = NULL;
+		rxcb = rxdv->rxrdy_cb;
+		rxdv->rxrdy_cb = rxcb->chain;
+		rxcb->chain = NULL;
 
-	udi_assert(rxcb->rx_buf != NULL);
+		/* store dma handle in scratch */
+		scratch = (shrk_dma_scratch_t *)UDI_GCB(rxcb)->scratch;
+		scratch->sdmah = rxdv->next_sdmah;
+		rxdv->next_sdmah = scratch->sdmah->next;
+		scratch->sdmah->next = NULL;
 
-	/* store dma handle in scratch */
-	scratch = (shrk_dma_scratch_t *)UDI_GCB(rxcb)->scratch;
-	scratch->sdmah = rxdv->next_sdmah;
-	rxdv->next_sdmah = scratch->sdmah->next;
-	scratch->sdmah->next = NULL;
-
-	/* map receive data buffer */
-	udi_dma_buf_map(shrkrx_rx_buf_map, UDI_GCB(rxcb),
-		scratch->sdmah->dmah, rxcb->rx_buf, 0,
-		SHRK_RXMAXSZ, UDI_DMA_IN);
+		/* map receive data buffer */
+		rxdv->rx_mapping = TRUE;
+		udi_dma_buf_map(shrkrx_rx_buf_map, UDI_GCB(rxcb),
+			scratch->sdmah->dmah, rxcb->rx_buf, 0,
+			SHRK_RXMAXSZ, UDI_DMA_IN);
+	}
+	rxdv->rx_sked = FALSE;
 }
 
 /*
@@ -5066,38 +5070,55 @@ shrkrx_rx_buf_map(udi_cb_t *cb, udi_scgth_t *scgth, udi_boolean_t done, udi_stat
 	shrkrx_rdata_t *rxdv = cb->context;
 	shrk_dma_scratch_t *scratch = cb->scratch;
 	udi_nic_rx_cb_t *rxcb = UDI_MCB(cb, udi_nic_rx_cb_t);
+	udi_ubit32_t paddr;
 	rxd_t *rxd;
 
  	DEBUG13(("shrkrx_rx_buf_map(cb %x scgth %x done %x st %x)\n",
  		cb, scgth, done, st));
  	DEBUG13(("    shrkrx_rx_buf_map: buf %x sdmah %x cdi %d pdi %d\n",
  		rxcb->rx_buf, scratch->sdmah, rxdv->cdi, rxdv->pdi));
-	udi_assert(done);
 
-#ifdef SHRK_DEBUG
- 	if ( ! (DSC_ALLCLEAN(rxdv) || DSC_NAVAIL(rxdv) < rxdv->max_desc - 2)) {
-		udi_assert(0);	/* should never happen due to limited dmah's */
-	}
-#endif
-
+	rxdv->rx_mapping = FALSE;
 	rxcb->rx_buf = NULL;	/* buffer now held by dma handle */
+
+	if (st != UDI_OK || !done || scgth == NULL
+			|| scgth->scgth_num_elements != 1 || !rxdv->rx_run) {
+		/* not mapped, or the link went down meanwhile: keep the cb */
+		rxcb->rx_buf = udi_dma_buf_unmap(scratch->sdmah->dmah, 0);
+		scratch->sdmah->next = rxdv->next_sdmah;
+		rxdv->next_sdmah = scratch->sdmah;
+		scratch->sdmah = NULL;
+		shrkrx_queue(rxdv, rxcb);
+		if (rxdv->rx_run) {
+			/* try again with the next event, not at once */
+			rxdv->rx_discards++;
+			rxdv->rx_nomap = TRUE;
+		}
+		return;
+	}
 
 	/* setup next available receive descriptor */
 	rxd = DSC_PROD(rxdv);
 	rxdv->pdi = DSC_NEXT_PDI(rxdv);
-	/* preserve end of ring */
+	/*
+	 * Preserve end of ring.  The buffer is contiguous, but one buffer of a
+	 * descriptor cannot take 2048 bytes, so use both.  A frame must never
+	 * need a second descriptor.
+	 */
 	rxd->cntrl &= SHRK_SWAP_DESC(rxdv, RX_RER);
-	rxd->cntrl |= SHRK_SWAP_DESC(rxdv, SHRK_MAXPACK);
-	rxd->paddr1 = SHRK_SWAP_DESC(rxdv, SHRK_SWAP_SCGTH(scgth,
-		scgth->scgth_elements.el32p[0].block_busaddr));
-	rxd->paddr2 = 0;
+	rxd->cntrl |= SHRK_SWAP_DESC(rxdv, (SHRK_RXBUF1SZ
+		| ((SHRK_RXMAXSZ - SHRK_RXBUF1SZ) << RX_RBS2_BIT_POS)));
+	paddr = SHRK_SWAP_SCGTH(scgth,
+		scgth->scgth_elements.el32p[0].block_busaddr);
+	rxd->paddr1 = SHRK_SWAP_DESC(rxdv, paddr);
+	rxd->paddr2 = SHRK_SWAP_DESC(rxdv, paddr + SHRK_RXBUF1SZ);
 	rxd->rx_cb = rxcb;
 	rxd->rx_sdmah = scratch->sdmah;
+	scratch->sdmah = NULL;
 
-	/* TODO3 udi_dma_sync before give buffer to NIC */
-	/* buffer belongs to 21140A */
+	/* the rest of the descriptor must be in memory before the own bit */
+	udi_dma_mem_barrier(rxdv->rxd_dmah);
 	rxd->status = SHRK_SWAP_DESC(rxdv, RX_OWN);
-	/* TODO3 udi_dma_sync after give buffer to NIC */
 
 	shrkrx_sked_receive(rxdv);
 }
@@ -5105,21 +5126,50 @@ shrkrx_rx_buf_map(udi_cb_t *cb, udi_scgth_t *scgth, udi_boolean_t done, udi_stat
 /*
  * shrkrx_check_packet
  *
- * check to see if packet is valid, update stats, and return status
+ * check to see if packet is valid, update stats, and return its size without
+ * the CRC, or 0.  The status comes from the device: never trust the length.
  */
-udi_boolean_t
-shrkrx_check_packet(udi_ubit32_t shrk_status,
-			udi_ubit8_t *nic_status, shrkrx_rdata_t *rxdv)
+udi_size_t
+shrkrx_check_packet(shrkrx_rdata_t *rxdv, udi_ubit32_t shrk_status)
 {
-	rxdv->rx_packets++;
+	udi_ubit32_t size = (shrk_status & RX_FL) >> RX_FL_BIT_POS;
 
-	if ((shrk_status & RX_ES) || !(shrk_status & RX_LS)) {
-		shrkrx_log(rxdv, UDI_STAT_DATA_ERROR, 400,
-			shrk_status & 0xffff);
+	if ((shrk_status & (RX_ES | RX_FS | RX_LS)) != (RX_FS | RX_LS)
+			|| size < SHRK_HEADERSZ + RX_CRC
+			|| size > SHRK_MAXPACK) {
+		shrkrx_log(rxdv, UDI_STAT_DATA_ERROR, 400, shrk_status);
 		rxdv->rx_errors++;
+		return 0;
 	}
-	*nic_status = 0;
-	return TRUE;
+	rxdv->rx_packets++;
+	return size - RX_CRC;
+}
+
+/*
+ * shrkrx_unmap
+ *
+ * take the oldest buffer off the ring; its size becomes size
+ */
+udi_nic_rx_cb_t *
+shrkrx_unmap(shrkrx_rdata_t *rxdv, udi_size_t size)
+{
+	rxd_t *rxd = DSC_CONS(rxdv);
+	udi_nic_rx_cb_t *rxcb = rxd->rx_cb;
+
+	rxcb->chain = NULL;
+	rxcb->rx_buf = udi_dma_buf_unmap(rxd->rx_sdmah->dmah, size);
+
+	/* return dma handle to pool */
+	rxd->rx_sdmah->next = rxdv->next_sdmah;
+	rxdv->next_sdmah = rxd->rx_sdmah;
+
+	rxd->rx_sdmah = NULL;
+	rxd->rx_cb = NULL;
+	rxd->status = 0;
+	rxd->paddr1 = rxd->paddr2 = 0;
+
+	rxdv->cdi = DSC_NEXT_CDI(rxdv);
+	return rxcb;
 }
 
 /*
@@ -5134,87 +5184,55 @@ shrkrx_check_packet(udi_ubit32_t shrk_status,
 void
 shrkrx_rx(shrkrx_rdata_t *rxdv)
 {
-	udi_nic_rx_cb_t *rxcb;
-	rxd_t *rxd;
-	udi_ubit32_t status, size;
+	udi_nic_rx_cb_t *rxcb, *first = NULL, *last = NULL;
+	udi_ubit32_t status;
+	udi_size_t size;
+
 #ifdef SHRK_DEBUG
-	udi_ubit8_t rx_debug_buf[60];
-	udi_ubit32_t i;
-	
 	DEBUG14(("shrkrx_rx:\n"));
 	shrkrxd(rxdv);
 #endif
 
-	if (rxdv->rxcb != NULL) {
-	    for (rxcb = rxdv->rxcb; rxcb->chain != NULL; rxcb = rxcb->chain)
-		;
-	}
+	if (!rxdv->rx_run)
+		return;
 
-	rxd = DSC_CONS(rxdv);
-	while (!(rxd->status & SHRK_SWAP_DESC(rxdv, RX_OWN))
-						&& ! DSC_ALLCLEAN(rxdv)) {
+	while (! DSC_ALLCLEAN(rxdv)) {
+		status = SHRK_SWAP_DESC(rxdv, DSC_CONS(rxdv)->status);
+		if (status & RX_OWN)
+			break;
 		/* receive complete - driver owns this descriptor */
+		udi_dma_mem_barrier(rxdv->rxd_dmah);
 
-		udi_assert(rxd->rx_cb != NULL);
+		DEBUG13(("shrkrx_rx: cdi %d pdi %d status %x\n",
+			rxdv->cdi, rxdv->pdi, status));
 
-		DEBUG13(("shrkrx_rx: rxd %x cdi %d pdi %d status %x rx_cb %x\n",
-			rxd, rxdv->cdi, rxdv->pdi, rxd->status, rxd->rx_cb));
-
-		if (rxdv->rxcb == NULL) {
-			rxdv->rxcb = rxcb = rxd->rx_cb;
-		} else {
-			rxcb->chain = rxd->rx_cb;
-			rxcb = rxcb->chain;
+		size = shrkrx_check_packet(rxdv, status);
+		rxcb = shrkrx_unmap(rxdv, size);
+		if (size == 0) {
+			/* use the buffer again */
+			shrkrx_queue(rxdv, rxcb);
+			continue;
 		}
-		rxcb->chain = NULL;
 
-		status = SHRK_SWAP_DESC(rxdv, rxd->status);
-		if (shrkrx_check_packet(status, &(rxcb->rx_status), rxdv)) {
-			/* data length doesn't include the CRC */
-			size = ((status & RX_FL) >> RX_FL_BIT_POS) - RX_CRC;
-		} else {
-			size = 0;
-		}
-		rxcb->rx_buf = udi_dma_buf_unmap(rxd->rx_sdmah->dmah, size);
-
-		/* return dma handle to pool */
-		rxd->rx_sdmah->next = rxdv->next_sdmah;
-		rxdv->next_sdmah = rxd->rx_sdmah;
-		rxd->rx_sdmah = NULL;
-
-		if (status & RX_MF) {
-			/* could be either broadcast or multicast */
+		rxcb->rx_status = 0;
+		rxcb->rx_valid = 0;	/* no checksum validation */
+		if (status & (RX_MF | RX_FF)) {
+			/* broadcast, multicast, or not for this station */
 			rxcb->addr_match = UDI_NIC_RX_UNKNOWN;
 		} else {
 			/* unicast is an exact match */
 			rxcb->addr_match = UDI_NIC_RX_EXACT;
 		}
-		rxcb->rx_valid = 0;	/* no checksum validation */
 
-		rxd->rx_cb = NULL;
-		rxd->paddr1 = NULL;
-
-		rxdv->cdi = DSC_NEXT_CDI(rxdv);
-		rxd = DSC_CONS(rxdv);
+		if (first == NULL)
+			first = rxcb;
+		else
+			last->chain = rxcb;
+		last = rxcb;
 	}
 
-	if (rxdv->rxcb != NULL) {
-#if 0 && defined(SHRK_DEBUG)
-		udi_buf_read(rxdv->rxcb->rx_buf, 0, sizeof(rx_debug_buf),
-			rx_debug_buf);
-		DEBUG09(("shrkrx_rx buf: <"));
-		for (i = 0; i < sizeof(rx_debug_buf); i++) {
-			DEBUG09(("%02x", rx_debug_buf[i]));
-		}
-		DEBUG09((">\n"));
-#endif
-		if (rxdv->nic_state == ACTIVE) {
-			udi_nsr_rx_ind(rxdv->rxcb);
-			rxdv->rxcb = NULL;
-		} else {
-			DEBUG02(("shrkrx_rx: not ACTIVE\n")); /* log? */
-		}
-	}
+	if (first != NULL)
+		udi_nsr_rx_ind(first);
 
 	shrkrx_sked_receive(rxdv);
 
@@ -5226,61 +5244,18 @@ shrkrx_rx(shrkrx_rdata_t *rxdv)
 /*
  * shrkrx_clean_ring
  *
- * remove all cbs from ring, setting buffers to 0 size
- * pass all cbs (with buffers) back up to NSR
+ * take all cbs with their buffers off the ring; the device must be stopped
  */
 void
 shrkrx_clean_ring(shrkrx_rdata_t *rxdv)
 {
-	udi_nic_rx_cb_t *rxcb = rxdv->rxrdy_cb;
-	rxd_t *rxd;
-	udi_ubit32_t i = 0, j = 0;
+	DEBUG01(("shrkrx_clean_ring(rxdv %x) cdi %d pdi %d\n",
+						rxdv, rxdv->cdi, rxdv->pdi));
 
-	if (rxdv->rxrdy_cb != NULL) {
-		i = 1;
-		for (rxcb = rxdv->rxrdy_cb; rxcb->chain != NULL;
-							rxcb = rxcb->chain) {
-			rxcb->rx_buf->buf_size = 0;
-			i++;
-		}
-		rxcb->rx_buf->buf_size = 0;
-	}
-
-	while (! DSC_ALLCLEAN(rxdv)) {
-		rxd = DSC_CONS(rxdv);
-
-		udi_assert(rxd->rx_cb != NULL);
-		udi_assert(rxd->rx_sdmah != NULL);
-
-		if (rxdv->rxrdy_cb == NULL) {
-			rxdv->rxrdy_cb = rxcb = rxd->rx_cb;
-		} else {
-			rxcb->chain = rxd->rx_cb;
-			rxcb = rxcb->chain;
-		}
-		rxcb->chain = NULL;
-
-		rxcb->rx_buf = udi_dma_buf_unmap(rxd->rx_sdmah->dmah, 0);
-
-		/* return dma handle to pool */
-		rxd->rx_sdmah->next = rxdv->next_sdmah;
-		rxdv->next_sdmah = rxd->rx_sdmah;
-		rxd->rx_sdmah = NULL;
-
-		rxcb->rx_status = 0;
-		rxcb->rx_valid = 0;
-
-		rxd->rx_cb = 0;
-		rxd->status = 0;
-		rxd->cntrl &= SHRK_SWAP_DESC(rxdv, RX_RER);
-		rxd->paddr1 = rxd->paddr2 = 0;
-
-		rxdv->cdi = DSC_NEXT_CDI(rxdv);
-		j++;
-	}
-
-	DEBUG01(("shrkrx_clean_ring(rxdv %x) rxrdy %d ring %d\n",
-						rxdv, i, j));
+	rxdv->rx_run = FALSE;
+	while (! DSC_ALLCLEAN(rxdv))
+		shrkrx_queue(rxdv, shrkrx_unmap(rxdv, 0));
+	rxdv->pdi = rxdv->cdi = 0;
 }
 
 /*
