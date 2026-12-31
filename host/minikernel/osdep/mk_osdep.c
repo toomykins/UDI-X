@@ -28,7 +28,7 @@
  * fill those. kernel.ld puts low_mem before them. Its blocks are on the same
  * list, but only allocations with a limit get them.
  */
-#define HEAP_PAGES	4096			/* 16 MiB */
+#define HEAP_PAGES	8192			/* 32 MiB */
 #define UNIT		32UL
 typedef struct blk { udi_size_t size; struct blk *next; udi_size_t magic, pad; } blk_t;
 #define MAGIC_USED	0x55444955UL
