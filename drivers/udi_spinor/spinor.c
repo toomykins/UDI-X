@@ -102,6 +102,7 @@ struct sn {
 	int		read_only;	/* something in it is protected */
 	int		restart;	/* the chip's state is not known */
 	int		suspended;
+	int		resuming;	/* the chip is being started for it */
 	udi_x_blk_info_cb_t *unbind_cb;
 	udi_x_blk_event_cb_t *ev_cb;	/* NULL while it is out */
 	udi_x_blk_io_cb_t *queue[QUEUE];
@@ -1240,8 +1241,8 @@ next_request(sn_t *sn)
 {
 	udi_x_blk_io_cb_t *io;
 
-	if (sn->io != NULL)
-		return;
+	if (sn->io != NULL || sn->resuming)
+		return;			/* finish() or resumed() looks again */
 	if (sn->suspended) {
 		if (sn->mgmt != NULL)
 			suspend_ack(sn);
@@ -1739,7 +1740,7 @@ resumed(sn_t *sn)
 {
 	/* If the chip did not start, the next request tries again. */
 	drop(sn);
-	sn->suspended = 0;
+	sn->suspended = sn->resuming = 0;
 	if (sn->status == UDI_OK)
 		note_protection(sn);
 	suspend_ack(sn);
@@ -1774,6 +1775,7 @@ devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t op, udi_ubit8_t parent)
 		if (!sn->suspended)
 			break;
 		sn->mgmt = cb;
+		sn->resuming = 1;
 		start_chip(sn, resumed);	/* it may have lost its power */
 		return;
 	default:
