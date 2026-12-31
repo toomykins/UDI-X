@@ -46,7 +46,8 @@ QEMU's. In `no-interrupt` the bus refuses the interrupt, and the driver is not b
 `link` is needed because QEMU's codec swallows frames at any speed. `link.c`, written from the
 manual, sits between the driver and QEMU's device and has a FIFO that empties at 48 kHz, real
 flags and interrupts, and codec accesses that take time. The test compares what the FIFO has sent.
-It also stops UDI for 30 ms, so that the FIFO runs dry, and counts accesses that the manual
+It also stops UDI for 30 ms, so that the FIFO runs dry, with data waiting and with data that comes
+only then, and counts accesses that the manual
 forbids: a full FIFO, a change of TXCR while the FIFO has data, a slot register that is
 still busy. This is a model by the author of the driver, so it shows that the driver does what
 it is meant to do. It does not show that hardware agrees.

@@ -364,6 +364,7 @@ typedef struct {
 	udi_ubit32_t	data_end;	/* ... ended here */
 	udi_boolean_t	fresh;		/* nothing was written since START */
 	udi_boolean_t	plenty;		/* frames were waiting for the FIFO */
+	udi_boolean_t	follows;	/* the next frames follow others at once */
 
 	udi_timestamp_t	since;		/* greedy: from here on it can play */
 	udi_ubit32_t	due;		/* so many frames */
@@ -690,7 +691,7 @@ filled(rdata_t *rd, stream_t *st)
 		st->failed = TRUE;
 		return;
 	}
-	if (st->plenty && !st->fresh && !rd->greedy && (before & SR_TXU)) {
+	if (st->follows && !st->fresh && !rd->greedy && (before & SR_TXU)) {
 		/* The driver was late. All before this has been played. */
 		played(st, (st->total - had) & 0xFFFFFFFFUL);
 		xrun(rd, st, 0);
@@ -793,6 +794,8 @@ static void
 fill(rdata_t *rd, stream_t *st)
 {
 	rd->look = FALSE;
+	/* also when they have come only now, unless the last were the end */
+	st->follows = st->plenty || (st->loaded < st->q_n && !st->ended);
 	if (rd->m[M_LEFT] == 0)
 		stage(rd, st);
 	rd->m[M_PTR] = (M_DATA + st->staged - rd->m[M_LEFT]) * 4;

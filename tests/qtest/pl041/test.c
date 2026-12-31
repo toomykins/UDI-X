@@ -532,7 +532,18 @@ static void other(void)
 	wav_end();
 }
 
-/* The driver is late: only the interrupt handler runs for 30 ms. */
+/* The driver is late: only the interrupt handler runs for 30 ms, or nothing. */
+static void hold_up(bool isrs)
+{
+	unsigned i;
+
+	for (i = 0; i < 300; i++) {
+		qt_clock_step(100000);
+		if (isrs)
+			qt_run_isrs();
+	}
+}
+
 #define STALLED	10
 static void stall(void)
 {
@@ -546,10 +557,7 @@ static void stall(void)
 		queue(&st, i, STALLED, PERIOD, i == 9);
 	stream(MK_AUDIO_START, &st);
 	qt_run(50000);
-	for (i = 0; i < 300; i++) {
-		qt_clock_step(100000);
-		qt_run_isrs();
-	}
+	hold_up(true);
 	stream(MK_AUDIO_DRAIN, &st);
 	for (i = 0; mk_audio_returned(&a); i++) {
 		n += a.tag == i && a.status == MK_AUDIO_OK && a.position == (i + 1ul) * PERIOD;
@@ -557,6 +565,36 @@ static void stall(void)
 	}
 	qt_check(i == 10 && n == 10 && gaps == 1 && st.xruns == 1, "a late driver: %u buffers played, %u gap, %u xrun", n,
 		 gaps, st.xruns);
+	stream(MK_AUDIO_CLOSE, &st);
+}
+
+/* It is late when it has no more data, and the client sends some before the
+ * interrupt gets through. The gap must not go unnoticed. */
+#define DRY	11
+static void run_dry(void)
+{
+	struct mk_audio_stream st = format(48000, PERIOD);
+	unsigned i, n = 0, silent;
+	struct mk_audio_ack a;
+
+	if (!stream(MK_AUDIO_OPEN, &st))
+		return;
+	for (i = 0; i < 3; i++)
+		queue(&st, i, DRY, PERIOD, false);
+	stream(MK_AUDIO_START, &st);
+	/* 64 ms of sound, of which the FIFO holds 1.3 */
+	qt_run(63300);
+	hold_up(false);
+	for (; i < 8; i++)
+		queue(&st, i, DRY, PERIOD, i == 7);
+	stream(MK_AUDIO_DRAIN, &st);
+	/* It may add silence of its own, in whole periods. */
+	silent = (unsigned)st.position - 8 * PERIOD;
+	for (i = 0; mk_audio_returned(&a); i++)
+		n += a.tag == i && a.status == MK_AUDIO_OK && a.discontinuity == (i == 3) &&
+		     a.position == (i + 1ul) * PERIOD + (i < 3 ? 0 : silent);
+	qt_check(i == 8 && n == 8 && st.xruns >= 1 && silent <= PERIOD && silent % PERIOD == 0,
+		 "a late driver without data: %u of %u buffers, a gap before the fourth, %u xruns", n, i, st.xruns);
 	stream(MK_AUDIO_CLOSE, &st);
 }
 
@@ -578,6 +616,7 @@ static void link_case(void)
 	gap = underrun();
 	before = stop_start();
 	stall();
+	run_dry();
 	unbind();
 	mistakes = link_mistakes(&what);
 	qt_check(!mistakes, "the driver kept to the manual: %u mistakes, first: %s", mistakes, what);
@@ -597,6 +636,11 @@ static void link_case(void)
 	gap = wav_silence();
 	qt_check(n > 2 * PERIOD && gap > 28 * 48 && gap < 31 * 48, "sound: a late driver: %u silent frames after %u", gap, n);
 	wav_noisy("after the late driver", STALLED, n, 10 * PERIOD - n);
+	wav_silence();
+	wav_noisy("a late driver without data", DRY, 0, 3 * PERIOD);
+	gap = wav_silence();
+	qt_check(gap > 28 * 48 && gap < 31 * 48 + PERIOD, "sound: then %u silent frames", gap);
+	wav_noisy("more data", DRY, 3 * PERIOD, 5 * PERIOD);
 	wav_end();
 }
 
