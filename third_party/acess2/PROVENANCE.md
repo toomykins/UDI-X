@@ -76,6 +76,21 @@ b79b97680aee05e22b64e8e9f1f73d99058001da180cabc444b75c625328a512  UDI/drivers/ne
    - Symptom: none on QEMU, which has no RTL8129. The host PCI matcher uses udiprops to decide which driver to bind. On a machine with an RTL8129, this driver would bind it and drive NE2000 registers at it.
    - Change: the device line is commented out; its message 102 stays, unused.
 
+12. **Interrupt list** (ne2000_pio.h, ne2000_hw.h; marked `[UDI port fix 12]`).
+   - Bug: An interrupt of another device on the line was answered with UDI_INTR_NO_EVENT, which claims it. Labels 2 and 3, for a dispatcher that runs out of event CBs, did nothing: the line stayed active. Label 0 cleared all status, and with it frames that had come meanwhile.
+   - Symptom on the QEMU model: none by itself. Another driver on the line would lose interrupts if its handler came later.
+   - Change: Only the six enabled bits count and are cleared. Nothing set, or all ones, returns UDI_INTR_UNCLAIMED. Label 2 masks the chip until label 0. The three error counters are read, as that ends ISR.CNT.
+
+13. **Bounded waits and a check for the card** (ne2000_pio.h; marked `[UDI port fix 13]`).
+   - Bug: The waits for ISR.RST after a reset and for ISR.RDC before a transmission had no end.
+   - Symptom on the QEMU model: UDI stands still if the card's registers read as zeros.
+   - Change: 3 ms and 1 ms, then the list returns 1. The reset list also reads CURR back.
+
+14. **Failures in the bind** (ne2000_core.c; marked `[UDI port fix 14]`).
+   - Bug: The status of bus_bind_ack and of the reset was ignored. A refused interrupt attachment left the bind without an answer. The DMA constraints and the attachment CB were never freed.
+   - Symptom on the QEMU model: A card that is not there got bound, with the address ff:ff:ff:ff:ff:ff.
+   - Change: Each failure answers UDI_CHANNEL_BOUND with UDI_STAT_CANNOT_BIND. An address that no station can have counts as one.
+
 ## Outside the driver
 
 Bugs in our tree that this driver exposed, fixed there (not in these
@@ -102,7 +117,6 @@ QEMU's `ne2k_pci` cannot show these, so they were left alone:
 - PAR0-5 are never written. Unicast receive works on QEMU only because
   QEMU matches the PROM.
 - Short frames are not padded to 60 bytes.
-- The remote-DMA completion waits (ISR.RDC) spin without a bound.
 - `udi_debug_printf` is given `%i`, which is not a UDI format.
 
 The host mock tested 200 frames using a port of QEMU's NE2000 model

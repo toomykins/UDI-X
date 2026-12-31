@@ -108,12 +108,26 @@ void ne2k_bus_dev_channel_event_ind(udi_channel_event_cb_t *cb)
 		break;
 	}
 }
+// [UDI port fix 14] Answers the UDI_CHANNEL_BOUND event of the bus
+static void ne2k_bound(ne2k_rdata_t *rdata, udi_status_t status)
+{
+	udi_cb_t	*gcb = rdata->active_cb;
+	rdata->active_cb = NULL;
+	udi_channel_event_complete( UDI_MCB(gcb, udi_channel_event_cb_t), status );
+}
 void ne2k_bus_dev_bus_bind_ack(udi_bus_bind_cb_t *cb,
 	udi_dma_constraints_t dma_constraints, udi_ubit8_t perferred_endianness, udi_status_t status)
 {
 	udi_cb_t	*gcb = UDI_GCB(cb);
 	ne2k_rdata_t	*rdata = gcb->context;
 	
+	// [UDI port fix 14] no DMA, so the constraints are not needed
+	udi_dma_constraints_free(dma_constraints);
+	if( status != UDI_OK )
+	{
+		ne2k_bound(rdata, UDI_STAT_CANNOT_BIND);
+		return ;
+	}
 	// Set up PIO handles
 	rdata->init.pio_index = -1;
 	ne2k_bus_dev_bind__pio_map(gcb, UDI_NULL_PIO_HANDLE);
@@ -125,7 +139,6 @@ void ne2k_bus_dev_bind__pio_map(udi_cb_t *gcb, udi_pio_handle_t new_pio_handle)
 	if( rdata->init.pio_index != (udi_index_t)-1 )
 	{
 		rdata->pio_handles[rdata->init.pio_index] = new_pio_handle;
-		udi_debug_printf("PIO %i = %p\n", rdata->init.pio_index, new_pio_handle);
 	}
 	rdata->init.pio_index ++;
 	if( rdata->init.pio_index < NE2K_NUM_PIO_OPS )
@@ -158,13 +171,6 @@ void ne2k_bus_dev_bind__intr_chanel(udi_cb_t *gcb, udi_channel_t new_channel)
 void ne2k_bus_dev_bind__intr_attach(udi_cb_t *gcb, udi_cb_t *new_cb)
 {
 	ne2k_rdata_t	*rdata = gcb->context;
-	if( !new_cb )
-	{
-		// Oh...
-		udi_channel_event_complete( UDI_MCB(rdata->active_cb, udi_channel_event_cb_t),
-			UDI_STAT_RESOURCE_UNAVAIL );
-		return ;
-	}
 	udi_intr_attach_cb_t	*intr_cb = UDI_MCB(new_cb, udi_intr_attach_cb_t);
 	intr_cb->interrupt_idx = 0;
 	intr_cb->min_event_pend = 2;
@@ -181,8 +187,8 @@ void ne2k_bus_dev_intr_attach_ack(udi_intr_attach_cb_t *intr_attach_cb, udi_stat
 	ne2k_rdata_t	*rdata = gcb->context;
 	// continuing from ne2k_bus_dev_bind__intr_attach
 	if( status != UDI_OK ) {
-		// TODO: Error
 		udi_cb_free( UDI_GCB(intr_attach_cb) );
+		ne2k_bound(rdata, UDI_STAT_CANNOT_BIND);	// [UDI port fix 14]
 		return ;
 	}
 	
@@ -209,7 +215,9 @@ void ne2k_bus_dev_bind__intr_event_cb(udi_cb_t *gcb, udi_cb_t *new_cb)
 	}
 
 	// Done! (Finally)  [UDI port fix 3: was after the card reset]
-	udi_channel_event_complete( UDI_MCB(rdata->active_cb, udi_channel_event_cb_t), UDI_OK );
+	udi_cb_free( UDI_GCB(rdata->intr_attach_cb) );	// [UDI port fix 14]
+	rdata->intr_attach_cb = NULL;
+	ne2k_bound(rdata, UDI_OK);
 	// = = = =
 }
 void ne2k_bus_dev_bind__mem_mac(udi_cb_t *gcb, void *new_mem)
@@ -235,12 +243,25 @@ void ne2k_bus_dev_bind__mem_tx(udi_cb_t *gcb, void *new_mem)
 	// V V V V
 }
 
+// An address that one station can have
+static udi_boolean_t ne2k_station_addr(const udi_ubit8_t *a)
+{
+	return !(a[0] & 1) && (a[0] | a[1] | a[2] | a[3] | a[4] | a[5]);
+}
 void ne2k_bus_dev_bind__card_reset(udi_cb_t *gcb, udi_buf_t *new_buf, udi_status_t status, udi_ubit16_t result)
 {	
 	ne2k_rdata_t	*rdata = gcb->context;
 	udi_memcpy(rdata->macaddr, rdata->pio_mem_mac, 6);
 	udi_mem_free(rdata->pio_mem_mac);
 	rdata->pio_mem_mac = NULL;
+	// [UDI port fix 14] no card, or none with an address
+	if( status != UDI_OK || result != 0 || !ne2k_station_addr(rdata->macaddr) )
+	{
+		udi_debug_printf("ne2000: no usable card (status %x, result %d)\n",
+			status, result);
+		ne2k_bound(rdata, UDI_STAT_CANNOT_BIND);
+		return ;
+	}
 
 	// Next: Bind interrupt  [UDI port fix 3: was before the card reset]
 	// - spawn_idx = Interrupt number (0)

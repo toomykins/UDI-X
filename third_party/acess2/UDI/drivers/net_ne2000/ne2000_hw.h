@@ -1,6 +1,7 @@
 /*
  * UDI Ne2000 NIC Driver
  * By John Hodge (thePowersGang)
+ * Altered (2026) for the UDI port: see third_party/acess2/PROVENANCE.md
  *
  * ne2000_hw.h
  * - Hardware Definitions
@@ -32,7 +33,10 @@ enum eNe2k_Regs
 	NE2K_REG_CRDA1,		//!< Current Remote DMA Address 1
 	// 10: RBCR0
 	// 11: RBCR1
-	NE2K_REG_RSR = 12	//!< Receive Status Register
+	NE2K_REG_RSR = 12,	//!< Receive Status Register
+	NE2K_REG_CNTR0,		//!< frame alignment errors, cleared by reading
+	NE2K_REG_CNTR1,		//!< CRC errors
+	NE2K_REG_CNTR2		//!< missed frames
 };
 
 #define NE2K_REG_PSTART	1	//!< page start (init only)

@@ -15,7 +15,13 @@ udi_pio_trans_t	ne2k_pio_reset[] = {
 	PIO_IN_RI1(R0, NE2K_REG_RESET),
 	PIO_OUT_RI1(R0, NE2K_REG_RESET),
 	// While ISR bit 7 is unset, spin
+	// [UDI port fix 13] at most 300 times 10 us; the chip needs 1.6 ms
+	PIO_MOV_RI1(R7, 300),
 	{UDI_PIO_LABEL, 0, 1},
+		{UDI_PIO_DELAY, 0, 10},
+		{UDI_PIO_ADD_IMM+UDI_PIO_R7, UDI_PIO_2BYTE, (udi_ubit16_t)-1},
+		{UDI_PIO_CSKIP+UDI_PIO_R7, UDI_PIO_2BYTE, UDI_PIO_NZ},
+		{UDI_PIO_END_IMM, UDI_PIO_2BYTE, 1},
 		PIO_IN_RI1(R0, NE2K_REG_ISR),
 		{UDI_PIO_AND_IMM+UDI_PIO_R0, UDI_PIO_1BYTE, 0x80},
 	{UDI_PIO_CSKIP+UDI_PIO_R0, UDI_PIO_1BYTE, UDI_PIO_NZ},
@@ -29,6 +35,11 @@ udi_pio_trans_t	ne2k_pio_reset[] = {
 	// CURR = First RX page
 	PIO_MOV_RI1(R0, NE2K_RX_FIRST_PG),
 	PIO_OUT_RI1(R0, NE2K_REG_CURR),
+	// [UDI port fix 13] a register that does not hold its value: no card
+	PIO_IN_RI1(R0, NE2K_REG_CURR),
+	{UDI_PIO_ADD_IMM+UDI_PIO_R0, UDI_PIO_1BYTE, (udi_ubit16_t)-NE2K_RX_FIRST_PG},
+	{UDI_PIO_CSKIP+UDI_PIO_R0, UDI_PIO_1BYTE, UDI_PIO_Z},
+	{UDI_PIO_END_IMM, UDI_PIO_2BYTE, 1},
 	// CMD = 0x21 [Page0, NoDMA, Stop]
 	PIO_MOV_RI1(R0, 0x21),
 	PIO_OUT_RI1(R0, NE2K_REG_CMD),
@@ -65,6 +76,9 @@ udi_pio_trans_t	ne2k_pio_reset[] = {
 	PIO_MOV_RI1(R2, 6),	// - Six iterations
 	{UDI_PIO_REP_IN_IND, UDI_PIO_1BYTE,
 		UDI_PIO_REP_ARGS(UDI_PIO_MEM, UDI_PIO_R0, 1, UDI_PIO_R1, 0, UDI_PIO_R2)},
+	// CMD = 0x21 [the rest of the 24 bytes is not wanted]
+	PIO_MOV_RI1(R0, 0x21),
+	PIO_OUT_RI1(R0, NE2K_REG_CMD),
 	// End
 	{UDI_PIO_END_IMM, UDI_PIO_2BYTE, 0}
 };
@@ -214,30 +228,48 @@ udi_pio_trans_t ne2k_pio_rx[] = {
 //
 //
 //
+// [UDI port fix 12] Rewritten. Label 0 cleared all status, also of frames
+// that came while the dispatcher had too few event CBs. An interrupt of
+// another device on the line was answered with UDI_INTR_NO_EVENT, which
+// claims it. Labels 2 and 3 did nothing, so the line stayed active.
+#define NE2K_IRQS	0x3F	// all but RDC (polled) and RST (not an interrupt)
 udi_pio_trans_t	ne2k_pio_irqack[] = {
-	// 0: Enable interrupts
-	// IMR = 0x3F []
-	PIO_MOV_RI1(R0, 0x3F),
+	// 0: Enable interrupts, then look for those that wait already
+	PIO_MOV_RI1(R0, NE2K_IRQS),
 	PIO_OUT_RI1(R0, NE2K_REG_IMR),
-	// ISR = 0xFF [ACK all]
-	PIO_MOV_RI1(R0, 0xFF),
-	PIO_OUT_RI1(R0, NE2K_REG_ISR),
-	{UDI_PIO_END_IMM, UDI_PIO_2BYTE, 0},
 	// 1: Normal
 	{UDI_PIO_LABEL, 0, 1},
+	PIO_MOV_RI1(R6, 0),
+	{UDI_PIO_LABEL, 0, 10},
 	PIO_IN_RI1(R0, NE2K_REG_ISR),
+	// - All ones: the card is gone
+	{UDI_PIO_LOAD|UDI_PIO_DIRECT|UDI_PIO_R0, UDI_PIO_1BYTE, UDI_PIO_R1},
+	{UDI_PIO_ADD_IMM|UDI_PIO_R1, UDI_PIO_1BYTE, 1},
+	{UDI_PIO_CSKIP|UDI_PIO_R1, UDI_PIO_1BYTE, UDI_PIO_NZ},
+	{UDI_PIO_BRANCH, 0, 3},
+	{UDI_PIO_AND_IMM|UDI_PIO_R0, UDI_PIO_1BYTE, NE2K_IRQS},
+	{UDI_PIO_CSKIP|UDI_PIO_R0, UDI_PIO_1BYTE, UDI_PIO_NZ},
+	{UDI_PIO_BRANCH, 0, 3},
 	PIO_OUT_RI1(R0, NE2K_REG_ISR),
-	{UDI_PIO_CSKIP|UDI_PIO_R0, UDI_PIO_1BYTE, UDI_PIO_Z},	// if R0!=0
+	// - Reading the error counters clears them, and with them ISR.CNT
+	PIO_IN_RI1(R1, NE2K_REG_CNTR0),
+	PIO_IN_RI1(R1, NE2K_REG_CNTR1),
+	PIO_IN_RI1(R1, NE2K_REG_CNTR2),
+	{UDI_PIO_CSKIP|UDI_PIO_R6, UDI_PIO_1BYTE, UDI_PIO_NZ},
 	{UDI_PIO_END, UDI_PIO_2BYTE, UDI_PIO_R0},
-	// - No IRQ, quiet quit
-	PIO_MOV_RI1(R0, UDI_INTR_NO_EVENT),
+	// - From label 2: IMR = 0 until label 0 comes
+	PIO_MOV_RI1(R1, 0),
+	PIO_OUT_RI1(R1, NE2K_REG_IMR),
+	{UDI_PIO_END, UDI_PIO_2BYTE, UDI_PIO_R0},
+	// 2: This takes the last event CB
+	{UDI_PIO_LABEL, 0, 2},
+	PIO_MOV_RI1(R6, 1),
+	{UDI_PIO_BRANCH, 0, 10},
+	// 3: No event CB, so IMR is 0 and this comes from another device
+	{UDI_PIO_LABEL, 0, 3},
+	PIO_MOV_RI1(R0, UDI_INTR_UNCLAIMED),
 	PIO_MOV_RI1(R1, 0),	// scratch offset
 	{UDI_PIO_STORE|UDI_PIO_SCRATCH|UDI_PIO_R1, UDI_PIO_1BYTE, UDI_PIO_R0},
-	{UDI_PIO_END_IMM, UDI_PIO_2BYTE, 0},
-	// 2: Overrun
-	{UDI_PIO_LABEL, 0, 2},
-	// 3: Overrun irqs
-	{UDI_PIO_LABEL, 0, 3},
 	{UDI_PIO_END_IMM, UDI_PIO_2BYTE, 0},
 };
 //
@@ -289,7 +321,13 @@ udi_pio_trans_t ne2k_pio_tx[] = {
 	{UDI_PIO_OUT|UDI_PIO_DIRECT|UDI_PIO_R4, UDI_PIO_2BYTE, NE2K_REG_MEM},
 	{UDI_PIO_LABEL, 0, 2},
 	// Wait for completion (TODO: IRQ quit and wait for IRQ)
+	// [UDI port fix 13] at most 1000 times 1 us
+	PIO_MOV_RI1(R7, 1000),
 	{UDI_PIO_LABEL, 0, 1},
+		{UDI_PIO_DELAY, 0, 1},
+		{UDI_PIO_ADD_IMM|UDI_PIO_R7, UDI_PIO_2BYTE, (udi_ubit16_t)-1},
+		{UDI_PIO_CSKIP|UDI_PIO_R7, UDI_PIO_2BYTE, UDI_PIO_NZ},
+		{UDI_PIO_END_IMM, UDI_PIO_2BYTE, 1},
 		PIO_IN_RI1(R0, NE2K_REG_ISR),
 		{UDI_PIO_AND_IMM|UDI_PIO_R0, UDI_PIO_1BYTE, 0x40},
 	{UDI_PIO_CSKIP+UDI_PIO_R0, UDI_PIO_1BYTE, UDI_PIO_NZ},
