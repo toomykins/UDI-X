@@ -1,0 +1,5 @@
+archs     x86_64 rv64 arm64
+variants  uhci ohci emulated badbyte
+targets   check-usb
+package   udi_uccid
+category  USB bus and peripherals
