@@ -1271,6 +1271,7 @@ phase_next(rdata_t *rd)
 {
 	udi_ubit32_t *m = rd->mem;
 	udi_ubit32_t hcs = m[M_HCS], link = HCS_DP | HCS_UTRLRDY | HCS_UTMRLRDY;
+	slot_t *s;
 
 	if (m[M_HCE] == 0xFFFFFFFFUL) {
 		rd->attempts = 1;
@@ -1282,6 +1283,10 @@ phase_next(rdata_t *rd)
 		if (m[M_HCE] & 1)
 			break;
 		end_all(rd, m[M_DB], UDI_SCSI_STAT_ABORTED_HD_BUS_RESET);
+		/* what a driver before this one left behind, only in QEMU */
+		for (s = rd->slot; s < rd->slot + SLOTS; s++)
+			if (s->state == S_FREE && (m[M_DB] & bit(rd, s)))
+				s->state = S_LOST;
 		if (m[M_VER] < 0x0200) {
 			rd->attempts = 1;
 			bring_up_failed(rd, "it is older than version 2.0");
