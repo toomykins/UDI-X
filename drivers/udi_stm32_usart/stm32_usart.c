@@ -168,6 +168,7 @@
 #define L_CR1		3
 #define L_RXFLUSH	4
 #define L_PROBE		5
+#define L_FRESH		6
 
 static udi_pio_trans_t pl_list[] = {
 	/* M_GONE and M_RXN are cleared by the region. */
@@ -216,6 +217,12 @@ static udi_pio_trans_t pl_list[] = {
 	LABEL(19),
 	IMM(R2, 1), STM(R2, M_GONE),
 	{ UDI_PIO_END_IMM, B2, 0 },
+
+	/* A new client: what is left in DR came for nobody. */
+	LABEL(L_FRESH),
+	WRI(CR1, 0),
+	IN(R1, SR), IN(R3, DR),
+	/* FALLTHROUGH */
 
 	/* The format and the divisor change with the USART disabled. */
 	LABEL(L_LINE),
@@ -310,6 +317,7 @@ enum { K_NONE, K_LINE_DRAIN, K_WRITE, K_DONE, K_DRAIN };	/* the ctrl_req */
 /* rd->pending: register writes to do before the next service */
 #define P_LINE		0x01	/* all of them */
 #define P_CR1		0x02	/* CR1 alone */
+#define P_FRESH		0x04	/* with P_LINE: and empty DR first */
 
 /* What SET_LINE sets. It is checked at once and takes effect after the last
  * byte sent before it. */
@@ -1147,7 +1155,8 @@ eng_kick(rdata_t *rd)
 				rd->tx_wait = FALSE;
 			}
 			mset(rd, M_CR1, cr1_now(rd, FALSE));
-			label = rd->pending & P_LINE ? L_LINE : L_CR1;
+			label = rd->pending & P_FRESH ? L_FRESH :
+				rd->pending & P_LINE ? L_LINE : L_CR1;
 			rd->pending = 0;
 			run(rd, E_RUN, label);
 			return;
@@ -1373,7 +1382,7 @@ rx_got(udi_cb_t *gcb, udi_cb_t *new_cb)
 	rd->st_rx = rd->st_tx = rd->st_oe = rd->st_sw = 0;
 	rd->st_pe = rd->st_fe = rd->st_brk = 0;
 	rd->child = C_BOUND;
-	rd->pending |= P_LINE;
+	rd->pending |= P_LINE | P_FRESH;
 
 	b->meta_version = UDI_X_SERIAL_VERSION_CURRENT;
 	b->max_req = TXQ;
