@@ -163,23 +163,31 @@ static udi_pio_trans_t id_list[] = {
  * (2, 3) the byte stays in the port and the interrupt goes off. The bridge
  * starts at 0 when it has event cbs again, which turns it on, so no byte is
  * lost.
+ *
+ * The bridge may do that after L_OFF. KMICR tells: a port that is off stays
+ * off. One whose interrupt is off has not interrupted, whatever KMIIR says.
  */
 #define FLAG(f)		IMM(R1, 0), IMM(R2, (f)), \
 			{ UDI_PIO_STORE + UDI_PIO_SCRATCH + R1, B1, R2 }
+#define UNLESS_OURS(n)	IN(R0, KMICR), AND(R0, CR_RXINTREN), \
+			SKIPNZ(R0), BR(n), \
+			IN(R0, KMIIR), AND(R0, IR_RX), \
+			SKIPNZ(R0), BR(n)
 static udi_pio_trans_t isr_list[] = {
+	IN(R0, KMICR), AND(R0, CR_EN),
+	SKIPNZ(R0), BR(8),
 	IMM(R0, CR_EN | CR_RXINTREN), OUT(KMICR, R0),
+	LABEL(8),
 	FLAG(UDI_INTR_NO_EVENT),
 	ENDI(0),
 
 	LABEL(1),
-	IN(R0, KMIIR), AND(R0, IR_RX),
-	SKIPNZ(R0), BR(9),
+	UNLESS_OURS(9),
 	IN(R0, KMIDATA), AND(R0, 0xFF),
 	{ UDI_PIO_END, B2, R0 },
 
 	LABEL(2), LABEL(3),
-	IN(R0, KMIIR), AND(R0, IR_RX),
-	SKIPNZ(R0), BR(9),
+	UNLESS_OURS(9),
 	IMM(R0, CR_EN), OUT(KMICR, R0),
 	FLAG(UDI_INTR_NO_EVENT),
 	ENDI(0),
@@ -533,8 +541,8 @@ k_intr_event_ind(udi_intr_event_cb_t *cb, udi_ubit8_t flags)
 
 	(void)flags;
 	udi_intr_event_rdy(cb);
-	if (rd->leaving)
-		return;
+	if (rd->leaving || rd->off)
+		return;			/* it was on its way at the SUSPEND */
 	if (b == PS2_ACK || b == PS2_RESEND) {
 		if (rd->eng == E_SEND) {
 			/* faster than the end of the access that sent it */
@@ -1146,14 +1154,12 @@ k_intr_detach_ack(udi_intr_detach_cb_t *cb)
 
 	udi_cb_free(UDI_GCB(cb));
 	rd->attached = FALSE;
-	/* An event under way may have turned the interrupt on again. */
-	rd->off = FALSE;
 	leave(rd);
 }
 
 /*
  * Each step ends in another call: a command under way ends, the port goes
- * off, the interrupt is detached, the port goes off again, all is freed.
+ * off, the interrupt is detached, all is freed.
  */
 static void
 leave(k_rdata_t *rd)
