@@ -19,6 +19,8 @@ parent_bind_ops 1 0 1 1
 message 101 Keyboard
 message 102 Mouse
 message 103 Wheel mouse
+message 104 Game controller
 device 101 1 input_kinds ubit32 1
 device 102 1 input_kinds ubit32 2
 device 103 1 input_kinds ubit32 6
+device 104 1 input_kinds ubit32 64

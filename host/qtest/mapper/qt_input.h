@@ -4,7 +4,8 @@
 #define QT_INPUT_H
 
 /* An input client that sets LEDs, sees the flags of each batch and can keep
- * the driver waiting. One keyboard and one mouse. Unlike mk_input.h it goes on
+ * the driver waiting. One keyboard and one mouse, or a game controller in the
+ * place of the mouse. Unlike mk_input.h it goes on
  * after a batch that says that something was lost. */
 enum qt_input_device { QT_KEYBOARD, QT_MOUSE };
 
