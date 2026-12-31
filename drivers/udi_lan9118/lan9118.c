@@ -331,7 +331,7 @@ typedef struct {
 	udi_ubit8_t	n_attr;
 	udi_ubit8_t	attr[4];
 	udi_boolean_t	wide;		/* a 32-bit bus */
-	udi_boolean_t	known;		/* it is one of these chips */
+	udi_boolean_t	known;		/* one of these chips, and factory_mac is set */
 	udi_boolean_t	ready;		/* the bind has completed */
 	udi_mgmt_cb_t	*unbind;
 
@@ -1099,7 +1099,7 @@ decide(rdata_t *rd)
 			if (rd->ready)
 				udi_timer_cancel(rd->timer_gcb);
 			rd->ready = FALSE;
-			if (rd->known && !(rd->factory_mac[0] & 1)) {
+			if (rd->known) {
 				/* The next driver finds the first address. */
 				stop(rd);
 				soft_reset(rd);
@@ -1430,7 +1430,6 @@ probed(rdata_t *rd)
 		bind_fail(rd, "not a LAN9118", UDI_STAT_CANNOT_BIND);
 		return;
 	}
-	rd->known = TRUE;
 	udi_debug_printf("udi_lan9118: ID %08x on a %u-bit bus\n", (unsigned)id,
 			 rd->wide ? 32U : 16U);
 	rd->irq_cfg = ((result(rd, rd->at_irq) | rd->irq_set) & ~rd->irq_clear) &
@@ -1473,6 +1472,7 @@ quieted(rdata_t *rd)
 		bind_fail(rd, "no station address", UDI_STAT_HW_PROBLEM);
 		return;
 	}
+	rd->known = TRUE;
 	udi_memcpy(rd->mac, m, 6);
 	udi_debug_printf("udi_lan9118: MAC %02x:%02x:%02x:%02x:%02x:%02x\n",
 			 m[0], m[1], m[2], m[3], m[4], m[5]);

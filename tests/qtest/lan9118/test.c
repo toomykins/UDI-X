@@ -469,6 +469,12 @@ static void binding(void)
 	inject(BYTE_TEST, 0xffffffff, 1);
 	qt_rescan();
 	qt_check(!qt_injections_left() && !qt_bound(DRIVER), "nor to nothing");
+	/* This one cannot read its address, so its unbind must not write one. */
+	inject(MAC_CMD, MAC_BUSY, 20 * 101);
+	qt_rescan();
+	qt_check(!qt_injections_left() && !qt_bound(DRIVER), "nor to one whose MAC does not answer");
+	qt_check(mac_reg(MAC_ADDRL) == 0x12005452 && (mac_reg(MAC_ADDRH) & 0xffff) == 0x5634,
+		 "which keeps its station address");
 	inject(PMT_CTRL, 0, 2 * 20 * 101);
 	qt_rescan();
 	qt_check(!qt_injections_left() && !qt_bound(DRIVER), "nor to one that does not wake up");
