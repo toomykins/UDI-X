@@ -234,30 +234,37 @@ static void check_errors(int unit, unsigned port)
 
 /* ---- unbind ------------------------------------------------------------------------ */
 
+static bool reading, waited;
+
 static void unbind_now(void)
 {
 	qt_unbind_start("udi_ahci");
 }
+/* Until now the port must run, as its DMA goes to memory of the driver. */
 static void let_go(void)
 {
+	waited = reading && !qt_unbound() && qt_bound("udi_ahci") == 1 && reg(PORT(0) + CMD) & 1;
 	qt_inject("sata", 0, PORT(0) + CI, 0, 0);
 }
 
 /* Unbind while the HBA appears to be busy with a read for 20 ms. */
-static void check_unbind(int unit, unsigned port)
+static void check_unbind(int unit)
 {
 	int n;
 
 	qt_pattern(want, sizeof want, 1);
 	memset(got, 0, sizeof got);
-	qt_inject("sata", 0, PORT(port) + CI, 1, ~0u);
+	qt_inject("sata", 0, PORT(0) + CI, 1, ~0u);
 	qt_after(1000, unbind_now);
 	qt_after(20000, let_go);
+	reading = true;
 	n = mk_block_read((unsigned)unit, 0, 128, got);
+	reading = false;
 	qt_check(n < 0 || (n == 128 && !memcmp(got, want, 128 * BLOCK)), "a read under way ends (%d)", n);
+	qt_check(waited, "the controller stays bound until then, with the port running");
 	qt_check(QT_WAIT(qt_unbound(), 10000) && !qt_bound("udi_ahci") && !qt_bound("udi_sd"),
 		 "controller and disk are unbound");
-	qt_check(!(reg(GHC) & 2) && !(reg(PORT(port) + CMD) & 0xc011), "the controller is stopped");
+	qt_check(!(reg(GHC) & 2) && !(reg(PORT(0) + CMD) & 0xc011), "the controller is stopped");
 }
 
 /* ---- the A10's own registers --------------------------------------------------------- */
@@ -266,7 +273,7 @@ static void check_unbind(int unit, unsigned port)
 static void check_a10_order(void)
 {
 	const uint32_t b = (uint32_t)base();
-	bool powered = false, calibrated = false, ready = false, wrong = false;
+	bool powered = false, calibrated = false, ready = false, wrong = false, unset = false;
 	uint32_t dmacr = 0, cmd = 0;
 	unsigned starts = 0, others = 0, writes_seen = 0;
 	char line[256];
@@ -311,14 +318,17 @@ static void check_a10_order(void)
 		if (a == PORT(0) + CMD) {
 			if (v & 1 && !(cmd & 1)) {
 				starts++;
-				wrong |= (dmacr & 0xffff) != 0x4433;
+				unset |= (dmacr & 0xffff) != 0x4433;
 			}
+			/* Each start needs them anew. */
+			if (!(v & 1))
+				dmacr = 0;
 			cmd = v;
 		}
 	}
 	fclose(f);
 	qt_check(ready && !wrong, "the PHY is set up first, of %u register writes", writes_seen);
-	qt_check(starts > 2 && !wrong, "the DMA bursts are set before each of %u starts", starts);
+	qt_check(starts > 2 && !unset, "the DMA bursts are set before each of %u starts", starts);
 	qt_check(!others, "no complaint of the model");
 }
 
@@ -333,11 +343,10 @@ static void a10(void)
 	/* The bits the PHY needs, and the model's "power is up" in PHYCS0. */
 	qt_check(reg(PHYCS0) == 0x25bc0000 && reg(PHYCS1) == 0x10028680 && reg(PHYCS2) == 0x320 && reg(RWC) == 7,
 		 "the PHY is set up");
-	qt_check(reg(PORT(0) + CLBU) == 0 && reg(PORT(0) + FBU) == 0, "DMA stays below 4 GiB");
 	check_reads(unit, 64, 1);
 	check_writes(unit, "disk.img", 3);
 	check_errors(unit, 0);
-	check_unbind(unit, 0);
+	check_unbind(unit);
 	check_a10_order();
 }
 
@@ -375,7 +384,7 @@ static void one_disk(void)
 	check_reads(unit, 64, 1);
 	check_writes(unit, "disk.img", 3);
 	check_errors(unit, 0);
-	check_unbind(unit, 0);
+	check_unbind(unit);
 }
 
 /* A read that never ends. The driver gives it 30 s, then udi_sd repeats it. The
@@ -451,7 +460,7 @@ static void ports(void)
 		qt_check(reads((unsigned)cd, i * 40, 1 + 15 * i, 2048, want + i * 40 * 2048),
 			 "read %u blocks of the CD", 1 + 15 * i);
 	qt_check(mk_ramdisk_op((unsigned)cd, UDI_X_BLK_OP_WRITE, 0, 1, got) < 0, "the CD is not written");
-	check_unbind(unit, 0);
+	check_unbind(unit);
 	qt_check(!(reg(PORT(3) + CMD) & 0xc011) && !(reg(PORT(5) + CMD) & 0xc011), "on the other ports too");
 	qt_pattern(want, sizeof want, 21);
 	qt_load("cd.img", 0, got, COUNT * BLOCK);
@@ -507,7 +516,7 @@ static void ncq(void)
 	check_reads(unit, 64, 1);
 	check_writes(unit, "disk.img", 3);
 	check_errors(unit, 0);
-	check_unbind(unit, 0);
+	check_unbind(unit);
 	f = fopen(qt_path("guest-errors.log"), "r");
 	if (!f)
 		qt_fatal("QEMU's log cannot be read");

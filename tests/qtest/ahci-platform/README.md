@@ -23,7 +23,8 @@ above it.
   are untouched.
 * A block that QEMU cannot read (`blkdebug`) is reported, and the next read works.
 * A bus error (injected) resets the link and gives no wrong data.
-* Unbind with a read under way. The read ends first, then the port is stopped.
+* Unbind with a read under way for 20 ms (held up by injection). The port runs
+  until the read ends, then it is stopped.
 
 `make check-qtest-faults GROUP=ahci-platform` changes one bit on the disk or of what
 was written, makes the second disk a copy of the first, and withholds the
@@ -38,7 +39,11 @@ block client on whole disks and CDs.
   be over when the driver first looks, so 5 of 20 may end without an interrupt.
 * The client has one request at a time, so only one queued command is under
   way.
+* At unbind `udi_sd` ends its read before it leaves the controller. So `udi_ahci`
+  has nothing under way when its own turn comes, and its wait is not reached.
 * QEMU's IDE bus has no hot plug. A disk that goes away is not tested.
+* `cubieboard` has all its RAM below 4 GiB. So nothing here shows that the driver
+  keeps to 32-bit addresses on the A10.
 * `xlnx-zcu102` has Ceva's controller, whose PHY and bus registers the model
   leaves out. The test describes it as `generic-ahci`.
 * `bpim2u` (R40) has no SATA in QEMU 8.2.2.

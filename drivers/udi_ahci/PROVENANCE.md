@@ -55,6 +55,7 @@ on `cubieboard`, `highbank`, `midway`, `sbsa-ref` and `xlnx-zcu102`.
 Not tested or not supported:
 
 - Real hardware. The models have no PHY or bus settings that matter.
+- The A10's limit to 32-bit addresses: its board has no RAM above them.
 - `calxeda,hb-ahci`: the combined PHY stays as firmware left it. Linux overrides
   its receiver during a link reset and repeats the reset. This driver does not.
 - `allwinner,sun8i-r40-ahci` is not matched. The R40 has the same registers, but
