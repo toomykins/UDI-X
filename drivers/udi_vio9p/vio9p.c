@@ -108,7 +108,7 @@ typedef struct {
 	udi_ubit8_t	tag[TAG_MAX];	/* the mount tag */
 
 	slot_t		slot[NSLOTS];
-	wait_t		q[V9P_QUEUE];	/* the oldest first */
+	wait_t		q[V9P_QUEUE];	/* Tflush first, then the oldest */
 	udi_ubit8_t	q_n;
 	udi_ubit8_t	copying;	/* requests in udi_buf_write() */
 	udi_boolean_t	timer_on;
@@ -146,12 +146,15 @@ dequeue(rdata_t *rd, udi_ubit8_t i)
 	return cb;
 }
 
-/* There is room. */
+/* There is room. A Tflush goes before the others: they may wait for the very
+ * request that it cancels. */
 static void
 enqueue(rdata_t *rd, udi_gio_xfer_cb_t *cb, udi_boolean_t flush)
 {
 	udi_ubit8_t i = rd->q_n++;
 
+	for (; flush && i > 0 && !rd->q[i - 1].flush; i--)
+		rd->q[i] = rd->q[i - 1];
 	rd->q[i].cb = cb;
 	rd->q[i].flush = flush;
 	rd->q[i].age = 0;

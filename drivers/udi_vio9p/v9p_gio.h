@@ -26,6 +26,8 @@
  *   - V9P_ACTIVE requests are in the device and V9P_QUEUE wait. They are sent
  *     in order. A Tflush overtakes the ones that wait. If its oldtag is one of
  *     them, that request ends with UDI_STAT_ABORTED and is never sent.
+ *   - A cancelled request still has its own answer, which may come after the
+ *     Rflush. Its tag is free when both have come.
  *
  * A request is answered by udi_gio_xfer_ack or by udi_gio_xfer_nak with
  *   UDI_STAT_NOT_SUPPORTED   an operation not listed here
