@@ -124,13 +124,14 @@ static bool passes(unsigned number)
 	return nic_in(mac, 700, number, QUIRKS) && nic_out("wire", mac, 700, number + 1);
 }
 
-static void traffic(void)
+/* Without interrupts everything after this would only take very long. */
+static bool traffic(void)
 {
 	unsigned long interrupts = qt_interrupts("enet");
 
 	nic_exchange("wire", mac, QUIRKS);
 	interrupts = qt_interrupts("enet") - interrupts;
-	qt_check(interrupts > 400, "%lu interrupts", interrupts);
+	return qt_check(interrupts > 400, "%lu interrupts", interrupts);
 }
 
 /* A frame may have 1518 bytes with a VLAN tag. Longer ones must not reach the
@@ -275,7 +276,8 @@ static void run_sabrelite(void)
 	if (!begin(&mx6_enet, QT_LITTLE) || !nic_ready(mac))
 		return;
 	enet_registers();
-	traffic();
+	if (!traffic())
+		return;
 	too_long();
 	errors();
 	silent_phy();
@@ -290,7 +292,8 @@ static void run_imx25(void)
 		return;
 	qt_check(reg(R_ECR) == ECR_ETHEREN && reg(R_MIIGSK_CFGR) == GSK_RMII && reg(R_MIIGSK_ENR) & GSK_READY,
 		 "8-byte descriptors, RMII");
-	traffic();
+	if (!traffic())
+		return;
 	too_long();
 	errors();
 	silent_phy();
@@ -317,7 +320,8 @@ static void run_mcf5208(void)
 	if (!begin(&mcf_fec, QT_BIG) || !nic_ready(mac))
 		return;
 	qt_check(reg(R_ECR) == ECR_ETHEREN && reg(R_MSCR) == 17 << 1, "8-byte descriptors, management clock 83 MHz / 34");
-	traffic();
+	if (!traffic())
+		return;
 	nic_flood("wire", mac, QUIRKS);
 	too_long();
 	errors();
@@ -335,7 +339,8 @@ static void second(const struct qt_device *d, const char *nic)
 	if (!begin(d, QT_LITTLE) || !nic_ready(mac))
 		return;
 	enet_registers();
-	traffic();
+	if (!traffic())
+		return;
 	too_long();
 	errors();
 	if (nic)
