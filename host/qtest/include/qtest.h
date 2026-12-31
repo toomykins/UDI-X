@@ -71,7 +71,7 @@ struct qt_attr {
 #define QT_BYTES(n, ...)	{ .name = (n), .type = QT_ATTR_BYTES, .data = (const uint8_t[]){ __VA_ARGS__ }, \
 				  .size = sizeof((const uint8_t[]){ __VA_ARGS__ }) }
 
-#define QT_MAX_REGS	6
+#define QT_MAX_REGS	16
 #define QT_MAX_PORTS	2
 #define QT_MAX_IRQS	8
 #define QT_MAX_ATTRS	16

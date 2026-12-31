@@ -125,6 +125,8 @@ udi_ubit32_t udi_plat_osdep_enumerate(udi_ubit8_t level, _OSDEP_BRIDGE_CHILD_DAT
 	add_string(&a, "address_locator", d->name);
 	add_string(&a, "physical_locator", d->name);
 	for (n = 0; n < QT_MAX_REGS && d->regs[n].size; n++) {
+		if (n >= UDI_X_PLAT_MAX_REG)
+			continue;		/* counted, not described */
 		snprintf(name, sizeof name, UDI_X_PLAT_A_REG_SIZE, n);
 		add_u32(&a, name, d->regs[n].size);
 		snprintf(name, sizeof name, UDI_X_PLAT_A_REG_BASE, n);
