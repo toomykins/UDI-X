@@ -257,9 +257,9 @@ send_event(clock_t *c)
 	udi_x_rtc_event_ind(e);
 }
 
-/* The engine is free, and its request, if any, is over. The
- * answer goes before an event: the client must know that its alarm was set
- * when it hears that it has come. */
+/* The engine is free, and its request, if any, is over. The answer goes
+ * before an event: the client must know that its alarm was set when it hears
+ * that it has come. */
 static void
 finish(clock_t *c, udi_status_t st)
 {
@@ -364,6 +364,10 @@ clock_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 	case E_CHECK:
 		if (st != UDI_OK) {
 			finish(c, UDI_STAT_HW_PROBLEM);
+			return;
+		}
+		if (c->child != C_BOUND) {	/* do not arm for a client that leaves */
+			finish(c, UDI_STAT_TERMINATED);
 			return;
 		}
 		(void)time_read(c, &now, &t);
