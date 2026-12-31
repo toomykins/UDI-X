@@ -473,7 +473,8 @@ static void recovery(void)
 {
 	unsigned long before;
 	uint8_t *d, f[NIC_MAX], got[2048];
-	unsigned n;
+	unsigned n, k, good, sent;
+	udi_nic_info_cb_t i;
 
 	if (!start())
 		return;
@@ -528,13 +529,24 @@ static void recovery(void)
 	set_dma_reg(DMA_CSR, 0);
 	set_dma_reg(DMA_BASE, 0);
 	qt_inject("le", 0, LE_RDP, CSR0_TXON | CSR0_RXON, 6);
-	nic_frame(f, nic_peer, mac, 700, 40);
-	mk_nic_tx(0, f, 700);
-	qt_check(!qt_receive_frame("wire", got, sizeof got, 1500), "a frame does not leave");
+	/* as many as the client has control blocks: 16 fill the ring, 8 wait */
+	for (n = 0; n < 100; n++) {
+		nic_frame(f, nic_peer, mac, 700 + n, 40 + n);
+		if (mk_nic_tx(0, f, 700 + n))
+			break;
+	}
+	qt_check(n == 24 && !qt_receive_frame("wire", got, sizeof got, 1500), "%u frames do not leave", n);
+	sent = info().tx_packets;
 	qt_check(QT_WAIT(dma_reg(DMA_BASE) == 0xff000000, 6000), "the driver notices");
 	qt_inject("le", 0, LE_RDP, 0, 0);
-	qt_check(qt_receive_frame("wire", got, sizeof got, 100) == 700 && !memcmp(f, got, 700) && !info().tx_errors &&
-		 !info().tx_discards, "and sends it after all");
+	for (k = good = 0; k < n; k++) {
+		nic_frame(f, nic_peer, mac, 700 + k, 40 + k);
+		good += qt_receive_frame("wire", got, sizeof got, 100) == 700 + k && !memcmp(f, got, 700 + k);
+	}
+	qt_check(good == n && !qt_receive_frame("wire", got, sizeof got, 100), "and sends %u after all, once and in order",
+		 good);
+	i = info();
+	qt_check(i.tx_packets == sent + n && !i.tx_errors && !i.tx_discards, "it counts them once, too");
 
 	/* The initialization does not finish: 100 reads, and one before the stop. */
 	qt_run(1100000);
