@@ -222,6 +222,8 @@ static udi_pio_trans_t sgd_list[] = {
 	LABEL(21),
 	IN1(R0, PLAY + X_STATUS), ANDI(R0, ST_ACTIVE), SKIPNZ(R0), BR(22),
 	DELAY(10), ADDI(R3, 0xFFFF), SKIPZ(R3), BR(21),
+	/* It runs on. Without interrupts, and only to the end of the table. */
+	OUT1(ST_CLEAR, PLAY + X_STATUS), OUT1(0, PLAY + X_TYPE),
 	ENDI(1),
 	LABEL(22),
 	/* The status first: with the interrupts off, QEMU would keep the line. */
@@ -776,12 +778,13 @@ sio_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t status, udi_ubit16_t result
 	case SIO_BRING:
 		bring(rd, status == UDI_OK ? result : 0);
 		return;
-	case SIO_QUIET:
-		if (result != 0)
-			st->broken = TRUE;
+	case SIO_QUIET:			/* it may have ended in the meantime */
+		st->broken = result != 0;
 		break;
 	case SIO_LOOK:
-		if (st->running)
+		if (status != UDI_OK)		/* nothing was read */
+			st->failed = TRUE;
+		else if (st->running)
 			looked(rd, st);
 		start_tick(rd);
 		break;
@@ -998,7 +1001,7 @@ op_run(rdata_t *rd)
 			 * loads it again. */
 			st->loaded = 0;
 			drain_end(st, UDI_STAT_ABORTED);
-			op_done(rd, st, UDI_OK);
+			op_done(rd, st, st->broken ? UDI_STAT_HW_PROBLEM : UDI_OK);
 			continue;
 		default:			/* FLUSH, CLOSE */
 			if (st->running) {
