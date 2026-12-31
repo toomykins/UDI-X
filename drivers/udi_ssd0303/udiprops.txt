@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# A 96x16 OLED panel with the controller SSD0303. A slave on an I2C bus as in
+# ../common/i2c/i2c_slave.h and a udi_x_display provider.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Solomon Systech SSD0303 OLED panel, 96x16 driver
+supplier 1
+contact 2
+name 3
+shortname ssd0303
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_gio 0x101
+requires udi_x_display 0x091
+
+meta 1 udi_gio
+meta 2 udi_x_display
+
+parent_bind_ops 1 0 1 1	# the bus: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 10	# udi_x_display provider
+
+message 101 Solomon Systech SSD0303 OLED panel, 96x16
+device 101 1 gio_type string i2c_slave compatible string solomon,ssd0303
+
+module udi_ssd0303
+region 0
+
+source_files ssd0303.c ../common/i2c/i2c_client.c ../common/oled/oled.c ../common/i2c/i2c_client.h ../common/i2c/i2c_gio.h ../common/i2c/i2c_slave.h ../common/oled/oled.h
