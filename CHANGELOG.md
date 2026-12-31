@@ -2,6 +2,76 @@
 
 ## Unreleased
 
+The collection grows from 57 to 255 driver packages. The public suite now
+runs code from 246 of them, 236 against QEMU's device models. Nothing new was
+tested on real hardware.
+
+### Drivers and tests
+
+- Add 198 drivers for devices that QEMU emulates: 20 for storage, 25 for
+  networking, 4 for USB, 28 for display, sound and input, and 121 for buses,
+  serial ports, timers, clocks, GPIO, watchdogs and other platform devices. The
+  [driver list](DRIVERS.md) has them all, and `PROVENANCE.md` in each package
+  gives the sources and the limits.
+- Add [drop-in test groups](host/minikernel/groups/README.md) to the minikernel.
+  A test is a new directory. There are 110. `make check` now takes 379 boots on
+  x86-64, `make check-rv64` 234 and `make check-arm64` 253. `make check-group`
+  builds and boots one group.
+- Add a [qtest host](host/qtest/README.md), which runs drivers in a Linux process
+  against the devices of boards without a guest kernel. No guest CPU runs.
+  `make check-qtest` has 136 tests on 105 QEMU machines, and
+  `make check-qtest-faults` shows that they can fail.
+- Ten of the 19 packages that were compile only now run in one of the two. Nine
+  are left.
+
+### Draft interfaces
+
+- Drivers for I²C, SPI, GPIO, CAN, PWM, converters, sensors, timers and some
+  single devices offer [operations on top of `udi_gio`](META_CATALOGUE.md#part-4-conventions-for-udi_gio).
+  They are drafts of this project and not part of the UDI specifications.
+- The layouts of the 17 draft metalanguages have not changed.
+
+### Fixed in the reference environment
+
+- Regions leaked when a bind failed in a callback, a region freed in one was still
+  on the timer's list, and the removal of a device could end a bind of another
+  driver in freed memory.
+- A driver that refused one device was unloaded with its working instances, one
+  that refused two was never finished loading, and a bus was unloaded when
+  its last child was refused.
+- Control blocks of two metalanguages with the same number were mixed up.
+- `udi_scsi_ctl_ack` always arrived with status 0.
+- `udi_buf_read` returned wrong bytes from a buffer that was written shorter and
+  then longer again.
+- `UDI_PIO_LOAD_IMM` lost the upper half of an 8-byte value.
+- Matching devices to drivers takes much less time at boot.
+
+### Fixed in existing drivers
+
+- Many drivers left control blocks, channels, DMA pages or interrupts behind at
+  unbind or after a failed bind. The tests now check for this.
+- `udi_xhci`, `udi_ehci`, `udi_sdhci`, `udi_ahci`, `udi_ata` and the Allwinner
+  drivers support more controllers, `udi_uart16550` cards with several ports,
+  `udi_vioserial` several ports, `udi_umass` 16 units and CD drives,
+  `udi_uhid` tablets, and `udi_vioinput` touch screens.
+- The seven virtio drivers of 0.2.0 are now tested on virtio-MMIO too. Several
+  report a failure when the device breaks the queue rules.
+- `udi_hda` keeps its place in a stream across STOP and START.
+- The reference DEC 21143 driver and the Acess2 NE2000 driver check received
+  frames and leave the bus at unbind. Both run in the minikernel.
+
+### Tools
+
+- `make demo` names the full source where a document refers to a file that the
+  archive leaves out. It and `make source` list all broken links at once.
+
+### Known limitations
+
+- A QEMU model does not show how a driver behaves on real hardware. The qtest
+  host also compiles each driver for a 64-bit little-endian PC only.
+- The tests have run with QEMU 8.2.2 only.
+- [Nine packages](DRIVERS.md#compile-only-packages) have compile checks only.
+
 ### License
 
 - UDI-X's own code moves from BSD-2-Clause to [BSD-3-Clause](LICENSE).

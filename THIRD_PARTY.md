@@ -23,6 +23,9 @@ names match.
   `udi_memchr.c`, `udi_memmove.c` and `udi_strrchr.c` retain Kevin Van Maren’s
   credit and the empty reference tags present in the 2001 distribution.
   The [EHCI driver](drivers/udi_ehci/ehci.c) refers to these terms too.
+* The [OHCI](drivers/udi_ohci/PROVENANCE.md) and
+  [UHCI](drivers/udi_uhci/PROVENANCE.md) drivers have the notice of The NetBSD
+  Foundation.
 * The [Intel Ethernet driver](drivers/udi_em/PROVENANCE.md) documents the
   FreeBSD e1000 material and the original driver code separately. See the
   Intel notice in [em.c](drivers/udi_em/em.c).
@@ -38,11 +41,13 @@ names match.
   [card driver](drivers/udi_sdmmc/PROVENANCE.md) list their specification
   references and the origins of the register definitions.
 
-## Additional material in the full collection
-
 * The Acess2 NE2000 driver retains John Hodge’s terms in
   `third_party/acess2/COPYING`. The adjacent `PROVENANCE.md` records local
-  changes. The test model in `tests/models/ne2k.c` has separate QEMU credits.
+  changes.
+
+## Additional material in the full collection
+
+* The test model in `tests/models/ne2k.c` has separate QEMU credits.
 * The UHCI and EHCI models and self-tests in `tests/models/usb/` and the NIC
   models `ne2k.c`, `rtl8168.c` and `tulip.c` in `tests/models/` refer to
   the UDI reference terms. The other model sources are under BSD-3-Clause.

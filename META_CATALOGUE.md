@@ -2,8 +2,9 @@
 
 A UDI metalanguage defines the operations that two endpoints exchange
 on a channel. UDI-X adds 17 draft interfaces to the UDI 1.01 environment.
-They are project extensions. Use the linked header for the exact layout,
-operations and restrictions of each interface.
+They are drafts of this project and not part of the UDI specifications. Use
+the linked header for the exact layout, operations and restrictions of each
+interface. Part 4 lists conventions that need no new metalanguage.
 
 ## Part 1. Conventions
 
@@ -117,4 +118,36 @@ Run `make drivers`. [The header checks](tests/meta-check.sh) compare the
 shared definitions and version selection. [The layout test](tests/meta-layout.c)
 walks operation templates, checks the visible control-block sizes and
 examines return tables where provided. Layout checks cannot verify device
-behavior or correct ownership at runtime.
+behavior or correct ownership at runtime. They do not cover part 4.
+
+## Part 4. Conventions for udi_gio
+
+For devices without a metalanguage of their own the drivers use `udi_gio` of
+UDI 1.01, with custom operations. The codes, the data layouts and the
+`gio_type` attribute that a client binds to are drafts too, version 0.9. They
+are not part of the UDI specifications, and a metalanguage may replace any of
+them.
+
+| Header | `gio_type` | Purpose |
+|---|---|---|
+| [i2c_gio.h](drivers/common/i2c/i2c_gio.h) | `i2c` | I²C and SMBus controllers, one child per bus |
+| [i2c_slave.h](drivers/common/i2c/i2c_slave.h) | `i2c_slave` | One chip on a bus. [udi_i2cbus](drivers/udi_i2cbus/PROVENANCE.md) offers these |
+| [spi_gio.h](drivers/common/spi/spi_gio.h) | `spi` | SPI controllers, one child per chip select. [spi_flash_gio.h](drivers/common/spi/spi_flash_gio.h) and [spi_command_gio.h](drivers/common/spi/spi_command_gio.h) cover controllers made for flash chips |
+| [gpio_gio.h](drivers/common/gpio/gpio_gio.h) | `gpio` | Pins, their functions and levels |
+| [can_gio.h](drivers/common/can/can_gio.h) | `can` | CAN and CAN FD controllers |
+| [pwm_gio.h](drivers/common/pwm/pwm_gio.h) | `pwm` | Pulse width modulators |
+| [adc_gio.h](drivers/common/adc/adc_gio.h) | `adc` | Raw results of converters |
+| [hwmon_gio.h](drivers/common/hwmon/hwmon_gio.h) | `hwmon` | Temperatures, voltages and other sensors |
+| [timer_gio.h](drivers/common/timer/timer_gio.h) | `timer` | Hardware timers |
+
+A device that nothing else resembles has its operations in a header of its
+driver, such as [tpm_gio.h](drivers/udi_tpm/tpm_gio.h) or
+[ipmi_gio.h](drivers/udi_ipmi/ipmi_gio.h). Most watchdogs use the draft
+`udi_x_wdt` of part 2. The [BCM2835 watchdog](drivers/udi_bcm2835_wdt/bcm2835_wdt_gio.h)
+has `udi_gio` operations. The open questions about each are in `PROVENANCE.md`
+of the drivers.
+
+The minikernel also makes up ways to reach
+[ISA DMA](drivers/common/isadma/isadma.h) and
+[ports that use the CPU's registers](drivers/common/regcall/regcall.h), for
+which UDI 1.01 has no binding.

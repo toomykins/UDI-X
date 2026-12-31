@@ -7,7 +7,7 @@ so reviewers can trace the effect of each patch.
 
 ## Start with a working host
 
-Follow the [build instructions](README.md#run-the-kernel), then read the
+Follow the [build instructions](README.md#run-the-tests), then read the
 [walkthrough](ARCHITECTURE.md) for a request from the guest to the device.
 Use the supplied QEMU launcher with its disposable disks. For focused
 kernel tests run the listed target and its `-rv64` and `-arm64` variants.

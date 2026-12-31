@@ -4,9 +4,10 @@
 process, against the device models of a QEMU machine. The machine has no
 running CPU. The process reads and writes the machine's registers and I/O
 ports itself, sees its interrupt lines, shares its RAM for DMA and moves its
-clock. This reaches the hundreds of devices that QEMU emulates only on boards
-for which there is no UDI guest kernel: 32-bit Arm, PowerPC, SPARC, m68k,
-MIPS, HP PA, s390x, SH-4 and others, little- and big-endian.
+clock. This reaches the devices that QEMU emulates only on boards for which
+there is no UDI guest kernel. The 136 tests in `tests/qtest/` use 24 of QEMU's
+targets, little- and big-endian, among them 32-bit Arm, PowerPC, SPARC, m68k,
+MIPS, HP PA, SH-4 and Xtensa.
 
     make check-qtest                    all tests
     make check-qtest GROUP=pl011        one
@@ -14,10 +15,12 @@ MIPS, HP PA, s390x, SH-4 and others, little- and big-endian.
     python3 -B host/qtest/run.py pl011 --case virt --keep
                                         one run with its output and files
 
-You need GCC with its sanitizers, binutils, Python 3 and the `qemu-system-*`
-of the boards. Everything goes to `build/qtest/`. Runs do not share files or
-ports, so several `make check-qtest` may run at once in one tree. `-j N`
-limits the runs at a time, 4 by default.
+You need x86-64 Linux, GCC with its sanitizers, binutils, Python 3 and the
+`qemu-system-*` of the boards. On Ubuntu they are in `qemu-system-arm`, `-mips`,
+`-misc`, `-ppc`, `-sparc` and `-x86`. The `tpm` test also needs `swtpm`.
+Everything goes to `build/qtest/`. Runs do not share files or ports, so several
+`make check-qtest` may run at once in one tree. `-j N` limits the runs at a
+time, 4 by default.
 
 ## What a result means
 
@@ -29,13 +32,15 @@ interrupts, DMA addresses and byte order are right, and, with the address and
 undefined-behaviour sanitizers and a leak check in every run, that its memory
 use is clean.
 
-It does not show that the driver runs in a kernel on that board. The host is
-little-endian, 64-bit PC, so a big-endian *device* or *target* is covered
-and a driver compiled for a big-endian or 32-bit *CPU* is not. There is no
-cache, no second CPU, no real concurrency and no firmware. Time is virtual.
-A model is not the hardware: note in the test's README what it leaves out.
-When a device also exists on x86-64, RV64 or AArch64 PCI or USB, a
-[minikernel group](../minikernel/groups/README.md) is the stronger test.
+It does not show that the driver works on real hardware, or that it runs in a
+kernel on that board. The host is a little-endian, 64-bit PC, so a big-endian
+*device* or *target* is covered and a driver compiled for a big-endian or 32-bit
+*CPU* is not. There is no cache, no second CPU, no real concurrency and no
+firmware. Time is virtual. A model is not the hardware: note in the test's
+README what it leaves out. If a driver has run on a board, the driver list or
+its `PROVENANCE.md` says so. When a device also exists on x86-64, RV64 or
+AArch64 PCI or USB, a [minikernel group](../minikernel/groups/README.md) is the
+stronger test.
 
 ## Add a test
 
@@ -74,7 +79,7 @@ Whoever merges runs `make inventory`.
 |---|---|
 | `driver DIR [FILE]` | A package in `drivers/`. `FILE` is a property file other than `udiprops.txt` |
 | `client NAME` | A client above the drivers, see [Clients](#clients) |
-| `client gio TYPE...` | The `udi_gio` client, for children with one of these `gio_type` attributes |
+| `client gio TYPE...` | The `udi_gio` client, for children with one of these `gio_type` attributes. What they can do is a [convention of this project](../../META_CATALOGUE.md#part-4-conventions-for-udi_gio), a draft and not part of UDI |
 | `fault FAULT CASE` | With this fault, that case must fail. At least one per test |
 | `timeout N` | Seconds of real time for one run. Default 60. Leave room for a busy machine |
 
@@ -177,7 +182,8 @@ Tests use the drivers through the clients of the minikernel, with the API in
 | `netctl` | Those, and `qt_nic.h` | The same with filter, address, reset, counters, disable and enable |
 | `disk` and `input` | `checks/usb.h`, ready-made checks with a USB disk and keyboard | A USB host controller with `driver udi_usbd`, `udi_umass writable.txt`, `udi_uhid` and `udi_sd` |
 | `disk` | `mk_block.h` | A block device: `udi_sdmmc`, or a SCSI host adapter or disk controller with `driver udi_sd` |
-| `blk` | `mk_block.h` | The same with `driver udi_blkpart`, for partitions |
+| `disk_cd` | `mk_block.h` | The same, and CDs with `driver udi_sr` |
+| `blk` | `mk_block.h` | Disks with `driver udi_blkpart`, for partitions |
 | `scsi`, `scsi_cd` | none | A SCSI host adapter, as in the minikernel |
 | `serial` | `mk_serial.h` | A UART |
 | `serials` | `qt_serial.h` | Up to 16 of them, such as all ports of a chip, with suspend and resume |
@@ -197,7 +203,14 @@ Tests use the drivers through the clients of the minikernel, with the API in
 
 `mk_ramdisk_op()` writes to every disk here, as all of them belong to the test.
 QEMU does writes in the background. Call `qt_qemu_finish()` before you read
-the image with `qt_load`. A new client is `mapper/NAME.txt` with its source in
+the image with `qt_load`.
+
+Two more headers have ready-made checks for drivers with `client gio`:
+[`checks/timer.h`](checks/timer.h) for timers, and [`checks/i2c.h`](checks/i2c.h) with two
+boards for chips on an I²C bus. [`checks/clock.h`](checks/clock.h) is for a clock
+with an alarm.
+
+A new client is `mapper/NAME.txt` with its source in
 [`host/qtest/mapper`](mapper).
 
 A NIC test needs little more than this:
@@ -317,8 +330,8 @@ QMP command `query-machines`. If a device has a link of its own to the private R
 the DMA engines of `ast1030-evb` do, also name that RAM's memory region in
 `.ram_region`, by its path in `info qom-tree`.
 
-Leave `.ram_size` 0 if no driver needs DMA memory. No driver in the tree uses
-`udi_dma_buf_map` yet, so this host's version of it is untested.
+Leave `.ram_size` 0 if no driver needs DMA memory. No driver tested here uses
+`udi_dma_buf_map`, so this host's version of it is untested.
 
 If the device sits behind an IOMMU, use its reset state if that passes
 addresses through, or program it in `.setup`.
@@ -410,8 +423,9 @@ accelerator is refused. A QEMU that has it is used as it is, but then boards wit
 `.private_ram` do not work: laying shared memory over their RAM is a
 feature of this module.
 
-It was verified with QEMU 8.2.2 on x86-64 for aarch64, alpha, arm, hppa, m68k,
-microblaze, mips, or1k, ppc, riscv64, s390x, sh4, sparc, sparc64 and x86_64.
+The tests use it with QEMU 8.2.2 on x86-64 for aarch64, alpha, arm, hppa, i386,
+loongarch64, m68k, microblaze, microblazeel, mips, mips64, mips64el, or1k, ppc,
+ppc64, riscv32, riscv64, sh4, sh4eb, sparc, sparc64, x86_64, xtensa and xtensaeb.
 
 ## Files
 

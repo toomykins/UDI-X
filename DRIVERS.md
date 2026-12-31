@@ -5,11 +5,14 @@ The public suite runs code from **246 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
+**The devices are QEMU's models, or simulated in some other way. A pass is
+no test on real hardware.** Runs on boards are in the column "Earlier hardware".
+
 | Public suite | Packages |
 |---|---:|
 | QEMU on three architectures | 62 |
 | QEMU on x86-64 only | 24 |
-| QEMU on other architectures | 12 |
+| QEMU on two architectures, or on RV64 or AArch64 only | 12 |
 | QEMU device model without a guest CPU (qtest) | 138 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
@@ -33,9 +36,10 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  132 packages. QEMU means an emulated device. Model means a synthetic
-  device or host fixture. Earlier runs may use different revisions,
-  profiles and test hosts that are unavailable here.
+  132 packages. For a newer package it is what the test in this tree
+  does. QEMU means an emulated device. Model means a synthetic device or
+  host fixture. Other earlier runs may use different revisions, profiles and
+  test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
   The 901 is the Asus Eee PC 901. The AC100 is the Toshiba AC100. A dash
   means no board result is claimed here. These reports do not certify
@@ -49,8 +53,8 @@ Its result covers that emulated card only.
 ## Running the tests
 
 * **QEMU × 3** runs the same driver on x86-64, RV64 and AArch64 using
-  `make check`, `make check-rv64` and `make check-arm64`. Each target exercises
-  disk I/O, network packets, input reports, entropy transfers and USB hot-plug.
+  `make check`, `make check-rv64` and `make check-arm64`. **QEMU × 2** means two
+  of the three. The [drop-in groups](#drop-in-test-groups) say which.
   Focused targets include `make check-usb`, `make check-usbnet`, `make check-sdcard`,
   `make check-partitions`, `make check-nvme` and `make check-virtio`. Append
   `-rv64` for RISC-V or `-arm64` for AArch64. See the
@@ -59,9 +63,11 @@ Its result covers that emulated card only.
   display, audio output and serial transfers respectively.
   USB Ethernet covers CDC-ECM and RNDIS. The SD and partition tests issue
   reads only, including recovery from a damaged primary GPT.
-* **QEMU x86-64** covers devices on the emulated PC board. Use
+* **QEMU x86-64** covers devices on QEMU's PC boards. Use
   `make check-ata` for PIIX IDE and ATAPI, and `make check-pc` for
-  the PS/2 controller and CMOS real-time clock.
+  the PS/2 controller and CMOS real-time clock. The others have drop-in groups.
+* **QEMU RV64** and **QEMU AArch64** cover devices of the `virt` board of that
+  architecture.
 * **QEMU qtest** runs the driver in a Linux process against a real QEMU device
   model on any of its boards. No guest code runs, and time is virtual. Use
   `make check-qtest`, or `make check-qtest GROUP=NAME` for one test. The
@@ -84,7 +90,9 @@ Its result covers that emulated card only.
 * `make usb-models` tests the [simulated controllers and peripherals](tests/models/usb/)
   directly. It runs no UDI drivers and adds no packages to the counts.
 
-Draft interfaces can change. Each package remains experimental.
+Draft interfaces can change. They are not part of the UDI specifications, and
+neither are the [operations on top of `udi_gio`](META_CATALOGUE.md#part-4-conventions-for-udi_gio)
+that other drivers offer. Each package remains experimental.
 
 ## Storage
 

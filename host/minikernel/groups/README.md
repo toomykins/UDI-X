@@ -3,7 +3,12 @@
 A directory here is one test boot, or a few variants of it. It names the
 driver, the QEMU devices and the checks. The build, the launcher, the
 Makefile, the driver list and the source archives all find it by itself. A
-new driver with its test is therefore only new files:
+new driver with its test is therefore only new files. There are 110 groups: 98
+run on x86-64, 65 on RV64 and 72 on AArch64.
+
+A pass shows that a driver works with QEMU's model of the device, in this
+kernel. It says nothing about real hardware. If a driver has run on a board, its
+`PROVENANCE.md` says so. The new files are:
 
     drivers/udi_NAME/            the driver, udiprops.txt, PROVENANCE.md
     host/minikernel/groups/NAME/
@@ -19,6 +24,10 @@ change the names in `udiprops.txt`, `coverage`, `build.sh`, `run.sh` and
 `MK_GROUP` in `test.c`. `NAME` consists of at most 31 lower-case letters,
 digits and `-`. By habit it is the driver without `udi_`. `make` stops if an
 older group in `run-qemu.sh` has the name.
+
+A few groups need a program on the host: `tpm-tis`, `tpm-crb` and `plat-tpm`
+need `swtpm`, `uccid` and `virtio-crypto` need `openssl`. `hda-codecs` needs a
+QEMU with D-Bus audio and `qxl` one with QXL.
 
 ## Run it
 
@@ -185,9 +194,10 @@ The `udi_gio` client in `mapper/mk_gio.h` serves drivers that have no other
 interface. `mk_gio()` does one request and returns the driver's status.
 `mk_gio_start()` and `mk_gio_done()` keep up to twelve in flight, and
 `mk_gio_events()` counts event indications. It reports a driver that keeps
-requests at unbind. The other headers in `mapper/` do the same for block
-devices, NICs, input, serial ports, sound, displays, random numbers and
-clocks.
+requests at unbind. The operations for I2C, SPI, GPIO, CAN, timers and others in
+`drivers/common/*/*_gio.h` are drafts of this project and not part of UDI.
+The other headers in `mapper/` serve block devices, NICs, input, serial ports,
+sound, displays, random numbers, clocks and watchdogs.
 
 `groups/common` holds test code that several groups share. `port_test.c` and
 `port.py` test a serial port at any address. `isa-uart` shows how to use them.
@@ -396,7 +406,8 @@ returns, the guest has 60 seconds to finish.
 ## What the guests offer
 
 * PCI devices on bus 0, with several functions. RV64 and AArch64 do not scan
-  behind bridges. INTx only: slots share four lines there, two on x86-64
+  behind bridges. Only q35 and the virt boards have the extended
+  configuration space. INTx only: slots share four lines there, two on x86-64
   for most devices.
 * Memory BARs of 32 and 64 bits below 4 GiB, and I/O BARs. All BARs together
   have to fit into 1 GiB on RV64 and 750 MiB on AArch64. On x86-64, SeaBIOS

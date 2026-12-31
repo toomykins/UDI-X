@@ -2,9 +2,12 @@
 
 This experimental kernel boots directly in QEMU on x86-64, RV64 and
 AArch64. It runs the UDI 1.01 reference environment in the guest,
-binds drivers to emulated devices and tests storage, networking, input,
-entropy, display, audio and serial I/O.
-The x86 PC tests also exercise the real-time clock.
+binds drivers to emulated devices and tests them.
+
+All results are for QEMU's device models and a software RAM disk, not for real
+hardware. The draft interfaces that the tests use, among them the operations
+on top of `udi_gio`, are made by this project and are not part of the UDI
+specifications.
 
 ## Boot and test
 
@@ -15,21 +18,29 @@ make check
 ```
 
 The tested host is x86-64 Linux with GNU Make, GCC, GNU binutils, coreutils,
-awk, grep, Python 3 and `qemu-system-x86_64` with its standard PC firmware.
-The run uses software emulation and QEMU user networking. It needs no root
-privileges, hardware passthrough, guest OS image or external code checkout.
+awk, grep, Python 3 and `qemu-system-x86_64` 8.2.2 with its standard PC
+firmware. Some drop-in groups also need `openssl`, `swtpm` and QEMU's modules
+for D-Bus audio and QXL. On Ubuntu the modules come with QEMU unless you install
+it with `--no-install-recommends`. They are in `qemu-system-modules-opengl` and
+`qemu-system-modules-spice`. The run uses software emulation and QEMU user
+networking. It needs no root privileges, hardware passthrough, guest OS image or
+external code checkout.
 
-With the default stress settings, the groups below take **23 boots and 229
-guest checks** on x86-64, and **21 boots and 202 checks** each on RV64 and
-AArch64. `make check` also boots the drop-in groups, the directories in
-`host/minikernel/groups/`. `DRIVERS.md` in the full tree lists them.
-Each boot must report zero failed checks and a matching `RUN-QEMU` pass.
-The launcher also checks guest exit status and validates the disk images.
+With the default stress settings, the groups below take **23 boots and 229 guest
+checks** on x86-64, and **21 boots and 202 checks** each on RV64 and AArch64.
+`make check` then boots the drop-in groups, the directories in
+`host/minikernel/groups/`: 98 on x86-64, 65 on RV64 and 72 on AArch64, most with
+several variants. Each has a `README.md`, and `DRIVERS.md` in the full tree
+lists them. `make -j4 check` runs four boots at a time. Each boot must report
+zero failed checks and a matching `RUN-QEMU` pass. The launcher also checks
+guest exit status and validates the disk images.
 
 Run `make check-arm64` or `make check-rv64` for the other guests. Append the
 same suffix to any focused check except `check-pc` and `check-ata`, for
 example `make check-display-arm64`. Each architecture has a separate build
 directory so the checks can run together.
+
+The general boots, as names for `run-qemu.sh`:
 
 | Group | Guest checks | What runs |
 |---|---:|---|
@@ -55,9 +66,15 @@ group. The `all` group runs just the first boot. Use `virtio`, `em` or
 `ahci` for a subset of that boot. Rebuild with `make check` after editing
 sources. It compiles only what changed.
 
+Focused targets such as `make check-usb` run the boots named below and the
+drop-in groups for the same kind of device. `make -n check-usb` lists them.
+
 A new test should be a drop-in group. It needs no change to the kernel, the
 build script or the launcher. See `host/minikernel/groups/README.md`.
 `make check-group GROUP=edu` builds and boots one such group quickly.
+
+These drivers run in the general boots. The drop-in groups test more
+devices and options of many of them.
 
 | Driver | Emulated device | Checks |
 |---|---|---|
@@ -132,7 +149,7 @@ interrupts, rejects reads past the end and reads the last sector again.
 
 QEMU requires writable media for its SD card device. The launcher gives
 each card a temporary snapshot and checks the original image after exit.
-The block client issues reads only. This test covers ADMA2 transfers and
+The block client issues reads only. This boot covers ADMA2 transfers and
 leaves SDMA, programmed I/O, eMMC and card removal untested.
 
 ## Partitions
@@ -162,7 +179,7 @@ host compares both complete images with their originals after shutdown.
 
 ## Virtio devices
 
-Run `make check-virtio` for seven boots.
+Run `make check-virtio`. It has seven general boots.
 
 * `virtio` pairs the block and network drivers.
 * `viorng` reads a known byte stream from a file through QEMU's RNG
@@ -175,12 +192,12 @@ Run `make check-virtio` for seven boots.
   point and a corner, then button events at each point. Both tests verify
   the event flags and interrupts. Separate boots keep pointer routing
   unambiguous.
-* `vioscsi` checks all 4,096 sectors of a read-only disk, capacity,
-  residual byte counts, sense data, malformed commands, write refusal,
-  interrupts and driver unbind with a read outstanding. The driver
-  supports one direct-access disk at target 0, LUN 0, with one command
-  at a time and at most 64 KiB per transfer. The disk is rate-limited
-  so the last command stays in flight until unbind starts.
+* `vioscsi` checks all 4,096 sectors of a read-only disk, capacity, residual
+  byte counts, sense data, malformed commands, write refusal, interrupts and
+  driver unbind with a read outstanding. The driver serves target 0, LUN 0, with
+  one command at a time and at most 64 KiB per transfer. The `sr` group has a CD
+  drive there. The disk is rate-limited so the last command stays in flight
+  until unbind starts.
 * `viogpu` and `vioserial` run the display and serial tests below.
 
 Run `make check-vioscsi-errors` for two optional fault tests. Each
@@ -190,21 +207,21 @@ Look for a launcher pass for each fault.
 
 ## Serial ports
 
-Run `make check-serial`. Both tests use a local socket pair for data and a
-separate console for the guest log.
+Run `make check-serial`. The two general boots use a local socket pair for data
+and a separate console for the guest log.
 
-* `vioserial` sends binary data through port 0 of a virtio console.
-  The test includes a slow reader, a 64 KiB full-duplex exchange, a
-  drain timeout with interrupts masked, client unbind and rebind, and
-  driver shutdown. The driver negotiates one port and has no physical
-  line settings. A completed write means the device returned the buffer.
-  The host checks the actual bytes separately.
-* `uart` uses QEMU's single-port `pci-serial` card and the
-  profile in `drivers/udi_uart16550/pci.txt`. A second, two-port card
-  must stay unbound. The guest verifies line settings in the registers,
-  rounding within the supported range, refusal above the maximum baud
-  rate, modem signals, flow control, break, overrun accounting, timer polling
-  with interrupts masked, and shutdown with transfers pending.
+* `vioserial` sends binary data through port 0 of a virtio console. The test
+  includes a slow reader, a 64 KiB full-duplex exchange, a drain timeout with
+  interrupts masked, client unbind and rebind, and driver shutdown. The device
+  of this boot has one port. The `vioserial-ports` group has several. There are
+  no physical line settings. A completed write means the device returned the
+  buffer. The host checks the actual bytes separately.
+* `uart` uses QEMU's single-port `pci-serial` card and the profile in
+  `drivers/udi_uart16550/pci.txt`. A second, two-port card must stay unbound.
+  The `uart16550-multi` group drives such cards. The guest verifies line
+  settings in the registers, rounding within the supported range, refusal above
+  the maximum baud rate, modem signals, flow control, break, overrun accounting,
+  timer polling with interrupts masked, and shutdown with transfers pending.
 
 To test error detection, set `MK_SERIAL_FAULT` to `tx-corrupt`,
 `rx-corrupt` or `rx-drop` when running either group directly. For example,
@@ -239,13 +256,13 @@ pixel. The host checks both the change and its repair.
 
 ## HD Audio
 
-Run `make check-hda`. The guest plays four stereo
-16-bit PCM test signals through an emulated Intel controller and output
-codec. It checks buffer ordering, interrupts, stream position, invalid
-requests and closure with buffers queued. The host checks QEMU's WAV
-output for the expected samples at 48 kHz, mute, a 37 dB attenuation
-on the left channel and resampling from 44.1 kHz. No host sound device
-is opened. Capture and jack events are untested.
+Run `make check-hda`. The guest plays four stereo 16-bit PCM test signals
+through an emulated Intel controller and output codec. It checks buffer
+ordering, interrupts, stream position, invalid requests and closure with buffers
+queued. The host checks QEMU's WAV output for the expected samples at 48 kHz,
+mute, a 37 dB attenuation on the left channel and resampling from 44.1 kHz. No
+host sound device is opened. The `hda-codecs` group tests capture. Jack events
+are untested.
 
 The default model is `intel-hda` (ICH6). Use
 `MK_HDA_MODEL=ich9-intel-hda make check-hda` to test ICH9. This boot uses
@@ -256,14 +273,13 @@ QEMU 8.2 can stall at `wfi` with that clock setting.
 
 ## USB hot-plug
 
-Run `make check-usb` for the four hot-plug
-boots and both Ethernet boots. For hot-plug, the launcher uses QEMU's
-control protocol (QMP) to send input
-when the guest is ready. The guest verifies a disk read, a key press,
-mouse movement and a click. After unplugging all three devices it checks
-that the input mapper saw both removals and that the old disk rejects
-reads. The launcher attaches a different disk and new input devices to
-the same ports and repeats the test with another key and reversed motion.
+Run `make check-usb`. Its general boots are the four for hot-plug and the two
+for USB Ethernet. For hot-plug, the launcher uses QEMU's control protocol (QMP)
+to send input when the guest is ready. The guest verifies a disk read, a key
+press, mouse movement and a click. After unplugging all three devices it checks
+that the input mapper saw both removals and that the old disk rejects reads. The
+launcher attaches a different disk and new input devices to the same ports and
+repeats the test with another key and reversed motion.
 
 The guest checks that the disk mapper refuses writes. QEMU opens both USB
 images read-only and the launcher compares them byte for byte after exit.
