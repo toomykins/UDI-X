@@ -72,5 +72,6 @@ starts a timer that may have been off.
 * A write that fails is reported as `UDI_STAT_HW_PROBLEM`. The emulated bus
   never does this, so it is not part of the test. For one run each, a failed
   write, a refused mapping and a refused bus bind were forced by hand: the
-  first was reported, the others failed the bind. Whether all memory was
-  returned after such a bind was not measured.
+  first was reported, the others failed the bind. After a refusal of either
+  mapping the heap was as large as after a bind that failed at its start. It
+  was not measured for a refused bus bind.
