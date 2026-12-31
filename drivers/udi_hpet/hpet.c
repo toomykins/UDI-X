@@ -9,6 +9,7 @@
  *
  * All timers compare their own value with one counter that nobody stops. They
  * run in 32-bit mode, as a comparator of 64 bits cannot be written at once.
+ * Many chips have timers of only 32 bits, which have no bit for that mode.
  * The counter has to arrive at the value: one that is set too late is missed
  * for a whole turn of the counter. So a start looks at the counter afterwards.
  * If it was late, it makes the first value 2, 4, 8 and so on periods after the
@@ -69,8 +70,9 @@
 #define  T_INTR		0x0004
 #define  T_PERIODIC	0x0008
 #define  T_CAN_REPEAT	0x0010UL
+#define  T_64BIT	0x0020UL
 #define  T_SETVAL	0x0040		/* the next value is not the period */
-#define  T_32BIT	0x0100
+#define  T_32BIT	0x0100		/* always 0 in a timer without T_64BIT */
 #define  T_ROUTE(line)	((udi_ubit32_t)(line) << 9)
 #define  T_WRITABLE	0x7F4E		/* all of these and MSI. Keep the others */
 #define T_ROUTES	0x04		/* a bit for each line it can use */
@@ -270,6 +272,7 @@ enum {
 typedef struct {
 	udi_boolean_t	usable;		/* it can interrupt */
 	udi_boolean_t	can_repeat;
+	udi_boolean_t	is_64bit;
 	udi_ubit32_t	mode;
 	udi_ubit32_t	ticks;		/* the period, 0: none yet */
 	udi_ubit32_t	base;		/* the counter at the last expiry */
@@ -601,7 +604,8 @@ serve(rdata_t *rd)
 		rd->unit[n].mode = TIMER_GIO_STOPPED;	/* until it has started */
 		rd->unit[n].spent = FALSE;
 		rd->mem[W_TICKS] = ticks;
-		rd->mem[W_CONFIG] = T_LEVEL | T_INTR | T_32BIT | T_ROUTE(rd->line) |
+		rd->mem[W_CONFIG] = T_LEVEL | T_INTR | T_ROUTE(rd->line) |
+			(rd->unit[n].is_64bit ? T_32BIT : 0) |
 			(mode == TIMER_GIO_REPEAT ? T_PERIODIC | T_SETVAL : 0);
 		timer_io(rd, IO_REQUEST, L_START, n);
 		return FALSE;
@@ -999,6 +1003,7 @@ surveyed(rdata_t *rd)
 
 	u->usable = rd->line != 0 && (rd->mem[W_ROUTES] >> rd->line & 1) != 0;
 	u->can_repeat = (rd->mem[W_TCAP] & T_CAN_REPEAT) != 0;
+	u->is_64bit = (rd->mem[W_TCAP] & T_64BIT) != 0;
 	if (rd->io_unit + 1 < rd->n)
 		timer_io(rd, IO_SURVEY, L_STOP, rd->io_unit + 1);
 	else
