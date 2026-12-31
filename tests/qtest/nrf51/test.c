@@ -27,5 +27,10 @@ const struct qt_case qt_cases[] = {
 	  .args = QT_LIST("-seed", "0x1234567") },
 	{ .name = "rng-choice", .board = &microbit, .devices = QT_DEVICES(&rng_cut, &rng_deaf, &microbit_rng),
 	  .run = rng_choice },
+	{ .name = "twi", .board = &microbit, .devices = QT_DEVICES(&microbit_twi), .run = twi_board },
+	{ .name = "twi-bus", .board = &microbit, .devices = QT_DEVICES(&twi_soft), .run = twi_bus },
+	{ .name = "twi-errors", .board = &microbit, .devices = QT_DEVICES(&twi_soft), .run = twi_errors },
+	{ .name = "twi-choice", .board = &twi_reset_board, .run = twi_choice,
+	  .devices = QT_DEVICES(&twi_cut, &twi_one_pin, &twi_same_pin, &twi_no_pin, &twi_firmware) },
 	{0}
 };

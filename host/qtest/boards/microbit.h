@@ -52,7 +52,7 @@ static const struct qt_device microbit_rng = {
 };
 static const struct qt_device microbit_twi = {
 	.name = "i2c", .compatible = { "nordic,nrf-twi" }, .regs = NRF51_REGS(NRF51_TWI),
-	.attrs = { QT_U32("plat_clock_frequency", 100000), QT_U32("nrf51_pin_scl", 0), QT_U32("nrf51_pin_sda", 30) },
+	.attrs = { QT_U32("nrf51_pin_scl", 0), QT_U32("nrf51_pin_sda", 30) },
 };
 /* The controller, the factory's and the user's information registers, and the
  * code flash itself */

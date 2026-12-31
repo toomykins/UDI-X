@@ -21,4 +21,9 @@ extern const struct qt_device timer_on_shared_line;
 /* rng.c */
 void rng_run(void), rng_errors(void), rng_choice(void);
 extern const struct qt_device rng_cut, rng_deaf;
+
+/* twi.c */
+void twi_board(void), twi_bus(void), twi_errors(void), twi_choice(void);
+extern const struct qt_device twi_soft, twi_cut, twi_one_pin, twi_same_pin, twi_no_pin, twi_firmware;
+extern const struct qt_board twi_reset_board;
 #endif
