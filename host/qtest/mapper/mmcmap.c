@@ -240,8 +240,11 @@ bind_ack(udi_x_mmc_info_cb_t *cb, udi_status_t status)
 {
 	mmc_region_t *r = UDI_GCB(cb)->context;
 
-	if (status == UDI_OK && bound != NULL)
-		status = UDI_STAT_CANNOT_BIND;
+	if (status == UDI_OK && bound != NULL) {
+		/* One slot is enough. The provider must know that we go. */
+		udi_x_mmc_unbind_req(cb);
+		return;
+	}
 	if (status != UDI_OK) {
 		udi_channel_event_complete(r->channel, status);
 		return;
@@ -264,6 +267,10 @@ unbind_ack(udi_x_mmc_info_cb_t *cb)
 	mmc_region_t *r = UDI_GCB(cb)->context;
 	int i;
 
+	if (r->unbind == NULL) {
+		udi_channel_event_complete(r->channel, UDI_STAT_CANNOT_BIND);
+		return;
+	}
 	for (i = 0; i < QT_MMC_MAX; i++)
 		if (r->owner[i] != NULL)
 			qt_check(false, "the unbind is acknowledged with CMD%u under way", r->owner[i]->opcode);
