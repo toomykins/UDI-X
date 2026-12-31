@@ -429,6 +429,7 @@ static void eng_kick(rdata_t *rd);
 static void ctrl_next(rdata_t *rd);
 static void teardown_try(rdata_t *rd);
 static void probe_done(rdata_t *rd, udi_status_t st);
+static void throttle_check(rdata_t *rd);
 
 static udi_ubit32_t
 mword(rdata_t *rd, unsigned off)
@@ -586,6 +587,7 @@ line_take(rdata_t *rd)
 		rd->throttled = FALSE;
 	}
 	rd->line = rd->next;
+	throttle_check(rd);	/* the buffer may be over the new limit */
 }
 
 /* ---- the io engine --------------------------------------------------------- */
