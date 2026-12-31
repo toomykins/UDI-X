@@ -362,6 +362,7 @@ static udi_pio_trans_t cmd_list[] = {
 	LDO(R1, M_LBAM), OUT1(R1, REG_LBAM),
 	LDO(R1, M_LBAH), OUT1(R1, REG_LBAH),
 	LDO(R1, M_CMD), OUT1(R1, REG_STAT),
+	DELAY(1),				/* 400 ns until BSY is valid */
 	STO(M_STAT, R0),
 	ENDI(RC_OK),
 
@@ -380,6 +381,7 @@ static udi_pio_trans_t cmd_list[] = {
 	MOV(R1, R0), ANDI(R1, ST_ERR | ST_DF), SKIPZ(R1), BR(27),
 	MOV(R1, R0), ANDI(R1, ST_DRQ), SKIPNZ(R1), BR(26),
 	IMM(R2, REG_DATA), IMM(R7, 256), REPIN(1),
+	DELAY(1),				/* until Status is valid again */
 	ADDI(R3, 512), ADDI(R4, MINUS(1)), BR(20),
 	LABEL(26),
 	STO(M_POS, R3), STO(M_NBLK, R4), STO(M_STAT, R0), ENDI(RC_NODRQ),
@@ -403,6 +405,7 @@ static udi_pio_trans_t cmd_list[] = {
 	MOV(R1, R0), ANDI(R1, ST_ERR | ST_DF), SKIPZ(R1), BR(37),
 	MOV(R1, R0), ANDI(R1, ST_DRQ), SKIPNZ(R1), BR(36),
 	IMM(R2, REG_DATA), IMM(R7, 256), REPOUT(1),
+	DELAY(1),
 	ADDI(R3, 512), ADDI(R4, MINUS(1)), BR(30),
 	LABEL(36),
 	STO(M_POS, R3), STO(M_NBLK, R4), STO(M_STAT, R0), ENDI(RC_NODRQ),
@@ -770,6 +773,33 @@ stage(ata_chan_t *ch)
 	return (udi_ubit8_t *)ch->mem + M_STAGE;
 }
 
+/*
+ * The data register is little-endian, so a list leaves each word in the
+ * CPU's order.  Turn n words into the bytes of the device, and back.
+ */
+static void
+from_words(udi_ubit8_t *p, udi_ubit32_t n)
+{
+	udi_ubit16_t w;
+
+	for (; n > 0; n--, p += 2) {
+		udi_memcpy(&w, p, 2);
+		p[0] = (udi_ubit8_t)w;
+		p[1] = (udi_ubit8_t)(w >> 8);
+	}
+}
+
+static void
+to_words(udi_ubit8_t *p, udi_ubit32_t n)
+{
+	udi_ubit16_t w;
+
+	for (; n > 0; n--, p += 2) {
+		w = (udi_ubit16_t)(p[0] | (p[1] << 8));
+		udi_memcpy(p, &w, 2);
+	}
+}
+
 static ata_dev_t *
 cdev(ata_chan_t *ch)
 {
@@ -1071,8 +1101,10 @@ pio_run_setup(ata_chan_t *ch)
 	ch->run = left > ATA_STAGE_SECT ? ATA_STAGE_SECT : left;
 	mset(ch, M_POS, M_STAGE);
 	mset(ch, M_NBLK, ch->run);
-	if (c->proto == P_PIO_OUT)
+	if (c->proto == P_PIO_OUT) {
 		data_get(ch, c->moved, ch->run * 512, stage(ch));
+		to_words(stage(ch), ch->run * 256);
+	}
 }
 
 static void
@@ -1104,6 +1136,7 @@ pio_in_step(ata_chan_t *ch, udi_status_t st, udi_ubit16_t rc)
 	case RC_WAIT:
 		return;
 	case RC_OK:
+		from_words(stage(ch), ch->run * 256);
 		data_put(ch, c->moved, stage(ch), ch->run * 512, pio_in_copied);
 		return;
 	case RC_ERR:
@@ -1180,6 +1213,7 @@ atapi_drain(ata_chan_t *ch, udi_status_t st, udi_ubit16_t rc)
 
 		if (n > ATA_STAGE)
 			n = ATA_STAGE;
+		from_words(stage(ch), (n + 1) / 2);
 		data_put(ch, ch->rq.c.moved, stage(ch), n, atapi_data_done);
 		return;
 	}
@@ -1234,6 +1268,7 @@ atapi_step(ata_chan_t *ch, udi_status_t st, udi_ubit16_t rc)
 			data_get(ch, c->moved, n, stage(ch));
 		if (bc & 1)
 			stage(ch)[bc < ATA_STAGE ? bc : ATA_STAGE - 1] = 0;
+		to_words(stage(ch), w1);
 		mset(ch, M_RAWDIR, 1);
 	}
 	ch_run(ch, ch->cmd, 7, atapi_drain);
@@ -1395,6 +1430,7 @@ cmd_start(ata_chan_t *ch)
 		mset(ch, M_LBAM, ATA_STAGE & 0xFF);
 		mset(ch, M_LBAH, (ATA_STAGE >> 8) & 0xFF);
 		udi_memcpy((udi_ubit8_t *)ch->mem + M_PKT, c->pkt, 12);
+		to_words((udi_ubit8_t *)ch->mem + M_PKT, 6);
 	} else {
 		mset(ch, M_CNT, c->nsect & 0xFF);
 		mset(ch, M_LBAL, c->lba_lo & 0xFF);
