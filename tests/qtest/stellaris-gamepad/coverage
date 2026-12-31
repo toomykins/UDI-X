@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    lm3s6965evb
+package   udi_gpio_keys
+category  Display, sound and input
