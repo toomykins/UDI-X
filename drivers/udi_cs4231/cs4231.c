@@ -147,11 +147,17 @@ rate_ok(udi_ubit32_t rate)
 	return rate_code(rate) != 0xFF;
 }
 
-/* The codec calibrates after MCE is cleared: the steps from `first' on. */
+/* The codec calibrates after MCE is cleared: the steps from `first' on, right
+ * after an L_WRITE. */
 static udi_boolean_t
 settle(pcmring_t *r, unsigned step, unsigned first, udi_ubit16_t result)
 {
 	if (step == first) {
+		if (result != 0) {
+			udi_debug_printf("udi_cs4231: the codec does not listen\n");
+			r->status = UDI_STAT_HW_PROBLEM;
+			return FALSE;
+		}
 		pcmring_list(r, 0, L_SETTLE);
 		return TRUE;
 	}
