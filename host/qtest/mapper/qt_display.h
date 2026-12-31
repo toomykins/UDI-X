@@ -57,6 +57,12 @@ int qt_display_done(unsigned unit, unsigned k, unsigned *status);
 unsigned qt_display_call(unsigned unit, unsigned kind, union qt_display_request *r,
 			 const void *data, size_t size);
 
+/* From on until off the driver does not run, as if it were busy on another
+ * processor. What is sent to it waits, and arrives at once afterwards.
+ * Otherwise a driver that never waits ends each request before it sees the next.
+ * One display at a time. 0: the driver is running right now. */
+int qt_display_pause(unsigned unit, int on);
+
 /* Suspend or resume the driver, as the management agent does. */
 unsigned qt_display_power(unsigned unit, int resume);
 

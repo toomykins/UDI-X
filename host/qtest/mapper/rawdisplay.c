@@ -155,6 +155,30 @@ void qt_display_hold(unsigned unit, int hold)
 		udi_x_display_event_res(u->held[--u->n_held]);
 }
 
+int qt_display_pause(unsigned unit, int on)
+{
+	static _udi_region_t *paused;
+	_udi_channel_t *channel;
+
+	if (on) {
+		if (units[unit].bound == NULL || paused != NULL)
+			return 0;
+		channel = UDI_GCB(units[unit].bound)->channel;
+		paused = channel->other_end->chan_region;
+		if (_udi_set_region_active(paused))
+			return 1;
+		paused = NULL;
+		return 0;
+	}
+	if (paused != NULL) {
+		paused->reg_active = FALSE;
+		REGION_LOCK(paused);
+		osdep_region_schedule(paused);		/* unlocks */
+		paused = NULL;
+	}
+	return 1;
+}
+
 int qt_display_send(unsigned unit, unsigned k, unsigned kind, union qt_display_request *r,
 		    const void *data, size_t size)
 {
