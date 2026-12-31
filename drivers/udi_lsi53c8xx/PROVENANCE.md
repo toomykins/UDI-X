@@ -72,5 +72,10 @@ the [test](../../host/minikernel/groups/lsi53c8xx/README.md).
   leads to a bus reset. A target that disconnects after data without SAVE
   DATA POINTER is assumed to continue where it stopped.
 * Untested, because QEMU has no way to cause them: parity, bus and DMA
-  errors, a reset by another initiator, a data phase that is interrupted in
-  the middle and resumed, and failed allocations at bind.
+  errors, a reset by another initiator, and a data phase that is interrupted
+  in the middle and resumed.
+* Also untested: an unbind while the bus is being scanned, a refused
+  interrupt, `UDI_SCSI_NO_DISCONNECT` (QEMU's targets ignore it), and a
+  control request that arrives while an ABORT message is on its way. Failed
+  DMA allocations were tried by hand with a changed driver, once for the
+  program and once for a target's buffer. No test repeats that.
