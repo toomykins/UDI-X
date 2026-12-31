@@ -95,6 +95,10 @@ sun4m_wait(sun4m_t *s, udi_ubit32_t seconds, sun4m_fn_t *then)
 {
 	udi_time_t t;
 
+	if (!s->client) {	/* it went during the register access */
+		sun4m_answer(s, UDI_STAT_TERMINATED);
+		return;
+	}
 	t.seconds = seconds;
 	t.nanoseconds = 0;
 	s->then = then;
@@ -168,7 +172,8 @@ send_event(sun4m_t *s)
 	udi_gio_event_cb_t *cb = s->event_cb;
 	udi_ubit8_t code = 0;
 
-	if (cb == NULL || s->events_due == 0 || !s->client)
+	/* A client that waits for its bind_ack is not ready for events. */
+	if (cb == NULL || s->events_due == 0 || !s->client || s->client_cb != NULL)
 		return;
 	while (!(s->events_due >> code & 1))
 		code++;
@@ -263,6 +268,7 @@ client_ready(sun4m_t *s)
 	s->client_cb = NULL;
 	s->busy = FALSE;
 	udi_gio_bind_ack(cb, s->size, 0, UDI_OK);
+	send_event(s);
 	next(s);
 }
 
