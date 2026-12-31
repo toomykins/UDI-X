@@ -539,7 +539,8 @@ run(au_rdata_t *rd, udi_index_t label)
 static udi_ubit32_t
 rx_interrupt(au_rdata_t *rd)
 {
-	return rd->child == C_BOUND && rd->r_len < AU_RING ? IER_RX : 0;
+	return rd->attached && rd->child == C_BOUND && rd->r_len < AU_RING ?
+		IER_RX : 0;
 }
 
 /* program the line as rd has it */
@@ -568,7 +569,8 @@ run_service(au_rdata_t *rd)
 	put(rd, M_RXROOM, room > AU_RXMAX ? AU_RXMAX : room);
 	put(rd, M_TXN, n);
 	put(rd, M_GONE, 0);
-	put(rd, M_IER, rx_interrupt(rd) | (n > 0 ? IER_TX : 0));
+	/* without a handler the line, which others share, has to stay low */
+	put(rd, M_IER, rx_interrupt(rd) | (rd->attached && n > 0 ? IER_TX : 0));
 	rd->tx_wait = n > 0;
 	run(rd, L_SERVICE);
 }

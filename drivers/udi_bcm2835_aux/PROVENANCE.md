@@ -27,8 +27,9 @@ The two SPI masters of the same block are not driven.
 - Register set 0: the UART's 0x40 bytes, from AUX_MU_IO_REG on.
 - `plat_clock_frequency`: VideoCore's core clock, usually 250 MHz. It must not change
   while the driver is bound. On a real board that takes a fixed `core_freq`.
-- Interrupt 0, which the UART shares with the SPI masters. Without it the driver polls
-  every 20 ms, too slowly for more than 8 bytes in that time.
+- Interrupt 0, which the UART shares with the SPI masters. Without it the driver keeps
+  the UART's interrupts masked and polls every 20 ms, too slowly for more than 8 bytes
+  in that time.
 - Register set 1, if there is one: AUX_IRQ and AUX_ENABLES. The driver then sets the
   UART's enable bit and leaves it set at unbind. The device tree does not have this
   register set. Without it the platform must have enabled the UART.

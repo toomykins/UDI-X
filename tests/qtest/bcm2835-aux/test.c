@@ -478,6 +478,8 @@ static void polled(void)
 	qt_send("line", want, sizeof want);
 	qt_check(take(got, sizeof got, 1000) == sizeof got && !memcmp(got, want, sizeof got) && !qt_interrupts(NULL),
 		 "input, by polling");
+	/* The SPI masters may have a handler on the line. */
+	qt_check(qt_read(RASPI0_AUX + 0x44, 4, QT_LITTLE) == 0xc0, "the UART's interrupts stay off");
 	qt_unbind("bcmaux");
 }
 
