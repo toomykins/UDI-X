@@ -114,6 +114,7 @@
 #define MS_STATE_MS		180000UL	/* per firmware state */
 #define MS_INIT_MS		60000UL
 #define MS_CTL_MS		30000UL
+#define MS_FLUSH_MS		180000UL	/* cache flush and shutdown */
 #define MS_HALT_MS		10000UL
 #define MS_IO_MS		30000UL	/* when the request says 0 */
 #define MS_ABORT_MS		10000UL	/* from ABORT to completion */
@@ -2198,10 +2199,19 @@ shutdown_done(ms_rdata_t *rd, udi_ubit8_t status)
 	udi_debug_printf("megasas: controller shut down, status 0x%02x\n",
 			 (unsigned)status);
 	rd->queue_up = FALSE;
+	reg_restart(rd);		/* an older read must not count */
 	reg_write(rd, MFI_OMSK, 0xFFFFFFFFUL);
 	rd->step = S_MASKED;
-	rd->reading = FALSE;
 	reg_read(rd, MFI_OMSK);		/* posts the write */
+}
+
+/* A write cache may take long to reach the disks. */
+static void
+stop_dcmd(ms_rdata_t *rd, udi_ubit32_t opcode, udi_ubit32_t mbox,
+	  ms_ctl_done_t *done)
+{
+	ctl_dcmd(rd, opcode, mbox, 0, done);
+	rd->ctl_deadline = after(rd, MS_FLUSH_MS);
 }
 
 static void
@@ -2210,7 +2220,7 @@ flush_done(ms_rdata_t *rd, udi_ubit8_t status)
 	if (status != MFI_STAT_OK)
 		udi_debug_printf("megasas: cache flush: status 0x%02x\n",
 				 (unsigned)status);
-	ctl_dcmd(rd, DCMD_CTRL_SHUTDOWN, 0, 0, shutdown_done);
+	stop_dcmd(rd, DCMD_CTRL_SHUTDOWN, 0, shutdown_done);
 }
 
 /* begin the shutdown when nothing is in progress any more */
@@ -2231,7 +2241,7 @@ stop_check(ms_rdata_t *rd)
 		return;
 	}
 	rd->cstate = C_STOP;
-	ctl_dcmd(rd, DCMD_CTRL_CACHE_FLUSH, MBOX_FLUSH_ALL, 0, flush_done);
+	stop_dcmd(rd, DCMD_CTRL_CACHE_FLUSH, MBOX_FLUSH_ALL, flush_done);
 }
 
 static void
