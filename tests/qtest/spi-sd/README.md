@@ -29,8 +29,8 @@ Three cases allow lines in QEMU's log of guest errors, with the reason in
 
 ## What the model leaves out
 
-* CRCs from the host are not checked, so nothing here shows that those the driver
-  sends are right.
+* CRCs from the host are not checked. `spi-sd-slot` looks at those that the driver
+  sends.
 * The card is never busy. `spi-sd-slot` injects it.
 * The bus has no time: at any clock the data is there at once.
 * Card detect and write protect.

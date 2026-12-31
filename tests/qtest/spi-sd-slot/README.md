@@ -18,6 +18,9 @@ card in SPI mode.
 * Eighteen malformed or unsupported requests get their status and do not reach the
   card.
 * Four commands wait, more are refused.
+* What the driver writes to the controller's data register: the frames, tokens and
+  CRCs of the commands that start a card, of blocks written with CMD24 and CMD25, and
+  of CMD18 with CMD12. QEMU's card does not check CRCs, the test does.
 
 The other cases:
 

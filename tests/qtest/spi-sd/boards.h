@@ -29,6 +29,7 @@ static const struct qt_device lm3s_card = SSI0(QT_U32("plat_clock_frequency", 50
 /* The chip select, from the pin or from what the SiFive controller is told:
  * 2 holds it. After a transfer without a hold it goes by itself. */
 #define SIFIVE_CSMODE	0x18
+#define SIFIVE_TXDATA	0x48
 static bool selected(void)
 {
 	if (qt_case->board == &sifive_u)

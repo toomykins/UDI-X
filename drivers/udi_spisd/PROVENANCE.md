@@ -52,7 +52,6 @@ leaves out. Never tested on real hardware.
 
 * Real bus timing and real cards.
 * MMC cards. The test starts QEMU's SD card with CMD1, as they need, no more.
-* A card that checks CRCs. QEMU accepts any, so a wrong CRC sent by the driver
-  would not be seen. The two functions were compared by hand with published
-  values (CMD0 0x95, CMD8 0x87, 512 bytes of 0xff 0x7fa1). CRCs that the driver
+* A card that checks CRCs. QEMU accepts any. The `spi-sd-slot` test instead checks
+  those in the bytes that the driver writes to the controller. CRCs that the driver
   receives are correct in the model and are checked.

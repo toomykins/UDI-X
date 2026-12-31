@@ -155,6 +155,117 @@ static void bus_settings(void)
 		 "the highest rate, and off");
 }
 
+/* ---- what the driver sends -------------------------------------------------- */
+
+/* QEMU's card ignores the CRCs of the host. A real one does not, so look at the
+ * bytes that the driver writes to the controller, as such a card would. */
+static uint8_t sent[4096];
+static void record(void)
+{
+	bool sifive = qt_case->board == &sifive_u;
+
+	qt_record(sifive ? "spi" : "ssi0", 0, sifive ? SIFIVE_TXDATA : DR, sent, sizeof sent);
+}
+
+static unsigned crc7(const uint8_t *p, unsigned n)
+{
+	unsigned crc = 0, i;
+
+	for (i = 0; i < 8 * n; i++)
+		crc = (crc << 1 & 0x7f) ^ ((crc >> 6 ^ p[i / 8] >> (7 - i % 8)) & 1 ? 0x09 : 0);
+	return crc << 1 | 1;
+}
+
+static unsigned crc16(const uint8_t *p, unsigned n)
+{
+	unsigned crc = 0, i;
+
+	for (i = 0; i < 8 * n; i++)
+		crc = (crc << 1 & 0xffff) ^ ((crc >> 15 ^ p[i / 8] >> (7 - i % 8)) & 1 ? 0x1021 : 0);
+	return crc;
+}
+
+static unsigned skip_ones(unsigned at, unsigned n)
+{
+	while (at < n && sent[at] == 0xff)
+		at++;
+	return at;
+}
+
+/* The next command must be this one. Returns where it ends, or 0. */
+static unsigned sent_command(unsigned at, unsigned n, unsigned opcode, uint32_t arg)
+{
+	const uint8_t *p = sent + skip_ones(at, n);
+
+	if (p + 6 > sent + n || p[0] != (0x40 | opcode) || p[5] != crc7(p, 5) ||
+	    ((uint32_t)p[1] << 24 | p[2] << 16 | p[3] << 8 | p[4]) != arg)
+		return 0;
+	return (unsigned)(p + 6 - sent);
+}
+
+static unsigned sent_block(unsigned at, unsigned n, unsigned token, const uint8_t *data)
+{
+	const uint8_t *p = sent + skip_ones(at, n);
+
+	if (p + 1 + BLOCK + 2 > sent + n || *p++ != token || memcmp(p, data, BLOCK) ||
+	    (unsigned)(p[BLOCK] << 8 | p[BLOCK + 1]) != crc16(p, BLOCK))
+		return 0;
+	return (unsigned)(p + BLOCK + 2 - sent);
+}
+
+static void checksums(void)
+{
+	static const uint8_t digits[] = "123456789", cmd0[5] = { 0x40 }, cmd8[5] = { 0x48, 0, 0, 1, 0xaa };
+	unsigned n, at, next;
+	bool good;
+
+	/* the values in the specification, and the usual one for the CRC of data */
+	qt_check(crc7(cmd0, 5) == 0x95 && crc7(cmd8, 5) == 0x87 && crc16(digits, 9) == 0x31c3,
+		 "the test's own checksums are right");
+
+	record();
+	good = !command(0, NONE, 0) && !command(8, R7, 0x1aa) && operating();
+	n = (unsigned)qt_recorded();
+	/* QEMU's card, which was in use, only says that it is idle the second time. */
+	at = sent_command(0, n, 0, 0);
+	next = at ? sent_command(at, n, 0, 0) : 0;
+	at = at ? sent_command(next ? next : at, n, 8, 0x1aa) : 0;
+	for (next = at; next && (next = sent_command(next, n, 55, 0)) != 0;)
+		at = next = sent_command(next, n, 41, 0x40000000);
+	at = at ? sent_command(at, n, 59, 1) : 0;
+	at = at ? sent_command(at, n, 58, 0) : 0;
+	qt_check(good && n <= sizeof sent && at && skip_ones(at, n) == n,
+		 "the commands that start it have the right CRCs, and CMD59 has the card check them");
+
+	good = !command(2, R2, 0) && !command(3, R6, 0);
+	rca = last.resp[0] >> 16 << 16;
+	good = good && !command(7, R1B, rca) && !command(16, R1, BLOCK);
+	qt_pattern(want, sizeof want, 8);
+	record();
+	good = good && !transfer(25, 7 << 20, WRITE, BLOCK, 3);
+	n = (unsigned)qt_recorded();
+	at = sent_command(0, n, 25, 7 << 20);
+	at = at ? sent_block(at, n, 0xfc, want) : 0;
+	at = at ? sent_block(at, n, 0xfc, want + BLOCK) : 0;
+	at = at ? sent_block(at, n, 0xfc, want + 2 * BLOCK) : 0;
+	at = skip_ones(at, n);
+	qt_check(good && n <= sizeof sent && at < n && sent[at] == 0xfd && skip_ones(at + 1, n) == n,
+		 "three blocks with theirs, and a token to end them");
+	record();
+	good = !transfer(24, 7 << 20, WRITE, BLOCK, 1);
+	n = (unsigned)qt_recorded();
+	at = sent_command(0, n, 24, 7 << 20);
+	at = at ? sent_block(at, n, 0xfe, want) : 0;
+	qt_check(good && at && skip_ones(at, n) == n, "one block, without");
+	record();
+	good = !transfer(18, 0, READ, BLOCK, 2);
+	n = (unsigned)qt_recorded();
+	at = sent_command(0, n, 18, 0);
+	at = at ? sent_command(at, n, 12, 0) : 0;
+	qt_check(good && at && skip_ones(at, n) == n, "and a read that CMD12 ends");
+	qt_pattern(want, sizeof want, 1);
+}
+
 /* The commands of the native bus, and what they return in SPI mode */
 static void identify(void)
 {
@@ -167,7 +278,7 @@ static void identify(void)
 		 !(last.resp[0] >> 30 & 1), "ACMD41 returns the OCR, %08x", last.resp[0]);
 	/* what QEMU calls its cards: maker 0xaa, "XY", "QEMU!", 0.1, serial number 0xdeadbeef */
 	qt_check(!command(2, R2, 0) && last.resp[0] == 0xaa585951 && last.resp[1] == 0x454d5521 &&
-		 last.resp[2] == 0x01deadbe && last.resp[3] >> 24 == 0xef && !(last.resp[3] & 0xff),
+		 last.resp[2] == 0x01deadbe && last.resp[3] >> 24 == 0xef && !(last.resp[3] & 0xff) && !last.blocks_done,
 		 "the CID is %08x %08x %08x %08x", last.resp[0], last.resp[1], last.resp[2], last.resp[3]);
 	qt_check(!command(3, R6, 0) && last.resp[0] >> 16, "CMD3 gives it an address");
 	rca = last.resp[0] >> 16 << 16;
@@ -304,6 +415,7 @@ static void run(void)
 	data();
 	refusals();
 	queue();
+	checksums();
 	qt_unbind("mmcmap");
 	qt_check(qt_bound("spisd") == 1 && !selected(), "the client alone is unbound");
 }
