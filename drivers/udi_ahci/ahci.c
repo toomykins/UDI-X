@@ -1,6 +1,6 @@
 /*
  * drivers/udi_ahci/ahci.c -- UDI 1.01 AHCI 1.3.1 SATA host adapter driver
- * (PCI class 01/06/01).  A udi_scsi HD (host adapter) driver: each port
+ * (PCI class 01/06/01, or a device-tree node).  A udi_scsi HD (host adapter) driver: each port
  * with a usable ATA or ATAPI device is one SCSI child (bus 0, target =
  * port number, LUN 0), so the SCSI disk mapper and any other
  * udi_scsi PD work on it unchanged.  The SCSI translation (SAT), the
@@ -10,6 +10,12 @@
  *
  *   HBA          BIOS/OS hand-off (CAP2.BOH / BOHC), GHC.AE, GHC.HR reset,
  *                CAP / PI, GHC.IE; registers in ABAR (BAR 5, MMIO).
+ *   Platform     nodes that udiprops.txt names by `compatible': register
+ *                set 0 is the HBA, interrupt 0 its line.  Clocks, resets
+ *                and power are on (firmware or the bus did it).  DMA above
+ *                4 GiB if CAP.S64A; PCI HBAs always get pages below, as
+ *                some claim S64A wrongly.  The Allwinner A10's SATA PHY
+ *                and port DMA register are set up here (sunxi_phy).
  *   Ports        per port with a device: one 4 KiB DMA page holding the
  *                command list (1 KiB), the received-FIS area (256 B) and up
  *                to AHCI_NSLOT command tables (384 B: CFIS, ACMD, 16 PRDs);
@@ -159,6 +165,8 @@
 #define AHCI_LINK_MS		1000	/* DET = 3 after reset / COMRESET */
 #define AHCI_STOP_MS		500	/* CR / FR to clear (AHCI 10.1.2) */
 #define AHCI_HR_MS		1000	/* GHC.HR to clear */
+#define AHCI_PHY_MS		20	/* A10 PHY: power-up or calibration,
+					   some 50 us */
 #define AHCI_RETRIES		2	/* re-issues after IFS / NCQ abort */
 #define AHCI_NUM_INTR_EVENT_CBS	4
 #define AHCI_N_ATTR		10
@@ -207,6 +215,7 @@
 #define P_SERR		0x30
 #define P_SACT		0x34
 #define P_CI		0x38
+#define P_DMACR		0x70		/* Synopsys cores: DMA bursts */
 
 #define IS_DHRS		0x00000001UL
 #define IS_PSS		0x00000002UL
@@ -249,6 +258,19 @@
 #define SCTL_IDLE	0x300UL
 #define SERR_DIAG_N	0x00010000UL
 #define SERR_DIAG_X	0x04000000UL
+
+/*
+ * Allwinner A10: the PHY is configured through registers of the HBA in the
+ * vendor range.  The manual leaves them out; names and values are those of
+ * the vendor's code, as other drivers have them.
+ */
+#define SX_PHYCS0	0xC0
+#define SX_PHYCS1	0xC4
+#define SX_PHYCS2	0xC8
+#define SX_RWC		0xFC
+/* PxDMACR: transactions of 8 dwords and a burst limit, both ways */
+#define SX_DMACR_MASK	0x0000FFFFUL
+#define SX_DMACR	0x00004433UL
 
 /* signatures (PxSIG) */
 #define SIG_ATA		0x00000101UL
@@ -398,7 +420,7 @@ struct ahci_port;
 
 typedef struct {
 	void		*va;
-	udi_ubit32_t	bus;
+	udi_ubit32_t	bus, bus_hi;
 	udi_dma_handle_t dmah;
 } ahci_page_t;
 
@@ -528,14 +550,19 @@ typedef struct ahci_rdata {
 	udi_ubit8_t	np;		/* highest implemented port + 1 */
 	udi_ubit8_t	ncs;		/* command slots */
 	udi_ubit32_t	pci_id, subvendor;
+	udi_boolean_t	platform;	/* a node of the platform bus */
+	udi_boolean_t	sunxi;		/* Allwinner's PHY and PxDMACR */
+	udi_index_t	regset;		/* the HBA's registers */
+	udi_ubit32_t	reg0_size;	/* platform: their size, 0 unknown */
 	udi_boolean_t	qemu;
 	udi_boolean_t	attr_writes, attr_ncq;
-	udi_ubit8_t	attr_buf[8];
+	udi_ubit8_t	attr_buf[64];
 	udi_channel_t	intr_channel;
 	udi_boolean_t	intr_attached;
 	udi_index_t	n_intr_event_cb;
 	udi_ubit32_t	init_i;
 	udi_ubit8_t	hstep;		/* HBA bring-up step */
+	udi_ubit8_t	phy_i;		/* row of sunxi_phy */
 	udi_ubit32_t	h_deadline;
 	udi_boolean_t	bohc_ext;	/* BIOS busy: waiting 2 s more */
 	udi_cb_t	*tick_gcb;
@@ -738,6 +765,35 @@ pt_poll(ahci_port_t *pt, udi_ubit32_t off, udi_ubit32_t mask,
 	pt_rd(pt, off, pl_check);
 }
 
+/* ---- DMA pages -------------------------------------------------------------- */
+
+/* the page that udi_dma_mem_alloc gave, if it is usable: one aligned element */
+static udi_boolean_t
+page_got(ahci_page_t *g, udi_dma_handle_t h, void *mem, udi_boolean_t single,
+	 udi_scgth_t *sg)
+{
+	udi_ubit32_t lo, hi, len;
+
+	if (mem == NULL || !single || sg->scgth_num_elements != 1)
+		return FALSE;
+	if (sg->scgth_format & UDI_SCGTH_64) {
+		lo = sg->scgth_elements.el64p[0].block_busaddr.first_32;
+		hi = sg->scgth_elements.el64p[0].block_busaddr.second_32;
+		len = sg->scgth_elements.el64p[0].block_length;
+	} else {
+		lo = sg->scgth_elements.el32p[0].block_busaddr;
+		hi = 0;
+		len = sg->scgth_elements.el32p[0].block_length;
+	}
+	if (len < AHCI_PAGE || (lo & (AHCI_PAGE - 1)))
+		return FALSE;
+	g->va = mem;
+	g->dmah = h;
+	g->bus = lo;
+	g->bus_hi = hi;
+	return TRUE;
+}
+
 /* ---- bounce pool ----------------------------------------------------------- */
 
 static udi_ubit8_t
@@ -850,7 +906,7 @@ build(ahci_port_t *pt, ahci_slot_t *s)
 			udi_dma_mem_barrier(p->dmah);
 		}
 		put_le32(ct + CT_PRDT + 16 * i, p->bus);
-		put_le32(ct + CT_PRDT + 16 * i + 4, 0);
+		put_le32(ct + CT_PRDT + 16 * i + 4, p->bus_hi);
 		put_le32(ct + CT_PRDT + 16 * i + 8, 0);
 		/* byte count - 1, even counts only */
 		put_le32(ct + CT_PRDT + 16 * i + 12, ((n + 1) & ~1UL) - 1);
@@ -864,7 +920,7 @@ build(ahci_port_t *pt, ahci_slot_t *s)
 	put_le32(hd, dw0);
 	put_le32(hd + 4, 0);			/* PRDBC */
 	put_le32(hd + 8, pt->ctl.bus + CT_OFF + CT_SIZE * s->hw);
-	put_le32(hd + 12, 0);
+	put_le32(hd + 12, pt->ctl.bus_hi);
 	udi_dma_mem_barrier(pt->ctl.dmah);
 }
 
@@ -1362,7 +1418,7 @@ next_request(ahci_port_t *pt)
 enum {
 	RS_STOP, RS_STOPPED, RS_CLO, RS_CLO_DONE, RS_COMRESET, RS_CR_HOLD,
 	RS_CR_RELEASE, RS_LINK_WAIT, RS_LINK_DONE, RS_BSY_WAIT, RS_BSY_DONE,
-	RS_CLEAR, RS_CLEAR_IS, RS_START, RS_STARTED, RS_LOG, RS_FINISH
+	RS_CLEAR, RS_CLEAR_IS, RS_START, RS_ST, RS_STARTED, RS_LOG, RS_FINISH
 };
 
 static void
@@ -1589,6 +1645,13 @@ rc_step(ahci_port_t *pt, udi_status_t st)
 			pt_rmw(pt, P_CMD, CMD_FRE, 0, rc_step);
 			return;
 		}
+		pt->rc_step = RS_ST;
+		if (rd->sunxi) {
+			pt_rmw(pt, P_DMACR, SX_DMACR_MASK, SX_DMACR, rc_step);
+			return;
+		}
+		/* FALLTHROUGH */
+	case RS_ST:
 		pt->rc_step = RS_STARTED;
 		pt_rmw(pt, P_CMD, 0, CMD_ST, rc_step);
 		return;
@@ -1693,7 +1756,7 @@ rc_log_done(sat_req_t *rq, int r)
 enum {
 	PS_CMD, PS_STOP_ST, PS_WAIT_CR, PS_STOP_FRE, PS_WAIT_FR, PS_SPINUP,
 	PS_LINK, PS_LINKED, PS_ALLOC, PS_CLB, PS_CLBU, PS_FB, PS_FBU,
-	PS_SERR, PS_IS, PS_FRE, PS_BSY, PS_BSY_DONE, PS_SIG, PS_IE, PS_ST,
+	PS_SERR, PS_IS, PS_FRE, PS_BSY, PS_BSY_DONE, PS_SIG, PS_IE, PS_DMACR, PS_ST,
 	PS_IDENT, PS_DONE
 };
 
@@ -1811,7 +1874,7 @@ port_step(ahci_port_t *pt, udi_status_t st)
 		return;
 	case PS_CLBU:
 		pt->step = PS_FB;
-		pt_wr(pt, P_CLBU, 0, port_step);
+		pt_wr(pt, P_CLBU, pt->ctl.bus_hi, port_step);
 		return;
 	case PS_FB:
 		pt->step = PS_FBU;
@@ -1819,7 +1882,7 @@ port_step(ahci_port_t *pt, udi_status_t st)
 		return;
 	case PS_FBU:
 		pt->step = PS_SERR;
-		pt_wr(pt, P_FBU, 0, port_step);
+		pt_wr(pt, P_FBU, pt->ctl.bus_hi, port_step);
 		return;
 	case PS_SERR:
 		pt->step = PS_IS;
@@ -1890,6 +1953,14 @@ port_step(ahci_port_t *pt, udi_status_t st)
 		pt_wr(pt, P_IE, IE_WANT, port_step);
 		return;
 	case PS_IE:
+		pt->step = PS_DMACR;
+		if (rd->sunxi) {
+			/* only while ST is off */
+			pt_rmw(pt, P_DMACR, SX_DMACR_MASK, SX_DMACR, port_step);
+			return;
+		}
+		/* FALLTHROUGH */
+	case PS_DMACR:
 		pt->step = PS_ST;
 		pt_rmw(pt, P_CMD, 0, CMD_ST | (pt->cls == CL_ATAPI ?
 					     CMD_ATAPI : 0), port_step);
@@ -1979,17 +2050,8 @@ port_dma_got(udi_cb_t *gcb, udi_dma_handle_t h, void *mem, udi_size_t gap,
 	ahci_port_t *pt = gcb->context;
 
 	(void)gap; (void)must_swap;
-	if (mem == NULL || !single || sg->scgth_num_elements != 1 ||
-	    !(sg->scgth_format & UDI_SCGTH_32) ||
-	    sg->scgth_elements.el32p[0].block_length < AHCI_PAGE ||
-	    (sg->scgth_elements.el32p[0].block_busaddr & (AHCI_PAGE - 1))) {
-		if (h != NULL)
-			udi_dma_free(h);
-	} else {
-		pt->ctl.va = mem;
-		pt->ctl.dmah = h;
-		pt->ctl.bus = sg->scgth_elements.el32p[0].block_busaddr;
-	}
+	if (!page_got(&pt->ctl, h, mem, single, sg) && h != NULL)
+		udi_dma_free(h);
 	pt_wait_done(gcb);
 }
 
@@ -2509,16 +2571,43 @@ ahci_final_cleanup_req(udi_mgmt_cb_t *cb)
  * The steps, each one register access on the HBA handle (rd->g):
  * read CAP2 (BIOS/OS hand-off if BOH: OOS, wait for BOS clear, 25 ms then
  * 2 s if BB), GHC.AE, GHC.HR and wait for it to clear, GHC.AE again,
- * read CAP, PI, VS.  Then the ports are mapped and started in parallel.
+ * read CAP, PI, VS.  Then the DMA pages are allocated, and the ports are
+ * mapped and started in parallel.  The Allwinner PHY comes before all this.
  */
 enum {
+	HS_PHY, HS_PHY_WAIT, HS_PHY_READ, HS_PHY_CHECK,
 	HS_CAP2, HS_BOHC_OOS, HS_BOHC_WAIT, HS_BOHC_READ, HS_AE, HS_HR,
 	HS_HR_WAIT, HS_HR_READ, HS_AE2, HS_CAP, HS_PI, HS_VS, HS_IE,
 	HS_PORTS
 };
 
 static void h_step(ahci_rdata_t *rd);
-static void bind_port_alloc(ahci_rdata_t *rd);
+static void bind_fail(ahci_rdata_t *rd, udi_status_t st);
+static void bind_dma(ahci_rdata_t *rd);
+
+/*
+ * Each row: reg := (reg & ~clr) | set, a pause, then wait until
+ * (reg & mask) == want.  The order matters.
+ */
+static const struct {
+	udi_ubit8_t	off, ms;
+	udi_ubit32_t	clr, set, mask, want;
+} sunxi_phy[] = {
+	{ SX_RWC, 5, 0xFFFFFFFFUL, 0, 0, 0 },
+	{ SX_PHYCS1, 0, 0, 0x00080000UL, 0, 0 },
+	{ SX_PHYCS0, 0, 0x07000000UL, 0x05840000UL, 0, 0 },
+	{ SX_PHYCS1, 0, 0x00031FC0UL, 0x00020680UL, 0, 0 },
+	{ SX_PHYCS1, 0, 0, 0x10008000UL, 0, 0 },
+	{ SX_PHYCS1, 0, 0x00080000UL, 0, 0, 0 },
+	{ SX_PHYCS0, 0, 0x00700000UL, 0x00300000UL, 0, 0 },
+	{ SX_PHYCS2, 5, 0x000003E0UL, 0x00000320UL, 0, 0 },
+	/* power up: bits 30:28 become 2 */
+	{ SX_PHYCS0, 0, 0, 0x00080000UL, 0x70000000UL, 0x20000000UL },
+	/* calibrate: bit 24 clears itself */
+	{ SX_PHYCS2, 0, 0, 0x01000000UL, 0x01000000UL, 0 },
+	{ SX_PHYCS2, 15, 0, 0, 0, 0 },
+	{ SX_RWC, 0, 0xFFFFFFFFUL, 0x00000007UL, 0, 0 }
+};
 
 static void
 h_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t res)
@@ -2571,6 +2660,52 @@ h_step(ahci_rdata_t *rd)
 	udi_ubit8_t i;
 
 	switch (rd->hstep) {
+	case HS_PHY:
+		if (rd->phy_i == NELEM(sunxi_phy)) {
+			rd->hstep = HS_CAP2;
+			h_step(rd);
+			return;
+		}
+		rd->hstep = HS_PHY_WAIT;
+		h_rmw(rd, sunxi_phy[rd->phy_i].off, sunxi_phy[rd->phy_i].clr,
+		      sunxi_phy[rd->phy_i].set);
+		return;
+	case HS_PHY_WAIT:
+		rd->hstep = HS_PHY_READ;
+		rd->h_deadline = rd->now + AHCI_PHY_MS + AHCI_TICK_MS;
+		if (sunxi_phy[rd->phy_i].ms != 0) {
+			h_sleep(rd, sunxi_phy[rd->phy_i].ms);
+			return;
+		}
+		/* FALLTHROUGH */
+	case HS_PHY_READ:
+		if (sunxi_phy[rd->phy_i].mask == 0) {
+			rd->phy_i++;
+			rd->hstep = HS_PHY;
+			h_step(rd);
+			return;
+		}
+		rd->hstep = HS_PHY_CHECK;
+		h_rd(rd, sunxi_phy[rd->phy_i].off);
+		return;
+	case HS_PHY_CHECK:
+		if ((v & sunxi_phy[rd->phy_i].mask) ==
+		    sunxi_phy[rd->phy_i].want) {
+			rd->phy_i++;
+			rd->hstep = HS_PHY;
+			h_step(rd);
+			return;
+		}
+		if (expired(rd, rd->h_deadline)) {
+			udi_debug_printf("ahci: SATA PHY does not come up "
+					 "(0x%02x: 0x%08x)\n",
+					 sunxi_phy[rd->phy_i].off, (unsigned)v);
+			bind_fail(rd, UDI_STAT_NOT_RESPONDING);
+			return;
+		}
+		rd->hstep = HS_PHY_READ;
+		h_sleep(rd, 1);
+		return;
 	case HS_CAP2:
 		rd->hstep = HS_BOHC_OOS;
 		h_rd(rd, HBA_CAP2);
@@ -2670,14 +2805,23 @@ h_step(ahci_rdata_t *rd)
 			/* AHCI: PI has at least one bit; trust NP */
 			rd->pi = (2UL << CAP_NP(rd->cap)) - 1;
 		}
+		if (rd->reg0_size != 0 &&
+		    rd->reg0_size < PORT_BASE(AHCI_MAXPORTS))
+			/* never map ports beyond the registers there are */
+			rd->pi &= (1UL << ((rd->reg0_size - PORT_BASE(0)) /
+					   0x80)) - 1;
 		for (i = AHCI_MAXPORTS; i > 0 && !(rd->pi & (1UL << (i - 1)));
 		     i--)
 			;
 		rd->np = i;
-		udi_debug_printf("ahci: %04x:%04x AHCI %x.%x%x, %u port%s "
+		if (rd->platform)
+			udi_debug_printf("ahci: platform ");
+		else
+			udi_debug_printf("ahci: %04x:%04x ",
+					 (unsigned)(rd->pci_id & 0xFFFF),
+					 (unsigned)(rd->pci_id >> 16));
+		udi_debug_printf("AHCI %x.%x%x, %u port%s "
 				 "(PI 0x%08x), %u slots%s%s%s%s\n",
-				 (unsigned)(rd->pci_id & 0xFFFF),
-				 (unsigned)(rd->pci_id >> 16),
 				 (unsigned)(rd->vs >> 16),
 				 (unsigned)((rd->vs >> 8) & 0xFF),
 				 (unsigned)(rd->vs & 0xFF),
@@ -2693,8 +2837,7 @@ h_step(ahci_rdata_t *rd)
 		      (rd->intr_attached ? GHC_IE : 0));
 		return;
 	case HS_PORTS:
-		rd->init_i = 0;
-		bind_port_alloc(rd);
+		bind_dma(rd);
 		return;
 	default:
 		return;
@@ -2712,6 +2855,7 @@ static void bind_constraints(udi_cb_t *gcb, udi_dma_constraints_t c,
 static void bind_dma_got(udi_cb_t *gcb, udi_dma_handle_t h, void *mem,
 			 udi_size_t gap, udi_boolean_t single,
 			 udi_scgth_t *sg, udi_boolean_t must_swap);
+static void bind_port_alloc(ahci_rdata_t *rd);
 static void bind_intr(ahci_rdata_t *rd);
 static void bind_intr_channel(udi_cb_t *gcb, udi_channel_t ch);
 static void bind_intr_attach(udi_cb_t *gcb, udi_cb_t *new_cb);
@@ -2733,9 +2877,21 @@ bind_fail(ahci_rdata_t *rd, udi_status_t st)
 
 /* the instance attributes read at bind, in order */
 static const char *const bind_attrs[] = {
+	"bus_type", "compatible", "plat_reg0_size",
 	"pci_vendor_id", "pci_device_id", "pci_subsystem_vendor_id",
 	"%ahci_allow_writes", "%ahci_ncq"
 };
+
+static void
+bind_attr_next(udi_cb_t *gcb)
+{
+	ahci_rdata_t *rd = gcb->context;
+
+	/* one byte less: a string always ends */
+	udi_memset(rd->attr_buf, 0, sizeof rd->attr_buf);
+	udi_instance_attr_get(bind_attr_got, gcb, bind_attrs[rd->init_i], 0,
+			      rd->attr_buf, sizeof rd->attr_buf - 1);
+}
 
 static void
 ahci_bus_channel_event_ind(udi_channel_event_cb_t *cb)
@@ -2752,9 +2908,7 @@ ahci_bus_channel_event_ind(udi_channel_event_cb_t *cb)
 		rd->host.max_timeout_ms = AHCI_MAX_TIMEOUT_MS;
 		rd->host.have_dma = TRUE;
 		rd->init_i = 0;
-		udi_instance_attr_get(bind_attr_got, UDI_GCB(cb),
-				      bind_attrs[0], 0, rd->attr_buf,
-				      sizeof rd->attr_buf);
+		bind_attr_next(UDI_GCB(cb));
 		return;
 	default:
 		udi_channel_event_complete(cb, UDI_OK);
@@ -2781,16 +2935,29 @@ bind_attr_got(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t len)
 
 	switch (rd->init_i++) {
 	case 0:
-		rd->pci_id = v;
+		rd->platform = type == UDI_ATTR_STRING &&
+			udi_strcmp((char *)rd->attr_buf, "platform") == 0;
+		rd->regset = rd->platform ? 0 : UDI_PCI_BAR_5;
 		break;
 	case 1:
-		rd->pci_id |= v << 16;
+		rd->sunxi = rd->platform && type == UDI_ATTR_STRING &&
+			udi_strcmp((char *)rd->attr_buf,
+				   "allwinner,sun4i-a10-ahci") == 0;
 		break;
 	case 2:
+		rd->reg0_size = rd->platform ? v : 0;
+		break;
+	case 3:
+		rd->pci_id = v;
+		break;
+	case 4:
+		rd->pci_id |= v << 16;
+		break;
+	case 5:
 		rd->subvendor = v;
 		rd->qemu = v == 0x1AF4;
 		break;
-	case 3:
+	case 6:
 		rd->attr_writes = type != UDI_ATTR_NONE && v != 0;
 		break;
 	default:
@@ -2798,8 +2965,7 @@ bind_attr_got(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t len)
 		break;
 	}
 	if (rd->init_i < NELEM(bind_attrs)) {
-		udi_instance_attr_get(bind_attr_got, gcb, bind_attrs[rd->init_i],
-				      0, rd->attr_buf, sizeof rd->attr_buf);
+		bind_attr_next(gcb);
 		return;
 	}
 #ifdef AHCI_ALLOW_WRITES
@@ -2865,26 +3031,54 @@ bind_mem_got(udi_cb_t *gcb, void *mem)
 	ahci_rdata_t *rd = gcb->context;
 
 	rd->gmem = mem;
-	rd->init_i = 0;
-	udi_pio_map(bind_pio_got, gcb, UDI_PCI_BAR_5, 0, 0x100, reg_list,
+	if (rd->reg0_size != 0 && rd->reg0_size < PORT_BASE(1)) {
+		udi_debug_printf("ahci: no room for a port in 0x%x bytes of "
+				 "registers\n", (unsigned)rd->reg0_size);
+		bind_fail(rd, UDI_STAT_CANNOT_BIND);
+		return;
+	}
+	udi_pio_map(bind_pio_got, gcb, rd->regset, 0, 0x100, reg_list,
 		    NELEM(reg_list), UDI_PIO_LITTLE_ENDIAN, 0, 0);
 }
 
+/* the tick and the HBA bring-up */
 static void
 bind_pio_got(udi_cb_t *gcb, udi_pio_handle_t h)
 {
 	ahci_rdata_t *rd = gcb->context;
-	static const udi_dma_constraints_attr_spec_t attrs[] = {
-		{ UDI_DMA_ADDRESSABLE_BITS, 32 },
-		{ UDI_DMA_SCGTH_MAX_ELEMENTS, 1 },
-		{ UDI_DMA_SCGTH_FORMAT, UDI_SCGTH_32 | UDI_SCGTH_DRIVER_MAPPED },
-		{ UDI_DMA_ELEMENT_ALIGNMENT_BITS, 12 },
-		{ UDI_DMA_ELEMENT_LENGTH_BITS, 13 }
-	};
+	udi_time_t t;
 
 	rd->g = h;
-	udi_dma_constraints_attr_set(bind_constraints, gcb, rd->constraints,
-				     attrs, NELEM(attrs), 0);
+	t.seconds = 0;
+	t.nanoseconds = AHCI_TICK_MS * 1000000UL;
+	udi_timer_start_repeating(ahci_tick, rd->tick_gcb, t);
+	rd->ticking = TRUE;
+	rd->phy_i = 0;
+	rd->hstep = rd->sunxi ? HS_PHY : HS_CAP2;
+	h_step(rd);
+}
+
+/* after the HBA steps, as CAP.S64A decides which memory it can reach */
+static void
+bind_dma(ahci_rdata_t *rd)
+{
+	udi_dma_constraints_attr_spec_t attrs[5];
+	udi_boolean_t wide = rd->platform && !rd->sunxi &&
+		(rd->cap & CAP_S64A);
+
+	attrs[0].attr_type = UDI_DMA_ADDRESSABLE_BITS;
+	attrs[0].attr_value = wide ? 64 : 32;
+	attrs[1].attr_type = UDI_DMA_SCGTH_MAX_ELEMENTS;
+	attrs[1].attr_value = 1;
+	attrs[2].attr_type = UDI_DMA_SCGTH_FORMAT;
+	attrs[2].attr_value = UDI_SCGTH_32 | UDI_SCGTH_DRIVER_MAPPED |
+		(wide ? UDI_SCGTH_64 : 0);
+	attrs[3].attr_type = UDI_DMA_ELEMENT_ALIGNMENT_BITS;
+	attrs[3].attr_value = 12;
+	attrs[4].attr_type = UDI_DMA_ELEMENT_LENGTH_BITS;
+	attrs[4].attr_value = 13;
+	udi_dma_constraints_attr_set(bind_constraints, rd->bind_gcb,
+				     rd->constraints, attrs, NELEM(attrs), 0);
 }
 
 static void
@@ -2902,20 +3096,16 @@ bind_constraints(udi_cb_t *gcb, udi_dma_constraints_t c, udi_status_t st)
 			  UDI_DMA_LITTLE_ENDIAN, 1, AHCI_PAGE, 0);
 }
 
-/* the bounce pool; then the tick and the HBA bring-up */
+/* the bounce pool; then the ports */
 static void
 bind_dma_got(udi_cb_t *gcb, udi_dma_handle_t h, void *mem, udi_size_t gap,
 	     udi_boolean_t single, udi_scgth_t *sg, udi_boolean_t must_swap)
 {
 	ahci_rdata_t *rd = gcb->context;
 	ahci_page_t *g = &rd->pool[rd->pool_n];
-	udi_time_t t;
 
 	(void)gap; (void)must_swap;
-	if (mem == NULL || !single || sg->scgth_num_elements != 1 ||
-	    !(sg->scgth_format & UDI_SCGTH_32) ||
-	    sg->scgth_elements.el32p[0].block_length < AHCI_PAGE ||
-	    (sg->scgth_elements.el32p[0].block_busaddr & (AHCI_PAGE - 1))) {
+	if (!page_got(g, h, mem, single, sg)) {
 		udi_debug_printf("ahci: DMA page %d unusable\n",
 				 (int)rd->pool_n);
 		if (h != NULL)
@@ -2923,9 +3113,6 @@ bind_dma_got(udi_cb_t *gcb, udi_dma_handle_t h, void *mem, udi_size_t gap,
 		bind_fail(rd, UDI_STAT_RESOURCE_UNAVAIL);
 		return;
 	}
-	g->va = mem;
-	g->dmah = h;
-	g->bus = sg->scgth_elements.el32p[0].block_busaddr;
 	rd->pool_free |= 1UL << rd->pool_n;
 	if (++rd->pool_n < AHCI_POOL) {
 		udi_dma_mem_alloc(bind_dma_got, gcb, rd->constraints,
@@ -2933,12 +3120,8 @@ bind_dma_got(udi_cb_t *gcb, udi_dma_handle_t h, void *mem, udi_size_t gap,
 				  UDI_DMA_LITTLE_ENDIAN, 1, AHCI_PAGE, 0);
 		return;
 	}
-	t.seconds = 0;
-	t.nanoseconds = AHCI_TICK_MS * 1000000UL;
-	udi_timer_start_repeating(ahci_tick, rd->tick_gcb, t);
-	rd->ticking = TRUE;
-	rd->hstep = HS_CAP2;
-	h_step(rd);
+	rd->init_i = 0;
+	bind_port_alloc(rd);
 }
 
 /* after the HBA steps: one port structure per implemented port */
@@ -2988,7 +3171,7 @@ bind_port_gcb(udi_cb_t *gcb, udi_cb_t *new_cb)
 
 	new_cb->context = pt;
 	pt->gcb = new_cb;
-	udi_pio_map(bind_port_pio, gcb, UDI_PCI_BAR_5, PORT_BASE(pt->n), 0x80,
+	udi_pio_map(bind_port_pio, gcb, rd->regset, PORT_BASE(pt->n), 0x80,
 		    reg_list, NELEM(reg_list), UDI_PIO_LITTLE_ENDIAN, 0, 0);
 }
 
@@ -3013,7 +3196,7 @@ bind_port_alloc(ahci_rdata_t *rd)
 		return;
 	}
 	/* the interrupt preprocessing handle covers every port */
-	udi_pio_map(bind_isr_pio, rd->bind_gcb, UDI_PCI_BAR_5, 0,
+	udi_pio_map(bind_isr_pio, rd->bind_gcb, rd->regset, 0,
 		    PORT_BASE(rd->np), isr_list, NELEM(isr_list),
 		    UDI_PIO_LITTLE_ENDIAN, 0, 0);
 }

@@ -29,3 +29,38 @@ a separate agent from the documents above without access to this driver
 or to `drivers/udi_ata` / `drivers/common`; this driver's author wrote
 only its interface header and did not read the model
 before the first run against it.
+
+## Controllers on the platform bus
+
+`udiprops.txt` also matches three `compatible` names: `generic-ahci`,
+`calxeda,hb-ahci` and `allwinner,sun4i-a10-ahci`. Clocks, resets, regulators and
+PHYs outside the controller must be on already. The driver does not ask for them.
+
+A controller here gets DMA memory anywhere if CAP.S64A is set. A PCI controller
+still gets memory below 4 GiB, as some claim S64A wrongly.
+
+References:
+
+- Synopsys-based SATA: TI SPRUGJ8C, section 4.33, for PxDMACR.
+- The Allwinner manuals leave out the PHY registers of the A10's controller. Linux
+  6.17 `drivers/ata/ahci_sunxi.c` (GPL) was read for their offsets, values and
+  order, for PxDMACR's value, and for the limit to 32-bit addresses. No code was
+  copied: the driver has a table and its own steps with timers.
+- Linux `ahci_platform.c`, `sata_highbank.c`, `ahci_ceva.c` and the device trees
+  for the names, and QEMU's `hw/ide/ahci*.c` for what the models do.
+
+Tested on QEMU 8.2.2 by [`tests/qtest/ahci-platform`](../../tests/qtest/ahci-platform/README.md)
+on `cubieboard`, `highbank`, `midway`, `sbsa-ref` and `xlnx-zcu102`.
+
+Not tested or not supported:
+
+- Real hardware. The models have no PHY or bus settings that matter.
+- `calxeda,hb-ahci`: the combined PHY stays as firmware left it. Linux overrides
+  its receiver during a link reset and repeats the reset. This driver does not.
+- `allwinner,sun8i-r40-ahci` is not matched. The R40 has the same registers, but
+  `bpim2u` in QEMU 8.2.2 has no model of them.
+- `ceva,ahci-1v84` (ZynqMP) is not matched. It needs PHY and bus settings from
+  the device tree. QEMU's model has none of them, so the test describes it as
+  `generic-ahci`.
+- Only the first `compatible` name is looked at, and ACPI's class match (`_CLS`)
+  is not there. The platform bus of an ACPI system has to say `generic-ahci`.
