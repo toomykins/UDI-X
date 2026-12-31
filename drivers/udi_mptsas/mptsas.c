@@ -1471,6 +1471,12 @@ ioc_up(rdata_t *rd)
 		go(rd);
 		return;
 	}
+	/* If the fault came with a reply, the scan's next command is built. */
+	for (i = 0; i < NCMD; i++)
+		if (rd->slot[i].state != SLOT_FREE) {
+			go(rd);
+			return;
+		}
 	scan_next(rd);
 }
 
