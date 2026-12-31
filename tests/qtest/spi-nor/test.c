@@ -287,6 +287,17 @@ static void one_chip(unsigned u)
 	} else {
 		qt_check(discards(u, 0, s->unit) && reads(u, 0, 8 * KIB), "%s: a discard erases a unit of %u KiB",
 			 model, s->unit / KIB);
+		/* Enough for the large erase of each chip that has one. The
+		 * image shows zeroes around it. */
+		if (s->size > 64 * KIB) {
+			uint32_t at = s->size > 256 * KIB ? s->size / 8 * 3 : 0;
+			uint32_t size = s->size > 256 * KIB ? s->size / 8 : 64 * KIB;
+
+			if (size > 256 * KIB)
+				size = 256 * KIB;
+			qt_check(discards(u, at, size) && reads(u, at, size), "%s: and one of %u KiB from 0x%x on", model,
+				 size / KIB, at);
+		}
 	}
 	qt_log("%s: %u us", model, (unsigned)((qt_now() - start) / 1000));
 }
@@ -636,12 +647,89 @@ static void errors(void)
 	trace_read();
 	qt_check(ok && count("flash_erase") == 2 && COMMAND("30") == 1 && reads(SPI2, 0, 64 * KIB),
 		 "so does a Spansion chip");
+
+	/* Whoever used the chip before did not clear its error. The driver reads
+	 * the ID, three accesses, then the status and on Micron's the second one. */
+	unbind();
+	trace_read();
+	qt_inject("spi1", 1, 0, 0xa0, 1);
+	qt_inject_skip(4);
+	qt_rescan();
+	trace_read();
+	qt_check(mk_block_count() == base + n_slots && !qt_injections_left() && COMMAND("50") == 1 &&
+		 reads(SPI1, 0, 8 * KIB), "a Micron chip with an old error is bound");
+	unbind();
+	trace_read();
+	qt_inject("spi2", 1, 0, 0x23, 1);
+	qt_inject_skip(3);
+	qt_rescan();
+	trace_read();
+	qt_check(mk_block_count() == base + n_slots && !qt_injections_left() && COMMAND("30") == 1 &&
+		 reads(SPI2, 0, 8 * KIB), "so is a Spansion chip");
+	images_are_right();
+}
+
+/* ---- suspend and resume ------------------------------------------------------------------------ */
+
+static void start_suspend(void)
+{
+	qt_power_start("spinor", false);
+}
+
+static void start_resume(void)
+{
+	qt_power_start("spinor", true);
+}
+
+static void suspend(void)
+{
+	start_suspend();
+	qt_check(QT_WAIT(qt_powered(), 1000), "suspended");
+}
+
+/* AT25128, N25Q256A, S25FL129P. */
+static void power(void)
+{
+	static const uint8_t exit_mode[2] = { 0x06, 0xe9 };
+	uint64_t start;
+	bool ok;
+
+	bound();
+	suspend();
+	raw1(SPI1, exit_mode[0]);		/* as if it had lost its power */
+	raw1(SPI1, exit_mode[1]);
+	qt_check(!(raw_status(SPI1, 0x70) & 1), "the chip takes 3 address bytes");
+	qt_after(5000, start_resume);
+	start = qt_now();
+	ok = reads(SPI1, 16 * MIB, 4 * KIB);
+	qt_check(ok && elapsed(start) >= 5000 && QT_WAIT(qt_powered(), 1000) && raw_status(SPI1, 0x70) & 1,
+		 "a request waits for the resume, which sets the mode again");
+
+	/* The chip is busy when it comes back, and a request comes before it is ready. */
+	suspend();
+	qt_inject("eeproms", 1, 0, 0x03, 5);
+	start = qt_now();
+	start_resume();
+	qt_check(reads(FMC, 0, 8 * KIB) && elapsed(start) >= 1550 && !qt_injections_left() && QT_WAIT(qt_powered(), 1000),
+		 "a request during the resume waits for the chip");
+	qt_check(writes(FMC, 512, 1024, 61) && reads(FMC, 0, 8 * KIB), "a write afterwards");
+
+	qt_after(1000, start_suspend);
+	start = qt_now();
+	ok = writes(SPI2, 512, 64 * KIB, 62);
+	qt_check(ok && elapsed(start) > 1000 && QT_WAIT(qt_powered(), 1000), "a write under way ends before the suspend does");
+	start_resume();
+	qt_check(QT_WAIT(qt_powered(), 1000) && reads(SPI2, 0, 128 * KIB), "and is complete");
+	suspend();
+	unbind();
+	qt_check(!(raw_status(SPI1, 0x70) & 1), "unbound while suspended, in the mode for 3 bytes");
 	images_are_right();
 }
 
 /* The controller of sabrelite never gets ready in the middle of a request. */
 static void controller(void)
 {
+	struct mk_block_info info;
 	unsigned i, good = 0;
 	uint8_t b[512];
 
@@ -659,6 +747,14 @@ static void controller(void)
 	}
 	qt_check(good == 8, "4 requests fail with the controller, and the chip is as before");
 	qt_check(writes(0, 512, 1024, 51) && reads(0, 0, 8 * KIB), "a write afterwards");
+	/* Registers that nobody decodes */
+	qt_inject("ecspi1", 0, 0x18, 0xffffffff, ~0u);
+	good = mk_block_read(base, 1, 1, b) < 0;
+	qt_check(good && QT_WAIT(mk_block_info(base, &info) != 0, 10), "the controller goes away, and the client learns it");
+	qt_inject("ecspi1", 0, 0x18, 0, 0);
+	unbind();
+	bind();
+	qt_check(reads(0, 0, 8 * KIB), "and it is back for the next driver");
 	images_are_right();
 }
 
@@ -747,7 +843,7 @@ static void sfdp(void)
 		{ 1, 0, false, "one bit" }, { 10, 0x33766319, false, "pages of 2 bytes" },
 		{ 15, 0, true, "a mode according to the first word" }, { 15, 0x04000000, false, "no way to 4 address bytes" },
 	};
-	static const uint8_t id[6] = { 0x55, 1, 2 };
+	static const uint8_t id[6] = { 0x55, 1, 2 }, adesto[6] = { 0x1f, 0x84, 1 }, sst26[6] = { 0xbf, 0x26, 0x43 };
 	uint8_t head[SFDP_HEAD] = "SFDP\6\1\1\377", basic[SFDP_BASIC], four[SFDP_FOUR];
 	sn_sfdp_t where;
 	sn_chip_t chip;
@@ -783,6 +879,13 @@ static void sfdp(void)
 	put(basic + 28, 0);
 	put(basic + 32, 0);
 	qt_check(!sn_chip_from_sfdp(id, basic, 64, NULL, &chip), "no erase: refused");
+	/* Newer chips of Atmel and SST do not lock themselves at power-up. Their
+	 * protection bits last, and the driver must not clear them. */
+	put(basic + 28, good[7]);
+	put(basic + 32, good[8]);
+	qt_check(sn_chip_from_sfdp(adesto, basic, 64, NULL, &chip) && !(chip.flags & CHIP_VOLATILE) && chip.protect == 0x1c &&
+		 sn_chip_from_sfdp(sst26, basic, 64, NULL, &chip) && !(chip.flags & CHIP_VOLATILE),
+		 "AT25SF041 and SST26VF064B keep their protection");
 	/* Whatever a chip says, the driver divides and allocates by it. */
 	for (i = 0; i < 2000000; i++) {
 		for (k = 0; k < 64; k++) {
@@ -799,8 +902,8 @@ static void sfdp(void)
 			continue;
 		usable++;
 		ok = ok && chip.size >= 65536 && !(chip.size & (chip.size - 1)) && chip.unit >= 4096 &&
-		     chip.unit <= MAX_ERASE && !(chip.unit & (chip.unit - 1)) && chip.unit_op &&
-		     (!chip.block_op || (chip.block > chip.unit && chip.block <= MAX_ERASE)) &&
+		     chip.unit <= MAX_ERASE && chip.unit <= chip.size && !(chip.unit & (chip.unit - 1)) && chip.unit_op &&
+		     (!chip.block_op || (chip.block > chip.unit && chip.block <= MAX_ERASE && chip.block <= chip.size)) &&
 		     (chip.page == 64 || chip.page == 128 || chip.page == 256) && chip.read_op && chip.prog_op &&
 		     (chip.address == 4) == (chip.size > 16 * MIB);
 	}
@@ -983,6 +1086,9 @@ const struct qt_case qt_cases[] = {
 	ONE_EACH("modes", NULL, modes, "n25q256a", "w25q256", "mx25l25635e"),
 	ONE_EACH("commands", TRACE_REASON, commands, "w25q80bl", "sst25vf016b", "w25q512jv", TRACE),
 	ONE_EACH("errors", TRACE_REASON " and commands that they lack", errors, "w25q80bl", "n25q256a", "s25fl129p1", TRACE),
+	{ .name = "power", .board = &ast2600_evb, .devices = QT_DEVICES(&eeproms, &spi1, &spi2), .prepare = prepare,
+	  .run = power,
+	  .args = QT_LIST(CHIP(0, "at25128a-nonjedec", 0, 0), CHIP(1, "n25q256a", 1, 0), CHIP(2, "s25fl129p1", 2, 0)) },
 	{ .name = "controller", .board = &sabrelite, .devices = QT_DEVICES(&ecspi1), .prepare = prepare,
 	  .run = controller, .args = QT_LIST("-drive", "if=mtd,format=raw,file={dir}/0.img") },
 	{ .name = "refused", .board = &ast2600_evb, .devices = QT_DEVICES(&fmc, &no_eeprom), .prepare = prepare,

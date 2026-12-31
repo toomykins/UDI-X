@@ -51,10 +51,13 @@ is reported as the physical block size and the discard granularity.
   nothing to do.
 * A chip with any protection bit set is read-only as a whole, since the part that a
   bit protects differs from chip to chip. The driver does not change bits that last.
-  It clears those that chips of Atmel, Intel and SST set at each power-up, unless
-  the status register is locked.
+  It clears those that the AT26, AT25DF, S33 and SST25 families set at each power-up,
+  unless the status register is locked.
 * Errors in the status of Spansion and the flag status of Micron are noticed and
-  cleared. The other chips say nothing, which is why each write is compared.
+  cleared, also those from before the bind. The other chips say nothing, which is why
+  each write is compared.
+* Suspend waits for the request under way and holds the others. Resume identifies the
+  chip and sets its mode again, as it may have lost its power.
 * An unbind lets the erase unit under way finish, which may take seconds on real
   chips.
 
@@ -70,7 +73,6 @@ is reported as the physical block size and the discard granularity.
   `at45db081d` has the ID but takes the commands of an M25P80, and works.
 * QEMU's EEPROMs are 8 times as large as the real ones, 128 and 256 KiB. The driver
   uses the real sizes. The model of the smaller one cannot be told from the other.
-* Suspend and resume are written but not tested: no test host can ask for them.
 * It has not been tried on hardware.
 
 ## Tests
