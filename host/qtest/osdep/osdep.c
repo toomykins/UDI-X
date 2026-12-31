@@ -408,17 +408,25 @@ static void unbind_done(void *arg)
 
 void qt_unbind_start(const char *name)
 {
-	_udi_dev_node_t *nodes[32];
+	_udi_dev_node_t *nodes[32], *above;
 	udi_queue_t *e, *t;
-	unsigned n = 0, i;
+	unsigned n = 0, i, k, first = 0;
 
 	UDI_QUEUE_FOREACH(&find_driver(name)->node_list, e, t) {
 		if (n == 32)
 			qt_fatal("%s is bound more than 32 times", name);
 		nodes[n++] = UDI_BASE_STRUCT(e, _udi_dev_node_t, drv_node_list);
 	}
-	unbinding += n;
-	for (i = 0; i < n; i++)
+	/* An instance below another goes with it, as with bus drivers. */
+	for (i = 0; i < n; i++) {
+		for (above = nodes[i]->parent_node, k = n; above && k == n; above = above->parent_node)
+			for (k = 0; k < n && nodes[k] != above; k++)
+				;
+		if (k == n)
+			nodes[first++] = nodes[i];
+	}
+	unbinding += first;
+	for (i = 0; i < first; i++)
 		_udi_MA_unbind(nodes[i], unbind_done, NULL);
 }
 
