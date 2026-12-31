@@ -134,7 +134,7 @@ static void next(rdata_t *rd);
 static void recover(rdata_t *rd);
 static udi_boolean_t teardown(rdata_t *rd);
 static void send_probe(rdata_t *rd);
-static void probed(rdata_t *rd);
+static void no_bmc(rdata_t *rd);
 static void bind_done(rdata_t *rd);
 
 /* ---- time -------------------------------------------------------------------------- */
@@ -210,8 +210,7 @@ io_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 	if (label == L_INIT && !rd->running && rd->probes == 0) {
 		if (gone) {
 			udi_debug_printf("udi_ipmi: %s: no device\n", s->proto->name);
-			rd->probes = PROBES;
-			probed(rd);
+			no_bmc(rd);
 			return;
 		}
 		send_probe(rd);
@@ -729,17 +728,10 @@ bus_bind_ack(udi_bus_bind_cb_t *cb, udi_dma_constraints_t constraints,
 
 static void intr_mapped(udi_cb_t *gcb, udi_pio_handle_t h);
 
-/* The probe is over: with a device ID, or with probes at its limit. */
 static void
-probed(rdata_t *rd)
+no_bmc(rdata_t *rd)
 {
-	if (rd->probes >= PROBES) {
-		bind_fail(rd, "no BMC", UDI_STAT_CANNOT_BIND);
-		return;
-	}
-	udi_pio_map(intr_mapped, rd->bus_gcb, UDI_PCI_BAR_0, 0, rd->s.proto->reg_size,
-		    rd->s.proto->intr_list, rd->s.proto->intr_list_len,
-		    UDI_PIO_LITTLE_ENDIAN | UDI_PIO_STRICTORDER, 0, 0);
+	bind_fail(rd, "no BMC", UDI_STAT_CANNOT_BIND);
 }
 
 static void
@@ -758,11 +750,13 @@ got_device_id(rdata_t *rd, udi_status_t st)
 				 (unsigned)(b[9] | (udi_ubit32_t)b[10] << 8 |
 					    (udi_ubit32_t)b[11] << 16),
 				 (unsigned)(b[12] | b[13] << 8));
-		probed(rd);
+		udi_pio_map(intr_mapped, rd->bus_gcb, UDI_PCI_BAR_0, 0,
+			    rd->s.proto->reg_size, rd->s.proto->intr_list,
+			    rd->s.proto->intr_list_len,
+			    UDI_PIO_LITTLE_ENDIAN | UDI_PIO_STRICTORDER, 0, 0);
 	} else if (st != UDI_OK || rd->probes == PROBES) {
 		/* Without a response, more attempts would take minutes. */
-		rd->probes = PROBES;
-		probed(rd);
+		no_bmc(rd);
 	} else {
 		/* a BMC that is starting up says so in the completion code */
 		udi_debug_printf("udi_ipmi: %s: the BMC is not ready, code %02x\n",
