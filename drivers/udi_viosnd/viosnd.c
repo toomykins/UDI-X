@@ -317,8 +317,10 @@ ev_post(sn_rdata_t *rd, udi_ubit8_t event, udi_ubit16_t id, udi_sbit32_t v0,
 		if (e->event != event || e->id != id)
 			continue;
 		e->flags |= UDI_X_AUDIO_EVF_COALESCED;
-		e->value[0] = event == UDI_X_AUDIO_EV_XRUN ?
-			      e->value[0] + v0 : v0;
+		if (event == UDI_X_AUDIO_EV_XRUN)	/* a sum, up to 2^31 - 1 */
+			v0 = v0 > 0x7FFFFFFF - e->value[0] ? 0x7FFFFFFF :
+			     v0 + e->value[0];
+		e->value[0] = v0;
 		e->value[1] = v1;
 		return;
 	}
