@@ -4,9 +4,7 @@
 /* QEMU's isa-applesmc through udi_applesmc and the shared GIO client. */
 #define UDI_GIO_VERSION	0x101
 #include <udi_env.h>
-#include <udi_std_sprops.h>
 #include "group.h"
-#include "mk_modules.h"
 #include "mk_udi.h"
 #include "mk_gio.h"
 #include "applesmc_gio.h"
@@ -286,15 +284,8 @@ late(void)
 static unsigned
 reload(void)
 {
-	const mk_module_t *m = mk_modules;
-	_OSDEP_DRIVER_T props;
-
 	_udi_MA_destroy_driver_by_name("udi_applesmc");
-	while (udi_strcmp(m->name, "udi_applesmc") != 0)
-		m++;
-	props.sprops = udi_std_sprops_parse((char *)m->sprops, (int)m->sprops_len, NULL);
-	return _udi_MA_install_driver(_udi_MA_driver_load(m->name, (udi_init_t *)m->info,
-							  props));
+	return mk_load("udi_applesmc");
 }
 
 /* Three requests are on the way. The running one is for a missing key, so the
