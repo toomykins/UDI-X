@@ -892,6 +892,8 @@ start_step(rdata_t *rd, udi_status_t st)
 		return;
 	}
 	rd->cop = C_IDLE;
+	if (rd->want_stop)
+		cb = NULL;		/* disabled: a new enable waits for the stop */
 	if (st != UDI_OK) {
 		if (!rd->failed)
 			udi_debug_printf("udi_etsec: start failed\n");
@@ -900,17 +902,14 @@ start_step(rdata_t *rd, udi_status_t st)
 		rd->req |= REQ_RESET;
 	}
 	rd->failed = st != UDI_OK;
-	rd->enable_cb = NULL;
-	if (cb != NULL && st == UDI_OK && !rd->want_stop) {
-		rd->enabled = TRUE;
-		udi_nsr_enable_ack(cb, UDI_OK);
-		if ((t = rd->tx_free) != NULL) {
+	if (cb != NULL) {
+		rd->enable_cb = NULL;
+		rd->enabled = st == UDI_OK;
+		udi_nsr_enable_ack(cb, st);
+		if (rd->enabled && (t = rd->tx_free) != NULL) {
 			rd->tx_free = NULL;
 			udi_nsr_tx_rdy(t);
 		}
-	} else if (cb != NULL) {
-		/* failed, or a disable that came meanwhile wins */
-		udi_nsr_enable_ack(cb, st);
 	}
 	if (rd->enabled && !rd->want_stop && !(rd->req & REQ_RESET)) {
 		rd->up = TRUE;
@@ -1578,17 +1577,16 @@ nd_bind_req(udi_nic_bind_cb_t *cb, udi_index_t tx_index, udi_index_t rx_index)
 			  rd);
 }
 
-/* Off, whatever was asked before. */
+/* Off, whatever was asked before. An enable without an answer ends here, also
+ * if it has begun: start_step() then finds want_stop set. */
 static void
-disable(rdata_t *rd, udi_status_t st)
+disable(rdata_t *rd)
 {
 	udi_nic_cb_t *cb = rd->enable_cb;
 
-	/* An enable that has not begun ends here, one that runs in
-	 * start_step(), except that an unbind takes it back at once. */
-	if (cb != NULL && (rd->cop != C_START || rd->unbind_cb != NULL)) {
+	if (cb != NULL) {
 		rd->enable_cb = NULL;
-		udi_nsr_enable_ack(cb, st);
+		udi_nsr_enable_ack(cb, UDI_STAT_ABORTED);
 	}
 	rd->enabled = FALSE;
 	rd->up = FALSE;
@@ -1603,7 +1601,7 @@ nd_unbind_req(udi_nic_cb_t *cb)
 	rdata_t *rd = UDI_GCB(cb)->context;
 
 	rd->unbind_cb = cb;
-	disable(rd, UDI_STAT_ABORTED);
+	disable(rd);
 }
 
 static void
@@ -1621,7 +1619,7 @@ nd_disable_req(udi_nic_cb_t *cb)
 	rdata_t *rd = UDI_GCB(cb)->context;
 
 	udi_cb_free(UDI_GCB(cb));		/* there is no answer */
-	disable(rd, UDI_OK);
+	disable(rd);
 }
 
 /* The bit of an address in GADDR0 to 7, counted from the highest of GADDR0:
