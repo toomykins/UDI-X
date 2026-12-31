@@ -68,7 +68,5 @@ QEMU 8.2.2 on x86-64, RV64 and AArch64 guests of the minikernel:
   use the legacy ports.
 - No interrupts, no vblank and no events, as the device has none.
 - Suspend and resume are acknowledged but do nothing.
-- Register access completes at once in the minikernel.  Requests that wait
-  in the queue, `UDI_STAT_BUSY` and the termination of waiting requests at
-  unbind have therefore not been seen there.
+- Big-endian processors are provided for in the code, but untested.
 - `isa-vga` and real hardware are untested.

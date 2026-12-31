@@ -1383,6 +1383,8 @@ probe_cfg_done(bx_rdata_t *rd, udi_status_t st)
 static void
 caps_done(bx_rdata_t *rd, udi_status_t st)
 {
+	static const udi_ubit16_t one = 1;
+
 	if (st != UDI_OK) {
 		bind_finish(rd, st);
 		return;
@@ -1395,8 +1397,12 @@ caps_done(bx_rdata_t *rd, udi_status_t st)
 		rd->max_h = 1600;
 	}
 	rd->step = 2;
+	/* Pixels are bytes in the device's order, but COPY takes them in
+	 * pairs: the processor's own byte order keeps each pair as it is. */
 	udi_pio_map(bind_pio_got, rd->bind_gcb, UDI_PCI_BAR_0, 0, rd->vram,
-		    vm_list, NELEM(vm_list), UDI_PIO_LITTLE_ENDIAN, 0, 0);
+		    vm_list, NELEM(vm_list),
+		    *(const udi_ubit8_t *)&one != 0 ? UDI_PIO_LITTLE_ENDIAN :
+		    UDI_PIO_BIG_ENDIAN, 0, 0);
 }
 
 static void
