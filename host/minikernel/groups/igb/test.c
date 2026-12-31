@@ -40,6 +40,13 @@ static int link_down(void) { return nsr.link == 0; }
 static int received(void) { return nsr.rx_in - nsr.rx_out >= wanted; }
 static int held(void) { return nsr.rx_held >= wanted; }
 static int all_idle(void) { return nsr.tx_idle >= wanted; }
+/* The ring addresses go only with a reset, which ends all use of the chip. */
+static int
+chip_off(void)
+{
+	return !(regs[R_RCTL / 4] & RCTL_EN) && !(regs[R_TCTL / 4] & TCTL_EN) &&
+	       !regs[R_IMS / 4] && !regs[R_RDBAL / 4] && !regs[R_TDBAL / 4];
+}
 static int stalled(void) { return regs[R_TDT / 4] != regs[R_TDH / 4]; }
 
 static int
@@ -168,7 +175,7 @@ ctrl(unsigned command, const void *data, unsigned len, unsigned want)
 	if (!mk_wait(ctrl_ready, MS) || nsr.ctrl_status != want)
 		return mk_fail("igb control request %u: status %x, not %x", command,
 			       nsr.ctrl_status, want);
-	mk_udi_run(20);				/* for the registers */
+	mk_udi_work(20);			/* for the registers */
 	return 1;
 }
 
@@ -406,7 +413,7 @@ bad_sizes(void)
 	(void)nsr_tx_room();
 	nsr_tx(1515);
 	nsr_tx_go();
-	mk_udi_run(20);
+	mk_udi_work(20);
 	nsr_info();
 	if (!mk_wait(info_ready, MS) || nsr.info.tx_discards != before + 3 || nsr.tx_idle != 31)
 		return mk_fail("igb wrong lengths: %u discarded, %u control blocks",
@@ -425,7 +432,7 @@ fill_ring(void)
 		return mk_fail("igb slow client: only %u frames", nsr.rx_held);
 	if (!host("send %u %u", rx_number + NSR_RX_CBS, RING))
 		return 0;
-	mk_udi_run(1200);			/* two ticks */
+	mk_udi_work(1200);			/* two ticks */
 	return nsr.rx_in - nsr.rx_out == NSR_RX_CBS ||
 	       mk_fail("igb slow client: %u frames for %u control blocks",
 		       nsr.rx_in - nsr.rx_out, NSR_RX_CBS);
@@ -450,9 +457,9 @@ overrun(void)
 
 	if (!fill_ring() || !host("send %u 100", rx_number + n))
 		return 0;
-	mk_udi_run(100);
+	mk_udi_work(100);
 	nsr_release();
-	mk_udi_run(1500);
+	mk_udi_work(1500);
 	for (; (f = nsr_rx()) != 0; got++, rx_number++) {
 		while (got >= n && rx_number < end && differs(f, rx_number) != -1)
 			rx_number++;
@@ -476,7 +483,7 @@ link(void)
 	if (!make(3))
 		return 0;
 	nsr_tx_go();
-	mk_udi_run(100);
+	mk_udi_work(100);
 	if (nsr.tx_idle != 28)
 		return mk_fail("igb: transmits without a link");
 	if (!host("up") || !mk_wait(link_up, MS) || nsr.links != links + 2)
@@ -545,7 +552,8 @@ restart(void)
 
 	for (k = 0; k < 10; k++) {
 		nsr_disable();
-		mk_udi_run(60);
+		if (!mk_wait(chip_off, MS))
+			return mk_fail("igb restart %d: the chip is still on", k);
 		if (k == 0 && !host("off"))
 			return 0;
 		nsr_enable();
@@ -610,11 +618,14 @@ restart_in_lock(void)
 static int
 busy_phy(void)
 {
+	/* A disable has no answer. A reset that is still to come would clear
+	 * the firmware's claim. */
 	nsr_disable();
-	mk_udi_run(60);
+	if (!mk_wait(chip_off, MS))
+		return mk_fail("igb busy PHY: the chip is still on");
 	regs[R_SW_FW_SYNC / 4] = SYNC_PHY(0) << 16;
 	nsr_enable();
-	mk_udi_run(1700);
+	mk_udi_work(1700);
 	if (nsr.enable_status != UDI_OK || nsr.link == 1 || regs[R_SW_FW_SYNC / 4] !=
 	    SYNC_PHY(0) << 16 || (regs[R_SWSM / 4] & SWSM_SWESMBI))
 		return mk_fail("igb busy PHY: status %x, link %d, locks %x", nsr.enable_status,
