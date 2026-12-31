@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    netduinoplus2 netduino2 stm32vldiscovery
+package   udi_stm32_usart
+category  Platform, serial and time
