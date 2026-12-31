@@ -600,6 +600,8 @@ vio_vq_used(vio_dev_t *v, vio_vq_t *q, udi_ubit32_t *len)
 	udi_dma_mem_barrier(q->ring.dmah);
 	if (vio_le16(USED(q) + 2) == q->last_used)
 		return NULL;
+	/* the entry, and what the device wrote, after the index */
+	udi_dma_mem_barrier(q->ring.dmah);
 	e = USED(q) + 4 + 8 * (q->last_used % q->size);
 	id = vio_le32(e);
 	if (id >= q->size || q->cookie[id] == NULL) {
