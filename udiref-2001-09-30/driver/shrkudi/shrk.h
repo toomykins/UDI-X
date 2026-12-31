@@ -318,6 +318,7 @@ typedef struct txd {
 #define DSC_CONS(x)      (&(x)->desc[(x)->cdi])  /* consumer descriptor */
 #define DSC_PROD(x)      (&(x)->desc[(x)->pdi])  /* producer descriptor */
 #define DSC_N(x,N)       (&(x)->desc[(N)])       /* descriptor[N] */
+#define SHRK_NOT_HELD    0xFFFFFFFFU             /* no descriptor index */
 
 #define SHRK_TIMER_INTERVAL 3		  /* timer for link detect */
 #define SHRK_SETUP_TIMEOUT  1		  /* backup timer for tx interrupt */
@@ -369,8 +370,13 @@ typedef struct shrktx_rdata {
 	udi_ubit32_t       cdi;           /* tx consumer descriptor index */
 	udi_ubit32_t       pdi;           /* tx producer descriptor index */
 	udi_ubit32_t       max_desc;      /* maximum number of tx descriptors */
-	udi_ubit32_t       tx_cleanup;    /* clean cbs after this many descrs */
-	udi_ubit32_t	   tx_freemask;	  /* how often to request interrupts */
+	udi_ubit32_t	   tx_ic;	  /* how often to request interrupts */
+	udi_ubit32_t	   tx_since_ic;	  /* descriptors since the last one */
+	udi_boolean_t	   tx_up;	  /* the NSR takes cbs: enabled */
+	udi_boolean_t	   tx_sked;	  /* shrk_sked_xmit is running */
+	udi_boolean_t	   tx_full;	  /* a packet waits for descriptors */
+	udi_nic_tx_cb_t	   *tx_pipe;	  /* cb used by map, sync or poll */
+	udi_ubit32_t	   tx_held;	  /* its first descriptor in the ring */
 	udi_ubit32_t       txpaddr;       /* phys addr of first tx descriptor */
 	udi_ubit32_t       rxpaddr;       /* phys addr of first rx descriptor */
 	udi_dma_constraints_t tx_cnst;    /* tx data DMA constraints */
@@ -404,6 +410,7 @@ typedef struct shrkrx_rdata {
 
 	udi_channel_t      gio_chan;      /* channel to primary region */
 	udi_gio_xfer_cb_t  *gio_xfer_cb;  /* gio xfer req/ack control block */
+	udi_boolean_t      tx_complete;   /* transmit interrupt to pass on */
 
 	udi_index_t        bus_idx;       /* BUS rx region channel index */
 	udi_channel_t      bus_chan;      /* BUS rx region channel */
@@ -876,6 +883,7 @@ udi_dma_constraints_attr_set_call_t shrkrx_rx_constraints_set;
 void shrkrx_intr_buf(udi_cb_t *, udi_buf_t *);
 udi_cb_alloc_call_t shrkrx_intr_cb;
 void shrkrx_rx(shrkrx_rdata_t *);
+void shrkrx_tell_primary(shrkrx_rdata_t *);
 void shrkrx_queue(shrkrx_rdata_t *, udi_nic_rx_cb_t *);
 udi_size_t shrkrx_check_packet(shrkrx_rdata_t *, udi_ubit32_t);
 udi_nic_rx_cb_t *shrkrx_unmap(shrkrx_rdata_t *, udi_size_t);
@@ -892,6 +900,9 @@ udi_pio_trans_call_t shrk_txenab_pio;
 udi_pio_trans_call_t shrk_txenab_pio1;
 void shrk_txcomplete(shrktx_rdata_t *);
 void shrk_setup_complete(shrktx_rdata_t *, txd_t *);
+void shrk_tx_append(udi_nic_tx_cb_t **, udi_nic_tx_cb_t *);
+void shrk_tx_return(shrktx_rdata_t *, udi_nic_tx_cb_t *);
+void shrk_tx_stats(shrktx_rdata_t *, udi_ubit32_t);
 void shrk_tx_free(shrktx_rdata_t *, txd_t *,
 			udi_nic_tx_cb_t **, udi_nic_tx_cb_t **);
 udi_ubit32_t shrk_crc32_mchash(udi_ubit8_t *);

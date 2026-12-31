@@ -1675,31 +1675,19 @@ shrk_gio_bind_req(udi_gio_bind_cb_t *cb)
 {
 	shrktx_rdata_t *dv = UDI_GCB(cb)->context;
 	udi_channel_t chan = UDI_GCB(cb)->channel;
-	udi_ubit32_t i;
 
 	dv->gio_chan = chan;
 	dv->max_desc = SHRK_RING_SIZE;
 
-	/* set the hiwater to half the ring or buffers, whichever is less */
-	dv->tx_cleanup = dv->attr_values[SHRK_ATTR_TX_BUFFERS];
-	if (dv->tx_cleanup > SHRK_RING_SIZE)
-		dv->tx_cleanup = SHRK_RING_SIZE;
-	dv->tx_cleanup >>= 1;
+	/* one in tx_ic descriptors requests an interrupt */
+	dv->tx_ic = dv->attr_values[SHRK_ATTR_TX_BUFFERS];
+	if (dv->tx_ic > SHRK_RING_SIZE)
+		dv->tx_ic = SHRK_RING_SIZE;
+	dv->tx_ic = dv->tx_ic / 8 + 1;
+	dv->tx_held = SHRK_NOT_HELD;
 
-	/* calculate mask to test cdi to see when to request a cleanup int */
-	/* mask is highest power of 2 less than hiwater, minus 1 */
-	/* cleanup interrupts are only requested when ring is over hiwater */
-	dv->tx_freemask = 2;		/* mask has to be at least 1 */
-	for (i=0; i < 32; i++) {
-		dv->tx_freemask <<= 1;
-		if (dv->tx_freemask >= dv->tx_cleanup)
-			break;
-	}
-	udi_assert(i != 32);
-	dv->tx_freemask = (dv->tx_freemask >> 1) - 1;
-
-	DEBUG01(("shrk_gio_bind_req(cb %x) dv %x chan %x cleanup %d mask %x\n",
-		cb, dv, chan, dv->tx_cleanup, dv->tx_freemask));
+	DEBUG01(("shrk_gio_bind_req(cb %x) dv %x chan %x tx_ic %d\n",
+		cb, dv, chan, dv->tx_ic));
 	
 	udi_cb_alloc(shrk_gio_event_cb, UDI_GCB(cb), SHRK_GIO_EVENT_CB_IDX,
 		dv->gio_chan);
@@ -2638,10 +2626,30 @@ shrkrx_gio_xfer_ack(udi_gio_xfer_cb_t *xcb)
 		break;
 	case SHRK_GIO_TX_COMPLETE:
 		DEBUG03(("shrkrx_gio_xfer_ack SHRK_GIO_TX_COMPLETE\n"));
+		shrkrx_tell_primary(rxdv);	/* more may have come */
 		break;
 	default:
 		udi_assert(0);
 	}
+}
+
+/*
+ * shrkrx_tell_primary
+ *	- secondary region
+ *
+ * pass a transmit interrupt on, now or as soon as the only xfer cb is back
+ */
+void
+shrkrx_tell_primary(shrkrx_rdata_t *rxdv)
+{
+	udi_gio_xfer_cb_t *xcb = rxdv->gio_xfer_cb;
+
+	if (!rxdv->tx_complete || xcb == NULL)
+		return;
+	rxdv->tx_complete = FALSE;
+	rxdv->gio_xfer_cb = NULL;
+	xcb->op = SHRK_GIO_TX_COMPLETE;
+	udi_gio_xfer_req(xcb);
 }
 
 /*
@@ -2918,11 +2926,8 @@ shrkrx_intr_event_ind(udi_intr_event_cb_t *cb, udi_ubit8_t flags)
 	}
 	if (status & ST_TI) {
 		DEBUG13(("shrkrx_intr_event_ind: tx TI\n"));
-		if (rxdv->gio_xfer_cb) {
-			rxdv->gio_xfer_cb->op = SHRK_GIO_TX_COMPLETE;
-			udi_gio_xfer_req(rxdv->gio_xfer_cb);
-			rxdv->gio_xfer_cb = NULL;
-		}
+		rxdv->tx_complete = TRUE;
+		shrkrx_tell_primary(rxdv);
 	}
 #ifdef SHRK_DEBUG
 	if (status & ST_TU) {
@@ -3360,6 +3365,7 @@ shrk_nd_disable_req(udi_nic_cb_t *cb)
 	DEBUG01(("shrk_nd_disable_req(cb %x) dv %x\n", cb, dv));
 
 	dv->nic_state = BOUND;
+	dv->tx_up = FALSE;
 
 	if (dv->timer_cb) {
 		udi_timer_cancel(dv->timer_cb);
@@ -3596,55 +3602,45 @@ void
 shrk_nd_tx_req(udi_nic_tx_cb_t *txcb)
 {
 	shrktx_rdata_t *dv = UDI_GCB(txcb)->context;
-	udi_nic_tx_cb_t *lastcb;
-	udi_ubit32_t j = 0;
-#ifdef SHRK_DEBUG
-	udi_ubit32_t i = 0;
+	udi_nic_tx_cb_t *next;
 
-	for (lastcb = txcb; lastcb; lastcb = lastcb->chain) {
-		if (lastcb->tx_buf && lastcb->tx_buf->buf_size < 14) {
-			DEBUG02(("shrk_nd_tx_req: runt\n"));
+	DEBUG15(("shrk_nd_tx_req(cb %x) dv %x cdi %d pdi %d\n",
+		txcb, dv, dv->cdi, dv->pdi));
+
+	for (; txcb != NULL; txcb = next) {
+		next = txcb->chain;
+		txcb->chain = NULL;
+		if (dv->tx_up && txcb->tx_buf != NULL) {
+			shrk_tx_append(&dv->tx_cb, txcb);
+			continue;
 		}
-		i++;
+		/* NSR returns the cb; keep it for enable */
+		udi_buf_free(txcb->tx_buf);
+		txcb->tx_buf = NULL;
+		shrk_tx_append(&dv->txrdy_cb, txcb);
 	}
-#endif /* SHRK_DEBUG */
+	shrk_sked_xmit(dv);
+}
 
-	if (dv->nic_state != ENABLED && dv->nic_state != ACTIVE) {
-		/* NSR returning cbs; add to ready list */
-		if (dv->txrdy_cb != NULL) {
-		    for (j = 1, lastcb = dv->txrdy_cb; lastcb->chain != NULL;
-							lastcb = lastcb->chain)
-			j++;
-		    lastcb->chain = txcb;
-		} else {
-		    dv->txrdy_cb = txcb;
-		}
+/* put a chain at the end of a list */
+void
+shrk_tx_append(udi_nic_tx_cb_t **list, udi_nic_tx_cb_t *txcb)
+{
+	while (*list != NULL)
+		list = &(*list)->chain;
+	*list = txcb;
+}
 
-		DEBUG15(("shrk_nd_tx_req(cb %x) dv %x %d cbs returned; had %d\n",
-			txcb, dv, i, j));
+/* give a chain of free cbs to the NSR, or keep it while the NSR is down */
+void
+shrk_tx_return(shrktx_rdata_t *dv, udi_nic_tx_cb_t *txcb)
+{
+	if (txcb == NULL)
 		return;
-	}
-
-	if (dv->tx_cb != NULL) {
-		for (j = 1, lastcb = dv->tx_cb; lastcb->chain != NULL;
-							lastcb = lastcb->chain)
-			j++;
-		lastcb->chain = txcb;
-	} else {
-		dv->tx_cb = txcb;
-	}
-
-	DEBUG15(("shrk_nd_tx_req(cb %x) %d cbs received, had %d; "
-		"cdi %d pdi %d\n", txcb, i, j, dv->cdi, dv->pdi));
-
-	udi_assert(dv->txd_dmah != UDI_NULL_DMA_HANDLE);
-	udi_assert(dv->pio_handles[SHRK_PIO_TX_POLL] != UDI_NULL_PIO_HANDLE);
-
-	if (dv->nic_state == ACTIVE) {
-		shrk_sked_xmit(dv);
-	} else {
-		DEBUG15(("shrk_nd_tx_req: not ACTIVE\n"));
-	}
+	if (dv->tx_up)
+		udi_nsr_tx_rdy(txcb);
+	else
+		shrk_tx_append(&dv->txrdy_cb, txcb);
 }
 
 /*
@@ -3970,6 +3966,7 @@ shrk_probe_cb(udi_cb_t *cb, udi_cb_t *new_cb)
 	dv->gio_event_cb = NULL;
 
 	dv->nic_state = ENABLED;
+	dv->tx_up = TRUE;
 
 	/* pass transmit control blocks to NSR */
 	udi_nsr_tx_rdy(dv->txrdy_cb);
@@ -4498,9 +4495,7 @@ shrk_send_setup_frame(udi_cb_t *cb, udi_ubit32_t txflags)
 	DEBUG01(("shrk_send_setup_frame(cb %x txflags %x) cdi %d pdi %d\n",
 		cb, txflags, dv->cdi, dv->pdi));
 
-	if ((dv->max_desc - DSC_NAVAIL(dv)) >= dv->tx_cleanup) {
-		shrk_txcomplete(dv);  /* free up some transmit descriptors */
-	}
+	shrk_txcomplete(dv);  /* free up some transmit descriptors */
 	if (DSC_NAVAIL(dv) < SHRK_SET_NUMTXDS) {
 		DEBUG02(("shrk_setup_frame: no descriptors (cdi %d pdi %d)\n",
 							dv->cdi, dv->pdi));
@@ -4599,6 +4594,10 @@ shrk_setup_timer(udi_cb_t *cb)
  * shrk_sked_xmit
  *
  * start sending any waiting packets
+ *
+ * One packet at a time goes through udi_dma_buf_map, udi_dma_sync and the poll
+ * demand.  Its cb belongs to these calls: until shrk_tx_done it must not go
+ * back to the NSR, even if the device has sent the packet by then.
  */
 void
 shrk_sked_xmit(shrktx_rdata_t *dv)
@@ -4609,26 +4608,46 @@ shrk_sked_xmit(shrktx_rdata_t *dv)
 	DEBUG01(("shrk_sked_xmit(dv %x) state %d navail %d tx_cb %x sdmah %x\n",
 		dv, dv->nic_state, DSC_NAVAIL(dv), dv->tx_cb, dv->next_sdmah));
 
-	if (dv->tx_cb == NULL || dv->next_sdmah == NULL
-			|| DSC_NAVAIL(dv) == 0 || dv->nic_state != ACTIVE)
+	/*
+	 * The callbacks may run before the service calls return.  They then
+	 * leave the next packet to this loop, so that the stack stays flat.
+	 */
+	if (dv->tx_sked)
 		return;
+	dv->tx_sked = TRUE;
+	while (dv->nic_state == ACTIVE && dv->tx_pipe == NULL && !dv->tx_full
+		&& dv->tx_cb != NULL && dv->next_sdmah != NULL
+		&& DSC_NAVAIL(dv) != 0) {
 
-	/* get first cb */
-	txcb = dv->tx_cb;
-	dv->tx_cb = txcb->chain;
-	txcb->chain = NULL;
+		/* get first cb */
+		txcb = dv->tx_cb;
+		dv->tx_cb = txcb->chain;
+		txcb->chain = NULL;
 
-	/* store dma handle in scratch */
-	scratch = UDI_GCB(txcb)->scratch;
-	scratch->sdmah = dv->next_sdmah;
-	dv->next_sdmah = scratch->sdmah->next;
-	scratch->sdmah->next = NULL;
+		scratch = UDI_GCB(txcb)->scratch;
+		scratch->tx_size = txcb->tx_buf->buf_size;
+		if (scratch->tx_size < SHRK_HEADERSZ
+				|| scratch->tx_size > SHRK_TXMAXSZ) {
+			/* a length field could not even hold some of these */
+			udi_buf_free(txcb->tx_buf);
+			txcb->tx_buf = NULL;
+			dv->stats.tx_discards++;
+			shrk_tx_return(dv, txcb);
+			continue;
+		}
 
-	/* map first data buffer */
-	scratch->tx_size = txcb->tx_buf->buf_size;
-	udi_dma_buf_map(shrk_tx_buf_map, UDI_GCB(txcb),
-		scratch->sdmah->dmah, txcb->tx_buf, 0,
-		scratch->tx_size, UDI_DMA_OUT);
+		/* store dma handle in scratch */
+		scratch->sdmah = dv->next_sdmah;
+		dv->next_sdmah = scratch->sdmah->next;
+		scratch->sdmah->next = NULL;
+
+		/* map first data buffer */
+		dv->tx_pipe = txcb;
+		udi_dma_buf_map(shrk_tx_buf_map, UDI_GCB(txcb),
+			scratch->sdmah->dmah, txcb->tx_buf, 0,
+			scratch->tx_size, UDI_DMA_OUT);
+	}
+	dv->tx_sked = FALSE;
 }
 
 /*
@@ -4641,8 +4660,8 @@ void
 shrk_tx_buf_map(udi_cb_t *cb, udi_scgth_t *scgth, udi_boolean_t done, udi_status_t st)
 {
 	shrktx_rdata_t *dv = cb->context;
-	txd_t *txd, *first_txd;
-	udi_ubit32_t i, num_el;
+	txd_t *txd = NULL;
+	udi_ubit32_t i, first, num_el, num_txd = 0;
 	udi_nic_tx_cb_t *txcb = UDI_MCB(cb, udi_nic_tx_cb_t);
 	shrk_dma_scratch_t *scratch = cb->scratch;
 
@@ -4652,40 +4671,41 @@ shrk_tx_buf_map(udi_cb_t *cb, udi_scgth_t *scgth, udi_boolean_t done, udi_status
  		txcb->tx_buf, scratch->sdmah, dv->cdi, dv->pdi));
 
 	txcb->tx_buf = NULL;	/* buffer is now held by dma handle */
-	if (st != UDI_OK || !done || !scgth || !scgth->scgth_num_elements) {
+	num_el = 0;
+	if (st == UDI_OK && done && scgth != NULL) {
+		num_el = scgth->scgth_num_elements;
+		num_txd = (num_el + 1) / 2;
+	}
+	if (num_el == 0 || num_txd >= dv->max_desc) {
 		/* A packet needs at least one descriptor and a complete map. */
 		udi_buf_free(udi_dma_buf_unmap(scratch->sdmah->dmah, 0));
-		scratch->sdmah->next = dv->next_sdmah;
-		dv->next_sdmah = scratch->sdmah;
-		scratch->sdmah = NULL;
 		dv->stats.tx_discards++;
-		udi_nsr_tx_rdy(txcb);
-		shrk_sked_xmit(dv);
-		return;
-	}
-
-	num_el = scgth->scgth_num_elements;
-	if ((dv->max_desc - DSC_NAVAIL(dv)) >= dv->tx_cleanup) {
-		shrk_txcomplete(dv);  /* free up some transmit descriptors */
-	}
-	if (DSC_NAVAIL(dv) < ((num_el + 1) / 2)) {
-		DEBUG02(("shrk_tx_buf_map: navail FALSE\n"));
-
-		/* no transmit descriptors available: requeue cb */
-		txcb->tx_buf = udi_dma_buf_unmap(scratch->sdmah->dmah,
+	} else {
+		if (DSC_NAVAIL(dv) < num_txd)
+			shrk_txcomplete(dv);	/* free up some descriptors */
+		if (DSC_NAVAIL(dv) < num_txd) {
+			/* requeue cb, shrk_txcomplete will continue */
+			txcb->tx_buf = udi_dma_buf_unmap(scratch->sdmah->dmah,
 							scratch->tx_size);
-		udi_assert(txcb->chain == NULL);
-		txcb->chain = dv->tx_cb;
-		dv->tx_cb = txcb;
-
+			txcb->chain = dv->tx_cb;
+			dv->tx_cb = txcb;
+			dv->tx_full = TRUE;
+		}
+	}
+	if (num_el == 0 || num_txd >= dv->max_desc || dv->tx_full) {
 		/* return dma handle to pool */
 		scratch->sdmah->next = dv->next_sdmah;
 		dv->next_sdmah = scratch->sdmah;
 		scratch->sdmah = NULL;
 
+		dv->tx_pipe = NULL;
+		if (!dv->tx_full)
+			shrk_tx_return(dv, txcb);
+		shrk_sked_xmit(dv);
 		return;
 	}
 
+	first = dv->cdi;
 	for (i = 0; i < num_el; i++) {
 		txd = DSC_CONS(dv);
 		dv->cdi = DSC_NEXT_CDI(dv);
@@ -4696,7 +4716,6 @@ shrk_tx_buf_map(udi_cb_t *cb, udi_scgth_t *scgth, udi_boolean_t done, udi_status
 			txd->cntrl |= SHRK_SWAP_DESC(dv, TX_FS);
 			/* don't give frame to the 21140 yet; set OWN later  */
 			txd->status = 0;
-			first_txd = txd;
 		} else {
 			txd->status = SHRK_SWAP_DESC(dv, TX_OWN);
 		}
@@ -4719,22 +4738,20 @@ shrk_tx_buf_map(udi_cb_t *cb, udi_scgth_t *scgth, udi_boolean_t done, udi_status
 	}
 	txd->tx_cb = txcb;
 	txd->tx_sdmah = scratch->sdmah;
+	scratch->sdmah = NULL;
 	txd->cntrl |= SHRK_SWAP_DESC(dv, TX_LS);
-	if (txcb->completion_urgent) {
+
+	/*
+	 * Request an interrupt often enough that neither the ring nor the cbs
+	 * can run out without one to come.
+	 */
+	dv->tx_since_ic += num_txd;
+	if (txcb->completion_urgent || dv->tx_since_ic >= dv->tx_ic) {
 		txd->cntrl |= SHRK_SWAP_DESC(dv, TX_IC);
-	}
-	/* set interrupt periodically when over hiwater */
-	if ( (dv->cdi & dv->tx_freemask) == 0
-		&& (dv->max_desc - DSC_NAVAIL(dv)) >= dv->tx_cleanup) {
-			txd->cntrl |= SHRK_SWAP_DESC(dv, TX_IC);
+		dv->tx_since_ic = 0;
 	}
 
-	/* TODO3 udi_dma_sync before give buffer to NIC */
-	/* give frame to the 21140 */
-	first_txd->status = SHRK_SWAP_DESC(dv, TX_OWN);
-
-	dv->stats.tx_packets++;
-
+	dv->tx_held = first;
 	udi_dma_sync(shrk_tx, cb, txd->tx_sdmah->dmah, 0, 0, UDI_DMA_OUT);
 }
 
@@ -4743,7 +4760,7 @@ shrk_tx_buf_map(udi_cb_t *cb, udi_scgth_t *scgth, udi_boolean_t done, udi_status
  * shrk_tx
  *	- primary region
  *
- * transmit descriptor list sync'd, issue transmit poll to nic
+ * transmit buffer sync'd, give frame to the nic and issue transmit poll
  */
 void
 shrk_tx(udi_cb_t *cb)
@@ -4751,6 +4768,11 @@ shrk_tx(udi_cb_t *cb)
 	shrktx_rdata_t *dv = cb->context;
 
 	DEBUG15(("shrk_tx(cb %x) dv %x\n", cb, dv));
+
+	/* everything else must be in memory before the first own bit */
+	udi_dma_mem_barrier(dv->txd_dmah);
+	DSC_N(dv, dv->tx_held)->status = SHRK_SWAP_DESC(dv, TX_OWN);
+	udi_dma_mem_barrier(dv->txd_dmah);
 
 	/* issue transmit poll to NIC */
 	udi_pio_trans(shrk_tx_done, cb,
@@ -4771,7 +4793,11 @@ shrk_tx_done(udi_cb_t *cb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t res)
 	DEBUG15(("shrk_tx_done(cb %x buf %x st %x res %x) tx_cb %x\n",
 						cb, buf, st, res, dv->tx_cb));
 
-	shrk_sked_xmit(dv);
+	dv->tx_pipe = NULL;
+	dv->tx_held = SHRK_NOT_HELD;
+
+	/* this also gets packets that did not request an interrupt */
+	shrk_txcomplete(dv);
 }
 
 /*
@@ -4798,14 +4824,17 @@ shrk_txcomplete(shrktx_rdata_t *dv)
 	ncb = lcb = NULL;
 	
 	/* loop below relies on the hardware to let us know which are done */
-	txd = DSC_PROD(dv);
-	while (!(txd->status & SHRK_SWAP_DESC(dv, TX_OWN))
-					&& ! DSC_ALLCLEAN(dv)) {
+	while (! DSC_ALLCLEAN(dv) && dv->pdi != dv->tx_held) {
+		txd = DSC_PROD(dv);
+		if (txd->status & SHRK_SWAP_DESC(dv, TX_OWN))
+			break;
 		/* transmit descriptor belongs to the host */ 
+		udi_dma_mem_barrier(dv->txd_dmah);
 		DEBUG15(("shrk_txcomplete pdi %d status %08x cntrl %08x\n",
 				dv->pdi, txd->status, txd->cntrl));
 
 		if (txd->cntrl & SHRK_SWAP_DESC(dv, TX_LS)) {
+			shrk_tx_stats(dv, SHRK_SWAP_DESC(dv, txd->status));
 			shrk_tx_free(dv, txd, &ncb, &lcb);
 		}
 		if (txd->cntrl & SHRK_SWAP_DESC(dv, TX_SET)) {
@@ -4817,17 +4846,10 @@ shrk_txcomplete(shrktx_rdata_t *dv)
 		txd->cntrl &= SHRK_SWAP_DESC(dv, TX_TER);
 
 		dv->pdi = DSC_NEXT_PDI(dv);
-		txd = DSC_PROD(dv);
+		dv->tx_full = FALSE;
 	}
 
-	if (ncb != NULL) {
-		if (dv->nic_state == ENABLED || dv->nic_state == ACTIVE) {
-			udi_nsr_tx_rdy(ncb);
-		} else {
-			lcb->chain = dv->txrdy_cb;
-			dv->txrdy_cb = ncb;
-		}
-	}
+	shrk_tx_return(dv, ncb);
 
 #ifdef SHRK_DEBUG
 	shrktxd(dv);
@@ -4851,14 +4873,11 @@ shrk_setup_complete(shrktx_rdata_t *dv, txd_t *txd)
 	}
 }
 
-/* free buffer and give tx cb to NSR */
+/* free the buffer of a last descriptor and put its cb at the end of a list */
 void
 shrk_tx_free(shrktx_rdata_t *dv, txd_t *txd,
 			udi_nic_tx_cb_t **ncb, udi_nic_tx_cb_t **lcb)
 {
-	udi_nic_info_cb_t *nst = &dv->stats;       /* NIC statistics */
-	udi_ubit32_t status;
-
 	DEBUG15(("shrk_tx_free cb %x sdmah %x\n", txd->tx_cb, txd->tx_sdmah));
 
 	udi_assert(txd->tx_cb != NULL);
@@ -4866,6 +4885,7 @@ shrk_tx_free(shrktx_rdata_t *dv, txd_t *txd,
 
 	udi_buf_free(udi_dma_buf_unmap(txd->tx_sdmah->dmah, 0));
 	txd->tx_cb->tx_buf = NULL;
+	txd->tx_cb->chain = NULL;
 
 	/* return dma handle to pool */
 	txd->tx_sdmah->next = dv->next_sdmah;
@@ -4879,116 +4899,75 @@ shrk_tx_free(shrktx_rdata_t *dv, txd_t *txd,
 		(*lcb) = (*lcb)->chain;
 	}
 	txd->tx_cb = NULL;
+}
 
-	/* gather transmit statistics */
-	status = SHRK_SWAP_DESC(dv, txd->status);
-	if (status & TX_CC) {
-		nst->collisions += (status & TX_CC) >> TX_CC_BIT_POS;
+/* gather transmit statistics from the status of a last descriptor */
+void
+shrk_tx_stats(shrktx_rdata_t *dv, udi_ubit32_t status)
+{
+	udi_nic_info_cb_t *nst = &dv->stats;       /* NIC statistics */
+
+	nst->collisions += (status & TX_CC) >> TX_CC_BIT_POS;
+	if (!(status & TX_ES)) {
+		nst->tx_packets++;
+		return;
 	}
-	if (status & TX_LF) {
-		DEBUG15(("shrk_tx_free: TX_LF (link failed)\n"));
-		/* TODO2 udi_nsr_status_ind, LINK_DOWN */
+	nst->tx_errors++;
+	if (status & TX_LC) {
+		DEBUG15(("shrk_tx_stats: TX_LC (late collision)\n"));
+		nst->collisions++;
 	}
-	if (status & TX_ES) {
-		nst->tx_errors++;
-		if (status & TX_TO) {
-			DEBUG15(("shrk_tx_free: TX_TO (transmit jabber)\n"));
-		}
-		if ((status & TX_NC) || (status & TX_LO)) {
-			/* no carrier */
-			/* TODO2 udi_nsr_status_ind, LINK_DOWN */
-			DEBUG15(("shrk_tx_free: TX_NC (no carrier)\n"));
-		}
-		if (status & TX_LC) {
-			DEBUG15(("shrk_tx_free: TX_LC (late collision)\n"));
-			nst->collisions++;
-		}
-		if (status & TX_EC) {
-			DEBUG15(("shrk_tx_free: TX_EC (excessive collisions)\n"));
-			nst->collisions += 16;
-		}
-		if (status & TX_UF) {
-			DEBUG15(("shrk_tx_free: TX_UF (transmit underflow)\n"));
-			nst->tx_underrun++;
-		}
+	if (status & TX_EC) {
+		DEBUG15(("shrk_tx_stats: TX_EC (excessive collisions)\n"));
+		nst->collisions += 16;
+	}
+	if (status & TX_UF) {
+		DEBUG15(("shrk_tx_stats: TX_UF (transmit underflow)\n"));
+		nst->tx_underrun++;
 	}
 }
 
 /*
  * shrk_clean_ring
  *
- * remove all cbs from ring, freeing buffers
- * leave cb's on dv->txrdy_cb
+ * remove all cbs from ring, freeing buffers; the device must be stopped
+ * Packets that wait for a descriptor stay, unless the NSR is down.
  */
 void
 shrk_clean_ring(shrktx_rdata_t *dv)
 {
-	udi_nic_tx_cb_t *txcb = dv->txrdy_cb;
+	udi_nic_tx_cb_t *txcb, *ncb = NULL, *lcb = NULL;
 	txd_t *txd;
-	udi_ubit32_t i = 0, j = 0, k = 0;
 
-	if (dv->txrdy_cb != NULL) {
-	    i = 1;
-	    for (txcb = dv->txrdy_cb; txcb->chain != NULL; txcb = txcb->chain)
-		i++;
-	}
+	DEBUG01(("shrk_clean_ring(dv %x) cdi %d pdi %d\n",
+						dv, dv->cdi, dv->pdi));
 
 	while (! DSC_ALLCLEAN(dv)) {
 		txd = DSC_PROD(dv);
-
-		txd->paddr1 = txd->paddr2 = 0;
-
-		if ( ! (txd->cntrl & SHRK_SWAP_DESC(dv, TX_LS))) {
-			udi_assert(txd->tx_cb == NULL);
-			udi_assert(txd->tx_sdmah == NULL);
-			dv->cdi = DSC_NEXT_CDI(dv);
-			continue;
+		if (txd->tx_cb != NULL) {
+			dv->stats.tx_discards++;
+			shrk_tx_free(dv, txd, &ncb, &lcb);
 		}
-		udi_assert(txd->tx_cb != NULL);
-		udi_assert(txd->tx_sdmah != NULL);
-
-		if (dv->txrdy_cb == NULL) {
-			dv->txrdy_cb = txcb = txd->tx_cb;
-		} else {
-			txcb->chain = txd->tx_cb;
-			txcb = txcb->chain;
-		}
-		txcb->chain = NULL;
-
-		udi_assert(txcb->tx_buf == NULL);
-		udi_buf_free(udi_dma_buf_unmap(txd->tx_sdmah->dmah, 0));
-
-		/* return dma handle to pool */
-		txd->tx_sdmah->next = dv->next_sdmah;
-		dv->next_sdmah = txd->tx_sdmah;
-		txd->tx_sdmah = NULL;
-
 		txd->status = 0;
+		txd->paddr1 = txd->paddr2 = 0;
 		txd->cntrl &= SHRK_SWAP_DESC(dv, TX_TER);
-		txd->tx_cb = 0;
-
-		dv->cdi = DSC_NEXT_PDI(dv);
-		j++;
+		dv->pdi = DSC_NEXT_PDI(dv);
 	}
+	dv->cdi = dv->pdi = 0;
+	dv->tx_full = FALSE;
+	dv->tx_since_ic = 0;
+	shrk_tx_return(dv, ncb);
 
 	/* free up waiting transmit requests */
-	while (dv->tx_cb != NULL) {
-		if (dv->txrdy_cb == NULL) {
-			dv->txrdy_cb = txcb = dv->tx_cb;
-		} else {
-			txcb->chain = dv->tx_cb;
-			txcb = txcb->chain;
-		}
+	while (!dv->tx_up && dv->tx_cb != NULL) {
+		txcb = dv->tx_cb;
 		dv->tx_cb = txcb->chain;
 		txcb->chain = NULL;
-
 		udi_buf_free(txcb->tx_buf);
 		txcb->tx_buf = NULL;
-		k++;
+		dv->stats.tx_discards++;
+		shrk_tx_append(&dv->txrdy_cb, txcb);
 	}
-
-	DEBUG01(("shrk_clean_ring(dv %x) txrdy %d ring %d waiting %d\n",
-						dv, i, j, k));
 }
 
 /*
