@@ -2005,6 +2005,15 @@ is_out(const udi_ubit8_t *cdb)
 	}
 }
 
+/* The length that the opcode's group stands for. Two groups have none. */
+static udi_ubit8_t
+cdb_length(udi_ubit8_t op)
+{
+	static const udi_ubit8_t length[8] = { 6, 10, 10, 6, 16, 12, 6, 6 };
+
+	return length[op >> 5];
+}
+
 /* Does this command read or write blocks? QEMU would wait forever for the
  * buffer of one that has none, and its abort would stop the whole machine. */
 static udi_boolean_t
@@ -2040,6 +2049,7 @@ scsi_io_req(udi_scsi_io_cb_t *cb)
 	else if (rd->dead)
 		st = UDI_STAT_HW_PROBLEM;
 	else if (cb->cdb_len < 6 || cb->cdb_len > 16 ||
+		 cb->cdb_len < cdb_length(cb->cdb_ptr[0]) ||
 		 (dir != 0 && dir != (is_out(cb->cdb_ptr) ? UDI_SCSI_DATA_OUT :
 				      UDI_SCSI_DATA_IN)) ||
 		 (len == 0 && needs_buffer(cb->cdb_ptr)))
