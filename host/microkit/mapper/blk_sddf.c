@@ -116,7 +116,10 @@ recover(void)
 #endif
 #ifdef FAULT_TWICE			/* and must notice a second one */
 	if (lost == 0 && kept->answered != 0) {
+		/* It gets a place in the list, or the next restart would call it damaged. */
 		job.id = kept->ids[(kept->answered - 1) % BLK_QUEUE];
+		kept->ids[kept->taken % BLK_QUEUE] = job.id;
+		blk_set(&kept->taken, kept->taken + 1);
 		answer(BLK_RESP_ERR_UNSPEC);
 		return;
 	}

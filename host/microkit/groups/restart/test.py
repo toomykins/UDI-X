@@ -18,14 +18,16 @@ SEEDED = True
 
 # What must go wrong with each fault. build.sh gives the name to the C code as
 # FAULT_NAME. With `reset' the disk goes on at its old place in the queue, which is in new
-# memory now. QEMU then refuses to work, sooner or later.
+# memory now. QEMU then refuses to work, sooner or later. If the first stop comes before
+# the client has begun, the client never sees a disk.
 AGAIN = r"supervisor: FAIL: a fault that nobody ordered|disk: PANIC: "
 FAULTS = {
     "list": r"client: FAIL: request \d+ was never answered, the next answer is for \d+",
     "twice": r"client: FAIL: request \d+ was answered twice",
     "data": AGAIN,
     "stack": AGAIN,
-    "reset": r"client: FAIL: request \d+ of type \d: status 4 |no request and no stop for \d+ s",
+    "reset": r"client: FAIL: request \d+ of type \d: status 4 |no request and no stop for \d+ s|"
+             r"client did not say 'client: serial",
     "echo": r"byte 1000 from the UART is wrong or missing",
     "stray": r"the image differs from block 300 on",
 }
