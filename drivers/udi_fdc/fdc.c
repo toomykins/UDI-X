@@ -413,7 +413,7 @@ enum {
 	/* read the next sector header under a_head into f->res */
 	P_ID, ID_START, ID_EVENT,
 	/* move a_count sectors at a_cyl, a_head, a_sector to or from f->data */
-	P_XFER, XFER_START, XFER_SEEKED, XFER_RATE, XFER_COMMAND, XFER_EVENT, XFER_CLOSED,
+	P_XFER, XFER_START, XFER_SELECTED, XFER_DIR, XFER_SEEKED, XFER_RATE, XFER_COMMAND, XFER_EVENT, XFER_CLOSED,
 	XFER_RESET, XFER_CHECKED,
 	/* the same, a_tries times */
 	P_TRY, TRY_DONE,
@@ -1317,6 +1317,24 @@ step(fdc_t *f)
 		if (f->st != UDI_OK)
 			ret(f, f->st);
 		else
+			call(f, P_SELECT, XFER_SELECTED);
+		return TRUE;
+	case XFER_SELECTED:
+		if (f->st != UDI_OK) {
+			ret(f, f->st);
+			return TRUE;
+		}
+		/* The next step of the head takes the disk change signal away. If
+		 * it is there now, the disk is not the one that the request is for. */
+		f->step = XFER_DIR;
+		f->pio = 0;
+		if (u->known)
+			run_list(f, f->rate_regs, L_DIR);
+		return TRUE;
+	case XFER_DIR:
+		if (f->pio & DIR_CHANGED)
+			ret(f, UDI_X_BLK_STAT_MEDIA_CHANGED);
+		else
 			call(f, P_SEEK, XFER_SEEKED);
 		return TRUE;
 	case XFER_SEEKED:
@@ -1396,7 +1414,8 @@ step(fdc_t *f)
 		call(f, P_XFER, TRY_DONE);
 		return TRUE;
 	case TRY_DONE:
-		if (f->st == UDI_OK || f->st == UDI_X_BLK_STAT_READ_ONLY || --f->a_tries == 0) {
+		if (f->st == UDI_OK || f->st == UDI_X_BLK_STAT_READ_ONLY ||
+		    f->st == UDI_X_BLK_STAT_MEDIA_CHANGED || --f->a_tries == 0) {
 			ret(f, f->st);
 			return TRUE;
 		}

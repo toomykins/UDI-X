@@ -18,6 +18,7 @@
 #define HD	2880u			/* blocks of a 1.44 MB disk */
 #define DD	1440u			/* and of a 720 KB disk */
 
+static bool swapped;
 static uint8_t disk0[HD * BLOCK], disk1[DD * BLOCK], got[128 * BLOCK + 16];
 
 /* Both boards have RAM at 0, which the driver does not need. */
@@ -171,6 +172,36 @@ static void sun(void)
 	qt_hold_interrupts(false);
 }
 
+static void insert(const char *image)
+{
+	qt_qmp("{\"execute\":\"blockdev-change-medium\",\"arguments\":{\"device\":\"floppy1\","
+	       "\"filename\":\"%s\",\"format\":\"raw\",\"read-only-mode\":\"read-only\"}}",
+	       qt_path(image));
+}
+
+static void insert_again(void)
+{
+	insert("c2.img");
+	swapped = true;
+}
+
+/* Another disk of the same format in the middle of a request. The signal that
+ * tells of it goes away with the next step of the head. */
+static void change_during_read(void)
+{
+	struct mk_block_info before, after;
+	int n;
+
+	qt_save("c2.img", disk0, sizeof disk0);
+	mk_block_info(1, &before);
+	qt_check(reads(1, 0, 1, disk0), "the motor is on");
+	qt_after(20000, insert_again);
+	n = mk_block_read(1, 0, 128, got);
+	qt_check(swapped && n == -4, "a disk changed during a read ends it (%d)", n);
+	qt_check(QT_WAIT(!mk_block_info(1, &after) && after.media_gen != before.media_gen, 5000) &&
+		 reads(1, 0, 1, disk0), "the next read works");
+}
+
 static void jazz(void)
 {
 	struct mk_block_info info, after;
@@ -189,13 +220,12 @@ static void jazz(void)
 
 	/* The other disk in the second drive. The first read finds out. */
 	qt_save("c.img", disk0, sizeof disk0);
-	qt_qmp("{\"execute\":\"blockdev-change-medium\",\"arguments\":{\"device\":\"floppy1\","
-	       "\"filename\":\"%s\",\"format\":\"raw\",\"read-only-mode\":\"read-only\"}}",
-	       qt_path("c.img"));
+	insert("c.img");
 	qt_check(mk_block_read(1, 0, 1, got) == -4, "a changed disk is reported");
 	qt_check(QT_WAIT(!mk_block_info(1, &after) && after.media_gen != info.media_gen, 5000) &&
 		 after.blocks_lo == HD, "the new one has %u blocks", after.blocks_lo);
 	qt_check(reads(1, 2000, 40, disk0), "and is read");
+	change_during_read();
 	/* The motor of drive 0 takes half a second first. */
 	unbind_during_read(jazz_fdc.regs[0].base, 540000);
 }

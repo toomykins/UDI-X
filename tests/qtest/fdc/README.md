@@ -21,7 +21,8 @@ channel. All data goes through the FIFO.
   a seek, that is dropped.
 * `jazz`: a write to the protected disk is refused. A 1.44 MB disk is put into
   the second drive. The next read reports the change, and then the new disk is
-  read.
+  read. Another one of the same format, put in during a read of 128 blocks,
+  ends that read.
 * Unbind ends a read that is under way, in `sun` one that waits for an
   interrupt. The controller is then in reset with the motors off.
 

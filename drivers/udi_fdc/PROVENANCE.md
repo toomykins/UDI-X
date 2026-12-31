@@ -20,7 +20,9 @@ One driver serves three attachments:
 | platform, `SUNW,fdtwo` | set 0, eight bytes | FIFO |
 | platform, `intel,82077aa` | set 0, eight bytes | FIFO |
 
-`SUNW,fdtwo` is the name of the node in the firmware of sun4m machines. No
+`SUNW,fdtwo` is the name of the node in the firmware of sun4m machines, as
+Linux looks for it (`arch/sparc/include/asm/floppy_32.h`, GPL, read for this
+name only). No
 device tree binding for a plain memory-mapped 82077AA is known to us, so the
 third string is this driver's own.
 
@@ -40,7 +42,8 @@ QEMU 8.2.2, never real hardware:
 * The driver looks at the disk change signal before every request and at
   `udi_x_blk_info_req`. It does not poll, so an idle client learns of a new
   disk when it asks. Each change gives a new generation and one
-  `UDI_X_BLK_EV_CHANGED`.
+  `UDI_X_BLK_EV_CHANGED`. The signal is read again before each part of a
+  request, up to a cylinder, and a change ends the request.
 * The format is found by reading: the data rate at which sector headers
   appear, the highest sector number, and whether head 1 and cylinder 79 can be
   read. This takes about a second.
