@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **157 driver packages** and 13 additional property files.
-The public suite runs code from **148 packages**. The scope ranges from
+This tree has **159 driver packages** and 13 additional property files.
+The public suite runs code from **150 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -9,8 +9,8 @@ appears once under its most extensive public check.
 |---|---:|
 | QEMU on three architectures | 61 |
 | QEMU on x86-64 only | 11 |
-| QEMU on other architectures | 7 |
-| QEMU device model without a guest CPU (qtest) | 59 |
+| QEMU on other architectures | 8 |
+| QEMU device model without a guest CPU (qtest) | 60 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -33,7 +33,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  108 packages. QEMU means an emulated device. Model means a synthetic
+  110 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -250,6 +250,8 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_sunxi_rtc`](drivers/udi_sunxi_rtc/udiprops.txt) · [notes](drivers/udi_sunxi_rtc/PROVENANCE.md)<br>Allwinner A10/A31/H3 real-time clock | **QEMU qtest** | QEMU H3 clock reads | — | `udi_x_rtc` |
 | [`udi_sunxi_wdt`](drivers/udi_sunxi_wdt/udiprops.txt) · [notes](drivers/udi_sunxi_wdt/PROVENANCE.md)<br>Allwinner A10/A31/H3 watchdog | **QEMU qtest** | QEMU H3 watchdog reset | — | `udi_x_wdt` |
 | [`udi_syscon_power`](drivers/udi_syscon_power/udiprops.txt) · [notes](drivers/udi_syscon_power/PROVENANCE.md)<br>Power-off and reset register driver | **QEMU RV64** | QEMU power-off and reset registers | — | — |
+| [`udi_tpm`](drivers/udi_tpm/udiprops.txt) · [notes](drivers/udi_tpm/PROVENANCE.md)<br>Trusted Platform Module driver | **QEMU × 2** | QEMU TIS and CRB with swtpm | — | — |
+| [`udi_tpm_i2c`](drivers/udi_tpm_i2c/udiprops.txt) · [notes](drivers/udi_tpm_i2c/PROVENANCE.md)<br>Trusted Platform Module on I2C driver | **QEMU qtest** | QEMU tpm-tis-i2c with swtpm | — | — |
 | [`udi_uart16550`](drivers/udi_uart16550/udiprops.txt) · [notes](drivers/udi_uart16550/PROVENANCE.md)<br>PC serial port (16550 family) | **QEMU × 3** | Model UART I/O | — | `udi_x_serial` |
 | [`udi_vioballoon`](drivers/udi_vioballoon/udiprops.txt) · [notes](drivers/udi_vioballoon/PROVENANCE.md)<br>virtio memory balloon driver | **QEMU × 3** | QEMU inflate, deflate and statistics | — | — |
 | [`udi_viocrypto`](drivers/udi_viocrypto/udiprops.txt) · [notes](drivers/udi_viocrypto/PROVENANCE.md)<br>virtio crypto device driver | **QEMU × 3** | QEMU AES-CBC against NIST and OpenSSL | — | — |
@@ -320,6 +322,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`pl061`](host/minikernel/groups/pl061/README.md) | AArch64 | `udi_pl061` |
 | [`plat-ns16550`](host/minikernel/groups/plat-ns16550/README.md) | RV64 | `udi_uart16550` |
 | [`plat-pl011`](host/minikernel/groups/plat-pl011/README.md) | AArch64 | `udi_pl011` |
+| [`plat-tpm`](host/minikernel/groups/plat-tpm/README.md) | RV64, AArch64 | `udi_tpm` |
 | [`pvpanic`](host/minikernel/groups/pvpanic/README.md) | x86-64, RV64, AArch64 | `udi_pvpanic` |
 | [`pvscsi`](host/minikernel/groups/pvscsi/README.md) | x86-64, RV64, AArch64 | `udi_pvscsi` |
 | [`qxl`](host/minikernel/groups/qxl/README.md) | x86-64 | `udi_qxl` |
@@ -331,6 +334,8 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`sr`](host/minikernel/groups/sr/README.md) | x86-64, RV64, AArch64 | `udi_sr`, `udi_vioscsi` |
 | [`syscon-power`](host/minikernel/groups/syscon-power/README.md) | RV64 | `udi_syscon_power` |
 | [`testdevs`](host/minikernel/groups/testdevs/README.md) | x86-64, RV64, AArch64 | `udi_qtestdev` |
+| [`tpm-crb`](host/minikernel/groups/tpm-crb/README.md) | x86-64 | `udi_tpm` |
+| [`tpm-tis`](host/minikernel/groups/tpm-tis/README.md) | x86-64 | `udi_tpm` |
 | [`tulip`](host/minikernel/groups/tulip/README.md) | x86-64, RV64, AArch64 | [`shrkudi`](udiref-2001-09-30/driver/shrkudi/udiprops.txt) |
 | [`uart16550-multi`](host/minikernel/groups/uart16550-multi/README.md) | x86-64, RV64, AArch64 | `udi_uart16550` |
 | [`uccid`](host/minikernel/groups/uccid/README.md) | x86-64, RV64, AArch64 | `udi_uccid` |
@@ -431,6 +436,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`sunxi-rtc`](tests/qtest/sunxi-rtc/README.md) | orangepi-pc, cubieboard | `udi_sunxi_rtc` |
 | [`sunxi-wdt`](tests/qtest/sunxi-wdt/README.md) | orangepi-pc, cubieboard | `udi_sunxi_wdt` |
 | [`syscon-power`](tests/qtest/syscon-power/README.md) | virt | `udi_syscon_power` |
+| [`tpm`](tests/qtest/tpm/README.md) | pc, ast2600-evb | `udi_tpm`, `udi_tpm_i2c` |
 | [`via-uhci`](tests/qtest/via-uhci/README.md) | amigaone | `udi_uhci` |
 | [`vioiommu`](tests/qtest/vioiommu/README.md) | virt | `udi_vioiommu` |
 | [`viomultitouch`](tests/qtest/viomultitouch/README.md) | virt | `udi_vioinput` |
