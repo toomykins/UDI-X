@@ -1,0 +1,6 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    lm3s811evb lm3s6965evb
+package   udi_ssd0303
+category  Display, sound and input
+package   udi_ssd0323
+category  Display, sound and input
