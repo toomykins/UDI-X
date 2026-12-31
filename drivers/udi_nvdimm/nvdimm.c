@@ -190,7 +190,9 @@ finish(disk_t *d, udi_status_t st)
 	for (i = 0; i < d->n; i++)
 		d->q[i] = d->q[i + 1];
 	d->busy = FALSE;
-	answer(io, st == UDI_OK ? io->count : d->at / BLOCK, st);
+	/* Without the sync nobody knows what has arrived of a WRITE. */
+	answer(io, st == UDI_OK ? io->count :
+	       io->op == UDI_X_BLK_OP_READ ? d->at / BLOCK : 0, st);
 	unbind_child(d);
 }
 
