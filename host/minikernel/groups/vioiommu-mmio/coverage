@@ -1,0 +1,4 @@
+archs     rv64 arm64
+package   udi_vioiommu
+category  Platform, serial and time
+history   QEMU address translation

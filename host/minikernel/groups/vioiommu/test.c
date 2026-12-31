@@ -3,7 +3,9 @@
 
 /* QEMU's virtio IOMMU through udi_vioiommu and the shared GIO client. Two edu
  * devices are the endpoints. The test starts their DMA itself, and drive.py
- * looks at the memory and at QEMU's trace from outside. */
+ * looks at the memory and at QEMU's trace from outside. The group
+ * vioiommu-mmio builds this file with IOMMU_MMIO, for the device in a
+ * virtio-MMIO slot. */
 #define UDI_VERSION	0x101
 #define UDI_GIO_VERSION	0x101
 #include <udi.h>
@@ -19,9 +21,14 @@
 /* Above 4 GiB, so that the upper halves of the addresses matter. */
 #define IOVA	0x123456789000UL
 #define EDU_MEM	0x40000UL
+#define HIGH	0x9876543000UL		/* a physical address without RAM */
 
 static mk_u8 ram[6][PAGE] __attribute__((aligned(4096)));
-static const mk_pci_dev_t *iommu, *edu[2];
+#ifndef IOMMU_MMIO
+static const mk_pci_dev_t *iommu;
+#endif
+static const mk_pci_dev_t *edu[2];
+static int irq_line;				/* the IOMMU's interrupt */
 
 #define PA(i)	((mk_u64)(mk_uptr)ram[i])
 
@@ -268,30 +275,34 @@ static int
 probe(void)
 {
 	mk_u8 a[VIOMMU_PROBE_SIZE(2)], none[VIOMMU_PROBE_SIZE(0)];
-#ifdef __aarch64__
-	const mk_u64 start = 0x08020000, end = 0x08020FFF;
+#ifdef IOMMU_MMIO
+	/* nobody gave the bare device a reserved range */
+	const mk_u64 start = 0, end = 0, kind = 0, ranges = 0;
+#elif defined __aarch64__
+	const mk_u64 start = 0x08020000, end = 0x08020FFF, kind = VIOMMU_RANGE_MSI, ranges = 1;
 #else
-	const mk_u64 start = 0xFEE00000, end = 0xFEEFFFFF;
+	const mk_u64 start = 0xFEE00000, end = 0xFEEFFFFF, kind = VIOMMU_RANGE_MSI, ranges = 1;
 #endif
 	unsigned st;
 
 	memset(a, 0xFF, sizeof a);
 	put(a, edu[0]->bdf, 4);
 	st = mk_gio(0, VIOMMU_OP_PROBE, 0, a, sizeof a, MS);
-	if (st != UDI_OK || get(a, 8) != 1 || get(a + 8, 8) != VIOMMU_RANGE_MSI ||
+	if (st != UDI_OK || get(a, 8) != ranges || get(a + 8, 8) != kind ||
 	    get(a + 16, 8) != start || get(a + 24, 8) != end || get(a + 32, 8) != 0 ||
 	    get(a + 40, 8) != 0 || get(a + 48, 8) != 0)
 		return mk_fail("iommu probe: status %x, %lx ranges, kind %lx, %lx-%lx", st,
 			       get(a, 8), get(a + 8, 8), get(a + 16, 8), get(a + 24, 8));
 	put(none, edu[0]->bdf, 4);
 	st = mk_gio(0, VIOMMU_OP_PROBE, 0, none, sizeof none, MS);
-	if (st != UDI_OK || get(none, 8) != 1)
+	if (st != UDI_OK || get(none, 8) != ranges)
 		return mk_fail("iommu probe without room: status %x, %lx ranges", st, get(none, 8));
 	put(none, 0xFFF8, 4);
 	st = mk_gio(0, VIOMMU_OP_PROBE, 0, none, sizeof none, MS);
 	if (st != VIOMMU_STAT(VIOMMU_S_NOENT))
 		return mk_fail("iommu probe of a missing endpoint: status %x", st);
-	return mk_pass("iommu probe: the MSI doorbell at %lx is reserved", start);
+	return ranges ? mk_pass("iommu probe: the MSI doorbell at %lx is reserved", start) :
+	       mk_pass("iommu probe: nothing is reserved");
 }
 
 /* Pages 0 to 3 in another order at IOVA. Reads and writes cross from one page
@@ -300,7 +311,7 @@ static int
 translation(void)
 {
 	static const mk_u8 place[4] = { 2, 0, 3, 1 };
-	mk_u64 irqs = mk_irq_count(iommu->irq);
+	mk_u64 irqs = mk_irq_count(irq_line);
 	unsigned st = attach(7, edu[0]->bdf, 0);
 	char line[100];
 	int i;
@@ -331,7 +342,7 @@ translation(void)
 	print(line, sizeof line, "memory %x %x %lx %lx", 21, 0x400, PA(3), PA(1));
 	if (!mk_host(line, 0, 0))
 		return 0;
-	irqs = mk_irq_count(iommu->irq) - irqs;
+	irqs = mk_irq_count(irq_line) - irqs;
 	if (irqs < 5)
 		return mk_fail("iommu: %lu interrupts for 5 requests", irqs);
 	return mk_pass("iommu translation of 4 scattered pages, %lu interrupts", irqs);
@@ -343,7 +354,7 @@ static int
 protection(void)
 {
 	unsigned events = mk_gio_events(0, 0), code = 0;
-	mk_u64 irqs = mk_irq_count(iommu->irq);
+	mk_u64 irqs = mk_irq_count(irq_line);
 	mk_u32 e = edu[0]->bdf;
 
 	clear();
@@ -361,7 +372,7 @@ protection(void)
 	    !untouched("protection"))
 		return 0;
 	events = mk_gio_events(0, &code) - events;
-	irqs = mk_irq_count(iommu->irq) - irqs;
+	irqs = mk_irq_count(irq_line) - irqs;
 	if (events != 4 || code != VIOMMU_EVENT_FAULT || irqs < 4)
 		return mk_fail("iommu: %u events, code %u, %lu interrupts for 4 faults", events,
 			       code, irqs);
@@ -402,6 +413,7 @@ domains(void)
 static int
 unmapping(void)
 {
+	char line[100];
 	unsigned st;
 
 	/* pages 2 and 3, and unmapped ones behind them */
@@ -419,6 +431,14 @@ unmapping(void)
 	if (!dma(0, 0, IOVA, PAGE) || !dma(0, 1, IOVA + 10 * PAGE, PAGE) ||
 	    !holds("unmap", 4, 41, 0, 0, PAGE) || !quiet("unmap"))
 		return 0;
+	/* No RAM is above 4 GiB here, so look at QEMU's record for the upper
+	 * half of a physical address. */
+	if ((st = map(7, RW, IOVA + 0x30000, PAGE, HIGH)) != UDI_OK)
+		return mk_fail("iommu map above 4 GiB: status %x", st);
+	print(line, sizeof line, "mapped 7 %lx %lx %lx %x", IOVA + 0x30000,
+	      IOVA + 0x30000 + PAGE - 1, HIGH, RW);
+	if (!mk_host(line, 0, 0) || (st = unmap(7, IOVA + 0x30000, PAGE)) != UDI_OK)
+		return mk_fail("iommu map above 4 GiB: status %x", st);
 	return mk_pass("iommu unmap stops access to two pages, and to no others");
 }
 
@@ -559,12 +579,21 @@ flood(void)
 	return mk_pass("iommu flood: the first %u faults kept, %u counted as lost", n, lost);
 }
 
+/* Hold the IOMMU's interrupts back, or let them through again. */
 static void
 intx(int on)
 {
+#ifdef IOMMU_MMIO
+	/* no such bit: mask the line at the interrupt controller */
+	if (on)
+		mk_irq_claim(irq_line, !(mk_plat_by_compatible("virtio,mmio", 0)->edge & 1));
+	else
+		mk_irq_release(irq_line);
+#else
 	mk_u32 cmd = mk_pci_read(iommu->bdf, 4, 2);
 
 	mk_pci_write(iommu->bdf, 4, 2, on ? cmd & ~0x400U : cmd | 0x400);
+#endif
 }
 
 static int
@@ -603,14 +632,14 @@ answers(const char *what, int n, unsigned want, unsigned last, mk_u64 ms)
 static int
 no_interrupt(void)
 {
-	mk_u64 irqs = mk_irq_count(iommu->irq), start = mk_ticks;
+	mk_u64 irqs = mk_irq_count(irq_line), start = mk_ticks;
 	unsigned st;
 
 	intx(0);
 	if (!start_maps(VIOMMU_REQUESTS + 1) ||
 	    !answers("without INTx", VIOMMU_REQUESTS + 1, UDI_OK, UDI_STAT_BUSY, MS))
 		return 0;
-	irqs = mk_irq_count(iommu->irq) - irqs;
+	irqs = mk_irq_count(irq_line) - irqs;
 	if (irqs != 0 || mk_ticks - start < 900)
 		return mk_fail("iommu without INTx: %lu interrupts, %lu ms", irqs, mk_ticks - start);
 	/* A fault as well: only a client that asks gets it. */
@@ -682,12 +711,13 @@ closed(void)
 	return mk_pass("iommu is closed again after the unbind");
 }
 
+#ifndef IOMMU_MMIO
 /* Without bus mastering the device cannot read its queue any more. */
 static int
 dead(void)
 {
 	mk_u64 start = mk_ticks;
-	unsigned st;
+	unsigned st, st2;
 
 	mk_pci_write(iommu->bdf, 4, 2, mk_pci_read(iommu->bdf, 4, 2) & ~4U);
 	if (!start_maps(2) || !answers("timeout", 2, UDI_STAT_TIMEOUT, UDI_STAT_TIMEOUT, 20000))
@@ -697,11 +727,14 @@ dead(void)
 	mk_pass("iommu driver gives up on a dead device");
 	start = mk_ticks;
 	st = attach(7, edu[0]->bdf, 0);
-	if (st != UDI_STAT_HW_PROBLEM || !mk_unbind("vioiommu", MS) || mk_ticks - start > 2000)
-		return mk_fail("iommu after the timeout: status %x, %d bound", st,
+	st2 = bypass(0);
+	if (st != UDI_STAT_HW_PROBLEM || st2 != UDI_STAT_HW_PROBLEM ||
+	    !mk_unbind("vioiommu", MS) || mk_ticks - start > 2000)
+		return mk_fail("iommu after the timeout: status %x and %x, %d bound", st, st2,
 			       mk_bound("vioiommu"));
 	return mk_pass("iommu driver refuses more requests and unbinds");
 }
+#endif
 
 static void
 checks(void)
@@ -710,14 +743,21 @@ checks(void)
 	int k;
 
 	mk_udi_report();
+#ifdef IOMMU_MMIO
+	if (mk_plat_by_compatible("virtio,mmio", 0))
+		irq_line = mk_plat_by_compatible("virtio,mmio", 0)->irq[0];
+#else
 	iommu = mk_pci_by_id(0x1af4, 0x1057, 0);
+	if (iommu)
+		irq_line = iommu->irq;
+#endif
 	for (k = 0; k < 2; k++) {
 		edu[k] = mk_pci_by_id(0x1234, 0x11e8, k);
 		if (edu[k])		/* memory and bus master, no INTx */
 			mk_pci_write(edu[k]->bdf, 4, 2,
 				     (mk_pci_read(edu[k]->bdf, 4, 2) & ~1U) | 0x406);
 	}
-	if (!iommu || !edu[0] || !edu[1] || mk_gio_units() != 1 || mk_gio_size(0) != 0) {
+	if (irq_line <= 0 || irq_line == 0xFF || !edu[0] || !edu[1] || mk_gio_units() != 1 || mk_gio_size(0) != 0) {
 		mk_fail("iommu: %d unit(s) of %lu bytes", mk_gio_units(), mk_gio_size(0));
 		return;
 	}
@@ -725,8 +765,10 @@ checks(void)
 		return;
 	if (same(variant, "closed"))
 		(void)closed();
+#ifndef IOMMU_MMIO
 	else if (same(variant, "dead"))
 		(void)dead();
+#endif
 	else
 		(void)(translation() && protection() && domains() && unmapping() &&
 		       device_errors() && driver_refusals() && bypassing() && flood() &&
@@ -740,4 +782,8 @@ test(void)
 	(void)mk_host("end", 0, 0);
 }
 
+#ifdef IOMMU_MMIO
+MK_GROUP = { .name = "vioiommu-mmio", .test = test, .compatible = "virtio,mmio" };
+#else
 MK_GROUP = { .name = "vioiommu", .test = test };
+#endif

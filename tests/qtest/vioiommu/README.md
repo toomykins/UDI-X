@@ -19,6 +19,6 @@ An `edu` card on the PCI bus is the endpoint, programmed by the test.
 `make check-qtest-faults GROUP=vioiommu` withholds the interrupts and maps
 another page. Each run must fail.
 
-The [minikernel group](../../../host/minikernel/groups/vioiommu/README.md) tests
-the PCI device, with many more cases. A platform bus with other virtio-MMIO
-slots is not tested.
+The minikernel groups [`vioiommu`](../../../host/minikernel/groups/vioiommu/README.md)
+and [`vioiommu-mmio`](../../../host/minikernel/groups/vioiommu-mmio/README.md) have
+many more cases, for the PCI device and for this one.

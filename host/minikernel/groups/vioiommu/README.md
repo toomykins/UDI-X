@@ -2,8 +2,9 @@
 
 QEMU's `virtio-iommu-pci` through
 [`udi_vioiommu`](../../../../drivers/udi_vioiommu/PROVENANCE.md), on x86-64 and
-AArch64. QEMU 8.2.2 refuses the device on its RV64 board. The
-[qtest group](../../../../tests/qtest/vioiommu/README.md) has the MMIO variant.
+AArch64. QEMU 8.2.2 refuses the device on its RV64 board. The MMIO variant is in
+[`vioiommu-mmio`](../vioiommu-mmio/README.md), which runs the same checks, and in
+the [qtest group](../../../../tests/qtest/vioiommu/README.md).
 
 Two `edu` cards are the endpoints. The test programs their DMA itself, with
 addresses above 4 GiB, and compares the pages. `drive.py` compares them from
@@ -23,7 +24,8 @@ twelve checks:
   an event.
 * The same address leads two endpoints in two domains to different pages.
   In one domain they share the pages.
-* `UNMAP` takes away two pages and leaves a third.
+* `UNMAP` takes away two pages and leaves a third. A mapping to a physical
+  address above 4 GiB, where the guest has no RAM, reaches QEMU unchanged.
 * The device refuses seven bad requests, the driver eighteen others. QEMU's
   trace shows that the latter never reach the device.
 * Endpoints without a domain are free with bypass on and locked out with
@@ -44,5 +46,5 @@ The `narrow` boot shows that the comparison can fail. Its `edu` cards drop the
 upper address bits, and the guest must report exactly the missing data.
 
 The `dead` boot switches off bus mastering. The device cannot read its queue
-any more. The driver gives up after five seconds, refuses the next request and
+any more. The driver gives up after five seconds, refuses the next requests and
 unbinds.

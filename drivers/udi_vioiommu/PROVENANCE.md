@@ -55,14 +55,17 @@ QEMU 8.2.2:
 
 * [`make check-vioiommu`](../../host/minikernel/groups/vioiommu/README.md), and
   with `-arm64`: the PCI device on `q35`, `pc` and the AArch64 `virt`.
+* [`make check-vioiommu-mmio-rv64`](../../host/minikernel/groups/vioiommu-mmio/README.md)
+  and `-arm64`: the MMIO device in guests on the RV64 and AArch64 `virt` boards.
 * [`make check-qtest GROUP=vioiommu`](../../tests/qtest/vioiommu/README.md): the
-  MMIO device on the Arm and RISC-V `virt` boards.
+  MMIO device on the 32-bit Arm and the RISC-V `virt` boards, with odd
+  configurations, a device that asks for a reset and one that disappears.
 
 ## Limits
 
 * QEMU 8.2.2 does not accept `virtio-iommu-pci` on the RISC-V `virt` board
   ("Check your machine implements a hotplug handler"). RV64 is covered by the
-  MMIO device under qtest only, without a guest kernel.
+  MMIO device.
 * `virtio-iommu-device` needs `primary-bus=pcie.0` and
   `-global virtio-mmio.force-legacy=off`. The driver refuses the legacy
   registers, as the specification has no legacy interface for this device.
@@ -70,5 +73,7 @@ QEMU 8.2.2:
   an interrupt status of 0. The driver cannot claim that, so others on the
   line suffer until the driver is unbound.
 * Untested: `VIRTIO_IOMMU_F_BYPASS`, more than one reserved range, a list of
-  properties with errors, fault reports with reserved bits, mappings of MMIO
+  properties with errors, fault reports with reserved bits, the refusal of a
+  configuration without page sizes or with a range that ends before it
+  starts, too little device configuration, mappings of MMIO
   (`VIOMMU_MAP_MMIO`), physical devices behind the IOMMU, and big-endian CPUs.
