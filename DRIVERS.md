@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **219 driver packages** and 17 additional property files.
-The public suite runs code from **210 packages**. The scope ranges from
+This tree has **224 driver packages** and 17 additional property files.
+The public suite runs code from **215 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 62 |
 | QEMU on x86-64 only | 24 |
 | QEMU on other architectures | 11 |
-| QEMU device model without a guest CPU (qtest) | 103 |
+| QEMU device model without a guest CPU (qtest) | 108 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -126,10 +126,12 @@ Draft interfaces can change. Each package remains experimental.
 | Package and function | Public suite | Earlier run | Earlier hardware | Draft interfaces |
 |---|---|---|---|---|
 | [`udi_atl1e`](drivers/udi_atl1e/udiprops.txt) · [notes](drivers/udi_atl1e/PROVENANCE.md)<br>Atheros L1E/L2E Ethernet driver | **Compile only** | Model frame exchange | 901 bring-up | — |
+| [`udi_axienet`](drivers/udi_axienet/udiprops.txt) · [notes](drivers/udi_axienet/PROVENANCE.md)<br>Xilinx AXI Ethernet driver | **QEMU qtest** | — | — | — |
 | [`udi_cadence_gem`](drivers/udi_cadence_gem/udiprops.txt) · [notes](drivers/udi_cadence_gem/PROVENANCE.md)<br>Cadence GEM Ethernet driver | **QEMU qtest** | — | — | — |
 | [`udi_cdce`](drivers/udi_cdce/udiprops.txt) · [notes](drivers/udi_cdce/PROVENANCE.md)<br>USB CDC Ethernet (ECM, NCM, RNDIS) | **QEMU × 3** | Model NCM and ECM traffic | — | `udi_usbdi` |
 | [`udi_ctucan`](drivers/udi_ctucan/udiprops.txt) · [notes](drivers/udi_ctucan/PROVENANCE.md)<br>CTU CAN FD controller driver | **QEMU × 3** | CAN and CAN FD frames between two cards | — | — |
 | [`udi_em`](drivers/udi_em/udiprops.txt) · [notes](drivers/udi_em/PROVENANCE.md)<br>Intel PRO/1000 Ethernet driver | **QEMU × 3** | QEMU ARP and ICMP | — | — |
+| [`udi_emaclite`](drivers/udi_emaclite/udiprops.txt) · [notes](drivers/udi_emaclite/PROVENANCE.md)<br>Xilinx Ethernet Lite MAC driver | **QEMU qtest** | — | — | — |
 | [`udi_ethoc`](drivers/udi_ethoc/udiprops.txt) · [notes](drivers/udi_ethoc/PROVENANCE.md)<br>OpenCores Ethernet MAC driver | **QEMU qtest** | — | — | — |
 | [`udi_etsec`](drivers/udi_etsec/udiprops.txt) · [notes](drivers/udi_etsec/PROVENANCE.md)<br>Freescale eTSEC gigabit Ethernet driver | **QEMU qtest** | — | — | — |
 | [`udi_fec`](drivers/udi_fec/udiprops.txt) · [notes](drivers/udi_fec/PROVENANCE.md)<br>Freescale FEC and ENET Ethernet driver | **QEMU qtest** | — | — | — |
@@ -308,6 +310,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_tpm`](drivers/udi_tpm/udiprops.txt) · [notes](drivers/udi_tpm/PROVENANCE.md)<br>Trusted Platform Module driver | **QEMU × 2** | QEMU TIS and CRB with swtpm | — | — |
 | [`udi_tpm_i2c`](drivers/udi_tpm_i2c/udiprops.txt) · [notes](drivers/udi_tpm_i2c/PROVENANCE.md)<br>Trusted Platform Module on I2C driver | **QEMU qtest** | QEMU tpm-tis-i2c with swtpm | — | — |
 | [`udi_uart16550`](drivers/udi_uart16550/udiprops.txt) · [notes](drivers/udi_uart16550/PROVENANCE.md)<br>PC serial port (16550 family) | **QEMU × 3** | Model UART I/O | — | `udi_x_serial` |
+| [`udi_uartlite`](drivers/udi_uartlite/udiprops.txt) · [notes](drivers/udi_uartlite/PROVENANCE.md)<br>Xilinx UART Lite | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_versal_usb2`](drivers/udi_versal_usb2/udiprops.txt) · [notes](drivers/udi_versal_usb2/PROVENANCE.md)<br>Versal USB 2.0 wrapper driver | **QEMU qtest** | — | — | — |
 | [`udi_versatile_i2c`](drivers/udi_versatile_i2c/udiprops.txt) · [notes](drivers/udi_versatile_i2c/PROVENANCE.md)<br>Arm Versatile I2C driver | **QEMU qtest** | — | — | — |
 | [`udi_versatile_sysreg`](drivers/udi_versatile_sysreg/udiprops.txt) · [notes](drivers/udi_versatile_sysreg/PROVENANCE.md)<br>Arm board system registers driver | **QEMU qtest** | — | — | — |
@@ -317,6 +320,8 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_viomem`](drivers/udi_viomem/udiprops.txt) · [notes](drivers/udi_viomem/PROVENANCE.md)<br>virtio memory device driver | **QEMU × 2** | QEMU virtio-mem plug and unplug | — | — |
 | [`udi_viorng`](drivers/udi_viorng/udiprops.txt)<br>virtio entropy device driver | **QEMU × 3** | QEMU entropy reads | — | — |
 | [`udi_vioserial`](drivers/udi_vioserial/udiprops.txt) · [notes](drivers/udi_vioserial/PROVENANCE.md)<br>virtio console device driver | **QEMU × 3** | — | — | `udi_x_serial` |
+| [`udi_xilinx_spi`](drivers/udi_xilinx_spi/udiprops.txt) · [notes](drivers/udi_xilinx_spi/PROVENANCE.md)<br>Xilinx SPI controller driver | **QEMU qtest** | — | — | — |
+| [`udi_xps_timer`](drivers/udi_xps_timer/udiprops.txt) · [notes](drivers/udi_xps_timer/PROVENANCE.md)<br>Xilinx timer driver | **QEMU qtest** | — | — | — |
 | [`udi_xtfpga`](drivers/udi_xtfpga/udiprops.txt) · [notes](drivers/udi_xtfpga/PROVENANCE.md)<br>Xtensa FPGA board registers driver | **QEMU qtest** | — | — | `udi_x_clk` |
 | [`udi_z8530`](drivers/udi_z8530/udiprops.txt) · [notes](drivers/udi_z8530/PROVENANCE.md)<br>Zilog Z8530 serial controller | **QEMU qtest** | — | — | `udi_x_serial`, `udi_x_input` |
 | [`udi_zynq_qspi`](drivers/udi_zynq_qspi/udiprops.txt) · [notes](drivers/udi_zynq_qspi/PROVENANCE.md)<br>Zynq and Versal SPI and flash controller driver | **QEMU qtest** | QEMU Cadence SPI, Zynq QSPI, ZynqMP GQSPI and Versal OSPI with CSU DMA | — | — |
@@ -570,6 +575,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`virtio-mmio`](tests/qtest/virtio-mmio/README.md) | microvm, virt, vexpress-a9, vexpress-a15, xlnx-versal-virt | `udi_vio9p`, `udi_vioballoon`, `udi_vioblk`, `udi_viocrypto`, `udi_viogpu`, `udi_vioinput`, `udi_vionet`, `udi_viorng`, `udi_vioscsi`, `udi_vioserial` |
 | [`xgmac`](tests/qtest/xgmac/README.md) | highbank, midway | `udi_xgmac` |
 | [`xhci-platform`](tests/qtest/xhci-platform/README.md) | sbsa-ref, microvm, xlnx-zcu102, xlnx-versal-virt | `udi_versal_usb2`, `udi_xhci` |
+| [`xilinx-soft`](tests/qtest/xilinx-soft/README.md) | petalogix-s3adsp1800, petalogix-ml605, virtex-ml507 | `udi_axienet`, `udi_emaclite`, `udi_uartlite`, `udi_xilinx_spi`, `udi_xps_timer` |
 | [`xtfpga`](tests/qtest/xtfpga/README.md) | kc705, kc705-nommu, lx60, lx200, ml605 | `udi_xtfpga` |
 | [`zynq-spi`](tests/qtest/zynq-spi/README.md) | xilinx-zynq-a9, xlnx-zcu102, xlnx-versal-virt | `udi_zynq_qspi` |
 | [`zynq-spi-nor`](tests/qtest/zynq-spi-nor/README.md) | xilinx-zynq-a9, xlnx-zcu102, xlnx-versal-virt | `udi_spinor` |
