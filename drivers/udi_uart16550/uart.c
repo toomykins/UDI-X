@@ -441,6 +441,7 @@ typedef struct u_rdata {
 	int		n_port;
 	int		at;		/* the port that bind is working on */
 	udi_ubit16_t	vendor;
+	udi_ubit32_t	n_intr;		/* interrupts claimed */
 
 	/* this port */
 	int		index;
@@ -1412,6 +1413,7 @@ u_intr_event_ind(udi_intr_event_cb_t *cb, udi_ubit8_t flags)
 
 	(void)flags;
 	udi_intr_event_rdy(cb);		/* IER is 0 until the service */
+	rd->n_intr++;
 	for (i = 0; i < rd->n_port; i++)
 		if (due & (1U << i)) {
 			rd->port[i]->svc_due = TRUE;
@@ -2080,6 +2082,7 @@ u_bus_bind_ack(udi_bus_bind_cb_t *cb, udi_dma_constraints_t constraints,
 	rd->lists = NULL;
 	rd->pio = rd->isr = UDI_NULL_PIO_HANDLE;
 	rd->n_port = 1;
+	rd->n_intr = 0;
 	rd->port[0] = rd->card = rd;
 	rd->init_i = 0;
 	bind_attr_next(UDI_GCB(cb));
@@ -2227,6 +2230,8 @@ u_bus_unbind_ack(udi_bus_bind_cb_t *cb)
 	udi_mgmt_cb_t *m = rd->unbind_mgmt;
 
 	udi_cb_free(UDI_GCB(cb));
+	udi_debug_printf("uart: %d-port card unbound after %u interrupts\n",
+			 rd->n_port, rd->n_intr);
 	while (rd->n_port > 1) {
 		rd->n_port--;
 		if (rd->port[rd->n_port] != NULL)	/* a failed bind */

@@ -68,7 +68,7 @@ def drive(guest):
     ports = [Port(guest, i) for i in range(7)]
     alone = 0
     while True:
-        what, *args = guest.request("(.*)")[1].split()
+        what, *args = guest.request("(.*)", 60)[1].split()
         port = ports[int(args[0])] if args else None
         count = int(args[1]) if len(args) > 1 else 0
         if what == "only" and guest.variant == "crossed" and port.number == 1:

@@ -39,6 +39,11 @@ match. `portsmap.c` is a client for several ports at once.
   terminated, the four ports are quiet, and the other cards go on.
 * The other cards unbind and have their interrupts off.
 
+The launcher adds up the interrupts that the three drivers claimed at their
+unbind. If one card also claims those of the others, there are more than two
+claims per interrupt of the line. Whether a kernel would then have skipped the
+others is not checked, as the minikernel calls every handler.
+
 The `crossed` boot swaps the sockets of two ports. The guest must report
 exactly one failure, wrong data on port 1.
 

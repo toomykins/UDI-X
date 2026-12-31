@@ -603,7 +603,8 @@ driver_unbind(void)
 			return 0;
 	if (mk_bound(card[1].driver) || mk_bound(card[2].driver) || mk_bound("portsmap"))
 		return mk_fail("something is still bound");
-	return mk_pass("every card unbound, its interrupts off");
+	return mk_pass("every card unbound, its interrupts off, %lu interrupts on the line",
+		       mk_irq_count(irq));
 }
 
 static void
