@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **184 driver packages** and 16 additional property files.
-The public suite runs code from **175 packages**. The scope ranges from
+This tree has **189 driver packages** and 16 additional property files.
+The public suite runs code from **180 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 62 |
 | QEMU on x86-64 only | 18 |
 | QEMU on other architectures | 9 |
-| QEMU device model without a guest CPU (qtest) | 76 |
+| QEMU device model without a guest CPU (qtest) | 81 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -209,8 +209,13 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_aspeed_smc`](drivers/udi_aspeed_smc/udiprops.txt) · [notes](drivers/udi_aspeed_smc/PROVENANCE.md)<br>ASPEED FMC and SPI flash controller driver | **QEMU qtest** | QEMU AST2400, AST2500, AST2600 and AST1030 flash controllers | — | — |
 | [`udi_aspeed_wdt`](drivers/udi_aspeed_wdt/udiprops.txt) · [notes](drivers/udi_aspeed_wdt/PROVENANCE.md)<br>ASPEED watchdog timer driver | **QEMU qtest** | — | — | `udi_x_wdt` |
 | [`udi_bcm2835_aux`](drivers/udi_bcm2835_aux/udiprops.txt) · [notes](drivers/udi_bcm2835_aux/PROVENANCE.md)<br>BCM2835 mini UART | **QEMU qtest** | — | — | `udi_x_serial` |
+| [`udi_bcm2835_cprman`](drivers/udi_bcm2835_cprman/udiprops.txt) · [notes](drivers/udi_bcm2835_cprman/PROVENANCE.md)<br>BCM2835 clock manager driver | **QEMU qtest** | — | — | `udi_x_clk` |
+| [`udi_bcm2835_dma`](drivers/udi_bcm2835_dma/udiprops.txt) · [notes](drivers/udi_bcm2835_dma/PROVENANCE.md)<br>BCM2835 DMA driver | **QEMU qtest** | — | — | — |
 | [`udi_bcm2835_gpio`](drivers/udi_bcm2835_gpio/udiprops.txt) · [notes](drivers/udi_bcm2835_gpio/PROVENANCE.md)<br>BCM2835 GPIO driver | **QEMU qtest** | — | — | — |
+| [`udi_bcm2835_mphi`](drivers/udi_bcm2835_mphi/udiprops.txt) · [notes](drivers/udi_bcm2835_mphi/PROVENANCE.md)<br>BCM2835 MPHI software interrupt driver | **QEMU qtest** | — | — | — |
 | [`udi_bcm2835_rng`](drivers/udi_bcm2835_rng/udiprops.txt) · [notes](drivers/udi_bcm2835_rng/PROVENANCE.md)<br>BCM2835 hardware random number generator driver | **QEMU qtest** | QEMU Raspberry Pi entropy reads | — | — |
+| [`udi_bcm2835_systimer`](drivers/udi_bcm2835_systimer/udiprops.txt) · [notes](drivers/udi_bcm2835_systimer/PROVENANCE.md)<br>BCM2835 system timer driver | **QEMU qtest** | — | — | — |
+| [`udi_bcm2835_thermal`](drivers/udi_bcm2835_thermal/udiprops.txt) · [notes](drivers/udi_bcm2835_thermal/PROVENANCE.md)<br>BCM2835 temperature sensor driver | **QEMU qtest** | — | — | — |
 | [`udi_bcm2835_wdt`](drivers/udi_bcm2835_wdt/udiprops.txt) · [notes](drivers/udi_bcm2835_wdt/PROVENANCE.md)<br>BCM2835 watchdog, reset and power-off driver | **QEMU qtest** | QEMU Raspberry Pi watchdog | — | — |
 | [`udi_cadence_uart`](drivers/udi_cadence_uart/udiprops.txt) · [notes](drivers/udi_cadence_uart/PROVENANCE.md)<br>Cadence UART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_ds1307`](drivers/udi_ds1307/udiprops.txt) · [notes](drivers/udi_ds1307/PROVENANCE.md)<br>I2C real-time clock driver (DS1307, DS1338, M41T80) | **QEMU qtest** | QEMU DS1338 clock reads and settings, M41T80 clock reads | — | `udi_x_rtc` |
@@ -421,6 +426,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`bcm2835-rng`](tests/qtest/bcm2835-rng/README.md) | raspi0 | `udi_bcm2835_rng` |
 | [`bcm2835-sdhost`](tests/qtest/bcm2835-sdhost/README.md) | raspi0, raspi2b, raspi3b | `udi_bcm2835_sdhost` |
 | [`bcm2835-sdhost-commands`](tests/qtest/bcm2835-sdhost-commands/README.md) | raspi2b | `udi_bcm2835_sdhost` |
+| [`bcm2835-soc`](tests/qtest/bcm2835-soc/README.md) | raspi0, raspi2b, raspi3b | `udi_bcm2835_cprman`, `udi_bcm2835_dma`, `udi_bcm2835_mphi`, `udi_bcm2835_systimer`, `udi_bcm2835_thermal` |
 | [`bcm2835-wdt`](tests/qtest/bcm2835-wdt/README.md) | raspi0 | `udi_bcm2835_wdt` |
 | [`cadence-gem`](tests/qtest/cadence-gem/README.md) | xilinx-zynq-a9, xlnx-zcu102, xlnx-versal-virt, sifive_u, microchip-icicle-kit | `udi_cadence_gem` |
 | [`cadence-uart`](tests/qtest/cadence-uart/README.md) | xilinx-zynq-a9, xlnx-zcu102 | `udi_cadence_uart` |
