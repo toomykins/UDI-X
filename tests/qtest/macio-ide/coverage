@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    g3beige mac99
+package   udi_macio_ide
+category  Storage
