@@ -306,7 +306,8 @@ map_memory(_udi_pio_handle_t *pio, mk_u64 base, mk_u64 size)
 {
 	void *va = mk_mmio_map(base, size);
 
-	_OSDEP_ASSERT(va != NULL && "no memory for MMIO page tables");
+	/* The flash of the AArch64 board is at address 0. */
+	_OSDEP_ASSERT((va != NULL || base == 0) && "no memory for MMIO page tables");
 	pio->pio_osinfo.addr = (unsigned long)va + pio->offset;
 	pio->address_type = _UDI_PIO_MEM_SPACE;
 	pio->pio_ops = &mmio_pops;
