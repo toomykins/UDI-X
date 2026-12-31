@@ -1,0 +1,6 @@
+# QEMU 8.2.2 refuses virtio-iommu-pci on the RV64 board.
+archs     x86_64 arm64
+variants  closed narrow dead
+package   udi_vioiommu
+category  Platform, serial and time
+history   QEMU address translation
