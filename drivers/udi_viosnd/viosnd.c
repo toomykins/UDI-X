@@ -1461,7 +1461,7 @@ bind_step(sn_rdata_t *rd, udi_status_t st)
 	switch (rd->step) {
 	case P_STREAMS:
 		/* asked for once: QEMU reports as the most channels those of
-		 * the last SET_PARAMS */
+		 * the last PREPARE */
 		if (!rd->have_pcm && rd->n_stream > 0) {
 			if (st == UDI_OK)
 				parse_streams(rd);

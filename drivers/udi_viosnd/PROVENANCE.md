@@ -43,7 +43,9 @@ No code was taken from it.
 ## Limitations
 
 * 16 streams, 30 jacks and 32 channel maps. A period fits one 4 KiB page and
-  a stream has 2 to 8 of them.
+  a stream has 2 to 8 of them. All streams of a direction share a queue. With
+  its 64 descriptors they have 21 periods together, and `OPEN` may give fewer
+  than asked for, or refuse.
 * `XRUN_STOP`, mapped rings and linked starts are refused. `NO_PERIOD_ACK` is
   accepted, but every period is acknowledged anyway.
 * Positions advance by whole periods and carry no time.
@@ -54,11 +56,12 @@ No code was taken from it.
 
 ## Tested
 
-QEMU 8.2.2, `-device virtio-sound-pci` with 2, 3 and 4 streams on x86-64, RV64
+QEMU 8.2.2, `-device virtio-sound-pci` with 2, 3, 4 and 10 streams on x86-64, RV64
 and AArch64, with the `wav` and `none` audio backends. See
 [the test](../../host/minikernel/groups/virtio-sound/README.md).
 
 Jacks, channel maps, events and most error replies were produced by the test in
 guest memory, not by a device. Captured sound was silence or such injected data.
 Untested: packed 20 and 24-bit formats and S24, more than two channels, removal
-of the device, big-endian hosts, and any device other than QEMU's.
+of the device, one without its configuration structure, a stream closed while
+its captured data is being copied, big-endian hosts, and any device other than QEMU's.
