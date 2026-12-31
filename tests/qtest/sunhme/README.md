@@ -9,6 +9,7 @@ in a big-endian `sun4u`. The test is at the other end of the wire.
   the interrupts and the driver's statistics, floods the receiver and unbinds
   with frames waiting. The card must be off afterwards and have its address
   back.
+* `sun4v`: the same on the other machine with a PCI bus.
 * `two`: two cards at once, as QEMU starts them, without an address. The driver
   makes up two different ones.
 * `filter`: groups, each of 64 alone, all groups, promiscuous mode, another

@@ -53,9 +53,9 @@ driver binds, or a client can use `UDI_NIC_SET_CURR_MAC`.
 ## Tests
 
 `make check-qtest GROUP=sunhme` with QEMU 8.2.2 and `-device sunhme,bus=pciB` on
-`sun4u`. See the [test](../../tests/qtest/sunhme/README.md). Of the QEMU 8.2.2
-binaries only `qemu-system-sparc64` has the device. Its other machines, `sun4v` and
-`niagara`, have no PCI slot for it.
+`sun4u`, and the case `ethernet` also on `sun4v`. See the
+[test](../../tests/qtest/sunhme/README.md). Of the QEMU 8.2.2 binaries only
+`qemu-system-sparc64` has the device. Its third machine, `niagara`, has no PCI bus.
 
 ## Limits
 
@@ -63,7 +63,8 @@ binaries only `qemu-system-sparc64` has the device. Its other machines, `sun4v` 
   the wait for the MAC to stop have no effect in QEMU.
 * DMA errors, FIFO overruns, collisions, speeds below 100 Mbit/s, half duplex and
   the external transceiver were tested with injected register values only.
-* A PHY that cannot negotiate is not supported.
+* A PHY that cannot negotiate is not supported. The internal transceiver is not
+  isolated or switched off while an external one is in use.
 * No checksum offload, wake-up or flow control. The parity error of the
   transmit DMA is ignored, as in Linux.
 * The SBus version is not matched. Its registers and descriptors are big-endian.

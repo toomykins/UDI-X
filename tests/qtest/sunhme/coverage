@@ -1,4 +1,4 @@
 # Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
-boards    sun4u
+boards    sun4u sun4v
 package   udi_hme
   category Networking and radio

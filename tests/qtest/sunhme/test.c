@@ -3,7 +3,8 @@
 
 /*
  * udi_hme against QEMU's "sunhme" behind the host bridge of a Sun Ultra 5
- * (sun4u, big-endian), with the test at the other end of each wire.
+ * (sun4u, big-endian), with the test at the other end of each wire. One case
+ * runs on sun4v.
  */
 #include <string.h>
 #include <udi.h>
@@ -621,14 +622,22 @@ static void refused(void)
 
 /* ---- the cases --------------------------------------------------------------------------- */
 
+/* QEMU builds it like sun4u, with the same host bridge. */
+static const struct qt_board sun4v = {
+	.name = "sun4v", .qemu = "sparc64", .machine = "sun4v", .ram_size = 64 << 20, .private_ram = true,
+	.pci = &sun4u_pci,
+};
+
 #define CARD(net, slot)	"-device", "sunhme,bus=pciB,addr=" slot ",netdev=" net
-#define ONE	.board = &sun4u, .links = { "wire" }, .args = QT_LIST("-netdev", "socket,id=wire,fd={link:wire}", CARD("wire", "1"))
+#define WIRE	.links = { "wire" }, .args = QT_LIST("-netdev", "socket,id=wire,fd={link:wire}", CARD("wire", "1"))
+#define ONE	.board = &sun4u, WIRE
 #define TWO	.board = &sun4u, .links = { "wire", "wire2" }, .args = QT_LIST( \
 	"-netdev", "socket,id=wire,fd={link:wire}", CARD("wire", "1"), \
 	"-netdev", "socket,id=wire2,fd={link:wire2}", CARD("wire2", "2"))
 
 const struct qt_case qt_cases[] = {
 	{ .name = "ethernet", ONE, .run = ethernet },
+	{ .name = "sun4v", .board = &sun4v, WIRE, .run = ethernet },
 	{ .name = "two", TWO, .run = two },
 	{ .name = "filter", ONE, .run = filter },
 	{ .name = "link", ONE, .run = link_state },
