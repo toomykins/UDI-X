@@ -1221,18 +1221,21 @@ ctrl_ack(cu_rdata_t *rd, udi_status_t st)
 }
 
 static void
+brk_timer_stop(cu_rdata_t *rd)
+{
+	if (rd->brk_timer_on) {
+		rd->brk_timer_on = FALSE;
+		udi_timer_cancel(rd->brk_gcb);
+	}
+}
+
+static void
 brk_timer(udi_cb_t *gcb)
 {
 	cu_rdata_t *rd = gcb->context;
 
 	rd->brk_timer_on = FALSE;
-	if (rd->k != K_BREAK_WAIT) {
-		/* the request was taken away meanwhile (unbind, gone) */
-		if (rd->unbind_mgmt != NULL)
-			teardown_try(rd);
-		return;
-	}
-	rd->k = K_BREAK_OFF;
+	rd->k = K_BREAK_OFF;	/* the timer runs in K_BREAK_WAIT only */
 	eng_kick(rd);
 }
 
@@ -1533,10 +1536,7 @@ op_abort(cu_rdata_t *rd, udi_cb_t *orig)
 			ctrl_next(rd);
 			break;
 		case K_BREAK_WAIT:
-			if (rd->brk_timer_on) {
-				rd->brk_timer_on = FALSE;
-				udi_timer_cancel(rd->brk_gcb);
-			}
+			brk_timer_stop(rd);
 			rd->cur_st = UDI_STAT_ABORTED;
 			rd->k = K_BREAK_OFF;
 			break;
@@ -1699,6 +1699,7 @@ child_closed(cu_rdata_t *rd)
 		rd->cur = NULL;
 	}
 	rd->k = K_NONE;
+	brk_timer_stop(rd);	/* the next client's break needs it */
 	if (rd->breaking) {
 		rd->breaking = FALSE;
 		if (!rd->gone)
@@ -1885,7 +1886,7 @@ child_unbind_try(cu_rdata_t *rd)
 
 	if (cb == NULL || rd->n_rx_free < rd->n_rx || rd->cur != NULL ||
 	    rd->c_len > 0 || rd->eng != E_IDLE || rd->pending != 0 ||
-	    rd->k != K_NONE || rd->brk_timer_on)
+	    rd->k != K_NONE)
 		return;
 	rd->child_unbind = NULL;
 	while (rd->n_rx_free > 0)
@@ -1912,7 +1913,7 @@ cu_ser_unbind_req(udi_x_serial_bind_cb_t *cb)
 	abort_stop(rd);
 	/* META_CATALOGUE.md 1.5: what the unbind cuts short is TERMINATED */
 	tx_abort_all(rd, UDI_STAT_TERMINATED);
-	/* queued ctrl requests fail; a running one finishes */
+	/* so do ctrl requests, except one whose last write is under way */
 	while (rd->c_len > 0) {
 		udi_x_serial_ctrl_cb_t *c = rd->ctrlq[rd->c_head];
 
@@ -1920,9 +1921,11 @@ cu_ser_unbind_req(udi_x_serial_bind_cb_t *cb)
 		rd->c_len--;
 		ser_ctrl_ack(rd, c, UDI_STAT_TERMINATED);
 	}
-	if (rd->k == K_DRAIN || rd->k == K_BREAK_DRAIN ||
-	    rd->k == K_LINE_DRAIN)
+	if (rd->cur != NULL && (rd->k != K_DONE || rd->eng == E_IDLE)) {
+		brk_timer_stop(rd);
+		rd->breaking = FALSE;	/* quiet() ends a break */
 		ctrl_ack(rd, UDI_STAT_TERMINATED);
+	}
 	rd->pending = 0;
 	quiet(rd);
 	eng_kick(rd);
@@ -2391,10 +2394,6 @@ teardown_try(cu_rdata_t *rd)
 	if (rd->tick_on) {
 		rd->tick_on = FALSE;
 		udi_timer_cancel(rd->tick_gcb);
-	}
-	if (rd->brk_timer_on) {
-		rd->brk_timer_on = FALSE;
-		udi_timer_cancel(rd->brk_gcb);
 	}
 	if (rd->detaching)
 		return;
