@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# The display controller of the Silicon Motion SM501, on PCI or on the platform
+# bus. Register set 0 is the chip's memory and register set 1 its registers. See
+# PROVENANCE.md, also for the attributes of a panel.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Silicon Motion SM501 display
+supplier 1
+contact 2
+name 3
+shortname udi_sm501
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_display 0x091
+
+meta 1 udi_bridge
+meta 2 udi_x_display
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_display provider: one child
+
+message 101 Silicon Motion SM501 (PCI)
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x126f pci_device_id ubit32 0x0501
+message 102 Silicon Motion SM501 (device tree smi,sm501)
+device 102 1 bus_type string platform compatible string smi,sm501
+
+module udi_sm501
+region 0
+
+source_files sm501.c sm501_hw.h
