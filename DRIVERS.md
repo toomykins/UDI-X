@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **228 driver packages** and 17 additional property files.
-The public suite runs code from **219 packages**. The scope ranges from
+This tree has **233 driver packages** and 17 additional property files.
+The public suite runs code from **224 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 62 |
 | QEMU on x86-64 only | 24 |
 | QEMU on other architectures | 11 |
-| QEMU device model without a guest CPU (qtest) | 112 |
+| QEMU device model without a guest CPU (qtest) | 117 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -235,6 +235,9 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_bcm2835_thermal`](drivers/udi_bcm2835_thermal/udiprops.txt) · [notes](drivers/udi_bcm2835_thermal/PROVENANCE.md)<br>BCM2835 temperature sensor driver | **QEMU qtest** | — | — | — |
 | [`udi_bcm2835_wdt`](drivers/udi_bcm2835_wdt/udiprops.txt) · [notes](drivers/udi_bcm2835_wdt/PROVENANCE.md)<br>BCM2835 watchdog, reset and power-off driver | **QEMU qtest** | QEMU Raspberry Pi watchdog | — | — |
 | [`udi_cadence_uart`](drivers/udi_cadence_uart/udiprops.txt) · [notes](drivers/udi_cadence_uart/PROVENANCE.md)<br>Cadence UART | **QEMU qtest** | — | — | `udi_x_serial` |
+| [`udi_cmsdk_timer`](drivers/udi_cmsdk_timer/udiprops.txt) · [notes](drivers/udi_cmsdk_timer/PROVENANCE.md)<br>Arm CMSDK timer driver | **QEMU qtest** | — | — | — |
+| [`udi_cmsdk_uart`](drivers/udi_cmsdk_uart/udiprops.txt) · [notes](drivers/udi_cmsdk_uart/PROVENANCE.md)<br>Arm CMSDK UART | **QEMU qtest** | — | — | `udi_x_serial` |
+| [`udi_cmsdk_wdt`](drivers/udi_cmsdk_wdt/udiprops.txt) · [notes](drivers/udi_cmsdk_wdt/PROVENANCE.md)<br>Arm CMSDK watchdog driver | **QEMU qtest** | — | — | `udi_x_wdt` |
 | [`udi_ds1307`](drivers/udi_ds1307/udiprops.txt) · [notes](drivers/udi_ds1307/PROVENANCE.md)<br>I2C real-time clock driver (DS1307, DS1338, M41T80) | **QEMU qtest** | QEMU DS1338 clock reads and settings, M41T80 clock reads | — | `udi_x_rtc` |
 | [`udi_ec`](drivers/udi_ec/udiprops.txt)<br>ACPI Embedded Controller transport | **Compile only** | Model ownership and timeouts | 901 temperature and hotkey queries | `udi_x_ec` |
 | [`udi_edu`](drivers/udi_edu/udiprops.txt) · [notes](drivers/udi_edu/PROVENANCE.md)<br>QEMU edu teaching device driver | **QEMU × 3** | QEMU factorials and DMA | — | — |
@@ -300,6 +303,8 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_sifive_wdt`](drivers/udi_sifive_wdt/udiprops.txt) · [notes](drivers/udi_sifive_wdt/PROVENANCE.md)<br>SiFive watchdog driver | **QEMU qtest** | — | — | `udi_x_wdt` |
 | [`udi_smmuv3`](drivers/udi_smmuv3/udiprops.txt) · [notes](drivers/udi_smmuv3/PROVENANCE.md)<br>Arm SMMUv3 driver | **QEMU qtest** | QEMU address translation | — | — |
 | [`udi_sp804`](drivers/udi_sp804/udiprops.txt) · [notes](drivers/udi_sp804/PROVENANCE.md)<br>Arm SP804 timer driver | **QEMU qtest** | — | — | — |
+| [`udi_sse_counter`](drivers/udi_sse_counter/udiprops.txt) · [notes](drivers/udi_sse_counter/PROVENANCE.md)<br>Arm SSE system counter driver | **QEMU qtest** | — | — | — |
+| [`udi_sse_timer`](drivers/udi_sse_timer/udiprops.txt) · [notes](drivers/udi_sse_timer/PROVENANCE.md)<br>Arm SSE system timer driver | **QEMU qtest** | — | — | — |
 | [`udi_ssif`](drivers/udi_ssif/udiprops.txt) · [notes](drivers/udi_ssif/PROVENANCE.md)<br>IPMI SMBus system interface driver | **QEMU x86-64** | — | — | — |
 | [`udi_stm32_periph`](drivers/udi_stm32_periph/udiprops.txt) · [notes](drivers/udi_stm32_periph/PROVENANCE.md)<br>STM32 SPI, ADC, timer and external interrupt driver | **QEMU qtest** | QEMU STM32F2 and F4 SPI flash, ADC, timers and external interrupts | — | — |
 | [`udi_stm32_usart`](drivers/udi_stm32_usart/udiprops.txt) · [notes](drivers/udi_stm32_usart/PROVENANCE.md)<br>STM32 USART | **QEMU qtest** | — | — | `udi_x_serial` |
@@ -486,6 +491,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`cadence-gem`](tests/qtest/cadence-gem/README.md) | xilinx-zynq-a9, xlnx-zcu102, xlnx-versal-virt, sifive_u, microchip-icicle-kit | `udi_cadence_gem` |
 | [`cadence-uart`](tests/qtest/cadence-uart/README.md) | xilinx-zynq-a9, xlnx-zcu102 | `udi_cadence_uart` |
 | [`cfi-flash`](tests/qtest/cfi-flash/README.md) | versatilepb, vexpress-a9, petalogix-ml605, malta, sam460ex, pc, xilinx-zynq-a9, musicpal, r2d, canon-a1100 | `udi_cfiflash` |
+| [`cmsdk`](tests/qtest/cmsdk/README.md) | mps2-an385, mps2-an511, mps2-an505, mps3-an547, lm3s6965evb | `udi_cmsdk_timer`, `udi_cmsdk_uart`, `udi_cmsdk_wdt`, `udi_sse_counter`, `udi_sse_timer`, `udi_versatile_sysreg` |
 | [`dwc2`](tests/qtest/dwc2/README.md) | raspi0, raspi1ap, raspi2b, raspi3b, raspi3ap | `udi_dwc2` |
 | [`ehci-platform`](tests/qtest/ehci-platform/README.md) | orangepi-pc, cubieboard, smdkc210, npcm750-evb, sam460ex, sabrelite, mcimx6ul-evk, mcimx7d-sabre, imx25-pdk, xilinx-zynq-a9 | `udi_ehci`, `udi_mxs_usbphy`, `udi_ohci` |
 | [`escc`](tests/qtest/escc/README.md) | SS-5, LX, mac99, g3beige, q800, next-cube | `udi_z8530` |
