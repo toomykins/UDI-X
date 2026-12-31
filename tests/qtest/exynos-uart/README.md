@@ -24,8 +24,9 @@ test holds the other end of the line.
   by one, and nothing else is.
 * RTS reaches the register. CTS, by injection, reaches the client.
 * With RTS/CTS and no reader, the driver leaves characters in the FIFO, also over a
-  change of the rate, and all 16384 arrive later. FLUSH drops them. With XON/XOFF both directions stop and resume. A priority
-  character passes a stopped transmitter. FLUSH ends a DRAIN that waits.
+  change of the rate, and all 16384 arrive later. FLUSH drops them. With XON/XOFF
+  both directions stop and resume. A priority character passes a stopped
+  transmitter. FLUSH ends a DRAIN that waits.
 * The client unbinds, which cuts a break of 10 s short, input meanwhile is
   dropped, and it binds again.
 * With the transmitter stuck, the interrupts stay few and DRAIN times out.
@@ -46,4 +47,5 @@ FIFO never holds any, RTS, CTS and the automatic flow control have no effect, a
 break does not reach the far end, and the enable bits of the receiver and
 transmitter are ignored. It knows three of the four bits of the baud rate's
 fraction. Suspend and resume, which this host does not have, and a register access
-that fails on the bus are not tested.
+that fails on the bus are not tested. Nor is that the interrupt handler masks the
+UART: the host services it before the line could interrupt again.
