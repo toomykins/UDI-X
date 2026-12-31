@@ -643,15 +643,8 @@ begin(rdata_t *rd)
 
 	if (ticks > 255)
 		ticks = 255;
-	if (rd->way == WAY_READ) {
-		zq_script(rd);
-		WRITE(rd, R_TRIGGER, rd->trigger);
-		WRITE(rd, R_RANGE, RANGE);
-		WRITE(rd, R_CAPTURE, CAPTURE_PLAIN);
-		WRITE(rd, R_DELAY, ticks * 0x01010101UL);
-		zq_run(rd, read_part);
-		return;
-	}
+	/* First of all off: it may be on from the last request, and the others
+	 * must not change then. */
 	zq_script(rd);
 	WRITE(rd, R_CONFIG, rd->config);
 	WRITE(rd, R_CAPTURE, CAPTURE_PLAIN);
@@ -659,7 +652,9 @@ begin(rdata_t *rd)
 	WRITE(rd, R_TRIGGER, rd->trigger);
 	WRITE(rd, R_RANGE, RANGE);
 	WRITE(rd, R_IRQ, IRQ_ALL);
-	if (rd->way == WAY_WRITE)
+	if (rd->way == WAY_READ)
+		zq_run(rd, read_part);
+	else if (rd->way == WAY_WRITE)
 		write(rd);
 	else {
 		WRITE(rd, R_CONFIG, rd->config | CONFIG_ENABLE);
