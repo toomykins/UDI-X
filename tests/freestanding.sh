@@ -8,6 +8,10 @@
 # x86_64, i686 and arm64 compile the full collection. rv64 and arm cover a
 # subset. Set UDI_HOST_BUILD to include a downstream host's NIC build.
 #
+# UDI_ONLY="udi_a udi_b" checks only these driver packages, and no metalanguage,
+# mapper or host build. It says so in each line and is no substitute for the
+# full check.
+#
 # Prints one line per arch:  PASS freestanding-<arch> (N units, 0 warnings)
 # or FAIL ... with the offending lines in build/freestanding/<arch>.log.
 # Exit status 1 if any arch fails.  A missing cross compiler is SKIP.
@@ -53,6 +57,26 @@ units_dt() {
 	echo "src:$T/mapper/common/platform/plat_dt.c"
 }
 
+# UDI_ONLY: the listed driver packages alone
+only=
+for d in ${UDI_ONLY:-}; do
+	if [ ! -f "$R/drivers/$d/udiprops.txt" ]; then
+		echo "FAIL freestanding (UDI_ONLY: no package drivers/$d)"
+		exit 1
+	fi
+	only="$only $d"
+done
+units() {
+	$U | while read -r u; do
+		if [ -n "$only" ]; then
+			case $u in drv:*|variant:*) ;; *) continue ;; esac
+			p=${u#*:}
+			case " $only " in *" $(basename "${p%/*}") "*) ;; *) continue ;; esac
+		fi
+		echo "$u"
+	done
+}
+
 rc=0
 for a in $ARCHS; do
 	case $a in
@@ -74,7 +98,7 @@ for a in $ARCHS; do
 	ISYS=$($CC -print-file-name=include)
 	F="-std=c90 -pedantic -Wall -Wextra -O2 -ffreestanding -fno-builtin -nostdinc -isystem $ISYS -fno-common $AF -I$T/pub_include $METAINC"
 	n=0 bad=0
-	for u in $($U); do
+	for u in $(units); do
 		kind=${u%%:*} p=${u#*:}
 		case $kind in
 		drv|variant)
@@ -101,7 +125,7 @@ for a in $ARCHS; do
 			n=$((n+1)) ;;
 		esac
 	done
-	case ${UDI_HOST_BUILD:+$a} in
+	case ${UDI_HOST_BUILD:+${only:-$a}} in
 	x86_64|i686|rv64)
 		if UDI_OUT=$OUT/env-$a sh "$UDI_HOST_BUILD" $a nic >>"$log" 2>&1; then
 			n=$((n+1))
@@ -109,11 +133,17 @@ for a in $ARCHS; do
 			echo "ERROR $UDI_HOST_BUILD $a nic" >>"$log"; bad=$((bad+1))
 		fi ;;
 	esac
+	part=
+	[ -z "$only" ] || part=", FILTERED by UDI_ONLY to$only"
+	if [ $n = 0 ]; then
+		echo "SKIP freestanding-$a (this architecture has none of the packages$part)"
+		continue
+	fi
 	w=$(grep -c 'warning:' "$log")
 	if [ $bad = 0 ] && [ $w = 0 ]; then
-		echo "PASS freestanding-$a ($n units, 0 warnings)"
+		echo "PASS freestanding-$a ($n units, 0 warnings$part)"
 	else
-		echo "FAIL freestanding-$a ($n units, $bad errors, $w warnings; $log)"
+		echo "FAIL freestanding-$a ($n units, $bad errors, $w warnings$part; $log)"
 		rc=1
 	fi
 done
