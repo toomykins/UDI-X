@@ -64,7 +64,8 @@ Open questions:
 * A DMA transfer without an interrupt is found by a timer. One that does not end
   is stopped, the processor reads instead, and the driver does not use DMA again
   until the next bind. The same holds if the engine's address register does not
-  keep the address of our memory.
+  keep the address of our memory. It may only leave out the bit that all of the
+  RAM's addresses have.
 * The length register means 4 bytes more than its value on the older chips,
   1 more on the newer, and none in QEMU 8.2. The driver rounds up and leaves
   room for a word.

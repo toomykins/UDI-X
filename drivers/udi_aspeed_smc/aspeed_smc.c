@@ -105,6 +105,9 @@ typedef struct {
 	udi_ubit32_t	max_div;
 	/* What the DMA engine adds to the processor's addresses */
 	udi_ubit32_t	dma_flash, dma_ram;
+	/* The bit that all of its RAM addresses have. The engine's address
+	 * register may leave it out. */
+	udi_ubit32_t	ram_bit;
 } kind_t;
 
 #define K_SMALL		0x01		/* the AST2400's SPI controller */
@@ -116,15 +119,18 @@ typedef struct {
 #define K_DMA		0x40
 
 static const kind_t kinds[] = {
-	{ "aspeed,ast2400-fmc", 5, 5, K_TYPE | K_ABSOLUTE | K_DMA, 16, 0, 0 },
-	{ "aspeed,ast2400-spi", 1, 1, K_SMALL, 16, 0, 0 },
-	{ "aspeed,ast2500-fmc", 3, 3, K_TYPE | K_ABSOLUTE | K_SLOW | K_DMA, 64, 0, 0 },
-	{ "aspeed,ast2500-spi", 2, 2, K_ABSOLUTE | K_SLOW, 64, 0, 0 },
-	{ "aspeed,ast2600-fmc", 3, 3, K_NEW | K_DMA, 240, 0, 0 },
+	{ "aspeed,ast2400-fmc", 5, 5, K_TYPE | K_ABSOLUTE | K_DMA, 16, 0, 0, 0x40000000UL },
+	{ "aspeed,ast2400-spi", 1, 1, K_SMALL, 16, 0, 0, 0 },
+	{ "aspeed,ast2500-fmc", 3, 3, K_TYPE | K_ABSOLUTE | K_SLOW | K_DMA, 64, 0, 0,
+	  0x80000000UL },
+	{ "aspeed,ast2500-spi", 2, 2, K_ABSOLUTE | K_SLOW, 64, 0, 0, 0 },
+	{ "aspeed,ast2600-fmc", 3, 3, K_NEW | K_DMA, 240, 0, 0, 0x80000000UL },
 	/* the first has 2 and the second 3 */
-	{ "aspeed,ast2600-spi", 3, 2, K_NEW | K_DMA, 240, 0, 0 },
-	{ "aspeed,ast1030-fmc", 2, 2, K_NEW | K_HALF_MB | K_DMA, 240, 0xA0000000UL, 0x80000000UL },
-	{ "aspeed,ast1030-spi", 2, 2, K_NEW | K_DMA, 240, 0xA0000000UL, 0x80000000UL }
+	{ "aspeed,ast2600-spi", 3, 2, K_NEW | K_DMA, 240, 0, 0, 0x80000000UL },
+	{ "aspeed,ast1030-fmc", 2, 2, K_NEW | K_HALF_MB | K_DMA, 240, 0xA0000000UL, 0x80000000UL,
+	  0x80000000UL },
+	{ "aspeed,ast1030-spi", 2, 2, K_NEW | K_DMA, 240, 0xA0000000UL, 0x80000000UL,
+	  0x80000000UL }
 };
 
 #define NELEM(a)	(sizeof (a) / sizeof ((a)[0]))
@@ -888,9 +894,9 @@ dma_programmed(rdata_t *rd, udi_ubit16_t result)
 		give_up_dma(rd, NULL, TRUE);
 		return;
 	}
-	/* Do not let it write to a place that it cannot reach. The register
-	 * need not have the highest bits. */
-	if ((GOT(rd, 2) ^ rd->dma_address) & 0x07FFFFFCUL) {
+	/* If the register loses any other bit, the engine would write to
+	 * somebody else's memory. */
+	if (((GOT(rd, 2) ^ rd->dma_address) & ~(rd->kind->ram_bit | 3UL)) != 0) {
 		give_up_dma(rd, "it cannot reach the memory", TRUE);
 		return;
 	}

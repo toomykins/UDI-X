@@ -536,6 +536,7 @@ static void errors(void)
 	uint8_t *want = contents(0), command = 0x9f, id[3];
 	unsigned long before;
 	uint64_t start;
+	uint32_t ram;
 	unsigned st;
 
 	ready();
@@ -596,6 +597,19 @@ static void errors(void)
 	qt_check(block(want, 1000) && qt_interrupts(dev) == before + 2, "bound again it uses DMA again");
 	st = flash(0, FAST3, 0, id, 3);
 	qt_check(st == UDI_OK && !memcmp(id, want, 3), "and three bytes are right");
+
+	/* The engine's address register may leave out the bit that all of the
+	 * RAM has, but no other. The second transfer was of 3619 bytes. */
+	qt_check(block(want, 3), "for the address of the DMA memory");
+	ram = (reg(DMA_RAM) - 3620) | 0x80000000;
+	before = qt_interrupts(dev);
+	qt_inject(dev, 0, DMA_RAM, ram, 1);
+	qt_check(block(want, 5) && qt_interrupts(dev) == before + 2 && !qt_injections_left(),
+		 "the engine may keep the whole address %x", ram);
+	before = qt_interrupts(dev);
+	qt_inject(dev, 0, DMA_RAM, ram ^ 0x20000000, 1);
+	qt_check(block(want, 7) && qt_interrupts(dev) == before && !qt_injections_left(),
+		 "it is not used if it loses bit 29");
 	free(want);
 }
 

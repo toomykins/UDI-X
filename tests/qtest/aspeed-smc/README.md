@@ -16,7 +16,7 @@ each chip select and speaks the chips' protocol.
 | `*-clocks` | The control register holds values worked out by hand for eight clocks, or the clock is refused |
 | `ast1030-fmc-unreachable` | DMA memory that the engine cannot address is noticed before a transfer, and the reads are right without DMA |
 | `refused` | 19 impossible requests are refused, and a held chip select takes no other settings. A request for another chip waits for the end of the hold |
-| `errors` | With injected register values: a controller that is gone or ignores its settings is reported. Without a grant for the DMA engine, a lost interrupt or a transfer that does not end, the data is still right, within a time limit. Interrupts of another device are not claimed |
+| `errors` | With injected register values: a controller that is gone or ignores its settings is reported. Without a grant for the DMA engine, a lost interrupt or a transfer that does not end, the data is still right, within a time limit. Interrupts of another device are not claimed. The engine is not used if its address register loses a bit of the DMA memory's address |
 | `probe` | Six wrong board descriptions are refused, and so are an absent controller and one that does not move its windows. Registers are as before. Windows that firmware has opened stay where they are, and a chip that it left selected is let go. DMA works without an interrupt |
 | `unbind` | A hold and 16 queued requests of two clients end, and more than the queues take are refused. A DMA transfer is stopped. 36 more unbinds cut DMA reads after 0 to 11 passes of the main loop, and find SEND and RECEIVE in the queue. Bound again it works |
 
