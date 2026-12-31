@@ -138,18 +138,26 @@ cxl_component(mk_u64 base, unsigned id)
 	mk_panic("cxl: no capability %u at %lx", id, base);
 }
 
+mk_u32
+cxl_control(const mk_pci_dev_t *dev)
+{
+	mk_u32 at;
+
+	for (at = 0x100; at != 0; at = mk_pci_read(dev->bdf, at, 4) >> 20)
+		if (mk_pci_read(dev->bdf, at + 4, 2) == 0x1E98 &&
+		    mk_pci_read(dev->bdf, at + 8, 2) == 0)
+			return at + 0x0C;
+	mk_panic("cxl: no DVSEC for devices");
+}
+
 int
 cxl_is_quiet(const mk_pci_dev_t *dev)
 {
 	volatile mk_u32 *ras = cxl_component(dev->bar[0].base, 2);
 	volatile mk_u32 *hdm = cxl_component(dev->bar[0].base, 5);
-	mk_u32 at, ctrl = 0;
+	mk_u32 ctrl = mk_pci_read(dev->bdf, cxl_control(dev), 2);
 	unsigned i;
 
-	for (at = 0x100; at != 0; at = mk_pci_read(dev->bdf, at, 4) >> 20)
-		if (mk_pci_read(dev->bdf, at + 4, 2) == 0x1E98 &&
-		    mk_pci_read(dev->bdf, at + 8, 2) == 0)
-			ctrl = mk_pci_read(dev->bdf, at + 0x0C, 2);
 	if (ctrl == 0 || (ctrl & 4))
 		return mk_fail("device control is %x", ctrl);
 	if (ras[1] != 0x1CFFF || ras[4] != 0x7F)
@@ -163,17 +171,42 @@ cxl_is_quiet(const mk_pci_dev_t *dev)
 }
 
 int
-cxl_reload(int units)
+cxl_unload(void)
 {
-	unsigned st;
-
 	_udi_MA_destroy_driver_by_name("udi_cxlmem");
 	mk_udi_run(20);
-	if (mk_bound("udi_cxlmem") || mk_bound("giomap"))
-		return mk_fail("not unloaded");
-	st = mk_load("udi_cxlmem");
+	return (!mk_bound("udi_cxlmem") && !mk_bound("giomap")) || mk_fail("not unloaded");
+}
+
+static int
+load_module(const char *name, int units)
+{
+	unsigned st = mk_load(name);
+
 	mk_udi_run(50);
-	if (st != UDI_OK || mk_gio_units() != units)
-		return mk_fail("load again: status %x, %d units", st, mk_gio_units());
-	return 1;
+	return (st == UDI_OK && mk_gio_units() == units) ||
+	       mk_fail("load %s: status %x, %d units", name, st, mk_gio_units());
+}
+
+int
+cxl_load(int units)
+{
+	return load_module("udi_cxlmem", units);
+}
+
+int
+cxl_reload(int units)
+{
+	return cxl_unload() && cxl_load(units);
+}
+
+int
+cxl_new_clients(int units)
+{
+	_udi_MA_destroy_driver_by_name("giomap");
+	mk_udi_run(20);
+	if (mk_gio_units() != 0 || mk_bound("udi_cxlmem") != units)
+		return mk_fail("%d clients and %d devices without clients", mk_gio_units(),
+			       mk_bound("udi_cxlmem"));
+	return load_module("giomap", units);
 }

@@ -212,6 +212,9 @@ events(void)
 		return 0;
 	if (mk_gio_events(m1, 0) || mk_gio_events(m2, 0))
 		return mk_fail("another device reports the event");
+	/* Another client hears of the same records. */
+	if (!cxl_new_clients(3) || !find_units() || !cxl_event(m0, 0, CXLMEM_EVENT_LOG, 5000))
+		return 0;
 
 	len = cxl_ask(m0, CXLMEM_OP_EVENTS, 2, b, sizeof b);
 	if (len != 32 + 128 || cxl_get(b + CXLMEM_EVENTS_COUNT, 2) != 1 ||
@@ -270,7 +273,9 @@ errors(void)
 	mk_u8 b[CXLMEM_ERRORS_SIZE];
 	unsigned before = mk_gio_events(m0, 0), k, i;
 
-	if (!mk_host("errors", 0, 0) || !cxl_event(m0, before, CXLMEM_EVENT_ERROR, 5000))
+	if (!mk_host("errors", 0, 0) || !cxl_event(m0, before, CXLMEM_EVENT_ERROR, 5000) ||
+	    !cxl_new_clients(3) || !find_units() ||
+	    !cxl_event(m0, 0, CXLMEM_EVENT_ERROR, 5000))
 		return 0;
 	for (k = 0; k < 3; k++) {
 		if (mk_gio(m0, CXLMEM_OP_ERRORS, 0, b, sizeof b, MS) != UDI_OK ||

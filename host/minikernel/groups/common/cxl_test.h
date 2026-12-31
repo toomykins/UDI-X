@@ -40,10 +40,18 @@ int	cxl_decoder(int unit, unsigned n, const cxl_map_t *m);
 
 /* A capability in component registers at this address: 2 RAS, 5 decoders */
 volatile mk_u32 *cxl_component(mk_u64 base, unsigned id);
+/* Where its CXL control register is in configuration space. Bit 2: CXL.mem on.
+ * The lock register is 8 bytes further. */
+mk_u32	cxl_control(const mk_pci_dev_t *dev);
 /* The device was left as QEMU resets it: errors masked, nothing decoded */
 int	cxl_is_quiet(const mk_pci_dev_t *dev);
 
-/* Unload the driver, load it again, and find the same number of units. */
+/* Unload the driver. Load it and find so many units. Both */
+int	cxl_unload(void);
+int	cxl_load(int units);
 int	cxl_reload(int units);
+/* Replace the clients of all units. The driver stays, the numbers of the units
+ * can change. */
+int	cxl_new_clients(int units);
 
 #endif

@@ -1162,6 +1162,10 @@ quiet(rdata_t *rd, udi_status_t st)
 		unmap(rd, quiet);
 		return;
 	}
+	/* The next client has not heard of what is pending. */
+	rd->seen_logs = 0;
+	rd->seen_errors = FALSE;
+	rd->stale = TRUE;
 	if (rd->n_committed > rd->n_fixed) {
 		/* It still answers for the range: leave everything on. */
 		rd->n_fixed = rd->n_committed;

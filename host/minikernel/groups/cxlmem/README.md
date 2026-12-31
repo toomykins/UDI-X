@@ -23,7 +23,8 @@ Thirteen checks in the guest and three in [`drive.py`](drive.py):
 * The device's clock.
 * QEMU reports one failure and eleven warnings, of which the device keeps eight. The
   guest gets an event, checks every field of the failure, then address and
-  order of the warnings and the number lost, and clears them in two steps.
+  order of the warnings and the number lost, and clears them in two steps. A client that
+  binds while there are records or errors gets the event too.
 * QEMU reports two uncorrectable errors and a corrected one. They come back one by one,
   each with its own header log.
 * Poison from the guest and from QEMU is listed from several addresses and cleared.
