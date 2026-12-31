@@ -453,6 +453,7 @@ struct rdata {
 	/* faults, as VIOMMU_OP_FAULT returns them */
 	udi_ubit8_t	fault[VIOMMU_FAULTS][VIOMMU_FAULT_SIZE];
 	udi_ubit8_t	fault_head, fault_n;
+	udi_boolean_t	untold;		/* some are from before this client */
 	udi_ubit8_t	reply[VIOMMU_GEOMETRY_SIZE];
 
 	udi_mgmt_cb_t	*unbind;
@@ -787,6 +788,8 @@ keep_fault(rdata_t *rd, const udi_ubit32_t *event)
 	udi_ubit8_t *f;
 
 	rd->n_faults++;
+	if (!rd->child.bound)
+		rd->untold = TRUE;
 	if (rd->fault_n == VIOMMU_FAULTS) {
 		lose_fault(rd);
 		return;
@@ -1822,6 +1825,9 @@ gio_events_of(void *rdata)
 void
 gio_events_quiet(void *rdata)
 {
+	rdata_t *rd = rdata;
+
+	rd->untold = rd->fault_n != 0;
 	gio_events_stopped(rdata);
 }
 
@@ -1834,6 +1840,11 @@ gio_children_start(void *rdata)
 
 	if (gio_events_refuse(&rd->ev, &rd->g))
 		return;
+	/* gio_events.c drops what was due before the bind. */
+	if (rd->untold) {
+		rd->untold = FALSE;
+		gio_events_send(&rd->ev, VIOMMU_EVENT_FAULT);
+	}
 	if (cb->op != VIOMMU_OP_GEOMETRY && cb->op != VIOMMU_OP_FAULT) {
 		rd->cont = begin;
 		run(rd);

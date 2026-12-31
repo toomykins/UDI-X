@@ -694,6 +694,35 @@ static void timeouts(void)
 	qt_check(!qt_bound("smmuv3") && !reg(CR0ACK), "the SMMU is off");
 }
 
+/* A card writes after the SMMU was switched on, and before there is a client:
+ * the driver waits 5 ms for the acknowledgement. */
+static void early_fault(void)
+{
+	uint64_t edu = bar(NEAR);
+	unsigned events, code = 0;
+
+	(void)bypass(0);
+	qt_unbind("smmuv3");
+	/* nobody's tables, so all cards are stopped */
+	set_reg(CR0, ALL_ON);
+	qt_write(edu + 0x80, 8, QT_LITTLE, EDU_MEM);
+	qt_write(edu + 0x88, 8, QT_LITTLE, page(4));
+	qt_write(edu + 0x90, 8, QT_LITTLE, 4);
+	qt_write(edu + 0x98, 4, QT_LITTLE, 3);
+	qt_run(98000);
+	qt_inject("smmu", 0, CR0ACK, 0x0c, 5);
+	qt_inject_skip(6);
+	bind_again();
+	events = mk_gio_events(0, NULL);
+	(void)detach(77, NEAR);
+	qt_run(1000);
+	events = mk_gio_events(0, &code) - events;
+	qt_check(!(qt_read(edu + 0x98, 4, QT_LITTLE) & 1) && events == 1 && code == VIOMMU_EVENT_FAULT,
+		 "a new client hears of an earlier fault: %u event(s)", events);
+	qt_check(fault_is(VIOMMU_FAULT_DOMAIN, 0, NEAR, 0) && no_fault(), "and reads it");
+	(void)bypass(1);
+}
+
 static void odd_registers(void)
 {
 	unsigned st, st2;
@@ -721,7 +750,7 @@ static void odd_registers(void)
 		 "after somebody else's tables all cards are stopped");
 	st = attach(3, NEAR) | map(3, R | W, IOVA, 4 * PAGE, page(0));
 	qt_check(st == UDI_OK && copies(NEAR, IOVA, page(0), IOVA + 3 * PAGE, page(3)), "and work once attached: %x", st);
-	(void)bypass(1);
+	early_fault();
 	qt_unbind("smmuv3");
 }
 

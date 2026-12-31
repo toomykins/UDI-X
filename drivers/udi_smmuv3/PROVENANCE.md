@@ -25,6 +25,8 @@ The operations and structures of
   domains get the virtio status codes, here made by the driver.
 * Stage 1 has no pages that can only be written. They can be read as well.
 * When the SMMU loses events it does not say how many. The driver counts one.
+* Faults from before a client was bound are kept. It gets the event with its
+  first request.
 
 Open questions, left for review:
 
