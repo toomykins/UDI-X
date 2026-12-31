@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# The LANCE Ethernet controller of Sun's sun4m machines on the platform bus.
+# Register set 0 is the LANCE, register set 1 the DMA2 controller ("ledma") in
+# front of it, interrupt 0 their common interrupt. The attribute
+# local-mac-address has the station address. See PROVENANCE.md.
+#
+# Open Firmware names the node "le" and gives it no "compatible". The name then
+# takes its place, as for any node without one.
+#
+# Not supported: "le" without a DMA2, as on sun4c machines and SBus cards.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Sun LANCE Ethernet driver
+supplier 1
+contact 2
+name 3
+shortname udi_lance
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_nic 0x101
+
+meta 1 udi_bridge
+meta 2 udi_nic
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# NIC control (Tx and Rx are spawned from it)
+
+message 101 Sun LANCE Ethernet with DMA2
+device 101 1 bus_type string platform compatible string le
+
+module udi_lance
+region 0
+
+source_files am7990.c am7990_hw.h ../udi_pcnet/lance.c ../udi_pcnet/lance.h
