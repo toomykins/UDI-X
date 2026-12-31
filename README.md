@@ -90,6 +90,9 @@ to two minutes.
   [experimental](host/microkit/README.md): it was tested only in QEMU with one CPU, a wrong
   DMA address is not contained, and any of the processes can program the timer that all of
   them need. It needs an SDK that is not included.
+* `host/kit/` is for [your own kernel](host/kit/README.md): one object to link and a few
+  functions to write, checked stage by stage. So far it reaches a serial port and the list
+  of PCI devices, and it was tested only in QEMU, on x86.
 * `third_party/acess2/` has a driver from [Acess2](third_party/acess2/PROVENANCE.md)
   under [its own terms](third_party/acess2/COPYING), and `third_party/sddf/` three
   headers from [sDDF](third_party/sddf/PROVENANCE.md) for the Microkit host.

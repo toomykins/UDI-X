@@ -290,6 +290,10 @@ experimental: it was tested only in QEMU with one CPU, and its isolation
 [has gaps](host/microkit/README.md#what-they-do-not-show), as a wrong DMA address is not
 contained and any of the processes can program the timer that all of them need.
 
+To bring UDI-X to a small kernel of your own, begin with the [kit](host/kit/README.md). It
+fills in the services above for a kernel without threads or interrupts, and each of its
+defaults can be replaced alone.
+
 A real board also needs ownership of clocks, reset, pins, memory ranges
 and interrupts. Read the relevant [package notes](DRIVERS.md) before
 binding a platform driver. A successful build alone provides no evidence
