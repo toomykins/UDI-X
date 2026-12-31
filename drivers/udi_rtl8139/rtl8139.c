@@ -563,6 +563,8 @@ ctrl_sched(rdata_t *rd)
 		rd->link_up = FALSE;
 	}
 	link_report(rd);
+	if (rd->op != OP_NONE)
+		return;			/* its callback has been here already */
 	if (rd->up) {
 		if (rd->link_check) {
 			rd->link_check = FALSE;
