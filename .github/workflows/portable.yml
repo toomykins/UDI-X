@@ -29,7 +29,7 @@ jobs:
           PACKAGES: ${{ matrix.packages }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential python3 qemu-system-modules-opengl $PACKAGES
+          sudo apt-get install -y --no-install-recommends build-essential python3 qemu-system-modules-opengl swtpm $PACKAGES
       - name: Cross-compile the full driver collection for AArch64
         if: matrix.target == 'check-arm64'
         run: UDI_VARIANTS=1 sh tests/freestanding.sh arm64
