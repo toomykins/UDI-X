@@ -56,7 +56,7 @@
 #ifndef __UDI_BRIDGEP_H__
 #define __UDI_BRIDGEP_H__
 
-#define BRIDGE_MAX_INTERRUPT_ATTACHMENT_COUNT 4
+#define BRIDGE_MAX_INTERRUPT_ATTACHMENT_COUNT 8
 
 /*
  * If the OSDEP part of the bridge mapper doesn't define this, make it a 
@@ -88,7 +88,7 @@ typedef struct bridge_mapper_child_data {
 	 * This is an array of attachments... The max attach    
 	 * count should be 255 due to the size of the data      
 	 * type for the interrupt_idx.                          
-	 * HOWEVER, Kurt says a count of four should be enough  
+	 * HOWEVER, eight are enough for all known devices       
 	 */
 
 	struct intr_attach_context

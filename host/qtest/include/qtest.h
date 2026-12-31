@@ -73,7 +73,7 @@ struct qt_attr {
 
 #define QT_MAX_REGS	6
 #define QT_MAX_PORTS	2
-#define QT_MAX_IRQS	4
+#define QT_MAX_IRQS	8
 #define QT_MAX_ATTRS	16
 
 /* A device on the platform bus. Register set N is regs[N], register set
