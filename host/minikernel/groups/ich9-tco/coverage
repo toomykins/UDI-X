@@ -1,6 +1,6 @@
 # The LPC bridge is part of QEMU's q35 board and of no other architecture.
 archs     x86_64
-variants  reset noreboot strap rebind
+variants  reset noreboot strap rebind absent
 package   udi_itco
 category  Platform, serial and time
 history   QEMU q35 watchdog expiry and reset

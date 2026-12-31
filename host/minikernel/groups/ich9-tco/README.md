@@ -36,9 +36,7 @@ The variants:
 | `reset` | The client leaves a running watchdog, and the driver is unbound. QEMU resets the machine. In the second boot the driver reports the watchdog as the reason |
 | `noreboot` | QEMU's strap prevents the expiry. The guest must report exactly one failure, that the watchdog did not fire. This shows that the check can fail |
 | `strap` | The No Reboot bit cannot be cleared, as with the strap on a real board. START and RESET_NOW must fail and leave the timer halted. QEMU does not model this, so register set 1 is the read-only ROM of another PCI function |
-| `rebind` | The driver is unloaded and loaded again. It refuses to bind while the I/O window or the chipset window is off, or nothing answers at the ports. It then binds to a watchdog that already runs, and leaves it running |
-
-A failed driver installation loses one region in `env/common`, 1792 bytes.
-The `rebind` variant allows this constant loss and nothing beyond it.
+| `rebind` | The driver is unloaded and loaded again. It refuses to bind while the I/O window or the chipset window is off, or nothing answers at the ports, and keeps no memory. It then binds to a watchdog that already runs, and leaves it running |
+| `absent` | QEMU's board without the timer (`enable_tco=off`). The driver refuses it at boot |
 
 Not checked: a real chip, and firmware that handles the timer's SMI.

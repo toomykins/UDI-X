@@ -402,15 +402,13 @@ rebind(void)
 		if (!ok)
 			return;
 	}
-	/* env/common loses a region for each driver that fails to install. The
-	 * three failures come at different stages of the bind, so a loss that is
-	 * always the same is not the driver's. grown[0] includes the old client. */
-	for (k = 2; k < 6; k++)
-		if (grown[k] != grown[1]) {
-			mk_fail("tco failed binds: heap grows by %lu and by %lu", grown[1], grown[k]);
+	/* grown[0] is different: there the old driver and its client go. */
+	for (k = 1; k < 6; k++)
+		if (grown[k] != 0) {
+			mk_fail("tco failed bind %d: heap grows by %lu", k, grown[k]);
 			return;
 		}
-	mk_pass("tco driver refuses to bind without its registers");
+	mk_pass("tco driver refuses to bind without its registers, and keeps no memory");
 
 	/* Firmware, or an earlier client, may leave the watchdog running. */
 	mk_outw(port(0x72), 1023);
@@ -424,6 +422,20 @@ rebind(void)
 		mk_pass("tco bound again, to a running watchdog");
 }
 
+/* The board has no TCO timer, only the window it would be in. */
+static void
+absent(void)
+{
+	struct tco_info i;
+
+	if (mk_bound("udi_itco") || mk_bound("tcomap") || tco_info(&i))
+		mk_fail("tco without a timer: %d bound", mk_bound("udi_itco"));
+	else if (mk_inl(port(0x08)) == 0xFFFFFFFF)
+		mk_fail("tco without a timer: no ACPI window either");
+	else
+		mk_pass("tco driver refuses a board without the timer");
+}
+
 static void
 test(void)
 {
@@ -434,6 +446,8 @@ test(void)
 		strap();
 	else if (variant("rebind"))
 		rebind();
+	else if (variant("absent"))
+		absent();
 	else
 		(void)(bind_state() && timeouts() && refusals() && keepalive() && stop() &&
 		       expiry() && reset_now() && power() && unbind());

@@ -11,6 +11,8 @@ case $VARIANT in
     DEV="-action watchdog=reset,reboot=reset" ;;
   noreboot)		# QEMU's strap: the timer runs out, but nothing happens
     DEV="$DEV -global ICH9-LPC.noreboot=on" GUEST_FAILS=1 ;;
+  absent)
+    DEV="$DEV -global ICH9-LPC.enable_tco=off" ;;
   strap)
     DEV="$DEV -device pci-testdev,romfile=$RUN/strap.rom" ;;
 esac
@@ -37,6 +39,11 @@ verify() {
     strap)
       result 1
       count "^udi_itco: request [15] failed: .* GCS 00000020\$" 2 "requests failed by the strap" ;;
+    absent)
+      result 1
+      count "^udi_itco: bind failed: no TCO timer\$" 1 "refusals of a board without the timer"
+      bindings udi_itco 0
+      return ;;
     rebind)
       result 3
       for why in "the ACPI I/O window is off" "the chipset window is off" "no TCO timer"; do
