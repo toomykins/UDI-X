@@ -1,6 +1,6 @@
 # The format is in groups/README.md. QEMU 8.2 has the device for x86 and MIPS.
 archs     x86_64
-variants  bare stalled
+variants  bare stalled tiny
 targets   check-display
 package   udi_vmsvga
 category  Display, sound and input

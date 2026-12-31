@@ -288,6 +288,29 @@ timeout(void)
 	       mk_pass("svga: a modeset revives it");
 }
 
+/* Overwrite the free memory, and let time pass. A timer that the driver left
+ * running has its control block there, and the next look at the list of timers
+ * is then fatal. */
+static void
+use_after_free(void)
+{
+	mk_u8 *list = 0, *p;
+	unsigned long n;
+
+	for (n = 1UL << 20; n >= 32; n /= 2)
+		while ((p = mk_heap_alloc(n, 32)) != 0) {
+			memset(p, 0x5A, n);
+			memcpy(p, &list, sizeof list);
+			list = p;
+		}
+	while ((p = list) != 0) {
+		memcpy(&list, p, sizeof list);
+		memset(p, 0x5A, sizeof list);
+		mk_heap_free(p);
+	}
+	(void)mk_udi_run(600);			/* the longest timer has 500 ms */
+}
+
 /* One flush waits for room in the FIFO, the others in the queue. */
 static int
 unbind_busy(void)
@@ -312,7 +335,7 @@ unbind_busy(void)
 	if (ok != 0 || mk_udi_heap_used() + 16384 > heap)
 		return mk_fail("svga: unbind: %u flushes done, heap %lu -> %lu", ok, heap,
 			       mk_udi_heap_used());
-	(void)mk_udi_run(600);			/* a forgotten timer would fire */
+	use_after_free();
 	return mk_pass("svga unbound: %u flushes terminated, 2 turned away before", n);
 }
 
@@ -361,7 +384,7 @@ unbind(void)
 		return 0;
 	if (mk_udi_heap_used() + 16384 > heap)
 		return mk_fail("svga: unbind: heap %lu -> %lu", heap, mk_udi_heap_used());
-	(void)mk_udi_run(100);			/* a forgotten timer would fire */
+	use_after_free();
 	if (ok != 0)
 		mk_printf("DRAW: svga rect 8 9 100 100 %u\n", 91 + ok - 1);
 	return screen_is(&s, "shows") &&
@@ -369,10 +392,27 @@ unbind(void)
 		       stopped);
 }
 
+/* 1 MiB has no room for 640x480. The driver must leave the VGA alone. */
+static int
+refused(void)
+{
+	s.pci = mk_pci_find(SLOT << 3);
+	if (!s.pci || s.pci->bar[1].size != 1UL << 20)
+		return mk_fail("svga: no device with 1 MiB");
+	if (mk_bound("udi_vmsvga") || svgaclient_info())
+		return mk_fail("svga: a driver is bound");
+	use_after_free();
+	return screen_is(&s, "text") && mk_pass("svga: a device without room for a mode is refused");
+}
+
 static void
 test(void)
 {
 	mk_udi_report();
+	if (is(mk_variant(), "tiny")) {
+		(void)refused();
+		return;
+	}
 	if (is(mk_variant(), "bare")) {
 		(void)(open_display(2) && modes(800, 600, 2) && without_mode() &&
 		       picture(&s, 640, 480, 1) && one_pixel(&s, 639, 479) &&

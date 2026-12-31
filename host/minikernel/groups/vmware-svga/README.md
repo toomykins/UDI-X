@@ -4,13 +4,14 @@ QEMU's VMware SVGA II through
 [`udi_vmsvga`](../../../../drivers/udi_vmsvga/PROVENANCE.md), on x86-64.
 QEMU 8.2 has no such device for RISC-V and Arm.
 
-`make check-vmware-svga` boots three times:
+`make check-vmware-svga` boots four times:
 
 | Boot | Device |
 |---|---|
 | plain | 16 MiB and the VGA BIOS |
 | `bare` | 2 MiB, no VGA BIOS, on q35 |
 | `stalled` | as plain, but the guest stops the device from reading its FIFO |
+| `tiny` | as plain, with 1 MiB |
 
 The guest announces each drawing on the console. The host draws the same into
 its own picture and compares every pixel with a screendump.
@@ -49,13 +50,15 @@ The `stalled` boot checks:
 * Unbind while one flush waits for the FIFO and seven in the queue. All eight
   end with `UDI_STAT_TERMINATED`. Two more got `UDI_STAT_BUSY` before.
 
+In the `tiny` boot no mode fits. The driver must refuse the device, and the VGA
+text screen stays.
+
+After an unbind the guest overwrites the free memory. A timer that the driver
+left running then stops the kernel.
+
 `client.c` is a `udi_x_display` client that keeps several requests in flight
 and passes bad fields on. `draw.h` and `drive.py` hold the two copies of the
 picture.
-
-Not checked here: a device with 1 MiB, which has room for no mode and is
-refused. A timer that the driver leaves running at unbind is only noticed if it
-causes a panic, which it does in some runs and not in others.
 
 The device has no interrupts to check. In the plain boot QEMU shows the video
 memory itself, so a screendump cannot tell whether an UPDATE was sent. The
