@@ -224,6 +224,7 @@ typedef struct rdata {
 	udi_boolean_t	event, expired, late, timer_on;
 	udi_ubit8_t	ticks;
 	udi_ubit32_t	seen;
+	udi_boolean_t	muted;
 	udi_ubit32_t	n_intr, n_late;
 
 	/* the adapter; offsets are in BAR 0 */
@@ -242,7 +243,9 @@ typedef struct rdata {
 	udi_ubit16_t	n_sizes, max_w, max_h;
 	udi_ubit16_t	want_w, want_h;		/* of the remote client, or 0 */
 	udi_ubit32_t	epoch;
-	udi_boolean_t	hurt, monitors;		/* the device said so */
+	udi_boolean_t	hurt;			/* the device said so */
+	udi_boolean_t	monitors;		/* look at ROM_MONITORS */
+	udi_ubit8_t	rom_size[MON_READ];	/* what was there last */
 
 	/* scanout */
 	scan_t		now, next;
@@ -271,6 +274,7 @@ typedef struct rdata {
 static void pump(rdata_t *rd);
 static void trouble(rdata_t *rd, const char *why);
 static void finish(rdata_t *rd, udi_status_t st);
+static void new_size(rdata_t *rd);
 static void draw_go(rdata_t *rd);
 static void bind_done(rdata_t *rd);
 
@@ -463,8 +467,13 @@ command(rdata_t *rd, udi_ubit32_t port, udi_ubit32_t value, step_t *then)
 /*
  * An interrupt, or a second has passed: look at the pending bits. The device
  * sets them at any time and there is no atomic way to clear them. So they are
- * only cleared when nothing that could get lost is still to come. An event that
- * nobody waits for now stays pending, masked until then.
+ * only cleared when no command is running. A new window size can still come
+ * just then, so the driver compares ROM_MONITORS after each time.
+ *
+ * An event that nobody waits for now stays pending. It is masked while the
+ * device computes the interrupt line, and then unmasked: the line only changes
+ * with the next event, and the device throws a new window size away while
+ * INT_MONITORS is masked.
  */
 static udi_ubit32_t
 all_events(rdata_t *rd)
@@ -479,8 +488,6 @@ act(rdata_t *rd)
 	udi_ubit32_t p = rd->seen;
 	udi_boolean_t late = rd->late;
 
-	if (p & INT_MONITORS)
-		rd->monitors = TRUE;
 	if (rd->wait == 0) {
 		if (p & INT_ERROR)
 			rd->hurt = TRUE;
@@ -507,9 +514,21 @@ act(rdata_t *rd)
 }
 
 static void
-irq_updated(rdata_t *rd)
+unmuted(rdata_t *rd)
 {
 	run_cfg(rd, L_INTX_ON, act);
+}
+
+static void
+irq_updated(rdata_t *rd)
+{
+	if (!rd->muted) {
+		unmuted(rd);
+		return;
+	}
+	begin(rd);
+	put32(add(rd, OP_OUT4, rd->header + RAM_INT_MASK, 4), all_events(rd));
+	run(rd, rd->ram, unmuted);
 }
 
 static void
@@ -523,18 +542,19 @@ dismissed(rdata_t *rd)
 static void
 looked(rdata_t *rd)
 {
-	udi_ubit32_t p = get32(got(rd, 0));
+	udi_ubit32_t p = get32(got(rd, 0)), mask = all_events(rd);
 
 	begin(rd);
+	rd->seen = p;
+	rd->muted = FALSE;
 	if (rd->wait != 0 && !(p & (rd->wait | INT_ERROR))) {
-		rd->seen = 0;
-		put32(add(rd, OP_OUT4, rd->header + RAM_INT_MASK, 4),
-		      rd->wait | INT_ERROR);
+		rd->muted = (p & mask) != 0;
+		mask &= ~p;
 	} else {
-		rd->seen = p;
+		rd->monitors = rd->rev >= REV_MONITORS;
 		(void)add(rd, OP_OUT4, rd->header + RAM_INT_PENDING, 4);
-		put32(add(rd, OP_OUT4, rd->header + RAM_INT_MASK, 4), all_events(rd));
 	}
+	put32(add(rd, OP_OUT4, rd->header + RAM_INT_MASK, 4), mask);
 	run(rd, rd->ram, dismissed);
 }
 
@@ -728,8 +748,9 @@ draw_all(rdata_t *rd, const scan_t *s, udi_boolean_t black, step_t *then)
 /*
  * program(): show rd->next (or black, with rd->black) from whatever state the
  * adapter is in, then run rd->programmed. The steps, in this order, are reset,
- * reset_done, slot_given, slot_added and slot_ready, unless the adapter is
- * ready, then destroy, create, create_given, created, config_given, draw_next.
+ * reset_now, was_reset, reset_done, slot_given, slot_added and slot_ready,
+ * unless the adapter is ready, then destroy, create, create_given, created,
+ * config_given, draw_next.
  */
 static void
 draw_next(rdata_t *rd)
@@ -823,6 +844,7 @@ reset_done(rdata_t *rd)
 {
 	udi_ubit8_t *p;
 
+	udi_memcpy(rd->rom_size, got(rd, 0), MON_READ);
 	/* The reset has emptied the rings and masked all interrupts. */
 	rd->native = FALSE;
 	rd->cmd_prod = rd->release_cons = rd->in_use = 0;
@@ -838,12 +860,35 @@ reset_done(rdata_t *rd)
 	run(rd, rd->ram, slot_given);
 }
 
+/* The reset puts back the ROM's first contents. So read the window's size
+ * before, and after it what a new size will differ from. */
+static void
+read_size(rdata_t *rd, step_t *then)
+{
+	begin(rd);
+	(void)add(rd, OP_IN4, ROM_MONITORS, MON_READ);
+	run(rd, rd->rom, then);
+}
+
+static void
+was_reset(rdata_t *rd)
+{
+	read_size(rd, reset_done);
+}
+
+static void
+reset_now(rdata_t *rd)
+{
+	new_size(rd);
+	begin(rd);
+	(void)add(rd, OP_OUT1, IO_RESET, 1);
+	run(rd, rd->io, was_reset);
+}
+
 static void
 reset(rdata_t *rd)
 {
-	begin(rd);
-	(void)add(rd, OP_OUT1, IO_RESET, 1);
-	run(rd, rd->io, reset_done);
+	read_size(rd, reset_now);
 }
 
 static void
@@ -916,26 +961,6 @@ fits(rdata_t *rd, udi_ubit32_t w, udi_ubit32_t h)
 	       BPP * w * h <= rd->surf_size && BPP * w * h <= rd->fb_size;
 }
 
-/* From ROM_MONITORS. TRUE if the size has changed. */
-static udi_boolean_t
-new_size(rdata_t *rd, const udi_ubit8_t *p)
-{
-	udi_ubit32_t w = 0, h = 0;
-
-	if (rd->rev >= REV_MONITORS && get16(p + MON_COUNT) != 0) {
-		w = get32(p + MON_RIGHT) - get32(p + MON_LEFT);
-		h = get32(p + MON_BOTTOM) - get32(p + MON_TOP);
-		if (!fits(rd, w, h) || w > rd->max_w || h > rd->max_h)
-			w = h = 0;
-	}
-	if (w == rd->want_w && h == rd->want_h)
-		return FALSE;
-	rd->want_w = (udi_ubit16_t)w;
-	rd->want_h = (udi_ubit16_t)h;
-	rd->epoch++;
-	return TRUE;
-}
-
 static void
 send_hotplug(rdata_t *rd)
 {
@@ -952,13 +977,36 @@ send_hotplug(rdata_t *rd)
 	udi_x_display_event_ind(cb);
 }
 
+/* The script has read ROM_MONITORS. */
+static void
+new_size(rdata_t *rd)
+{
+	const udi_ubit8_t *p = got(rd, 0);
+	udi_ubit32_t w = 0, h = 0;
+
+	if (rd->rev < REV_MONITORS || udi_memcmp(p, rd->rom_size, MON_READ) == 0)
+		return;
+	udi_memcpy(rd->rom_size, p, MON_READ);
+	if (get16(p + MON_COUNT) != 0) {
+		w = get32(p + MON_RIGHT) - get32(p + MON_LEFT);
+		h = get32(p + MON_BOTTOM) - get32(p + MON_TOP);
+		if (!fits(rd, w, h) || w > rd->max_w || h > rd->max_h)
+			w = h = 0;
+	}
+	if (w == rd->want_w && h == rd->want_h)
+		return;
+	rd->want_w = (udi_ubit16_t)w;
+	rd->want_h = (udi_ubit16_t)h;
+	rd->epoch++;
+	rd->hotplug = TRUE;
+	send_hotplug(rd);
+}
+
 static void
 monitors_read(rdata_t *rd)
 {
-	if (new_size(rd, got(rd, 0)))
-		rd->hotplug = TRUE;
+	new_size(rd);
 	rd->active = FALSE;
-	send_hotplug(rd);
 }
 
 /* ---- answers -------------------------------------------------------------------------------------- */
@@ -1387,9 +1435,7 @@ next(rdata_t *rd)
 	if (rd->monitors) {
 		rd->active = TRUE;
 		rd->monitors = FALSE;
-		begin(rd);
-		(void)add(rd, OP_IN4, ROM_MONITORS, MON_READ);
-		run(rd, rd->rom, monitors_read);
+		read_size(rd, monitors_read);
 		return TRUE;
 	}
 	if (rd->qn != 0) {
@@ -1612,7 +1658,7 @@ bus_channel_event_ind(udi_channel_event_cb_t *cb)
 static void
 modes_read(rdata_t *rd)
 {
-	const udi_ubit8_t *p = got(rd, 0), *mon = got(rd, 1);
+	const udi_ubit8_t *p = got(rd, 0);
 	udi_ubit32_t n = get32(p), max = (ROM_SIZE - rd->modes_at - 4) / MODE_SIZE;
 	udi_ubit32_t i, w, h, k;
 
@@ -1638,7 +1684,6 @@ modes_read(rdata_t *rd)
 		bind_fail(rd, "the ROM has no usable mode", UDI_STAT_CANNOT_BIND);
 		return;
 	}
-	(void)new_size(rd, mon);
 	udi_debug_printf("udi_qxl: revision %u, %u KiB framebuffer, %u modes up to %ux%u\n",
 			 (unsigned)rd->rev, (unsigned)(rd->fb_size >> 10),
 			 (unsigned)rd->n_sizes, (unsigned)rd->max_w, (unsigned)rd->max_h);
@@ -1659,7 +1704,6 @@ got_intr_event(udi_cb_t *gcb, udi_cb_t *new_cb)
 	}
 	begin(rd);
 	(void)add(rd, OP_IN4, rd->modes_at, ROM_SIZE - rd->modes_at);
-	(void)add(rd, OP_IN4, ROM_MONITORS, MON_READ);
 	run(rd, rd->rom, modes_read);
 }
 
