@@ -44,6 +44,7 @@ units_all() {
 	done
 	echo "src:$T/mapper/common/platform/fdt.c"
 	echo "src:$T/mapper/common/platform/plat_dt.c"
+	echo "src:$R/drivers/common/isadma/isadma.c"	# helper, in no manifest
 }
 units_dt() {
 	for d in udi_uart16550 udi_vioblk udi_viogpu udi_vioinput udi_vionet \
