@@ -480,6 +480,8 @@ typedef struct ohci_rdata {
 	udi_usbhc_port_cb_t *portq[OHCI_NPORTQ];
 	udi_ubit8_t	pq_head, pq_n;
 	udi_ubit8_t	nports;
+	udi_ubit32_t	map_len;	/* register set 0 bytes mapped */
+	udi_ubit8_t	attr[4];	/* an enumeration attribute read */
 	udi_ubit32_t	portsc[OHCI_MAX_PORTS];
 	udi_ubit32_t	ctl0, fmi0, desca, descb;	/* found at bring-up */
 	udi_mgmt_cb_t	*dmgmt_cb;	/* UNBIND waiting for the stop */
@@ -1809,6 +1811,17 @@ init_done(ohci_rdata_t *rd, udi_status_t st)
 	ctrl_sched(rd);
 }
 
+/* no more than there are registers for */
+static udi_ubit8_t
+port_count(const ohci_rdata_t *rd, udi_ubit32_t n)
+{
+	udi_ubit32_t max = (rd->map_len - OHCI_RH_PORT_STATUS(1)) / 4;
+
+	if (max > OHCI_MAX_PORTS)
+		max = OHCI_MAX_PORTS;
+	return (udi_ubit8_t)(n > max ? max : n);
+}
+
 static void
 init_step(ohci_rdata_t *rd, udi_status_t st)
 {
@@ -1857,7 +1870,7 @@ init_step(ohci_rdata_t *rd, udi_status_t st)
 			return;
 		}
 		n = (udi_ubit8_t)OHCI_GET_NDP(rd->desca);
-		rd->nports = n > OHCI_MAX_PORTS ? OHCI_MAX_PORTS : n;
+		rd->nports = port_count(rd, n);
 		if (rd->nports == 0)
 			rd->nports = 1;	/* AMD756: NDP read 0 at first */
 		s_begin(e);
@@ -1919,7 +1932,7 @@ init_step(ohci_rdata_t *rd, udi_status_t st)
 		}
 		n = (udi_ubit8_t)OHCI_GET_NDP(s_val(e, rd->e_tmp[1]));
 		if (n > 0)
-			rd->nports = n > OHCI_MAX_PORTS ? OHCI_MAX_PORTS : n;
+			rd->nports = port_count(rd, n);
 		rd->hc_running = TRUE;
 		rd->dead = FALSE;
 		udi_debug_printf("ohci: operational, %d ports, frame interval "
@@ -2928,6 +2941,8 @@ ohci_final_cleanup_req(udi_mgmt_cb_t *cb)
 static void bind_gcb_got(udi_cb_t *gcb, udi_cb_t *new_cb);
 static void bind_mem_got(udi_cb_t *gcb, void *mem);
 static void bind_path_got(udi_cb_t *gcb, udi_buf_path_t path);
+static void bind_size_got(udi_cb_t *gcb, udi_instance_attr_type_t type,
+			  udi_size_t len);
 static void bind_pio_got(udi_cb_t *gcb, udi_pio_handle_t h);
 static void bind_constraints(udi_cb_t *gcb, udi_dma_constraints_t c,
 			     udi_status_t st);
@@ -3050,8 +3065,32 @@ bind_mem_got(udi_cb_t *gcb, void *mem)
 	}
 	rd->kick_mem = mem;
 	rd->init_i = 0;
+	/* some device trees give no more registers than there are ports
+	   (460EX: 0x60); PCI has no such attribute */
+	rd->map_len = OHCI_MAP_LEN;
+	udi_instance_attr_get(bind_size_got, gcb, "plat_reg0_size", 0,
+			      rd->attr, sizeof (rd->attr));
+}
+
+static void
+bind_size_got(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t len)
+{
+	ohci_rdata_t *rd = gcb->context;
+	udi_ubit32_t v;
+
+	if (type == UDI_ATTR_UBIT32 && len == 4) {
+		v = UDI_ATTR32_GET(rd->attr);
+		if (v < rd->map_len)
+			rd->map_len = v & ~(udi_ubit32_t)3;
+	}
+	if (rd->map_len < OHCI_MIN_LEN) {
+		udi_debug_printf("ohci: %d bytes of registers are too few\n",
+				 (int)rd->map_len);
+		bind_fail(rd, UDI_STAT_CANNOT_BIND);
+		return;
+	}
 	/* register set 0: PCI BAR 0, or the platform node's reg[0] */
-	udi_pio_map(bind_pio_got, gcb, 0, 0, OHCI_MAP_LEN, vm_list,
+	udi_pio_map(bind_pio_got, gcb, 0, 0, rd->map_len, vm_list,
 		    NELEM(vm_list), UDI_PIO_LITTLE_ENDIAN, 0, 0);
 }
 
@@ -3070,12 +3109,12 @@ bind_pio_got(udi_cb_t *gcb, udi_pio_handle_t h)
 	switch (rd->init_i++) {
 	case 0:
 		rd->mmio = h;
-		udi_pio_map(bind_pio_got, gcb, 0, 0, OHCI_MAP_LEN, isr_list,
+		udi_pio_map(bind_pio_got, gcb, 0, 0, rd->map_len, isr_list,
 			    NELEM(isr_list), UDI_PIO_LITTLE_ENDIAN, 0, 0);
 		return;
 	case 1:
 		rd->isr = h;
-		udi_pio_map(bind_pio_got, gcb, 0, 0, OHCI_MAP_LEN, kick_list,
+		udi_pio_map(bind_pio_got, gcb, 0, 0, rd->map_len, kick_list,
 			    NELEM(kick_list), UDI_PIO_LITTLE_ENDIAN, 0, 0);
 		return;
 	default:

@@ -48,6 +48,7 @@
 
 #define OHCI_MAP_LEN		0x100	/* (ours) operational + 15 ports */
 #define OHCI_MAX_PORTS		15	/* (ours) NDP is at most 15 */
+#define OHCI_MIN_LEN		0x58	/* (ours) operational + 1 port */
 
 #define OHCI_REVISION		0x00	/* OHCI revision # */
 #define  OHCI_REV_LO(rev)	((rev) & 0xf)

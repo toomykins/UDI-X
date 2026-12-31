@@ -34,6 +34,8 @@ message 103 Allwinner H3 OHCI (device tree allwinner,sun8i-h3-ohci)
 device 101 1 bus_type string pci pci_base_class ubit32 0x0c pci_sub_class ubit32 0x03 pci_prog_if ubit32 0x10
 device 102 1 bus_type string platform compatible string generic-ohci
 device 103 1 bus_type string platform compatible string allwinner,sun8i-h3-ohci
+message 104 AMCC PowerPC 460EX OHCI (device tree ohci-le)
+device 104 1 bus_type string platform compatible string ohci-le
 
 module udi_ohci
 region 0
