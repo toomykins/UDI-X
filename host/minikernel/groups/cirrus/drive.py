@@ -101,6 +101,8 @@ class Card:
 
     def dark(self):
         width, height, got = self.guest.screendump("screen")
+        self.guest.require((width, height) == (self.width, self.height),
+                           f"{width}x{height} instead of {self.width}x{self.height}")
         self.guest.require(not any(got), f"{width}x{height}: the screen is not black")
         self.guest.passed(f"{width}x{height}: the screen is black")
 

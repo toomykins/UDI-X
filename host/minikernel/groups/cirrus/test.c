@@ -9,6 +9,7 @@
 #include "group.h"
 #include "mk_udi.h"
 #include "client.h"
+#include "late.h"
 
 #define XRGB	UDI_X_DISPLAY_FMT_XRGB8888
 #define R565	UDI_X_DISPLAY_FMT_RGB565
@@ -62,6 +63,8 @@ setup(void)
 	};
 	unsigned i;
 
+	if (is_variant("deferred"))
+		cirrus_late = 1;
 	card = mk_pci_by_id(0x1013, 0x00B8, 0);
 	if (card && is_variant("nobar"))
 		mk_pci_write(card->bdf, 0x14, 4, 0);	/* BAR1, as on the first GD5446s */
@@ -659,16 +662,57 @@ collect(unsigned n, unsigned st, unsigned *ok)
 }
 
 static request_t many[REQUESTS];
+static unsigned n_sent;
 
+static int
+last_answered(void)
+{
+	return client_answered((int)n_sent - 1);
+}
+
+/* The last flush wins, so the screen shows their order. In the "deferred" boot
+ * the first one still waits when the others arrive: the driver takes as many as
+ * it promised and refuses the rest. */
 static int
 queue(void)
 {
+	const int deferred = is_variant("deferred");
+	const unsigned n = n_sent = deferred ? REQUESTS : QUEUE;
 	unsigned ok;
 
-	if (!burst(many, QUEUE, 100, 50, 20) || !collect(QUEUE, UDI_OK, &ok))
-		return mk_fail("queue: not sent");
+	cirrus_late_hold = deferred;
+	if (!burst(many, n, 100, 50, 20) || !mk_wait(last_answered, 20000))
+		return mk_fail("queue: not sent or not answered");
+	if (deferred && client_answered(0))
+		return mk_fail("queue: the first flush did not wait");
+	cirrus_late_hold = 0;
+	if (!collect(n, deferred ? UDI_STAT_BUSY : UDI_OK, &ok))
+		return 0;
+	if (ok != QUEUE)
+		return mk_fail("queue: %u of %u flushes done", ok, n);
 	mk_printf("DRAW: rect 8 9 100 50 %u 0\n", 20 + QUEUE - 1);
-	return shows() && mk_pass("%u flushes at once, in order", QUEUE);
+	return shows() && mk_pass("%u flushes at once, %u done in order, %u refused", n, ok, n - ok);
+}
+
+/* The card stops decoding memory addresses: reads give nothing useful and writes
+ * are lost. A modeset has to notice, and the next one has to work again. */
+static int
+silent(void)
+{
+	const unsigned command = mk_pci_read(card->bdf, 4, 2);
+	udi_x_display_rect_t r;
+	unsigned st;
+
+	mk_pci_write(card->bdf, 4, 2, command & ~2U);
+	st = set_mode(find(800, 600), XRGB, 0, 0);
+	mk_pci_write(card->bdf, 4, 2, command);
+	if (st != UDI_STAT_HW_PROBLEM)
+		return mk_fail("modeset without a card: status %x", st);
+	rect(&r, 0, 0, 1, 1);
+	if (!connector_is(0) || (st = flush(&r, 1, out, 4)) != UDI_STAT_INVALID_STATE)
+		return mk_fail("after the failed modeset: status %x", st);
+	return mode(800, 600, XRGB, 0, 0) && connector_is(1) && shows() &&
+	       mk_host("unspoilt", 0, 0) && mk_pass("a modeset without an answer fails, the next works");
 }
 
 static int
@@ -682,27 +726,37 @@ off(void)
 	       nothing_lit("with the mode off");
 }
 
-/* Register access ends at once in this host, so the driver has normally done
- * every flush before the unbind reaches it. Each request has to be answered
- * once, and the picture stays for the next console. */
+/* Register access normally ends at once in this host, so the driver has done
+ * every flush before the unbind reaches it. In the "deferred" boot the unbind
+ * finds the first flush in progress. That one ends, the others are terminated.
+ * Each is answered once, and the picture stays for the next console. */
 static int
 unbind(void)
 {
+	const unsigned done = is_variant("deferred") ? 1 : 6;
 	unsigned long heap = mk_udi_heap_used();
 	unsigned ok;
 
 	fill(30);
 	if (!mode(640, 480, XRGB, 0, 0) || !shows())
 		return 0;
+	n_sent = 6;
+	cirrus_late_hold = is_variant("deferred");
 	if (!burst(many, 6, 100, 100, 31) || !mk_unbind_start("udi_cirrus") ||
-	    !mk_wait(mk_unbind_done, 5000) || mk_bound("udi_cirrus") || mk_bound("cirrusclient"))
+	    !mk_wait(last_answered, 20000))
+		return mk_fail("unbind: the last flush was not answered");
+	if (cirrus_late_hold && (client_answered(0) || mk_unbind_done()))
+		return mk_fail("unbind: did not wait for the flush in progress");
+	cirrus_late_hold = 0;
+	if (!mk_wait(mk_unbind_done, 5000) || mk_bound("udi_cirrus") || mk_bound("cirrusclient"))
 		return mk_fail("unbind did not finish");
 	if (!collect(6, UDI_STAT_TERMINATED, &ok))
 		return 0;
+	if (ok != done)
+		return mk_fail("unbind: %u flushes done, not %u", ok, done);
 	if (mk_udi_heap_used() + 16384 > heap)
 		return mk_fail("unbind: heap %lu -> %lu", heap, mk_udi_heap_used());
-	if (ok != 0)
-		mk_printf("DRAW: rect 8 9 100 100 %u 0\n", 31 + ok - 1);
+	mk_printf("DRAW: rect 8 9 100 100 %u 0\n", 31 + ok - 1);
 	return shows() && mk_host("unspoilt", 0, 0) &&
 	       mk_pass("unbound: %u flushes done, %u terminated, the picture stays", ok, 6 - ok);
 }
@@ -718,6 +772,8 @@ test(void)
 		mk_pass("the boot goes on after a refused card");
 		return;
 	}
+	if (is_variant("deferred") && cirrus_late_count == 0)
+		mk_fail("no register script was deferred");
 	if (!bound() || (is_variant("leftover") && !leftover()))
 		return;
 #ifdef __x86_64__
@@ -727,7 +783,8 @@ test(void)
 		return;
 #endif
 	(void)(mode_list() && nothing_lit("before the first mode") && first_mode() && all_modes() &&
-	       flushes() && flips() && refusals() && power() && queue() && off() && unbind());
+	       flushes() && flips() && refusals() && power() && queue() && silent() &&
+	       off() && unbind());
 }
 
 MK_GROUP = { .name = "cirrus", .setup = setup, .test = test, .skip = "displaymap" };

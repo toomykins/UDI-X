@@ -5,7 +5,8 @@
 CARD="-device cirrus-vga,id=screen,addr=10"
 DRIVE=drive.py
 case $VARIANT in
-  "")       DEV="$CARD" ;;
+  # late.c delays the driver's register scripts in "deferred".
+  ""|deferred) DEV="$CARD" ;;
   leftover) DEV="$CARD,vgamem_mb=8" ;;
   bare)     DEV="$CARD,vgamem_mb=16,blitter=off,romfile=" ;;
   # The guest takes the register BAR away.
@@ -35,7 +36,7 @@ verify() {
   # One check more where the driver finds the VGA BIOS's text screen, or what
   # the guest left in the registers.
   case $ARCH-$VARIANT in
-    x86_64-|*-leftover) result 13 ;;
-    *) result 12 ;;
+    x86_64-|*-leftover) result 14 ;;
+    *) result 13 ;;
   esac
 }

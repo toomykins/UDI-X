@@ -151,6 +151,12 @@ client_send(int k, unsigned kind, request_t *r, const void *data, unsigned long 
 }
 
 int
+client_answered(int k)
+{
+	return req[k].state == DONE;
+}
+
+int
 client_done(int k, unsigned *status)
 {
 	if (req[k].state != DONE)

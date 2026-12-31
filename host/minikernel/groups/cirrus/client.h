@@ -36,6 +36,8 @@ int	client_send(int k, unsigned kind, request_t *r, const void *data,
 		    unsigned long size);
 /* 1 once request k is answered, which frees it. *r then has the answer. */
 int	client_done(int k, unsigned *status);
+/* The same without freeing it. */
+int	client_answered(int k);
 
 /* Request 0 from start to end. Returns the UDI status or CLIENT_LOST. */
 #define CLIENT_LOST	0xFFFFFFFFU	/* not sent, or no answer in 20 s */

@@ -62,6 +62,7 @@ The mode timings are those of `udi_x_display_edid.h`.
 * Suspend and resume are acknowledged without saving anything.
 * QEMU 8.2.2 sets up only the first `cirrus-vga` in a machine as a GD5446.
   The driver refuses the second one.
-* Not tested: `isa-cirrus-vga`, which has no PCI ID to match; `UDI_STAT_BUSY`
-  and requests that end with `UDI_STAT_TERMINATED`, because register access
-  completes at once in the minikernel; a register that does not read back.
+* A write to the video memory that gets lost is not noticed. Only a modeset
+  reads anything back.
+* Not tested: `isa-cirrus-vga`, which has no PCI ID to match; a bus that
+  refuses the bind.

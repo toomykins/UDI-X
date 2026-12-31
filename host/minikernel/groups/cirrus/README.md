@@ -10,7 +10,7 @@ every pixel of the expected screen from it, and compares that with a
 screendump. At the end of most checks it also compares all of the device's
 memory, read through QMP, so a write to a wrong place is found.
 
-Three boots run all checks, with `vgamem_mb` 4, 8 and 16:
+Four boots run all checks, with `vgamem_mb` 4 (twice), 8 and 16:
 
 * What bind reports: memory, limits, six modes. Flush, flip and DPMS are
   refused while no mode is set.
@@ -26,14 +26,21 @@ Three boots run all checks, with `vgamem_mb` 4, 8 and 16:
 * DPMS off and "mode off" are black. Pixels drawn while the screen sleeps show
   up afterwards.
 * Eight flushes to the same place at once end in order.
+* While the card does not decode memory addresses, a modeset fails and the
+  connector counts as dark. The next modeset works again.
 * Unbind right after six flushes answers each of them once, frees the memory
-  and leaves the picture. In this host the flushes are always finished before
-  the unbind arrives, so none is terminated.
+  and leaves the picture.
 
 The boots differ in what the driver finds:
 
 * The plain one starts from the VGA BIOS's text screen on x86-64, which the
   driver has to leave alone until the first modeset.
+* In `deferred` the driver's register scripts wait for a timer, because this
+  host otherwise runs them at once. `late.c` does that: the driver's calls of
+  `udi_pio_trans` go through it in every boot, and only wait in this one. Of
+  twelve flushes sent while the first script is held up, eight are done and
+  four get `UDI_STAT_BUSY`. An unbind lets the first of six flushes end and
+  the other five get `UDI_STAT_TERMINATED`.
 * In `leftover` the guest first leaves the chip in a bad state: a BitBLT that
   waits for data and swallows writes to the video memory, BitBLT registers
   inside the memory, extended write modes, a hardware cursor, a split screen
