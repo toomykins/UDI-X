@@ -84,7 +84,8 @@
 #define CU_LINE_WAIT	25	/* ticks SET_LINE waits for the FIFO */
 #define CU_NLOG		8	/* log records queued */
 #define CU_MEMSIZE	512
-#define CU_MIN_CLOCK	48000UL	/* the bind's 9600 baud needs 5 clocks a bit */
+#define CU_MIN_CLOCK	160000UL /* above, the bind's 9600 baud is always
+				   within 3 % */
 #define CU_MAX_CLOCK	0x3FFFFFFFUL	/* twice this still fits 32 bits */
 
 /* ---- registers --------------------------------------------------------- */
@@ -1838,7 +1839,7 @@ rx_got(udi_cb_t *gcb, udi_cb_t *new_cb)
 	line.flow = UDI_X_SERIAL_FLOW_NONE;
 	(void)line_from(rd, &line);	/* CU_MIN_CLOCK makes it possible */
 	rd->child = C_BOUND;
-	build_batch(rd);	/* the interrupts of a bound child */
+	rd->ier = want_ier(rd, FALSE);
 	rd->pending = 0;
 	b->meta_version = UDI_X_SERIAL_VERSION_CURRENT;
 	b->max_req = CU_TXQ;
@@ -1872,7 +1873,8 @@ cu_ser_bind_req(udi_x_serial_bind_cb_t *cb)
 		udi_x_serial_bind_ack(cb, UDI_STAT_ATTR_MISMATCH);
 		return;
 	}
-	if (rd->child != C_NONE || !rd->bound || rd->unbind_mgmt != NULL ||
+	if (rd->child != C_NONE || rd->child_bind != NULL || !rd->bound ||
+	    rd->unbind_mgmt != NULL ||
 	    rd->gone) {
 		udi_x_serial_bind_ack(cb, UDI_STAT_CANNOT_BIND);
 		return;
@@ -2384,6 +2386,7 @@ static void
 teardown_try(cu_rdata_t *rd)
 {
 	if (rd->unbind_mgmt == NULL || rd->child != C_NONE ||
+	    rd->child_bind != NULL ||	/* rx_got comes back here */
 	    rd->eng != E_IDLE ||
 	    rd->pending != 0 || rd->bind_cb == NULL)
 		return;
