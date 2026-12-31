@@ -14,7 +14,7 @@ chip. The test is the client of each chip select and speaks the devices' protoco
 | `loop` | Loopback with 4, 8, 12 and 16-bit words. CR0 and CPSR hold values worked out by hand for seven settings. Lengths from 1 to 4096 bytes come back, by interrupts and not by the driver's timer |
 | `refused` | Ten impossible transfers, an unknown operation and a short buffer are refused before anything reaches the bus. Settings cannot change under a hold |
 | `errors` | With injected register values: a stuck port times out in 3 to 20 ms and lets go of the card, a busy or vanished one and an overrun are reported. Afterwards the card works |
-| `probe` | Another maker's port is refused and not touched, and so are six wrong board descriptions |
+| `probe` | Another maker's port is refused and not touched. So are six wrong board descriptions and a port without an interrupt |
 | `unbind` | A stuck transfer and 16 queued requests of two clients end, more than the queues hold are refused, and the card is let go. Twelve more unbinds hit a transfer at different moments |
 
 `make check-qtest-faults GROUP=pl022` changes a bit of the card's and the flash

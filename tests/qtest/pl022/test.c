@@ -545,6 +545,14 @@ static void probe(void)
 		qt_check(!qt_bound("pl022") && !mk_gio_units(), "%s is refused", wrong[i].what);
 		*attr = saved;
 	}
+	{
+		struct qt_irq saved = lm3s_ssi0.irqs[0];
+
+		memset(&lm3s_ssi0.irqs[0], 0, sizeof saved);
+		qt_rescan();
+		qt_check(!qt_bound("pl022") && !mk_gio_units(), "a port without an interrupt is refused");
+		lm3s_ssi0.irqs[0] = saved;
+	}
 	qt_rescan();
 	ready(2);
 }
