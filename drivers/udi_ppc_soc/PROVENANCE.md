@@ -48,6 +48,9 @@ The operations are drafts of version 0.9. Open questions:
 
 ## Behaviour
 
+* GPIO: only a node whose first name is `fsl,qoriq-gpio` is accepted, as the PowerPC chips have
+  it. Nodes of Layerscape chips have another name before it. Some of those have little-endian
+  registers, and the platform bus does not pass on the property that says so.
 * GPIO: neither bind nor unbind changes a pin. Bind masks all interrupts, clears old edges
   and turns the input buffers on. An output has its level before it is one. The chip
   reports both edges or falling ones. The interrupt preprocessing masks all pins until
@@ -74,13 +77,12 @@ The operations are drafts of version 0.9. Open questions:
 * Never run on hardware.
 * GPIO: a write to one pin reads GPDAT and writes it back. If an open-drain output is
   held low from outside at that time it stays low. The MPC8572 and MPC8536 cannot read
-  their outputs there at all (Linux has a workaround). Their own names are not matched,
-  but a node that also says `fsl,qoriq-gpio` would be.
+  their outputs there at all (Linux has a workaround). Their own names are not matched.
 * IIC: no 10-bit addresses, no 400 kHz, no slave mode. The reset for a slave that holds
   SDA was not tried, as no model does that. Errors other than an address without a slave
   were tested with injected register values.
 * GPT: the compare outputs and capture inputs are not used.
-* Not tested: a register access that fails, a second client, which is refused, and a
-  platform bus that refuses the bind.
+* Not tested: a register access that fails, a second client, which is refused, a platform bus
+  that refuses the bind, and a new client on a driver that stayed bound.
 * The test environment runs a register list at once, so no unbind has met one inside the
   driver.

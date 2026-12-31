@@ -134,10 +134,16 @@ reversed(udi_ubit32_t v)
 	return r;
 }
 
+/* The PowerPC chips have no other name. Those with an ARM core have one before
+ * it. Some of them have little-endian registers, which their node says with a
+ * property that the platform bus does not pass on. */
 static void
 gpio_probe(gio_platform_t *p)
 {
-	gio_platform_io(p, L_PROBE);
+	if (p->n_name != 0)
+		gio_platform_probed(p, "not a PowerPC chip");
+	else
+		gio_platform_io(p, L_PROBE);
 }
 
 /* ---- requests -------------------------------------------------------------------- */
