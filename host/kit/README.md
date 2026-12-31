@@ -64,8 +64,8 @@ It also has a disk that is write-protected and one with a block that cannot be r
   because their devices do not say so. `udi_hpet`, `udi_parport`, `udi_edu` and one SMBus test
   failed too, and the reason is not known. With the kit itself only the nine drivers that the
   guide names as tried moved data.
-* Interrupts were tried with the two 8259 of a PC only: PCI interrupts, two of them shared, and those
-  of COM2 and the keyboard. MSI is not supported.
+* Interrupts were tried with the two 8259 of a PC: PCI interrupts, two of them shared, and those
+  of COM2 and the keyboard. With an I/O APIC only the keyboard's was tried. MSI is not supported.
 * `kit_cpu_halt()` halts x86 CPUs only. That it never misses an interrupt follows from its code. The
   tests see that the CPU halts and that all data arrives, but they cannot force that moment.
 * The keyboard's lights and the mouse have no adapter.

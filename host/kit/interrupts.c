@@ -20,6 +20,7 @@ static struct {
 	volatile unsigned char came;		/* kit_irq() writes this at any time */
 	volatile unsigned char ever;		/* this too, and it stays */
 	unsigned again;				/* and this: how often since the kit looked */
+	int look;				/* the device had more to say: ask it once more */
 } handlers[HANDLERS];
 
 static int
@@ -84,6 +85,7 @@ osdep_register_isr(int (*handler)(void *), udi_cb_t *gcb, void *context, void *c
 	handlers[i].irq = d->irq[which];
 	handlers[i].came = handlers[i].ever = 0;
 	handlers[i].again = 0;
+	handlers[i].look = 0;
 	handlers[i].polled = 1;
 	handlers[i].device = d;
 	((osdep_intr_t *)attachment)->slot = i;
@@ -98,7 +100,7 @@ osdep_register_isr(int (*handler)(void *), udi_cb_t *gcb, void *context, void *c
 udi_status_t
 osdep_unregister_isr(int (*handler)(void *), udi_cb_t *gcb, void *context, void *child, void *attachment)
 {
-	int slot = ((osdep_intr_t *)attachment)->slot;
+	int i, slot = ((osdep_intr_t *)attachment)->slot;
 
 	(void)handler;
 	(void)gcb;
@@ -106,6 +108,12 @@ osdep_unregister_isr(int (*handler)(void *), udi_cb_t *gcb, void *context, void 
 	(void)child;
 	if (!handlers[slot].polled && !shared(slot, HANDLERS))
 		host_irq_off(handlers[slot].irq);
+	/* The kernel may have masked it for this one, and the others need it. They look once,
+	 * and then it is let through. */
+	for (i = 0; i < HANDLERS; i++)
+		if (i != slot && handlers[slot].came && !handlers[slot].polled && handlers[i].device != NULL &&
+		    handlers[i].irq == handlers[slot].irq)
+			handlers[i].came = 1;
 	handlers[slot].device = NULL;
 	return UDI_OK;
 }
@@ -122,7 +130,8 @@ kit_run_interrupts(void)
 		int slot = i;
 
 		ran[i] = 0;
-		if (handlers[i].device == NULL || !(handlers[i].polled || handlers[i].came))
+		if (handlers[i].device == NULL ||
+		    !(handlers[i].polled || handlers[i].came || handlers[i].look))
 			continue;
 		ran[i] = !handlers[i].polled;
 		handlers[i].came = 0;
@@ -130,10 +139,21 @@ kit_run_interrupts(void)
 		if (!(handlers[i].handler(&slot) & UDI_INTR_UNCLAIMED))
 			did = 1;
 	}
-	/* All handlers of an interrupt have looked. Now it may come again. */
-	for (i = 0; i < HANDLERS; i++)
-		if (ran[i] && handlers[i].device != NULL && !shared(i, i))
+	/* All handlers of an interrupt have looked. Now it may come again. An edge that came
+	 * while it was masked can be lost: an I/O APIC does not keep it. The device waits for us
+	 * then, and we for its next edge. So look again, until there was nothing to do. */
+	for (i = 0; i < HANDLERS; i++) {
+		int slot = i;
+
+		if (!ran[i] || handlers[i].device == NULL)
+			continue;
+		if (!shared(i, i))
 			(void)host_irq_on(handlers[i].irq, kit_is_pci(handlers[i].device));
+		if (kit_is_pci(handlers[i].device))
+			continue;
+		handlers[i].look = !(handlers[i].handler(&slot) & UDI_INTR_UNCLAIMED);
+		did |= handlers[i].look;
+	}
 	return did;
 }
 
@@ -181,14 +201,14 @@ kit_name_silent_interrupt(const struct kit_known *d)
 				  (udi_ubit32_t)handlers[i].irq, kit_name_of(d));
 }
 
-/* 1 if kit_irq() took a note that no kit_pass() has seen yet */
+/* 1 if kit_irq() took a note that no kit_pass() has seen yet, or a device had more to say */
 int
 kit_interrupt_waits(void)
 {
 	int i;
 
 	for (i = 0; i < HANDLERS; i++)
-		if (handlers[i].device != NULL && handlers[i].came)
+		if (handlers[i].device != NULL && (handlers[i].came || handlers[i].look))
 			return 1;
 	return 0;
 }

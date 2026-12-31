@@ -491,6 +491,9 @@ ADAPTER = [
          **KEYS),
     Case("adapter_keys_irq", "test: at the start 0", "test: end", use=[], define=["WITH_IRQ"],
          typed=[t[0] for t in TYPED], look=look_at_keys, never=("is polled", "does not halt"), **KEYS),
+    # an I/O APIC forgets an edge that comes while it is masked
+    Case("adapter_keys_apic", "test: at the start 0", "test: end", use=[], define=["WITH_IRQ", "IOAPIC"],
+         typed=[t[0] for t in TYPED], look=look_at_keys, never=("is polled", "does not halt"), **KEYS),
     Case("adapter_keys_one_irq", "has a use for 2 interrupts, and irq[1] is 0", "test: at the start 0", "test: end",
          use=["one_irq"], typed=[t[0] for t in TYPED], look=look_at_keys, **KEYS),
     Case("adapter_no_keys", f"test: at the start {-NONE}", "test: end", use=["no_keyboard"], **KEYS),

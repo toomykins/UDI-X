@@ -78,9 +78,14 @@ uint32_t host_pci_read(unsigned address, unsigned offset, unsigned width);
 void host_pci_write(unsigned address, unsigned offset, unsigned width, uint32_t value);
 
 /* Later, optional. Let interrupt `irq' through, now and each time that the drivers
- * have dealt with one. `level' is 1 if it is level triggered, as for PCI. Return 1,
- * or 0 if you do not deliver this one: then the kit polls the device. So you can begin
- * with one interrupt, and any number of them can be in use together.
+ * have dealt with one. `level' is 1 for a PCI device, whose interrupt is level triggered,
+ * and 0 for one of kit_add_device(), as those of a PC are edge triggered. On another
+ * machine it is for you to know. `irq' is what irq[] says there, and for PCI what the
+ * firmware has written into the device: on a PC the input of the two 8259. With an I/O
+ * APIC, PCI devices can have another input, so translate the number here, and call
+ * kit_irq() with the one that you got.
+ * Return 1, or 0 if you do not deliver this one: then the kit polls the device. So you
+ * can begin with one interrupt, and any number of them can be in use together.
  * Your handler must mask the interrupt, acknowledge it, and call kit_irq(). The order
  * does not matter as long as interrupts are off in the handler, but all three must be
  * done before they are on again.
@@ -121,7 +126,9 @@ void kit_pci_ecam(uint64_t physical, unsigned buses);
 
 /* Start UDI with this memory as its heap, find the devices, and bind the drivers to
  * them. The memory must be aligned to 16, and 1 MiB is a good size. Call this once.
- * Returns the number of devices that have a driver. */
+ * It switches each PCI device off for a moment to see how many registers it has. If your
+ * kernel has drivers of its own, start them later, and do not give the kit a driver for
+ * the same device. Returns the number of devices that have a driver. */
 unsigned kit_start(void *memory, size_t size);
 
 /* For your idle loop: let the drivers work. If nothing has happened since the last call,

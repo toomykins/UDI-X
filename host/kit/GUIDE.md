@@ -337,7 +337,10 @@ my_interrupt_handler(unsigned irq)
   which devices stay polled.
 * The handler must do all three things before interrupts are on again. The order does not matter. So
   it is fine if your kernel acknowledges after the handler has returned.
-* [`test/irq.c`](test/irq.c) is a complete version for the two 8259 of a PC.
+* The numbers are those of the two 8259 of a PC, and [`test/irq.c`](test/irq.c) is a complete version
+  for these. If your kernel uses the I/O APIC, a PCI device can have another input there: translate
+  the number in your functions, and give `kit_irq()` the one that `host_irq_on()` got. With the I/O APIC
+  only the keyboard was tried.
 
 ### Halt the CPU
 

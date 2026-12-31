@@ -1,7 +1,10 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /* Copyright (c) 2026 the UDI-X port authors. */
 
-/* Interrupts of a PC for the tests that need them: the two 8259s and the 8254. */
+/* Interrupts of a PC for the tests that need them: the two 8259s and the 8254. With IOAPIC the
+ * devices' go through the I/O APIC instead, without which no PC of today has more than one CPU.
+ * It differs in one point that matters: an edge that comes while it is masked is lost, and
+ * an 8259 keeps it. */
 #include "../udikit.h"
 #include "../example/pc.h"
 #include "irq.h"
@@ -15,12 +18,31 @@ int irq_silent, irq_unmasked;
 static unsigned tick_us;
 static uint16_t masked = 0xFFFF;
 
+#ifdef IOAPIC
+#define REGISTER(address)	(*(volatile uint32_t *)(uintptr_t)(address))
+static void
+set_masks(void)
+{
+	unsigned irq;
+
+	out8(0x21, (uint8_t)(masked | 0xFE));	/* the 8259s have the tick only */
+	out8(0xA1, 0xFF);
+	REGISTER(0xFEE000F0) = 0x1FF;		/* the CPU's own part is on */
+	for (irq = 1; irq < 16; irq++) {
+		if (irq == 2)
+			continue;		/* here it is the tick once more */
+		REGISTER(0xFEC00000) = 0x10 + 2 * irq;	/* on an edge, to CPU 0 */
+		REGISTER(0xFEC00010) = (32 + irq) | (uint32_t)(masked >> irq & 1) << 16;
+	}
+}
+#else
 static void
 set_masks(void)
 {
 	out8(0x21, (uint8_t)masked);
 	out8(0xA1, (uint8_t)(masked >> 8));
 }
+#endif
 
 static HANDLER void
 on_tick(struct frame *f)
@@ -33,6 +55,11 @@ on_tick(struct frame *f)
 void
 irq_acknowledge(unsigned irq)
 {
+#ifdef IOAPIC
+	(void)irq;
+	REGISTER(0xFEE000B0) = 0;
+	return;
+#endif
 	if (irq >= 8)
 		out8(0xA0, 0x20);
 	out8(0x20, 0x20);
