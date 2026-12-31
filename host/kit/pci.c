@@ -246,7 +246,9 @@ scan(void)
 				if (d->irq[0] == 0xFF)
 					d->irq[0] = 0;	/* not connected */
 				header = (int)host_pci_read(address, 0x0E, 1);
-				if ((header & 0x7F) == 0)
+				/* Nobody drives the bridge to the CPU, and memory may be behind it. So
+				 * it is never switched off. */
+				if ((header & 0x7F) == 0 && (d->class_code != 6 || d->subclass != 0))
 					find_registers(d);
 				append(d);
 				functions++;
