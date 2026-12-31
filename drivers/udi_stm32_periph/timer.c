@@ -58,6 +58,10 @@ static udi_pio_trans_t timer_regs[] = {
 	 * writes. TIM6 and TIM7 have no CCR1. */
 	LABEL(L_PROBE),
 	IN(R0, R_SR), CHECK_SR, STOP,
+	/* A timer without one-pulse mode cannot stop by itself. */
+	OUTI(R_CR1, CR1_OPM), IN(R0, R_CR1), ADDI(R0, 0x10000L - CR1_OPM),
+	SKIPZ(R0), ENDI(PIO_ABSENT),
+	OUTI(R_CR1, 0),
 	OUTI(R_CCR1, TEST), IN(R0, R_CCR1), ADDI(R0, 0x10000L - TEST),
 	SKIPZ(R0), ENDI(PIO_ABSENT),
 	OUTI(R_CCR1, 0),
@@ -289,7 +293,10 @@ static void
 report(periph_t *p)
 {
 	stm32_timer_t *t = &p->timer;
-	udi_boolean_t flag = p->mem[M_FLAG] != 0 && t->mode != TIMER_GIO_STOPPED;
+	/* The flag is set, or was at the last READ and its interrupt has been
+	 * taken but has not got here yet. */
+	udi_boolean_t flag = (p->mem[M_FLAG] != 0 && t->mode != TIMER_GIO_STOPPED) ||
+			     t->seen_expiries == t->expiries + 1;
 	udi_ubit32_t mode = t->mode, expiries = t->expiries + flag;
 	udi_ubit32_t counts = p->mem[M_COUNT];
 
@@ -376,6 +383,18 @@ start(periph_t *p)
 	return UDI_OK;
 }
 
+/* The next client finds a timer that was never started, and an expiry that is
+ * still on its way does not count. */
+static void
+left(periph_t *p)
+{
+	stm32_timer_t *t = &p->timer;
+
+	t->mode = TIMER_GIO_STOPPED;
+	t->expiries = t->seen_expiries = t->seen_counts = 0;
+	t->divisor = t->last = 0;
+}
+
 static void
 ran(periph_t *p, udi_ubit16_t result)
 {
@@ -393,5 +412,5 @@ const kind_t timer_kind = {
 	NULL, NULL, configured,
 	NULL, 0, 0, bind_step,
 	intr_list, NELEM(timer_intr), INTR_EVENTS, intr,
-	start, ran, NULL, NULL, NULL
+	start, ran, NULL, NULL, NULL, left
 };

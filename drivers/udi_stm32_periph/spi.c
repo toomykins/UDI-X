@@ -581,5 +581,5 @@ const kind_t spi_kind = {
 	attr_next, attr_got, configured,
 	select_list, NELEM(select_list), 4, bind_step,
 	NULL, 0, 0, NULL,
-	start, ran, expired, describe, release
+	start, ran, expired, describe, release, NULL
 };

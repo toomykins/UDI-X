@@ -64,6 +64,8 @@ io_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 		return;
 	case QUIETING:			/* a client with events leaves */
 		p->phase = RUNNING;
+		if (p->kind->left != NULL)
+			p->kind->left(p);
 		periph_let_go(p);
 		return;
 	case STOPPING:

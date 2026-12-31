@@ -239,5 +239,5 @@ const kind_t adc_kind = {
 	attr_next, attr_got, configured,
 	NULL, 0, 0, NULL,
 	NULL, 0, 0, NULL,
-	start, ran, expired, NULL, NULL
+	start, ran, expired, NULL, NULL, NULL
 };

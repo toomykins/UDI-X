@@ -301,7 +301,7 @@ const kind_t exti_kind = {
 	attr_next, attr_got, exti_configured,
 	syscfg_regs, NELEM(syscfg_regs), SYSCFG_SIZE, bind_step,
 	intr_list, N_EXTI_INTR, INTR_EVENTS, intr,
-	start, ran, NULL, NULL, NULL
+	start, ran, NULL, NULL, NULL, NULL
 };
 const kind_t syscfg_kind = {
 	"st,stm32-syscfg", EXTI_GIO_TYPE, syscfg_regs, NELEM(syscfg_regs), SYSCFG_SIZE,
@@ -309,5 +309,5 @@ const kind_t syscfg_kind = {
 	NULL, NULL, syscfg_configured,
 	NULL, 0, 0, NULL,
 	NULL, 0, 0, NULL,
-	start, ran, NULL, NULL, NULL
+	start, ran, NULL, NULL, NULL, NULL
 };

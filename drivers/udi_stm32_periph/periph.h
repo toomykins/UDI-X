@@ -89,6 +89,8 @@ typedef struct {
 	/* A child without a request unbinds. TRUE: a list was started, whose end
 	 * must reach periph_let_go(). */
 	udi_boolean_t	(*release)(periph_t *p, udi_ubit32_t n);
+	/* A client that got events has gone, and the device is silent. */
+	void		(*left)(periph_t *p);
 } kind_t;
 
 extern const kind_t spi_kind, adc_kind, exti_kind, syscfg_kind, timer_kind;
