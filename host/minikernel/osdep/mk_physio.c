@@ -139,7 +139,20 @@ mmio_raw(_udi_pio_handle_t *pio, udi_ubit32_t off, udi_ubit8_t *b,
 		if (wr) *(volatile udi_ubit16_t *)a = (udi_ubit16_t)(b[0] | b[1] << 8);
 		else { udi_ubit16_t v = *(volatile udi_ubit16_t *)a;
 		       b[0] = (udi_ubit8_t)v; b[1] = (udi_ubit8_t)(v >> 8); }
-	} else for (i = 0; i < size; i += 4) {	/* 8..32 bytes: 4-byte pieces */
+	} else if (size == 8 && (a & 7) == 0) {
+		/* One access: some registers do not take two halves. */
+		mk_u64 v = 0;
+
+		if (wr) {
+			for (i = 8; i-- > 0;)
+				v = v << 8 | b[i];
+			*(volatile mk_u64 *)a = v;
+		} else {
+			v = *(volatile mk_u64 *)a;
+			for (i = 0; i < 8; i++, v >>= 8)
+				b[i] = (udi_ubit8_t)v;
+		}
+	} else for (i = 0; i < size; i += 4) {	/* up to 32 bytes: 4-byte pieces */
 		if (wr) *(volatile udi_ubit32_t *)(a + i) = (udi_ubit32_t)b[i] |
 			(udi_ubit32_t)b[i + 1] << 8 | (udi_ubit32_t)b[i + 2] << 16 |
 			(udi_ubit32_t)b[i + 3] << 24;
