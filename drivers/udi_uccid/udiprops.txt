@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# drivers/udi_uccid: USB smart card readers of the CCID class, a udi_gio
+# provider over udi_usbdi. The operations are in uccid_gio.h. Only the Gemplus
+# ID that QEMU's usb-ccid has is listed. PROVENANCE.md says what another reader
+# would need.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 USB smart card reader driver
+supplier 1
+contact 2
+name 3
+shortname udi_uccid
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_usbdi 0x091
+requires udi_gio 0x101
+
+meta 1 udi_usbdi
+meta 2 udi_gio
+
+parent_bind_ops 1 0 1 1	# udi_usbdi client: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_gio provider: one child
+
+message 101 Gemplus USB smart card reader (CCID)
+device 101 1 usb_vendor_id ubit32 0x08e6 usb_product_id ubit32 0x4433 usb_intfc_class ubit32 0x0b usb_intfc_subclass ubit32 0 usb_intfc_protocol ubit32 0
+
+module udi_uccid
+region 0
+
+source_files uccid.c uccid_gio.h
