@@ -376,7 +376,7 @@ with a virtio disk, an e1000 and no other device. This is no time on real hardwa
 | Call | Asking | With interrupts |
 |---|---:|---:|
 | `kit_poll()` with nothing to do | 2700 | 700 |
-| Read 512 bytes | 14000 to 17000 | 18000 |
+| Read 512 bytes | 14000 to 17000 | 15000 to 18000 |
 | Read 64 KiB | 998000 | 997000 |
 | Write 64 KiB | 667000 | 666000 |
 | Send 60 bytes | 7500 | 7800 |
