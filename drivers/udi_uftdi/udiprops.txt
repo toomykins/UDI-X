@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# drivers/udi_uftdi: FTDI FT232BM USB serial bridges, a udi_x_serial provider
+# over udi_usbdi. Release 4.00 is the FT232BM. Other FTDI chips have the product
+# ID 0x6001 too, but another release, and are untested: see PROVENANCE.md.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 FTDI FT232BM USB serial driver
+supplier 1
+contact 2
+name 3
+shortname udi_uftdi
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_usbdi 0x091
+requires udi_x_serial 0x091
+
+meta 1 udi_usbdi
+meta 2 udi_x_serial
+
+parent_bind_ops 1 0 1 1	# udi_usbdi client: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_serial provider: one child
+
+message 101 FTDI FT232BM USB serial converter
+message 102 Baum braille display with an FTDI FT232BM
+device 101 1 usb_vendor_id ubit32 0x0403 usb_product_id ubit32 0x6001 usb_release ubit32 0x0400 usb_intfc_number ubit32 0
+device 102 1 usb_vendor_id ubit32 0x0403 usb_product_id ubit32 0xfe72 usb_release ubit32 0x0400 usb_intfc_number ubit32 0
+
+module udi_uftdi
+region 0
+
+source_files uftdi.c
