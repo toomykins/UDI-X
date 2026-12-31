@@ -1,7 +1,8 @@
 # Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
-boards    sifive_u sifive_e
+boards    sifive_u sifive_e microchip-icicle-kit
 package   udi_sifive_uart
 package   udi_sifive_gpio
 package   udi_sifive_spi
 package   udi_sifive_pwm
+package   udi_sifive_pdma
 category  Platform, serial and time

@@ -8,6 +8,7 @@
 #include "qtest.h"
 
 #define FU540_PDMA	0x03000000	/* interrupts 23 to 30: done and error of 4 channels */
+#define FU540_L2LIM	0x08000000	/* the second-level cache as memory */
 #define FU540_PRCI	0x10000000
 #define FU540_UART0	0x10010000	/* interrupt 4 */
 #define FU540_UART1	0x10011000	/* interrupt 5 */

@@ -48,5 +48,11 @@ const struct qt_case qt_cases[] = {
 	PWM("u-pwm0", 0, pwm_run, &fu540_pwm0), PWM("u-pwm1", 1, pwm_run, &fu540_pwm1),
 	PWM("pwm-errors", 0, pwm_errors, &fu540_pwm0),
 	PWM("pwm-choice", 0, pwm_choice, &pwm_cut, &pwm_slow, &pwm_fast, &fu540_pwm0),
+	{ .name = "u-pdma", .board = &sifive_u, .devices = QT_DEVICES(&pdma_u), .run = pdma_copy },
+	{ .name = "m-pdma", .board = &microchip_icicle_kit, .devices = QT_DEVICES(&pdma_icicle), .run = pdma_copy },
+	{ .name = "pdma-errors", .board = &sifive_u, .devices = QT_DEVICES(&pdma_u), .run = pdma_errors,
+	  .max_step_us = 10000 },
+	{ .name = "pdma-choice", .board = &sifive_u, .run = pdma_choice,
+	  .devices = QT_DEVICES(&pdma_cut, &pdma_deaf, &pdma_blind, &pdma_u) },
 	{0}
 };

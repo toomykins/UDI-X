@@ -85,3 +85,19 @@ the test reads those.
 
 The lines of the model fall only at the next write to its configuration, so the falling
 edges are untested. The driver uses no interrupts.
+
+## PDMA
+
+[`udi_sifive_pdma`](../../../drivers/udi_sifive_pdma/PROVENANCE.md) on `sifive_u` and
+`microchip-icicle-kit`. The window is a part of the L2 cache's memory. The test reads and
+writes that itself.
+
+* Each of the four channels reads and writes 11 pieces of 1 to 65536 bytes at even
+  and odd addresses. The memory in and behind the window is compared as a whole.
+* Three transfers wait on each channel at the same time. Each part gives one interrupt.
+* Errors that the registers report, a short transfer, a length that is not taken, a lost
+  interrupt, a foreign one, an error interrupt out of the blue, and a channel that is
+  stuck or gone. The others still work.
+* Unbind with 48 requests, one of them stuck for 1.5 s, answers all and waits for the
+  channel.
+* A channel in use, too few registers or interrupts, and no window: not bound.

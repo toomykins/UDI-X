@@ -4,6 +4,7 @@
 #define SIFIVE_TEST_H
 #include "boards/sifive_u.h"
 #include "boards/sifive_e.h"
+#include "boards/microchip-icicle-kit.h"
 
 /* The first device of the case, and one of its registers. */
 #define DEVICE		(qt_case->devices[0])
@@ -27,4 +28,8 @@ extern struct qt_device spi_probed;
 /* pwm.c */
 void pwm_run(void), pwm_errors(void), pwm_choice(void);
 extern const struct qt_device pwm_cut, pwm_slow, pwm_fast;
+
+/* pdma.c */
+void pdma_copy(void), pdma_errors(void), pdma_choice(void);
+extern const struct qt_device pdma_u, pdma_icicle, pdma_cut, pdma_deaf, pdma_blind;
 #endif
