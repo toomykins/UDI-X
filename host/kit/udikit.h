@@ -196,7 +196,8 @@ int kit_disk_allow_writes(int disk);
 
 /* Network cards. Whole Ethernet frames of 14 to 1514 bytes, without the checksum. Neither
  * call waits: frames go out and come in while the kit works, so call kit_idle() often. If
- * you do not, the card drops frames when its buffers are full.
+ * you do not, the card drops frames when its buffers are full. In the first milliseconds
+ * after kit_start() a card can be KIT_BUSY, and its link can take longer.
  * Give kit_net_receive() a buffer of 1518 bytes or more, as a frame can have a VLAN tag.
  * Look at the first 6 bytes: some cards also give you what is for other addresses. */
 int kit_net_count(void);

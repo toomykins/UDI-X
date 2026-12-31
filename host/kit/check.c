@@ -346,17 +346,22 @@ is_answer(const uint8_t *frame, long size, const uint8_t *us)
 	       frame[20] == 0 && frame[21] == 2 && udi_memcmp(frame + 28, question + 38, 4) == 0;
 }
 
-/* Smaller frames are not allowed on a cable, so this one is filled up to 60 bytes. */
+/* Smaller frames are not allowed on a cable, so this one is filled up to 60 bytes. In the
+ * first milliseconds a card can have a link and no buffers yet. */
 static int
 ask(int card, const uint8_t *us)
 {
 	uint8_t frame[60];
+	uint64_t end = kit_now() + SECOND;
+	int result;
 
 	udi_memset(frame, 0, sizeof frame);
 	udi_memcpy(frame, question, sizeof question);
 	udi_memcpy(frame + 6, us, 6);
 	udi_memcpy(frame + 22, us, 6);
-	return kit_net_send(card, frame, sizeof frame);
+	while ((result = kit_net_send(card, frame, sizeof frame)) == KIT_BUSY && kit_now() < end)
+		kit_run(1);
+	return result;
 }
 
 static int
