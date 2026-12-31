@@ -1,0 +1,6 @@
+# The format is in groups/README.md.
+archs     x86_64 rv64 arm64
+variants  pcm3680 mioe3680 mixed apart
+package   udi_sja1000
+category  Networking and radio
+history   QEMU CAN frames between two cards
