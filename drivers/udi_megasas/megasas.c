@@ -2286,6 +2286,13 @@ free_all(ms_rdata_t *rd)
 	if (rd->tick_gcb != NULL)
 		udi_cb_free(rd->tick_gcb);
 	rd->reg_gcb = rd->tick_gcb = NULL;
+	/* a region's end closes its bind channels only */
+	if (rd->intr_channel != UDI_NULL_CHANNEL)
+		udi_channel_close(rd->intr_channel);
+	rd->intr_channel = UDI_NULL_CHANNEL;
+	if (rd->bus_cb != NULL)
+		udi_cb_free(rd->bus_cb);
+	rd->bus_cb = NULL;
 }
 
 /* all off: free everything and answer the UNBIND, or fail the bind */
@@ -2424,6 +2431,7 @@ ms_bus_channel_event_ind(udi_channel_event_cb_t *cb)
 	}
 	rd->active_cb = UDI_GCB(cb);
 	rd->regs = rd->isr = UDI_NULL_PIO_HANDLE;
+	rd->intr_channel = UDI_NULL_CHANNEL;
 	rd->init_i = 0;
 	udi_instance_attr_get(attr_got, UDI_GCB(cb), bind_attrs[0], 0, rd->attr,
 			      sizeof rd->attr);
