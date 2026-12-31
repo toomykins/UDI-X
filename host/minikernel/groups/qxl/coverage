@@ -1,6 +1,6 @@
 # The format is in groups/README.md. QEMU has QXL for x86 only.
 archs     x86_64
-variants  secondary rev3 rev4 leftover two spice hang old noports
+variants  secondary rev3 rev4 leftover two spice hang old noports noirq
 targets   check-display
 package   udi_qxl
 category  Display, sound and input

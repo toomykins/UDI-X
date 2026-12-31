@@ -33,9 +33,10 @@ The other files are GPL. All were read for facts and nothing was copied.
   memory. The driver uses no DMA.
 * A request is answered when an asynchronous UPDATE_AREA has carried out its
   commands. One request runs at a time and eight can wait.
-* Every wait has a one-second timer. It finds lost interrupts, and gives up
-  after 40 seconds, because the SPICE server waits up to 30 seconds for a
-  client that does not read.
+* Every wait has a timer. It finds lost interrupts after a second, and gives
+  up after 40 seconds, because the SPICE server waits up to 30 seconds for a
+  client that does not read. While the driver needs a released command, it asks
+  the adapter for one every 20 ms.
 * If the adapter reports an error, returns impossible data or does not answer,
   the driver resets it, brings the last picture back and fails the request
   with `UDI_STAT_HW_PROBLEM`.
@@ -43,7 +44,7 @@ The other files are GPL. All were read for facts and nothing was copied.
 * Bind resets the adapter and leaves the VGA text screen alone. Unbind leaves
   the picture.
 * Bind refuses revisions 1 and 2, which have no asynchronous commands, an
-  adapter with a missing BAR, and a ROM whose layout does not add up.
+  adapter with a missing BAR or interrupt, and a ROM whose layout does not add up.
 
 ## Open questions
 
@@ -69,6 +70,8 @@ and i686 the driver is compiled but not run.
   green, so the pixels would have to be converted.
 * One monitor, no hardware cursor, no off-screen surfaces, no vertical blank.
   The VRAM BAR is not used.
+* If the user changes the window twice while a command runs, the driver masks
+  the event for a moment. The adapter throws away a size that comes just then.
 * Suspend and resume are acknowledged without saving anything.
 * Not tested: a big-endian processor; a ROM that makes no sense, since the
   guest cannot write to it; migration.

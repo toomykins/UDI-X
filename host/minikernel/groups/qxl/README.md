@@ -43,9 +43,11 @@ The others check one thing each:
 * `spice`: `spice.py`, a small SPICE client, connects through a Unix socket in
   the run's directory. It must end up with the same pixels as the screen. The
   size from QEMU's command line and then that of the client's window become the
-  preferred mode. A client that reads nothing for six seconds delays a flush
-  but does not fail it.
+  preferred mode. No size gets lost: not if the guest clears the event, not if
+  the adapter reports an error at the same time, and not while a flush waits.
+  A client that reads nothing for six seconds delays a flush but does not fail
+  it, and later flushes are quick again.
 * `hang`: the adapter ignores a command without reporting an error. The
   driver gives up after 40 seconds and restarts it.
-* `old` and `noports`: revision 2, and an adapter without its I/O BAR, are
-  refused.
+* `old`, `noports` and `noirq`: revision 2, an adapter without its I/O BAR and
+  one without an interrupt line are refused.

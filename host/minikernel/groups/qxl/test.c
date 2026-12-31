@@ -45,7 +45,7 @@ is_variant(const char *name)
 static int
 refused(void)
 {
-	return is_variant("old") || is_variant("noports");
+	return is_variant("old") || is_variant("noports") || is_variant("noirq");
 }
 
 /* ---- the adapter behind the driver's back ------------------------------------------- */
@@ -82,6 +82,8 @@ setup(void)
 	if (!card)
 		return;
 	mk_pci_write(card->bdf, 4, 2, mk_pci_read(card->bdf, 4, 2) | 3);
+	if (is_variant("noirq"))
+		((mk_pci_dev_t *)card)->irq = 0xFF;	/* attaching fails */
 	if (is_variant("noports"))
 		mk_pci_write(card->bdf, 0x1C, 4, 0);
 	if (!is_variant("leftover"))
@@ -848,13 +850,21 @@ hotplugs(void)
 	return client_hotplugs() == seen;
 }
 
+/* INTx is off, but the adapter wants to interrupt because of a new size. */
+static int
+resized(void)
+{
+	return (*word(header, RAM_INT_PENDING) & INT_MONITORS) != 0 &&
+	       (mk_pci_read(card->bdf, 4, 4) >> 16 & STS_INTX) != 0;
+}
+
 /* A SPICE client on the host. It sees what the driver draws, and the size of
  * its window becomes the preferred mode. */
 static int
 remote(void)
 {
 	udi_x_display_rect_t r;
-	unsigned i, st, slowest = 0;
+	unsigned i, st, slow = 0, slowest = 0;
 	mk_u64 at;
 
 	fill(50);
@@ -877,8 +887,32 @@ remote(void)
 	if (!mode_list(1024, 768, 22))
 		return 0;
 
-	/* The server waits for a client that does not read. */
-	if (!mk_host("stall", 0, 0))
+	/* The driver finds a new size, even if it missed the bit that says so. */
+	mk_pci_write(card->bdf, 4, 2, mk_pci_read(card->bdf, 4, 2) | CMD_INTX_OFF);
+	if (!mk_host("resize 906 706", 0, 0) || !mk_wait(resized, 10000))
+		return mk_fail("the adapter did not report a new size");
+	*word(header, RAM_INT_PENDING) = 0;
+	mk_pci_write(card->bdf, 4, 2, mk_pci_read(card->bdf, 4, 2) & ~CMD_INTX_OFF);
+	if (!mk_wait(hotplugs, 10000) || !mode_list(906, 706, 23))
+		return mk_fail("a new size was missed");
+
+	/* A new size and an error together. The restart resets the size in the
+	 * ROM as well. */
+	mk_pci_write(card->bdf, 4, 2, mk_pci_read(card->bdf, 4, 2) | CMD_INTX_OFF);
+	if (!mk_host("resize 910 710", 0, 0) || !mk_wait(resized, 10000))
+		return mk_fail("the adapter did not report a new size");
+	upset();
+	mk_pci_write(card->bdf, 4, 2, mk_pci_read(card->bdf, 4, 2) & ~CMD_INTX_OFF);
+	if (!mk_wait(hotplugs, 10000))
+		return mk_fail("a new size was lost in a restart");
+	mk_udi_run(300);
+	if (!mode_list(910, 710, 23) || !shows() || !mk_host("remote", 0, 0))
+		return 0;
+
+	/* The server waits for a client that does not read. Meanwhile the user
+	 * changes the window twice, and the last size has to arrive. */
+	if (!mk_host("stall", 0, 0) || !mk_host("later 904 704 3", 0, 0) ||
+	    !mk_host("later 908 708 4", 0, 0))
 		return 0;
 	rect(&r, 0, 0, now.w, now.h);
 	for (i = 0; i < 120; i++) {
@@ -886,12 +920,19 @@ remote(void)
 		st = flush(&r, 1, 0, 0);
 		if (st != UDI_OK)
 			return mk_fail("flush %u to a slow client: status %x", i, st);
+		slow += mk_ticks - at > 900;
 		slowest = mk_ticks - at > slowest ? (unsigned)(mk_ticks - at) : slowest;
 	}
-	if (slowest < 2000)
-		return mk_fail("the slowest flush took %u ms", slowest);
+	if (slowest < 2000 || slow > 3)
+		return mk_fail("%u flushes waited, up to %u ms", slow, slowest);
+	/* one event or two */
+	if (!mk_wait(hotplugs, 10000))
+		return mk_fail("no hot-plug event for a size that came during a flush");
+	mk_udi_run(300);
+	if (!mode_list(908, 708, 23))
+		return 0;
 	return shows() && mk_host("remote", 0, 0) &&
-	       mk_pass("a flush waited for a slow client");
+	       mk_pass("a flush waited for a slow client, and no window size got lost");
 }
 
 /* An adapter that does not even report its error, for longer than SPICE needs

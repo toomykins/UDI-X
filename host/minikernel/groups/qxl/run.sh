@@ -22,6 +22,8 @@ case $VARIANT in
   old)       DEV="$CARD,revision=2" DRIVE= ;;
   # The guest takes the I/O BAR away.
   noports)   DEV="$CARD" DRIVE= ;;
+  # The guest pretends that no interrupt line is connected.
+  noirq)     DEV="$CARD" DRIVE= ;;
 esac
 DEV="-vga none $DEV"
 
@@ -36,12 +38,16 @@ verify() {
   case $VARIANT in
     old)     refused "the revision is too old"; return ;;
     noports) refused "a BAR has no address"; return ;;
+    noirq)   refused "no interrupt"; return ;;
     two)     bindings udi_qxl 2; bindings qxlclient 2 ;;
     *)       bindings udi_qxl 1; bindings qxlclient 1 ;;
   esac
-  want "^udi_qxl: unbound after [1-9][0-9]* interrupts, [1-9][0-9]* missed\$" "interrupts"
+  # With a remote client, the masked flush of the last check can wait for a
+  # released command first. The driver then turns the interrupts on again.
+  [ "$VARIANT" = spice ] && missed='[0-9]+' || missed='[1-9][0-9]*'
+  want "^udi_qxl: unbound after [1-9][0-9]* interrupts, $missed missed\$" "interrupts"
   case $VARIANT in
-    spice)              result 7 ;;
+    spice)              result 10 ;;
     hang)               result 4 ;;
     leftover|secondary) result 17 ;;
     *)                  result 18 ;;

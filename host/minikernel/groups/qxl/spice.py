@@ -63,6 +63,7 @@ def encrypt(key, message):
 
 class Channel:
     def __init__(self, path, kind, session=0):
+        self.sending = threading.Lock()     # answers and the user's changes
         self.sock = socket.socket(socket.AF_UNIX)
         self.sock.settimeout(60)
         self.sock.connect(path)
@@ -87,8 +88,9 @@ class Channel:
         return bytes(data)
 
     def send(self, kind, data):
-        self.serial += 1
-        self.sock.sendall(struct.pack("<QHII", self.serial, kind, len(data), 0) + data)
+        with self.sending:
+            self.serial += 1
+            self.sock.sendall(struct.pack("<QHII", self.serial, kind, len(data), 0) + data)
 
     def message(self):
         """The next message that is not for the transport: (type, data)."""

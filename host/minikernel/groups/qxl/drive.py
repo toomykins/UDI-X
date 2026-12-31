@@ -143,6 +143,9 @@ class Card:
     def resize(self, width, height):
         self.client.resize(width, height)
 
+    def later(self, width, height, seconds):
+        threading.Timer(seconds, self.client.resize, (width, height)).start()
+
     def stall(self):
         """The client reads nothing for some seconds."""
         self.client.reading.clear()
@@ -169,7 +172,7 @@ def drive(guest):
     draw = {name: getattr(card, name)
             for name in ("card", "fill", "mode", "flip", "show", "rect", "mark")}
     host = {name: getattr(card, name) for name in ("shows", "differs", "dark", "unspoilt", "text",
-                                              "connect", "resize", "stall", "remote")}
+                                              "connect", "resize", "later", "stall", "remote")}
     while line := guest.wait_for(r"(DRAW|HOST): (\w+)([ \d]*)|MK GROUP RESULT.*", 90):
         if line[1] == "DRAW":
             draw[line[2]](*map(int, line[3].split()))
