@@ -176,6 +176,10 @@ typedef char mem_fits[M_SIZE <= UDI_MIN_ALLOC_LIMIT ? 1 : -1];
 			  UDI_PIO_REP_ARGS(UDI_PIO_MEM, R3, (step), R2, 0, R7) }
 #define REPOUT(step)	{ UDI_PIO_REP_OUT_IND, B2, \
 			  UDI_PIO_REP_ARGS(UDI_PIO_MEM, R3, (step), R2, 0, R7) }
+/* For 400 ns after a write to Device or Command, after the packet and after a
+ * block of data, Status may still have its old value.  The read makes sure that
+ * the write has arrived, and leaves the interrupt alone.  Uses R1. */
+#define SETTLE		IN1(R1, R_CTL), DELAY(1)
 /* Status to R0 until none of the bits is set, then go on at label ok; falls
  * through after SPIN reads.  Uses R1, R5 and label again. */
 #define AWAIT(bits, again, ok) \
@@ -208,8 +212,7 @@ static udi_pio_trans_t cell_list[] = {
 	GET(R1, M_TIMING), OUT4(R1, R_TIMING),
 	IN4(R1, R_TIMING),			/* it has arrived */
 	LABEL(12),
-	PARAM1(M_DEV, R_DEV),
-	DELAY(1),				/* 400 ns */
+	PARAM1(M_DEV, R_DEV), SETTLE,
 	AWAIT(ST_BSY | ST_DRQ, 13, 14),
 	PUT(M_STAT, R0), ENDI(RC_BUSY),
 	LABEL(14),
@@ -220,7 +223,7 @@ static udi_pio_trans_t cell_list[] = {
 	LABEL(15),
 	PARAM1(M_FEAT, R_ERR), PARAM1(M_CNT, R_CNT),
 	PARAM1(M_LBAL, R_LBAL), PARAM1(M_LBAM, R_LBAM),
-	PARAM1(M_LBAH, R_LBAH), PARAM1(M_CMD, R_STAT),
+	PARAM1(M_LBAH, R_LBAH), PARAM1(M_CMD, R_STAT), SETTLE,
 	ENDI(RC_OK),
 
 	LABEL(L_PIO),
@@ -235,9 +238,10 @@ static udi_pio_trans_t cell_list[] = {
 	DEC(R7), PUT(M_NBLK, R7),
 	IMM(R2, R_DATA), IMM(R7, 256),
 	IFNZ(R4), BR(24),
-	REPIN(1), ADDI(R3, 512), BR(21),
+	REPIN(1), BR(25),
 	LABEL(24),
-	REPOUT(1), ADDI(R3, 512), BR(21),
+	REPOUT(1),
+	LABEL(25), SETTLE, ADDI(R3, 512), BR(21),
 	LABEL(26), IMM(R4, RC_ERR), BR(28),
 	LABEL(27), IMM(R4, RC_NODRQ), BR(28),
 	LABEL(29), IMM(R4, RC_OK),
@@ -245,7 +249,7 @@ static udi_pio_trans_t cell_list[] = {
 
 	LABEL(L_TFREAD),
 	GET(R1, M_SEL), IFZ(R1), BR(40),
-	PARAM1(M_DEV, R_DEV), DELAY(1),
+	PARAM1(M_DEV, R_DEV), SETTLE,
 	LABEL(40),
 	IN1(R0, R_STAT), PUT(M_STAT, R0),
 	IN1(R0, R_ERR), PUT(M_ERR, R0),
@@ -265,7 +269,7 @@ static udi_pio_trans_t cell_list[] = {
 	IN1(R1, R_CNT), ANDI(R1, IR_COD | IR_IO), ADDI(R1, 0x10000L - IR_COD),
 	IFNZ(R1), ENDI(RC_PHASE),
 	IMM(R3, M_PKT), IMM(R2, R_DATA), IMM(R7, 6), REPOUT(1),
-	ENDI(RC_OK),
+	SETTLE, ENDI(RC_OK),
 
 	LABEL(L_ASTEP),
 	IN1(R0, R_STAT), PUT(M_STAT, R0),
@@ -284,10 +288,11 @@ static udi_pio_trans_t cell_list[] = {
 	DEC(R1), IFZ(R1), BR(71),
 	IMM(R3, M_DUMMY),
 	DEC(R1), IFZ(R1), BR(72),
-	IMM(R1, 0), PUT(M_DUMMY, R1), REPOUT(0), ENDI(RC_OK),
-	LABEL(70), REPIN(1), ENDI(RC_OK),
-	LABEL(71), REPOUT(1), ENDI(RC_OK),
-	LABEL(72), REPIN(0), ENDI(RC_OK),
+	IMM(R1, 0), PUT(M_DUMMY, R1), REPOUT(0), BR(73),
+	LABEL(70), REPIN(1), BR(73),
+	LABEL(71), REPOUT(1), BR(73),
+	LABEL(72), REPIN(0),
+	LABEL(73), SETTLE, ENDI(RC_OK),
 
 	LABEL(L_CONTROL),
 	PARAM1(M_CTL, R_CTL),
