@@ -80,6 +80,42 @@
 #define intprop(S) propeq("" #S " ") return udi_strtou32(cp, NULL, 0)
 
 
+/*
+ * 2026: matching a child looks at every attribute of every "device" line of
+ * every driver.  These two find the lines once, when the properties are
+ * loaded, so that a lookup need not read the whole text again.
+ *
+ * _sprops_index_devices counts the "device" lines, and also writes where each
+ * one's text after the keyword starts if there is a table to write to.
+ */
+STATIC udi_ubit32_t
+_sprops_index_devices(char *text,
+		      udi_size_t len,
+		      udi_ubit32_t *table)
+{
+	char *cp;
+	udi_ubit32_t count = 0;
+
+	for (cp = text; cp < text + len; cp += udi_strlen(cp) + 1) {
+		propeq_start;
+		propeq("device ");
+		if (table != NULL)
+			table[count] = cp - text;
+		count++;
+		propeq_end;
+	}
+	return count;
+}
+
+STATIC char *
+_sprops_device_line(_udi_std_sprops_t *sprops,
+		    udi_ubit32_t device_index)
+{
+	if (device_index >= sprops->dev_count)
+		return NULL;
+	return sprops->props_text + sprops->dev_lines[device_index];
+}
+
 _udi_std_sprops_t *
 udi_std_sprops_parse(char *propstrings,
 		     int bytelength,
@@ -87,6 +123,7 @@ udi_std_sprops_parse(char *propstrings,
 {
 	char *cp, *sp = NULL;
 	_udi_std_sprops_t *firstprops = NULL, *nextprops = NULL;
+	udi_ubit32_t dev_count;
 	int has_props = 0;
 
 	for (cp = propstrings;
@@ -100,16 +137,27 @@ udi_std_sprops_parse(char *propstrings,
 			 * of them all.
 			 */
 			if (has_props) {
+				/* The table is first: it needs alignment. */
+				dev_count = _sprops_index_devices(sp, cp - sp,
+								  NULL);
 				firstprops =
 					_OSDEP_MEM_ALLOC(sizeof
 							 (_udi_std_sprops_t) +
+							 dev_count *
+							 sizeof (udi_ubit32_t) +
 							 (cp - sp), 0,
 							 UDI_WAITOK);
 				firstprops->nextprops = nextprops;
-				firstprops->props_text = (void *)(firstprops + 1);	/*ptr arith */
+				firstprops->dev_count = dev_count;
+				firstprops->dev_lines = (void *)(firstprops + 1);	/*ptr arith */
+				firstprops->props_text = (void *)
+					(firstprops->dev_lines + dev_count);
 				firstprops->props_len = (cp - sp);
 				udi_memcpy(firstprops->props_text, sp,
 					   firstprops->props_len);
+				_sprops_index_devices(firstprops->props_text,
+						      firstprops->props_len,
+						      firstprops->dev_lines);
 				nextprops = firstprops;
 			}
 			sp = cp;
@@ -214,8 +262,7 @@ _udi_osdep_sprops_count(_udi_driver_t *drv,
 		prop = "region ";
 		break;
 	case UDI_SP_DEVICE:
-		prop = "device ";
-		break;
+		return sprops->dev_count;
 	case UDI_SP_READFILE:
 		prop = "readable_file ";
 		break;
@@ -721,19 +768,12 @@ _udi_osdep_sprops_get_dev_meta_idx(_udi_driver_t *drv,
 {
 	_udi_std_sprops_t *sprops = drv->drv_osinfo.sprops;
 	char *cp;
-	int dev_inst = 0;
 	udi_ubit32_t msgnum;		/* discarded */
 
-	for (cp = sprops->props_text;
-	     cp < sprops->props_text + sprops->props_len;
-	     cp += udi_strlen(cp) + 1) {
-		propeq_start;
-		propeq("device ");
-		if (dev_inst++ == device_index) {
-			msgnum = udi_strtou32(cp, &cp, 0);
-			return udi_strtou32(cp, &cp, 0);
-		}
-		propeq_end;
+	cp = _sprops_device_line(sprops, device_index);
+	if (cp != NULL) {
+		msgnum = udi_strtou32(cp, &cp, 0);
+		return udi_strtou32(cp, &cp, 0);
 	}
 	UDIENV_CHECK(Bad_Meta_idx_in_device_line, 0);
 	return 0;
@@ -758,31 +798,25 @@ _udi_osdep_sprops_get_dev_nattr(_udi_driver_t *drv,
 	int dev_inst = 0;
 	udi_ubit32_t msgnum, metaidx;	/* these will be discards */
 
-	for (cp = sprops->props_text;
-	     cp < sprops->props_text + sprops->props_len;
-	     cp += udi_strlen(cp) + 1) {
-		propeq_start;
-		propeq("device ");
-		if (dev_inst++ == device_index) {
-			msgnum = udi_strtou32(cp, &cp, 0);
-			metaidx = udi_strtou32(cp, &cp, 0);
-			/*
-			 * Only skip to next field if we're not at end of line
-			 */
-			if (*cp != 0) {
-				cp++;
-				dev_inst = 1;	/* count the remaining words + 1 for last word */
-				while (*cp != 0) {
-					_sprops_get_word(attrword, cp);
-					dev_inst++;
-				}
-				dev_inst /= 3;
-			} else {
-				dev_inst = 0;	/* No attributes */
+	cp = _sprops_device_line(sprops, device_index);
+	if (cp != NULL) {
+		msgnum = udi_strtou32(cp, &cp, 0);
+		metaidx = udi_strtou32(cp, &cp, 0);
+		/*
+		 * Only skip to next field if we're not at end of line
+		 */
+		if (*cp != 0) {
+			cp++;
+			dev_inst = 1;	/* count the remaining words + 1 for last word */
+			while (*cp != 0) {
+				_sprops_get_word(attrword, cp);
+				dev_inst++;
 			}
-			return dev_inst;
+			dev_inst /= 3;
+		} else {
+			dev_inst = 0;	/* No attributes */
 		}
-		propeq_end;
+		return dev_inst;
 	}
 	UDIENV_CHECK(Bad_number_of_attributes, 0);
 	return 0;
@@ -808,26 +842,20 @@ _udi_osdep_sprops_get_dev_attr_name(_udi_driver_t *drv,
 	int dev_inst = 0;
 	udi_ubit32_t msgnum, metaidx;	/* these will be discards */
 
-	for (cp = sprops->props_text;
-	     cp < sprops->props_text + sprops->props_len;
-	     cp += udi_strlen(cp) + 1) {
-		propeq_start;
-		propeq("device ");
-		if (dev_inst++ == device_index) {
-			msgnum = udi_strtou32(cp, &cp, 0);
-			metaidx = udi_strtou32(cp, &cp, 0);
-			cp++;
-			dev_inst = 0;	/* count the remaining words */
-			while (*cp != 0) {
-				_sprops_get_word(namestr, cp);
-				if (dev_inst / 3 == attrib_index &&
-				    dev_inst % 3 == 0)
-					return;
-				dev_inst++;
-			}
-			UDIENV_CHECK(bad_device_or_attribute_index, *cp != 0);
+	cp = _sprops_device_line(sprops, device_index);
+	if (cp != NULL) {
+		msgnum = udi_strtou32(cp, &cp, 0);
+		metaidx = udi_strtou32(cp, &cp, 0);
+		cp++;
+		dev_inst = 0;	/* count the remaining words */
+		while (*cp != 0) {
+			_sprops_get_word(namestr, cp);
+			if (dev_inst / 3 == attrib_index &&
+			    dev_inst % 3 == 0)
+				return;
+			dev_inst++;
 		}
-		propeq_end;
+		UDIENV_CHECK(bad_device_or_attribute_index, *cp != 0);
 	}
 
 }
@@ -850,44 +878,38 @@ _udi_osdep_sprops_get_dev_attr_type(_udi_driver_t *drv,
 	int dev_inst = 0;
 	udi_ubit32_t msgnum, metaidx;	/* these will be discards */
 
-	for (cp = sprops->props_text;
-	     cp < sprops->props_text + sprops->props_len;
-	     cp += udi_strlen(cp) + 1) {
-		propeq_start;
-		propeq("device ");
-		if (dev_inst++ == device_index) {
-			msgnum = udi_strtou32(cp, &cp, 0);
-			metaidx = udi_strtou32(cp, &cp, 0);
-			cp++;
-			/*
-			 * Find the named attribute 
-			 */
-			dev_inst = 0;	/* count the remaining words */
-			while (*cp != 0) {
-				_sprops_get_word(attrword, cp);
-				if (dev_inst % 3 == 0 &&
-				    udi_strcmp(name, attrword) == 0) {
-					/*
-					 * Found the attribute; determine and
-					 * return its type.
-					 */
-					_sprops_get_word(attrword, cp);	/* get declared type */
-					if (udi_strcmp(attrword, "string") ==
-					    0)
-						return UDI_ATTR_STRING;
-					if (udi_strcmp(attrword, "ubit32") ==
-					    0)
-						return UDI_ATTR_UBIT32;
-					if (udi_strcmp(attrword, "boolean") ==
-					    0)
-						return UDI_ATTR_BOOLEAN;
-					return 0;	/* unhandled type */
-				}
-				dev_inst++;
+	cp = _sprops_device_line(sprops, device_index);
+	if (cp != NULL) {
+		msgnum = udi_strtou32(cp, &cp, 0);
+		metaidx = udi_strtou32(cp, &cp, 0);
+		cp++;
+		/*
+		 * Find the named attribute 
+		 */
+		dev_inst = 0;	/* count the remaining words */
+		while (*cp != 0) {
+			_sprops_get_word(attrword, cp);
+			if (dev_inst % 3 == 0 &&
+			    udi_strcmp(name, attrword) == 0) {
+				/*
+				 * Found the attribute; determine and
+				 * return its type.
+				 */
+				_sprops_get_word(attrword, cp);	/* get declared type */
+				if (udi_strcmp(attrword, "string") ==
+				    0)
+					return UDI_ATTR_STRING;
+				if (udi_strcmp(attrword, "ubit32") ==
+				    0)
+					return UDI_ATTR_UBIT32;
+				if (udi_strcmp(attrword, "boolean") ==
+				    0)
+					return UDI_ATTR_BOOLEAN;
+				return 0;	/* unhandled type */
 			}
-			UDIENV_CHECK(bad_device_or_attribute_index, *cp != 0);
+			dev_inst++;
 		}
-		propeq_end;
+		UDIENV_CHECK(bad_device_or_attribute_index, *cp != 0);
 	}
 	return 0;
 }
@@ -913,90 +935,84 @@ _udi_osdep_sprops_get_dev_attr_value(_udi_driver_t *drv,
 	int dev_inst = 0;
 	udi_ubit32_t msgnum, metaidx;	/* these will be discards */
 
-	for (cp = sprops->props_text;
-	     cp < sprops->props_text + sprops->props_len;
-	     cp += udi_strlen(cp) + 1) {
-		propeq_start;
-		propeq("device ");
-		if (dev_inst++ == device_index) {
-			msgnum = udi_strtou32(cp, &cp, 0);
-			metaidx = udi_strtou32(cp, &cp, 0);
-			cp++;
-			/*
-			 * Find the named attribute 
-			 */
-			dev_inst = 0;	/* count the remaining words */
-			while (*cp != 0) {
-				_sprops_get_word(attrword, cp);
-				if (dev_inst % 3 == 0 &&
-				    udi_strcmp(name, attrword) == 0) {
-					/*
-					 * Found the attribute; verify it's 
-					 * the correct type and if so return 
-					 * the attribute value. 
-					 */
-					_sprops_get_word(attrword, cp);	/* get declared type */
-					switch (attr_type) {
-					case UDI_ATTR_STRING:
-						if (udi_strcmp
-						    (attrword, "string")) {
-							DEBUG1(1006, 5,
-							       (drv->drv_name,
-								device_index,
-								name, "string",
-								attrword));
-							return (0);	/* invalid type */
-						}
-						/*
-						 * Return the attribute value 
-						 */
-						_sprops_get_word(valuep, cp);
-						return (udi_strlen(valuep));
-					case UDI_ATTR_UBIT32:
-						if (udi_strcmp
-						    (attrword, "ubit32")) {
-							DEBUG1(1006, 5,
-							       (drv->drv_name,
-								device_index,
-								name, "ubit32",
-								attrword));
-							return (0);	/* invalid type */
-						}
-						_sprops_get_word(attrword, cp);
-						*((udi_ubit32_t *)valuep) =
-							udi_strtou32(attrword,
-								     0, 0);
-						return (4);
-					case UDI_ATTR_BOOLEAN:
-						if (udi_strcmp
-						    (attrword, "boolean")) {
-							DEBUG1(1006, 5,
-							       (drv->drv_name,
-								device_index,
-								name,
-								"boolean",
-								attrword));
-							return (0);	/* invalid type */
-						}
-						_sprops_get_word(attrword, cp);
-						*((udi_boolean_t *)valuep) =
-							(udi_strtou32(attrword,
-								      0,
-								      0) != 0);
-						return (1);
-					default:
-						DEBUG1(1007, 5,
+	cp = _sprops_device_line(sprops, device_index);
+	if (cp != NULL) {
+		msgnum = udi_strtou32(cp, &cp, 0);
+		metaidx = udi_strtou32(cp, &cp, 0);
+		cp++;
+		/*
+		 * Find the named attribute 
+		 */
+		dev_inst = 0;	/* count the remaining words */
+		while (*cp != 0) {
+			_sprops_get_word(attrword, cp);
+			if (dev_inst % 3 == 0 &&
+			    udi_strcmp(name, attrword) == 0) {
+				/*
+				 * Found the attribute; verify it's 
+				 * the correct type and if so return 
+				 * the attribute value. 
+				 */
+				_sprops_get_word(attrword, cp);	/* get declared type */
+				switch (attr_type) {
+				case UDI_ATTR_STRING:
+					if (udi_strcmp
+					    (attrword, "string")) {
+						DEBUG1(1006, 5,
 						       (drv->drv_name,
-							device_index, name,
-							attr_type, attrword));
-						return (0);	/* unhandled type */
+							device_index,
+							name, "string",
+							attrword));
+						return (0);	/* invalid type */
 					}
+					/*
+					 * Return the attribute value 
+					 */
+					_sprops_get_word(valuep, cp);
+					return (udi_strlen(valuep));
+				case UDI_ATTR_UBIT32:
+					if (udi_strcmp
+					    (attrword, "ubit32")) {
+						DEBUG1(1006, 5,
+						       (drv->drv_name,
+							device_index,
+							name, "ubit32",
+							attrword));
+						return (0);	/* invalid type */
+					}
+					_sprops_get_word(attrword, cp);
+					*((udi_ubit32_t *)valuep) =
+						udi_strtou32(attrword,
+							     0, 0);
+					return (4);
+				case UDI_ATTR_BOOLEAN:
+					if (udi_strcmp
+					    (attrword, "boolean")) {
+						DEBUG1(1006, 5,
+						       (drv->drv_name,
+							device_index,
+							name,
+							"boolean",
+							attrword));
+						return (0);	/* invalid type */
+					}
+					_sprops_get_word(attrword, cp);
+					*((udi_boolean_t *)valuep) =
+						(udi_strtou32(attrword,
+							      0,
+							      0) != 0);
+					return (1);
+				default:
+					DEBUG1(1007, 5,
+					       (drv->drv_name,
+						device_index, name,
+						attr_type, attrword));
+					return (0);	/* unhandled type */
 				}
-				dev_inst++;
 			}
-			UDIENV_CHECK(bad_device_or_attribute_index, *cp != 0);
+			dev_inst++;
 		}
-		propeq_end;
+		UDIENV_CHECK(bad_device_or_attribute_index, *cp != 0);
 	}
 	return (0);
 }

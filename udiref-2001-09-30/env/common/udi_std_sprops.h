@@ -80,6 +80,8 @@ typedef struct _udi_std_sprops {
 	udi_size_t props_len;		/* # bytes pointed to by props_text */
 	udi_boolean_t is_meta;		/* True if this is a meta library. */
 	_udi_std_mesgfile_t *props_msgs;	/* List of message files */
+	udi_ubit32_t dev_count;		/* number of "device" lines */
+	udi_ubit32_t *dev_lines;	/* where each starts in props_text */
 } _udi_std_sprops_t;
 
 const char * _udi_get_shortname_from_sprops(struct _udi_std_sprops *sprops);
