@@ -1353,13 +1353,15 @@ probed(rdata_t *rd, udi_boolean_t ok)
 	udi_ubit8_t *m = rd->factory_mac;
 	int i;
 
+	/* also without a reset: the unbind writes the address back */
+	for (i = 0; i < 3; i++)
+		rd->found[i] = (udi_ubit16_t)(rd->mem[M_ADDR0 + i] & 0xFFFF);
 	if (!ok) {
 		bind_fail(rd, "the reset does not end", UDI_STAT_NOT_RESPONDING);
 		return;
 	}
 	rd->mif = rd->mem[M_MIF];
 	for (i = 0; i < 3; i++) {
-		rd->found[i] = (udi_ubit16_t)(rd->mem[M_ADDR0 + i] & 0xFFFF);
 		m[2 * i] = (udi_ubit8_t)(rd->found[i] >> 8);
 		m[2 * i + 1] = (udi_ubit8_t)(rd->found[i] & 0xFF);
 	}

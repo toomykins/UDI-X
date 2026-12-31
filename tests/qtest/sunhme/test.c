@@ -591,6 +591,11 @@ static void refused(void)
 	qt_inject(card, 0, H_RESET, 3, 200);
 	qt_rescan();
 	qt_check(!qt_bound(DRIVER) && !qt_injections_left(), "a chip that does not reset is refused");
+	/* The reset in the unbind ends, and the registers can be written again. */
+	qt_inject(card, 0, H_RESET, 3, 100);
+	qt_rescan();
+	qt_check(!qt_bound(DRIVER) && !qt_injections_left(), "one that does so too late, too");
+	check_stopped();
 	if (!start())
 		return;
 	qt_check(both_ways(1), "frames pass");
