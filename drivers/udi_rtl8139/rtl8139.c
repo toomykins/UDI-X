@@ -234,7 +234,7 @@ typedef struct rdata {
 	udi_ubit32_t	link_mbps;
 
 	/* the client */
-	udi_channel_t	nic_channel, tx_channel;
+	udi_channel_t	nic_channel, tx_channel, rx_channel;
 	udi_index_t	rx_idx;
 	udi_ubit8_t	n_tx_cbs;
 	udi_boolean_t	nic_bound, enabled;
@@ -1366,7 +1366,6 @@ bus_unbind_ack(udi_bus_bind_cb_t *cb)
 	int i;
 
 	free_nic_cbs(rd);
-	/* The environment closes only bind channels by itself. */
 	if (rd->intr_channel != UDI_NULL_CHANNEL)
 		udi_channel_close(rd->intr_channel);
 	for (i = 0; i < DMAS; i++) {
@@ -1448,7 +1447,7 @@ got_rx_channel(udi_cb_t *gcb, udi_channel_t channel)
 {
 	rdata_t *rd = gcb->context;
 
-	(void)channel;
+	rd->rx_channel = channel;
 	rd->n_tx_cbs = 0;
 	udi_cb_alloc(got_tx_cb, gcb, CB_NIC_TX, rd->tx_channel);
 }
@@ -1483,6 +1482,9 @@ nic_unbound(rdata_t *rd)
 	udi_nic_cb_t *cb = rd->nic_unbind;
 
 	free_nic_cbs(rd);
+	/* The environment closes only bind channels by itself. */
+	udi_channel_close(rd->tx_channel);
+	udi_channel_close(rd->rx_channel);
 	rd->nic_unbind = NULL;
 	rd->nic_bound = FALSE;
 	udi_nsr_unbind_ack(cb, UDI_OK);
