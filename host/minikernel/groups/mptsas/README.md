@@ -22,7 +22,8 @@ The plain boot has 22 checks in the guest:
 * The CD and two disks are read completely through the ordinary mapper.
 * Both adapters work at the same time.
 * Sense data arrives for a bad address, an unknown command and a failed read.
-  Too much data and an impossible length are errors, a short transfer is not.
+  Too much data and an impossible length are errors. A short transfer is not,
+  and its bytes are compared.
 * Of 64 commands for one disk some are refused. Another disk still reads.
 * With INTx disabled in the PCI command register a read finishes by the timer.
 * Commands time out, first with an abort that works, then with one that takes

@@ -57,6 +57,7 @@ with QEMU 8.2.2, `scsi-hd` and `scsi-cd`, and two adapters, one of them with
   `UDI_SCSI_STAT_NOT_PRESENT`.
 * Bus 0, 16 units, and 8 units per target with flat or peripheral addresses.
 * INTx only. MSI stays off.
+* A unit that returns fewer than 36 bytes of INQUIRY data is not offered.
 * A READ needs a buffer of exactly the size its CDB asks for. With a larger
   one, QEMU counts more bytes than the buffer has, and the driver fails the
   command with `UDI_STAT_HW_PROBLEM`.
@@ -65,3 +66,6 @@ with QEMU 8.2.2, `scsi-hd` and `scsi-cd`, and two adapters, one of them with
 * Untested: a message unit reset that fails while the IOC is alive, a second
   hard reset in a row, reply frames running out, more than 16 units, and
   adapters with fewer credits than 16.
+* Tried by hand with a changed driver, on x86-64 only: a refused bus bind, a
+  refused interrupt attachment, and a reset together with a reply to the scan.
+  An error status from `udi_pio_trans()` is handled but has not been tried.

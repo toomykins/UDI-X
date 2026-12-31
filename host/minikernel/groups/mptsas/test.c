@@ -381,7 +381,12 @@ errors(void)
 	static const mk_u8 capacity[10] = { 0x25 };
 	static const mk_u8 unknown[6] = { 0xFF };
 	int unit = pd_unit(0, 0), bad = pd_unit(4, 0);
+	/* the last LBA and the block size */
+	static const mk_u8 size[8] = {
+		0, 0, (BLOCKS - 1) >> 8, (BLOCKS - 1) & 0xFF, 0, 0, BLOCK >> 8, 0
+	};
 	pd_result_t r[8], *p = r;
+	int right;
 
 	*p++ = read_one(unit, BLOCKS, 1, BLOCK);		/* 0: beyond the end */
 	*p++ = command(unit, unknown, 6, PD_NONE, 0);		/* 1 */
@@ -391,7 +396,9 @@ errors(void)
 	*p++ = read_one(unit, 0, 1, 8 * BLOCK);
 	*p++ = command(unit, tur, 0, PD_NONE, 0);		/* 5: no CDB */
 	*p++ = command(unit, tur, 17, PD_NONE, 0);		/* 6: too long */
+	memset(slot_data(0), 0xEE, 64);
 	*p++ = command(unit, capacity, 10, PD_IN, 64);		/* 7: asks for 8 */
+	right = memcmp(slot_data(0), size, 8) == 0;
 	if (is(&r[0], UDI_SCSI_STAT_NONZERO_STATUS_BYTE, 0x052100) &&
 	    is(&r[1], UDI_SCSI_STAT_NONZERO_STATUS_BYTE, 0x052000) &&
 	    is(&r[2], UDI_SCSI_STAT_NONZERO_STATUS_BYTE, 0x0B0006) && r[2].sense_len >= 14)
@@ -400,7 +407,7 @@ errors(void)
 		mk_fail("sense data: %x %06x, %x %06x, %x %06x", r[0].status, r[0].sense,
 			r[1].status, r[1].sense, r[2].status, r[2].sense);
 	if (is(&r[3], UDI_STAT_DATA_OVERRUN, 0) && r[4].status == UDI_STAT_HW_PROBLEM &&
-	    r[7].status == UDI_OK && r[7].actual == 8)
+	    r[7].status == UDI_OK && r[7].actual == 8 && right)
 		mk_pass("overrun and an impossible count are errors; 8 bytes of 64 are not");
 	else
 		mk_fail("wrong lengths: %x; %x, %u bytes; %x, %u bytes", r[3].status,
