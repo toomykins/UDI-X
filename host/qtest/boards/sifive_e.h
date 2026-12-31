@@ -24,6 +24,13 @@
 static const struct qt_device fe310_uart0 = FE310_UART_DEVICE(0, 3);
 static const struct qt_device fe310_uart1 = FE310_UART_DEVICE(1, 4);
 
+/* The name differs from the FU540's, whose pins are fewer and have no second
+ * function. */
+static const struct qt_device fe310_gpio = {
+	.name = "gpio-e", .compatible = { "sifive,fe310-g000-gpio", "sifive,gpio0" },
+	.regs = { { .base = FE310_GPIO, .size = 0x1000, .widths = 4 } }, .attrs = { QT_U32("plat_ngpios", 32) },
+};
+
 /* Its 16 KiB of RAM are too small for the host's DMA memory. No device does DMA. */
 static const struct qt_board sifive_e = {
 	.name = "sifive_e", .qemu = "riscv64", .machine = "sifive_e",

@@ -30,6 +30,11 @@
 static const struct qt_device fu540_uart0 = FU540_UART_DEVICE(0, 4);
 static const struct qt_device fu540_uart1 = FU540_UART_DEVICE(1, 5);
 
+static const struct qt_device fu540_gpio = {
+	.name = "gpio", .compatible = { "sifive,fu540-c000-gpio", "sifive,gpio0" },
+	.regs = { { .base = FU540_GPIO, .size = 0x1000, .widths = 4 } },
+};
+
 static const struct qt_board sifive_u = {
 	.name = "sifive_u", .qemu = "riscv64", .machine = "sifive_u",
 	.ram_base = 0x80000000, .ram_size = 128 << 20,

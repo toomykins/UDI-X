@@ -28,3 +28,25 @@ boards. The test holds the other end of the line.
 
 The model has no baud rate, its transmitter always has room, and it never
 overruns. The states "full" and "not empty yet" are injected.
+
+## GPIO
+
+[`udi_sifive_gpio`](../../../drivers/udi_sifive_gpio/PROVENANCE.md) on the 16 pins of
+`sifive_u` and the 32 of `sifive_e`. qtest reports the outputs of the model and
+drives its inputs.
+
+* Each pin goes high and low by itself, patterns go to all pins at once, and after
+  each of 600 random changes of level, function and pull-up the lines and
+  registers of all pins are as they should be.
+* A pin that firmware inverted, and an output whose input is off, have the right
+  level.
+* Pin 10 of `sifive_u` resets the board when it goes low. It becomes a high output
+  without a reset, and a low level then causes one.
+* Pull-ups show on open inputs. 40 patterns driven from outside are read back.
+* 15 impossible requests are refused and change nothing.
+* Unbinding and binding change no pin. Unbinding with 12 requests answers each one,
+  and the pins show which were carried out.
+* Too few registers, 33 pins, and bits where no pins are: not bound.
+
+The model stores the IOF registers and does not route pins by them, so
+alternate functions are checked in the registers only.

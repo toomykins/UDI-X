@@ -13,4 +13,8 @@
 /* uart.c */
 void uart_run(void), uart_polled(void), uart_choice(void);
 extern const struct qt_device uart_bare, uart_slow, uart_clockless, uart_cut;
+
+/* gpio.c */
+void gpio_pins(void), gpio_inputs(void), gpio_inflight(void);
+extern const struct qt_device gpio_cut, gpio_wide;
 #endif
