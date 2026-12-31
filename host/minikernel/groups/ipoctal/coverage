@@ -1,0 +1,6 @@
+archs     x86_64 rv64 arm64
+variants  crossed
+targets   check-serial
+package   udi_ipoctal
+category  Platform, serial and time
+history   QEMU TPCI200 with four modules
