@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# The registers of the FPGA on the boards for Xtensa processors (LX60, LX200,
+# ML605, KC705), children of the platform bus
+# (meta/platform/udi_x_platform.h: register set 0):
+#   udi,xtfpga-registers	LEDs and switches, a udi_gio provider with the
+#			operations in ../common/gpio/gpio_gio.h. The name is
+#			this driver's own (PROVENANCE.md).
+#   cdns,xtfpga-clock	the frequency of the board's clock, a udi_x_clk
+#			(draft) provider with a child per consumer
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Xtensa FPGA board registers driver
+supplier 1
+contact 2
+name 3
+shortname udi_xtfpga
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_gio 0x101
+requires udi_x_clk 0x091
+
+meta 1 udi_bridge
+meta 2 udi_gio
+meta 3 udi_x_clk
+
+parent_bind_ops 1 0 1 1	# platform bus: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_gio provider: one child, LEDs and switches
+child_bind_ops 3 0 3	# udi_x_clk provider: a child per consumer
+
+message 101 Xtensa FPGA board LEDs and switches
+device 101 1 bus_type string platform compatible string udi,xtfpga-registers
+message 102 Xtensa FPGA board clock
+device 102 1 bus_type string platform compatible string cdns,xtfpga-clock
+
+module udi_xtfpga
+region 0
+
+source_files xtfpga.c ../common/gpio/gpio_gio.h
