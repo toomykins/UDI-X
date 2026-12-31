@@ -887,7 +887,6 @@ serviced(core_t *c)
 		if ((c->mem[M_RXS] & RXS_FRAMES) == 0x10)
 			c->rx_more = FALSE;	/* that was the only one */
 		decode(c);
-		deliver(c);
 	}
 	/* Bus-off is also the state between START and the first idle bus. */
 	if (fault & (FAULT_ERA | FAULT_ERP))
@@ -898,6 +897,9 @@ serviced(core_t *c)
 		c->bus_off = TRUE;
 		tx_fail(c);
 	}
+	/* Last: this can call pump(), which may start the next frame. The TXT
+	 * buffer state in c->mem would then be taken for that frame's. */
+	deliver(c);
 }
 
 static void
