@@ -23,18 +23,23 @@ The code is original. The hardware facts come from
   (its specification, part II, was not at hand either), the names, the coefficients of each chip, the ranges of
   the ADM1272 and that it must stop to change them, the pauses that the Maxim chips need, the
   channel types of the MAX34451 and that its older revisions have two limits swapped,
+* the datasheets of the ADM1272 (Rev. 0) and, up to page 26, of the MAX31785, from distributors:
+  identification, coefficients, resets and widths of the registers that are used, `PMON_CONFIG` and
+  `PMON_CONTROL`, conversion times, the four fan modes, and what a faulty temperature sensor reads
+  as. They were compared with the driver in a review after it was written,
 * QEMU's models in `hw/sensor` (read in version 9.2, checked by running 8.2.2): the identification
   codes, and what they do.
 
-No Linux or QEMU code was copied. The manufacturers' datasheets could not be fetched when
-this was written, so nothing here was compared with them. That matters for these points:
+No Linux or QEMU code was copied. The datasheets of the other six chips could not be fetched, so
+nothing about these was compared with one. That matters for the first three of these points:
 
 * The Renesas chips are recognised by PMBus revision 1.3 and the number format only. They have
   an `IC_DEVICE_ID`, but of the four QEMU has it for the ISL69259 alone, and Linux does not check it.
-* A Maxim temperature of 0x7FFF, 327.67 degrees, counts as a missing sensor.
-* Voltages of the MAX31785 are taken as millivolts. Linux has other coefficients for them, which
-  make volts of the same numbers. An example in the datasheet, quoted by a search engine, has
-  0x0D89 for a voltage in mV. This is 3465, a usual limit for 3.3 V.
+* The bytes 0x41 0x12 0x66 that identify an ADM1266 are those of QEMU's model.
+* A MAX34451 temperature of 0x7FFF, 327.67 degrees, counts as a missing sensor, as the datasheet of
+  the MAX31785 has it for that chip.
+* Voltages of the MAX31785 are in millivolts, as in tables 3 and 4 of its datasheet. Linux has other
+  coefficients for them, which make volts of the same numbers.
 
 ## Interface
 
@@ -54,10 +59,12 @@ channel is for on a board.
   driver goes.
 * The driver never switches a supply, and does not change a voltage or store anything in a chip's
   permanent memory.
-* ADM1272: all its measurements are switched on, unless the board wants the chip left alone.
+* ADM1272: all its measurements are switched on, and repeated, unless the board wants the chip left
+  alone. Then a chip that is stopped, or set to measure once, keeps returning its old values.
   The old configuration comes back at unbind.
 * MAX31785: a fan that the firmware has not enabled is no channel. What was set for a fan before
-  the first request to change it comes back at unbind.
+  the first request to change it comes back at unbind. Automatic control uses the table that the
+  firmware has loaded, in duties or speeds as the firmware has set it.
 * MAX34451: inputs that are off or used for signals are no channels. If its revision cannot be
   read, currents have no limits.
 * Before each transfer to a Maxim chip the driver waits for 1 ms. 0.25 ms are needed.
@@ -74,6 +81,8 @@ channel is for on a board.
 ## Limits
 
 * Never run on hardware.
+* A MAX31785 returns 0 for a temperature sensor or voltage input that the firmware has not enabled.
+  The driver does not look at `MFR_TEMP_SENSOR_CONFIG` and `MFR_MODE`, so these show 0 degrees or 0 V.
 * No packet error checking, and no use of the SMBALERT# line.
 * Not supported: peak values, energy counters, the black boxes, the second tachometer of a
   MAX31785 fan, `READ_VMON` of the Renesas chips, and a voltage divider in front of these.
