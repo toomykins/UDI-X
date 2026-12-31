@@ -52,6 +52,7 @@
 static const struct qt_device
 	versatile_dma = PL080("dma", VERSATILE_RAM, LINE(17)),
 	master2 = PL080("dma", VERSATILE_RAM, LINE(17), .attrs = { QT_BOOL("pl08x_mem_ahb2", true) }),
+	single = DMA("dma", "arm,pl081", REALVIEW_DMA, REALVIEW_RAM, LINE(24), .attrs = { QT_BOOL("pl08x_mem_ahb2", true) }),
 	realview_dma = DMA("dma", "arm,pl081", REALVIEW_DMA, REALVIEW_RAM, LINE(24)),
 	an505_dma[4] = {
 		AN505(0, QT_LINE(0)), AN505(1, QT_PENDING(AN505_DMA(1), 3)),
@@ -329,6 +330,19 @@ static void masters(void)
 	fill_memory(4);
 	qt_check(copied(0, 0x100, 0x2001, 5000) && memory_right() && (REG(CONTROL(7)) & MASTERS) == MASTERS,
 		 "bus master 2 for the data, if the board says so");
+	/* Items of a chain would come through bus master 1: 4092 bytes and 908 */
+	qt_check(qt_interrupts(NULL) == 2, "and no chains: %lu parts", qt_interrupts(NULL));
+	unbind();
+}
+
+/* The attribute means nothing to a PL081. */
+static void one_master(void)
+{
+	ready(1);
+	fill_memory(4);
+	qt_check(copied(0, 0x100, 0x20003, 50000) && memory_right() && !(REG(CONTROL(1)) & MASTERS) &&
+		 qt_interrupts(NULL) == 1, "a PL081 has one bus master, and chains");
+	unbind();
 }
 
 /* ---- errors ------------------------------------------------------------------------------------ */
@@ -549,6 +563,7 @@ const struct qt_case qt_cases[] = {
 	  .max_step_us = 10000 },
 	{ .name = "unbind", .board = &versatilepb, .devices = QT_DEVICES(&versatile_dma), .run = cut_short },
 	{ .name = "masters", .board = &versatilepb, .devices = QT_DEVICES(&master2), .run = masters },
+	{ .name = "one-master", .board = &realview_pb_a8, .devices = QT_DEVICES(&single), .run = one_master },
 	{ .name = "probe", .board = &versatilepb, .run = probe,
 	  .devices = QT_DEVICES(&versatile_dma, &other_cell, &cut, &deaf, &blind, &high, &across) },
 	{0}

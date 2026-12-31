@@ -26,8 +26,10 @@ Linux and QEMU. No Linux or QEMU code was copied.
   must not reach any address it likes.
 * `pl08x_mem_ahb2`, a boolean, if only bus master 2 of a PL080 reaches that memory and the
   driver's own. It stands for a node with `mem-bus-interface-ahb2` and without
-  `mem-bus-interface-ahb1`. A platform bus mapper would have to derive it. The chains of
-  items are always read through bus master 1.
+  `mem-bus-interface-ahb1`. A platform bus mapper would have to derive it. Such a
+  controller gets no chains, so a part is a single item. Bit 0 of a link would select bus master 2
+  for them, but QEMU takes it for a part of the address. A PL081 has one bus master and ignores
+  the attribute.
 
 The ID registers decide between PL080 and PL081, whatever the node says: Linux's
 `versatile-ab.dts` names a PL081 where QEMU's board has a PL080. Versions of other makers, such as Samsung's PL080S and
@@ -39,7 +41,7 @@ controller with a channel in use.
 * A request has a channel of its own, from the last one down. Those have the lowest
   priority, and Arm recommends channels 6 and 7 for copies in memory.
 * It is cut into parts, one interrupt each: 3836 bytes from or to a client's buffer, which go
-  through a page of the driver, and up to 16 chained items of 4092 words, halfwords or bytes
+  through a page of the driver, and up to 16 chained items, or one, of 4092 words, halfwords or bytes
   for a copy inside the window.
 * A part whose interrupt is lost ends within a quarter of a second. One without an end
   gets UDI_STAT_TIMEOUT a second after anything last ended on any channel, or after 10

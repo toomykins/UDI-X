@@ -357,15 +357,19 @@ finish(channel_t *c, udi_status_t st)
 		udi_gio_xfer_nak(cb, st);
 }
 
-/* Describe a copy of n bytes, or of as many as fit in the items. */
+/* Describe a copy of n bytes, or of as many as fit in the items. A chain is read
+ * through bus master 1. If only master 2 reaches the memory, there is none: each
+ * part has a single item, which goes to the registers. (Bit 0 of the link would
+ * select master 2, but QEMU takes it for a part of the address.) */
 static udi_ubit32_t
 make_items(channel_t *c, udi_ubit32_t from, udi_ubit32_t to, udi_ubit32_t n)
 {
 	udi_ubit32_t item[4], left = n, units, bytes, i, k;
 	udi_ubit32_t size = (from ^ to) & 1 ? 0 : (from ^ to) & 2 ? 1 : 2;
 	udi_ubit32_t mask = (1UL << size) - 1, width;
+	udi_ubit32_t items = c->rd->control & CTL_MEM_AHB2 ? 1 : ITEMS;
 
-	for (i = 0; left != 0 && i < ITEMS; i++) {
+	for (i = 0; left != 0 && i < items; i++) {
 		if ((to & mask) != 0 || left <= mask) {
 			/* single bytes up to the next unit, or the last ones */
 			width = 0;
@@ -384,7 +388,7 @@ make_items(channel_t *c, udi_ubit32_t from, udi_ubit32_t to, udi_ubit32_t n)
 		item[1] = to;
 		item[2] = 0;
 		item[3] = c->rd->control | CTL_WIDTH(width) | units;
-		if (left != 0 && i + 1 < ITEMS)
+		if (left != 0 && i + 1 < items)
 			item[2] = c->page_bus + (i + 1) * ITEM_SIZE;
 		else
 			item[3] |= CTL_IRQ;
@@ -1002,6 +1006,8 @@ probed(rdata_t *rd, udi_status_t st)
 		return;
 	}
 	rd->n_channels = id == ID_PL080 ? 8 : 2;
+	if (id == ID_PL081)
+		rd->control &= ~CTL_MEM_AHB2;	/* it has one bus master */
 	if (rd->mem[M_ENABLED] & ((1UL << rd->n_channels) - 1)) {
 		rd->n_channels = 0;
 		bind_fail(rd, "somebody else uses it", UDI_STAT_CANNOT_BIND);

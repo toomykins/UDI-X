@@ -13,7 +13,7 @@ at it itself, with 4 KiB on both sides, and compares every byte with its own cop
 | `parallel-pl080`, `parallel-pl081` | Twelve requests while interrupts are kept back: the first 8, or 2, have a channel each, the others have not started, and on the PL081 the last 2 find the queue full. Then the rest end well |
 | `errors-pl080`, `errors-pl081` | Thirteen wrong requests. A bus error, a channel that goes off early, one that neither ends nor stops, alone and while others work, registers that are gone. A real reset of the controller with a request on its way. Lost interrupts, a late one whose reason the registers no longer show, and one of another device. An unbind that waits for a slow channel. A controller in use |
 | `unbind` | Six unbinds in the middle of a copy, after 0 to 5 of its 10 parts |
-| `masters` | Bus master 2, if the board asks for it |
+| `masters`, `one-master` | Bus master 2 and no chains, if the board asks for it. A PL081 ignores that |
 | `probe` | Six wrong descriptions are refused: another PrimeCell, too few registers, no interrupt, and no window or one beyond 4 GiB |
 
 `make check-qtest-faults GROUP=pl08x` changes a bit of what the controller wrote, and withholds the
