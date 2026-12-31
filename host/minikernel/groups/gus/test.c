@@ -59,6 +59,13 @@ pending(void)
 	return mk_inb((mk_u16)(port + 6)) & 0x20;
 }
 
+/* the same for the DMA channel's bit */
+static int
+uploaded(void)
+{
+	return mk_inb((mk_u16)(port + 6)) & 0x80;
+}
+
 static pcm_card_t gus = {
 	"gus", "udi_gus", 7, 1U << PCM_U8 | 1U << PCM_S16, 0x8000007F, 32, 48, 4999, 1, 0x1000,
 	running, pending
@@ -171,7 +178,8 @@ everything(void)
 			return 0;
 	return heard_levels() && pcm_underrun(&gus) &&
 	       pcm_no_interrupt(&gus, &polled, &again) && pcm_stop_start(&gus) &&
-	       pcm_lost_interrupt(&gus) && pcm_laps(&gus) &&
+	       pcm_lost_interrupt(&gus) && pcm_lost_upload(&gus, uploaded) &&
+	       pcm_laps(&gus) &&
 	       pcm_broken(&gus, "a stopped voice", PCM_U8, 11, stop_voice) &&
 	       pcm_broken(&gus, "a voice elsewhere", PCM_S16, 12, move_voice) &&
 	       pcm_no_leak(&gus, heap) && unbind();

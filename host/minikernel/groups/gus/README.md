@@ -27,7 +27,8 @@ time, that the voices run and stop, and their volume registers. It also covers
 * 14 bad stream requests and a short buffer
 * `FLUSH` and `CLOSE` of a running stream, `STOP` and `START`
 * an interrupt whose edge is taken from the 8259. The card would never send
-  another one, so the driver has to acknowledge it
+  another one, so the driver has to acknowledge it. This is done to a voice's
+  interrupt and to that of a transfer to the card
 * the position after UDI has been late 16 times by 0.7 to 1.45 rings
 * a voice that is stopped, and one that is sent elsewhere, behind the driver's
   back. Both streams are stopped, reported and started again with noise, which

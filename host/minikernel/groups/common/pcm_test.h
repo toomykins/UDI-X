@@ -51,6 +51,8 @@ int pcm_no_interrupt(const pcm_card_t *c, const pcm_segment_t *polled,
 int pcm_abort(const pcm_card_t *c);
 int pcm_stop_start(const pcm_card_t *c);
 int pcm_lost_interrupt(const pcm_card_t *c);
+/* The same for the first period that goes to a card with memory of its own. */
+int pcm_lost_upload(const pcm_card_t *c, int (*uploaded)(void));
 int pcm_laps(const pcm_card_t *c);
 /* A fault that the driver has to report, with buffers queued. Then it plays
  * 4 periods and a frame of the seed. */

@@ -496,20 +496,13 @@ pcm_stop_start(const pcm_card_t *c)
 
 /* Take the edge of a pending interrupt from the 8259 (poll command, end of
  * interrupt), as if it had been lost. The card keeps its line up until someone
- * acknowledges, so no other edge comes by itself. Lines 0 to 7 only. */
-int
-pcm_lost_interrupt(const pcm_card_t *c)
+ * acknowledges, so no other edge comes by itself. Lines 0 to 7 only. The line is
+ * released before, and claimed again here. Returns what the 8259 said. */
+static unsigned
+take_edge(const pcm_card_t *c)
 {
-	struct mk_audio_stream st = format(44100, PCM_S16, 2);
-	unsigned mask, pending, polled_line;
-	mk_u64 until, irqs;
+	unsigned mask, polled_line;
 
-	if (!pcm_op(c, MK_AUDIO_OPEN, &st) || !pcm_op(c, MK_AUDIO_START, &st))
-		return 0;
-	mk_irq_release((int)c->line);
-	for (until = mk_ticks + 100; mk_ticks < until && !c->pending(); )
-		mk_idle();
-	pending = c->pending() != 0;
 	__asm__ __volatile__("cli");
 	mask = mk_inb(0x21);
 	mk_outb(0x21, (mk_u8)~(1U << c->line));
@@ -519,6 +512,23 @@ pcm_lost_interrupt(const pcm_card_t *c)
 	mk_outb(0x21, (mk_u8)mask);
 	__asm__ __volatile__("sti");
 	mk_irq_claim((int)c->line, 0);
+	return polled_line;
+}
+
+int
+pcm_lost_interrupt(const pcm_card_t *c)
+{
+	struct mk_audio_stream st = format(44100, PCM_S16, 2);
+	unsigned pending, polled_line;
+	mk_u64 until, irqs;
+
+	if (!pcm_op(c, MK_AUDIO_OPEN, &st) || !pcm_op(c, MK_AUDIO_START, &st))
+		return 0;
+	mk_irq_release((int)c->line);
+	for (until = mk_ticks + 100; mk_ticks < until && !c->pending(); )
+		mk_idle();
+	pending = c->pending() != 0;
+	polled_line = take_edge(c);
 	mk_udi_run(400);
 	irqs = mk_irq_count((int)c->line);
 	mk_udi_run(400);		/* 17 periods */
@@ -528,6 +538,35 @@ pcm_lost_interrupt(const pcm_card_t *c)
 			       c->name, pending, polled_line, irqs);
 	return pcm_op(c, MK_AUDIO_CLOSE, &st) &&
 	       mk_pass("%s gets its interrupts back after a lost one", c->name);
+}
+
+/* START sends 8 silent periods to the card, one transfer per channel. The driver
+ * has to acknowledge after the lost one, or the other 15 have no interrupt. */
+int
+pcm_lost_upload(const pcm_card_t *c, int (*uploaded)(void))
+{
+	struct mk_audio_stream st = format(44100, PCM_S16, 2);
+	unsigned pending, polled_line;
+	enum mk_audio_status status;
+	mk_u64 until, irqs;
+
+	if (!pcm_op(c, MK_AUDIO_OPEN, &st))
+		return 0;
+	mk_irq_release((int)c->line);
+	if (mk_audio_stream(MK_AUDIO_START, &st) != 0)
+		return mk_fail("%s lost upload: start not accepted", c->name);
+	for (until = mk_ticks + 100; mk_ticks < until && !uploaded(); )
+		(void)mk_udi_poll();
+	pending = uploaded() != 0;
+	polled_line = take_edge(c);
+	irqs = mk_irq_count((int)c->line);
+	status = pcm_finish(0);
+	irqs = mk_irq_count((int)c->line) - irqs;
+	if (!pending || polled_line != (0x80 | c->line) || status != MK_AUDIO_OK || irqs < 15)
+		return mk_fail("%s lost upload: pending %u, 8259 %x, status %d, then %lu interrupts",
+			       c->name, pending, polled_line, status, irqs);
+	return pcm_op(c, MK_AUDIO_CLOSE, &st) &&
+	       mk_pass("%s goes on with interrupts after a lost one of an upload", c->name);
 }
 
 /* Again and again the driver is late by about one ring, less or more. The card

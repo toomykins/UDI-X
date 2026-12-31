@@ -49,7 +49,7 @@ verify() {
       count "^udi_gus: no interrupts, polling\$" 1 "report of the missing interrupts"
       count "^udi_gus: the card stands still\$" 1 "report of the stopped voice"
       count "^udi_gus: the position is not in the ring\$" 1 "report of the moved voice"
-      result 30
+      result 31
       wave plain || fail "the WAV file is not what the guest played"
       # The comparison must notice one wrong sample, and one frame too few.
       for fault in sample frame; do
