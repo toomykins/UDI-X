@@ -25,5 +25,5 @@ The other boots:
 
 * `absent` has no such device. The driver must refuse to bind.
 * `masked` masks line 5 at the interrupt controller. A request ends with
-  `UDI_STAT_TIMEOUT`, the late interrupt does no harm and the next request
+  `UDI_STAT_TIMEOUT` and the line low again, the late interrupt does no harm and the next request
   works. Unbind then ends a request that waits, and lowers the line.

@@ -231,20 +231,26 @@ arrived(void)
 }
 
 /* A masked line lets the driver's timer end the request. The interrupt that
- * the 8259 has kept comes later and must not confuse the driver. */
+ * the 8259 has kept comes later and must not confuse the driver. drive.py
+ * looks at the line before that, as the interrupt handler lowers it too. */
 static int
 no_interrupt(void)
 {
-	mk_u64 start = mk_ticks;
+	mk_u64 start;
 	mk_u8 b[4];
 	unsigned st;
 
+	if (!mk_host("trace on", 0, 0))
+		return 0;
+	start = mk_ticks;
 	irqs = mk_irq_count(LINE);
 	mask(1);
 	st = mk_gio(0, QTD_OP_INTERRUPT, 0, b, 4, MS);
 	if (st != UDI_STAT_TIMEOUT || mk_ticks - start < 900 || arrived())
 		return mk_fail("pc-testdev masked: status %x after %lu ms", st,
 			       mk_ticks - start);
+	if (!mk_host("timed out", 0, 0))
+		return 0;
 	mask(0);
 	if (!mk_wait(arrived, 1000))
 		return mk_fail("pc-testdev: the late interrupt is lost");

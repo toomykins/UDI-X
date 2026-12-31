@@ -42,6 +42,17 @@ def drive(guest):
         guest.request("trace on")
         trace.switch("on")
         guest.answer()
+        guest.request("timed out")
+        trace.switch("off")
+        seen = trace.new()
+        guest.require(seen == [("irq-line", 0x2005, level, 1) for level in (1, 0)],
+                      f"writes {seen}")
+        guest.passed("the timeout lowered the interrupt line")
+        guest.answer()
+
+        guest.request("trace on")
+        trace.switch("on")
+        guest.answer()
         guest.request("line low")
         seen = trace.new()
         guest.require(seen[0] == ("irq-line", 0x2005, 1, 1) and len(seen) > 1 and
