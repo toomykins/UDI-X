@@ -598,6 +598,30 @@ static void run_dry(void)
 	stream(MK_AUDIO_CLOSE, &st);
 }
 
+/* The FIFO always claims to be empty. The driver must not write without end. */
+static void bottomless(void)
+{
+	struct mk_audio_stream st = format(48000, PERIOD);
+	struct mk_audio_ack a;
+	unsigned i;
+
+	if (!function() || !stream(MK_AUDIO_OPEN, &st))
+		return;
+	for (i = 0; i < 8; i++)
+		queue(&st, i, 0, PERIOD, false);
+	qt_inject("aaci", 0, SR, 0x0a, 100000000);
+	stream(MK_AUDIO_START, &st);
+	qt_run(100000);
+	stream(MK_AUDIO_POSITION, &st);
+	/* 2048 frames at each tick, the shortest being 3 ms */
+	qt_check(st.position >= 4800 && st.position < 70000, "a FIFO that is always empty: at frame %lu after 100 ms",
+		 st.position);
+	stream(MK_AUDIO_CLOSE, &st);
+	qt_inject("aaci", 0, 0x100, 0, 0);
+	while (mk_audio_returned(&a))
+		;
+}
+
 static void link_case(void)
 {
 	unsigned gap, before, mistakes, count, n;
@@ -800,5 +824,6 @@ const struct qt_case qt_cases[] = {
 	CASE("no-interrupt", versatilepb, no_irq, no_line, NONE),
 	{ .name = "link", .board = &versatilepb, .devices = QT_DEVICES(&slow_link), .run = link_case,
 	  .args = QT_LIST(NONE), .max_step_us = 250 },
+	CASE("always-empty", versatilepb, slow_link, bottomless, NONE),
 	{0}
 };

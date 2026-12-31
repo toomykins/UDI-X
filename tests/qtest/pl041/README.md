@@ -13,7 +13,7 @@ boards.
 | `vexpress-a15`, `realview-eb` | 512 |
 | `depth-32`, `depth-1024` | 32 and 1024, on `integratorcp` |
 | `errors`, `no-interrupt` | 512, no sound output |
-| `link` | 128, the test's own model |
+| `link`, `always-empty` | 128, the test's own model |
 
 The driver plays into QEMU's WAV file backend. `wav.c` computes each signal again and
 compares the whole file, up to its last frame: noise at 48 kHz sample by sample, and
@@ -50,7 +50,8 @@ It also stops UDI for 30 ms, so that the FIFO runs dry, with data waiting and wi
 only then, and counts accesses that the manual
 forbids: a full FIFO, a change of TXCR while the FIFO has data, a slot register that is
 still busy. This is a model by the author of the driver, so it shows that the driver does what
-it is meant to do. It does not show that hardware agrees.
+it is meant to do. It does not show that hardware agrees. In `always-empty` the status of this FIFO says so all the
+time, and the driver must not write without end.
 
 The faults are one sample changed by 1, one frame missing, and withheld interrupts.
 

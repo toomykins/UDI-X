@@ -364,6 +364,7 @@ typedef struct {
 	udi_ubit32_t	data_end;	/* ... ended here */
 	udi_boolean_t	fresh;		/* nothing was written since START */
 	udi_boolean_t	plenty;		/* frames were waiting for the FIFO */
+	udi_ubit32_t	burst;		/* frames written since the last tick */
 	udi_boolean_t	follows;	/* the next frames follow others at once */
 
 	udi_timestamp_t	since;		/* greedy: from here on it can play */
@@ -696,6 +697,7 @@ filled(rdata_t *rd, stream_t *st)
 		played(st, (st->total - had) & 0xFFFFFFFFUL);
 		xrun(rd, st, 0);
 	}
+	st->burst += had - left;
 	if (had > left)
 		st->fresh = FALSE;
 	if (rd->greedy && had > left)
@@ -709,8 +711,11 @@ filled(rdata_t *rd, stream_t *st)
 
 	st->plenty = left > 0 || has_frames(st);
 	if (st->plenty) {
-		/* A greedy codec that never has enough gets a quarter second. */
-		if ((sr & SR_TXHE) && !(rd->greedy && ahead(st) > st->rate / 4))
+		/* A greedy codec that never has enough gets a quarter second.
+		 * Any other takes no more than this between two ticks. If it
+		 * does, it is broken, and must not keep the driver busy. */
+		if ((sr & SR_TXHE) && (rd->greedy ? ahead(st) <= st->rate / 4 :
+				       st->burst <= rd->depth + st->rate / 32))
 			rd->look = TRUE;
 		return;
 	}
@@ -900,7 +905,7 @@ begin(rdata_t *rd, stream_t *st)
 	st->loaded = 0;
 	st->part = 0;
 	st->ended = st->discont = st->silent = st->tail = st->plenty = FALSE;
-	st->staged = st->total = st->silence = st->had = 0;
+	st->staged = st->total = st->silence = st->had = st->burst = 0;
 	st->fresh = TRUE;
 	st->due = ahead(st);		/* of what came before */
 	st->since = udi_time_current();
@@ -1321,6 +1326,7 @@ ticked(udi_cb_t *gcb)
 	rd->timer_on = FALSE;
 	if (rd->up) {
 		rd->ticked = rd->look = rd->st.running;
+		rd->st.burst = 0;
 		pump(rd);
 		return;
 	}
