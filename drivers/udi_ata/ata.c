@@ -2699,6 +2699,7 @@ bind_dma_got(udi_cb_t *gcb, udi_dma_handle_t h, void *mem, udi_size_t gap,
 	ata_page_t *g = k == 0 ? &ch->prd : &ch->bb[k - 1];
 
 	(void)gap; (void)must_swap;
+	g->dmah = h;			/* the final cleanup frees it */
 	if (mem == NULL || !single || sg->scgth_num_elements != 1 ||
 	    !(sg->scgth_format & UDI_SCGTH_32) ||
 	    sg->scgth_elements.el32p[0].block_length < ATA_PAGE ||
@@ -2709,7 +2710,6 @@ bind_dma_got(udi_cb_t *gcb, udi_dma_handle_t h, void *mem, udi_size_t gap,
 		return;
 	}
 	g->va = mem;
-	g->dmah = h;
 	g->bus = sg->scgth_elements.el32p[0].block_busaddr;
 	if (++rd->init_i < ATA_NCH * (1 + ATA_NBB)) {
 		udi_dma_mem_alloc(bind_dma_got, gcb, rd->constraints,
