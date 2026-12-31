@@ -1,0 +1,5 @@
+# See groups/README.md. The ISA half of the driver has its own group.
+archs     x86_64 rv64 arm64
+package   udi_qtestdev
+category  Platform, serial and time
+history   QEMU counts, trace of writes
