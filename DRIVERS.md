@@ -1,6 +1,6 @@
 # UDI-X driver coverage
 
-This tree has **164 driver packages** and 13 additional property files.
+This tree has **164 driver packages** and 16 additional property files.
 The public suite runs code from **155 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
@@ -394,6 +394,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`dwc2`](tests/qtest/dwc2/README.md) | raspi0, raspi1ap, raspi2b, raspi3b, raspi3ap | `udi_dwc2` |
 | [`ehci-platform`](tests/qtest/ehci-platform/README.md) | orangepi-pc, cubieboard, smdkc210, npcm750-evb, sam460ex, sabrelite, mcimx6ul-evk, mcimx7d-sabre, imx25-pdk, xilinx-zynq-a9 | `udi_ehci`, `udi_mxs_usbphy`, `udi_ohci` |
 | [`escc`](tests/qtest/escc/README.md) | SS-5, LX, mac99, g3beige, q800, next-cube | `udi_z8530` |
+| [`esp`](tests/qtest/esp/README.md) | SS-5, SS-20, LX, SS-600MP, magnum, pica61, q800 | `udi_esp` |
 | [`etsec`](tests/qtest/etsec/README.md) | ppce500 | `udi_etsec` |
 | [`exynos-uart`](tests/qtest/exynos-uart/README.md) | smdkc210, nuri | `udi_samsung_uart` |
 | [`fec`](tests/qtest/fec/README.md) | sabrelite, mcimx6ul-evk, mcimx7d-sabre, imx25-pdk, mcf5208evb | `udi_fec` |
@@ -458,6 +459,9 @@ These profiles are compile-tested. A result for one profile does not
 establish support for the others.
 
 * [`udi_ehci/tegra.txt`](drivers/udi_ehci/tegra.txt)
+* [`udi_esp/jazz.txt`](drivers/udi_esp/jazz.txt)
+* [`udi_esp/mac.txt`](drivers/udi_esp/mac.txt)
+* [`udi_esp/sbus.txt`](drivers/udi_esp/sbus.txt)
 * [`udi_nvec/elan.txt`](drivers/udi_nvec/elan.txt)
 * [`udi_nvec/touch.txt`](drivers/udi_nvec/touch.txt)
 * [`udi_rt3070usb/listen.txt`](drivers/udi_rt3070usb/listen.txt)
