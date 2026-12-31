@@ -123,6 +123,10 @@ HARDWARE = {
 SUITES = ("QEMU × 3", "QEMU × 2", "QEMU x86-64", "QEMU RV64", "QEMU AArch64", "QEMU qtest",
           "Guest fixture", "Linux mock", "UDI fixture", "Component only")
 ARCHS = {"x86_64": "x86-64", "rv64": "RV64", "arm64": "AArch64"}
+# Drivers from elsewhere. They keep their names and places, and the tables of
+# UDI-X packages leave them out. Drop-in groups can test them.
+ELSEWHERE = {"shrkudi": "udiref-2001-09-30/driver/shrkudi/udiprops.txt",
+             "ne2000": "third_party/acess2/UDI/drivers/net_ne2000/udiprops.txt"}
 DROP_INS = {}
 QTESTS = {}
 
@@ -162,6 +166,10 @@ def read_coverage(path, where_key):
     else:
         label = f"QEMU × {len(archs)}" if len(archs) > 1 else f"QEMU {ARCHS[archs[0]]}"
     for key, fields in packages.items():
+        if key in ELSEWHERE:
+            if fields:
+                raise SystemExit(f"{path}: {key} is not in the tables and takes no other keys")
+            continue
         suite = fields.get("suite", label)
         if suite not in SUITES:
             raise SystemExit(f"{path}: unknown suite {suite!r}")
@@ -180,6 +188,11 @@ def read_coverage(path, where_key):
             GROUPS[fields["category"]] = " ".join(
                 sorted([key, *GROUPS[fields["category"]].split()]))
     (DROP_INS if where_key == "archs" else QTESTS)[name] = (archs, sorted(packages))
+
+
+def names(keys):
+    return ", ".join(f"[`{key}`]({ELSEWHERE[key]})" if key in ELSEWHERE else f"`udi_{key}`"
+                     for key in keys)
 
 
 def row(key):
@@ -252,9 +265,9 @@ The public suite builds these packages and has no runtime tests for them.
 The tables below list earlier QEMU, model and hardware results separately.
 """]
     for title, keys in GROUPS.items():
-        names = [f"`udi_{key}`" for key in keys.split() if key not in COVERAGE]
-        if names:
-            lines.append(f"* **{title}** " + ", ".join(names))
+        untested = [key for key in keys.split() if key not in COVERAGE]
+        if untested:
+            lines.append(f"* **{title}** " + names(untested))
     lines.append(f"""
 ## How to read the tables
 
@@ -328,14 +341,14 @@ Draft interfaces can change. Each package remains experimental.
     for name, (archs, keys) in DROP_INS.items():
         lines.append(f"| [`{name}`](host/minikernel/groups/{name}/README.md) | "
                      f"{', '.join(ARCHS[arch] for arch in archs)} | "
-                     f"{', '.join(f'`udi_{key}`' for key in keys) or 'None'} |")
+                     f"{names(keys) or 'None'} |")
     lines.extend(["", "## QEMU qtest tests", "",
                   "Each directory under `tests/qtest/` is one test. Its README lists the checks.",
                   "Run it with `make check-qtest GROUP=NAME`.",
                   "", "| Test | QEMU machines | Packages |", "|---|---|---|"])
     for name, (boards, keys) in QTESTS.items():
         lines.append(f"| [`{name}`](tests/qtest/{name}/README.md) | {', '.join(boards)} | "
-                     f"{', '.join(f'`udi_{key}`' for key in keys)} |")
+                     f"{names(keys)} |")
     lines.append("")
     lines.extend(["## Alternative manifests", "",
                   "These profiles are compile-tested. A result for one profile does not",
@@ -346,9 +359,9 @@ Draft interfaces can change. Each package remains experimental.
         name = variant.relative_to(ROOT)
         lines.append(f"* [`{name.parent.name}/{name.name}`]({name})")
     lines.extend(["", "## Additional NIC drivers", "",
-                  "The Linux mock also runs the reference [DEC 21143 driver]"
-                  "(udiref-2001-09-30/driver/shrkudi/udiprops.txt) and "
-                  "[Acess2 NE2000](third_party/acess2/UDI/drivers/net_ne2000/udiprops.txt). "
+                  "The Linux mock and drop-in groups also run the reference "
+                  f"[DEC 21143 driver]({ELSEWHERE['shrkudi']}) and "
+                  f"[Acess2 NE2000]({ELSEWHERE['ne2000']}). "
                   "These live outside `drivers/` and are counted separately.", "",
                   "Regenerate this page with `make inventory` after reviewing the test coverage.", ""])
     return "\n".join(lines)

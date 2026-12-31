@@ -62,7 +62,7 @@ One field per line: a key, blanks, the value. `#` starts a comment.
 | `archs` | Required. Where the group runs: some of `x86_64 rv64 arm64` |
 | `variants` | More boots with the same image, run after the plain one |
 | `targets` | More `make` targets to join, such as `check-usb`. `check-NAME` and `check` are automatic. The suffixes `-rv64` and `-arm64` are added |
-| `package` | A driver this group really exercises. Repeat it, with the keys below, for each. A group that tests the kernel or a helper has none |
+| `package` | A driver this group really exercises. Repeat it, with the keys below, for each. The two in `ELSEWHERE` in `tools/driver_matrix.py`, `shrkudi` and `ne2000`, take none of these keys. A group that tests the kernel or a helper has none |
 | `category` | Required for a driver that `tools/driver_matrix.py` does not list yet: one of its section titles, exactly |
 | `history` | The "Earlier run" column in a few words. Ignored if the tool has one |
 | `suite` | The public suite label. Leave it out: `archs` gives `QEMU × 3`, `QEMU x86-64` and so on, and another QEMU label is refused. For a test without an emulated device use one of the other labels in `SUITES` in the tool |
@@ -115,7 +115,7 @@ declares what to build and runs no compiler itself.
   `guest xmap.c -std=c90 -Dudi_init_info=xmap_init_info` and register it with
   `module xmap.txt:xmap_init_info`. `mapper/rngmap_mk.c` is a short model.
 * The compile flags must give no warnings: the build prints the number.
-* Name directories as `$D/dir/...` and `$T/dir/...`, literally. The demo
+* Name directories as `$D/dir/...`, `$T/dir/...` and `$R/third_party/dir/...`, literally. The demo
   archive finds the needed sources by these names, by `meta` lines, by
   `package` lines and by the `source_files` of the manifests.
 

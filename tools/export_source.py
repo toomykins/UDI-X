@@ -32,9 +32,12 @@ def group_folders():
         text = path.read_text()
         folders.update(f"drivers/{d}" for d in re.findall(r"\$D/([\w/-]+)[/\s\"]", text))
         folders.update(f"{REF}/{d}" for d in re.findall(r"\$T/([\w/-]+)[/\s\"]", text))
+        folders.update(re.findall(r"\$R/(third_party/[\w/-]+)[/\s\"]", text))
         folders.update(f"{REF}/meta/{m}" for m in re.findall(r"^\s*meta\s+(\w+)", text, re.M))
     for path in (ROOT / GROUPS).glob("*/coverage"):
-        folders.update(f"drivers/{d}" for d in re.findall(r"^package\s+(\w+)", path.read_text(), re.M))
+        # Drivers from elsewhere have other names and are found by their path above.
+        folders.update(f"drivers/{d}" for d in
+                       re.findall(r"^package\s+(udi_\w+)", path.read_text(), re.M))
     for folder in sorted(folders):
         # What a manifest lists from elsewhere, such as ../virtio/virtio.c.
         for path in (ROOT / folder).glob("*.txt"):
@@ -81,6 +84,8 @@ def selection(full):
         folders.extend(f"drivers/{d}" for d in DEMO_DRIVERS)
         folders.extend(f"{REF}/meta/{m}" for m in DEMO_METAS)
         folders.extend(sorted(group_folders() - set(folders)))
+        if any(f.startswith("third_party/acess2/") for f in folders):
+            files.update({"third_party/acess2/COPYING", "third_party/acess2/PROVENANCE.md"})
 
     for folder in folders:
         base = ROOT / folder
