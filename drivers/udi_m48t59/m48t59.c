@@ -840,11 +840,11 @@ bus_bind_ack(udi_bus_bind_cb_t *cb, udi_dma_constraints_t constraints,
 	rdata_t *rd = UDI_GCB(cb)->context;
 
 	(void)endianness;			/* the registers are bytes */
+	udi_dma_constraints_free(constraints);
 	if (st != UDI_OK) {
 		bind_done(rd, st);
 		return;
 	}
-	udi_dma_constraints_free(constraints);
 	rd->bus_cb = cb;
 	udi_mem_alloc(got_mem, UDI_GCB(cb), M_WORDS * sizeof (udi_ubit32_t),
 		      UDI_MEM_MOVABLE);
