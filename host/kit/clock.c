@@ -145,11 +145,12 @@ counts_per_ms(void)
 	uint64_t best = 0, start, now;
 	uint8_t port61 = cpu_in8(0x61);
 	uint32_t rest;
-	int i;
+	int i, over;
 
 	if (!has_counter())
 		return 0;
-	/* Anything that disturbs a measurement makes it longer. So the shortest is right. */
+	/* Anything that disturbs a measurement makes it longer, as the counter is read before the
+	 * start and after the end. So the shortest is right. */
 	for (i = 0; i < 5; i++) {
 		cpu_out8(0x61, (uint8_t)((port61 & ~2) | 1));
 		cpu_out8(0x43, 0xB0);			/* channel 2, 16 bits, count once */
@@ -161,10 +162,11 @@ counts_per_ms(void)
 		if (cpu_in8(0x61) & 0x20)
 			continue;
 		do {
+			over = cpu_in8(0x61) & 0x20;
 			now = cpu_counter();
 			if (now - start > MANY_CYCLES)
 				return 0;		/* this machine has no such timer */
-		} while (!(cpu_in8(0x61) & 0x20));
+		} while (!over);
 		if (best == 0 || now - start < best)
 			best = now - start;
 	}
