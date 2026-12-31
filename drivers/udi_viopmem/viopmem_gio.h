@@ -21,8 +21,8 @@
  *   UDI_STAT_NOT_SUPPORTED   an operation not listed here, or READ or WRITE
  *                            without the register set
  *   UDI_STAT_NOT_UNDERSTOOD  outside the range, or a wrong length
- *   UDI_STAT_BUSY            VIOPMEM_FLUSHES flushes are already running, or
- *                            VIOPMEM_QUEUE copies waiting
+ *   UDI_STAT_BUSY            VIOPMEM_FLUSHES flushes are unanswered already,
+ *                            or VIOPMEM_QUEUE copies wait
  *   UDI_STAT_HW_PROBLEM      the device could not flush, or it has failed
  *   UDI_STAT_TIMEOUT         no answer to a flush. The device has failed
  *   UDI_STAT_NOT_RESPONDING  the device was removed during a flush

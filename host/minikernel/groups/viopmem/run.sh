@@ -38,17 +38,20 @@ verify() {
     ;;
   dead)
     result 3
-    want "^viopmem: the device failed with 2 flushes running\$" "timeout in the driver"
+    want "^viopmem: the device failed during a flush\$" "timeout in the driver"
     ! grep -q flush_done "$RUN/trace.log" || fail "QEMU has flushed"
     unchanged "$RUN/pmem.img"
     ;;
   *)
     result 8
     want "^PASS: pmem flush .* [1-9][0-9]* interrupts" "flush interrupt"
-    count "^viopmem: 8 flushes finished without an interrupt\$" 1 "flushes rescued by the timer"
-    want "^viopmem: unbind with 3 flushes in the device\$" "unbind during flushes"
-    want "^viopmem: released after 12 flushes, 0 failed\$" "end of the first device"
-    want "^viopmem: released after 3 flushes, 3 failed\$" "end of the second device"
+    # one request for the first of 8 flushes, one for the others, one at unbind
+    count "^viopmem: a flush finished without an interrupt\$" 3 "requests rescued by the timer"
+    want "^viopmem: unbind with a request in the device\$" "unbind during flushes"
+    want "^viopmem: released after 4 requests, 0 failed\$" "end of the first device"
+    want "^viopmem: released after 3 requests, 3 failed\$" "end of the second device"
+    [ "$(grep -c "flush_done fsync return=0" "$RUN/trace.log")" = 4 ] ||
+      fail "QEMU has not flushed the first device 4 times"
     # after QEMU's end as well
     cmp "$RUN/expected.img" "$RUN/pmem.img" || fail "pmem.img at the end"
     ;;

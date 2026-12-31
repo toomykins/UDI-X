@@ -190,7 +190,9 @@ refusals(void)
 }
 
 /* Without INTx the driver cannot see that a flush is done until its timer
- * looks. So all the slots stay in use, and the ninth flush is refused. */
+ * looks. So the first flush keeps the device busy for a second, seven wait and
+ * the ninth is refused. The seven then share a request, for another second.
+ * run.sh counts the requests that QEMU has seen. */
 static int
 no_interrupt(void)
 {
@@ -204,16 +206,16 @@ no_interrupt(void)
 	    !answers("without INTx", VIOPMEM_FLUSHES + 1, want, MS))
 		return 0;
 	irqs = mk_irq_count(dev[0]->irq) - irqs;
-	if (irqs != 0 || mk_ticks - start < 900)
+	if (irqs != 0 || mk_ticks - start < 1900)
 		return mk_fail("pmem without INTx: %lu interrupts, %lu ms", irqs,
 			       mk_ticks - start);
-	mk_pass("pmem has %d flushes at once, and finds them without interrupts",
+	mk_pass("pmem takes %d flushes at once, and ends them without interrupts",
 		VIOPMEM_FLUSHES);
 	intx(dev[0], 1);
 	return 1;
 }
 
-/* Again without INTx, so that the flushes are still the device's. */
+/* Again without INTx, so that the device's request is still open. */
 static int
 unbind(void)
 {
@@ -226,7 +228,7 @@ unbind(void)
 	intx(dev[0], 0);
 	if (!send_flushes(3))
 		return 0;
-	while (mk_udi_poll())			/* they go to the device */
+	while (mk_udi_poll())			/* the first goes to the device */
 		;
 	if (!mk_unbind("viopmem", MS))
 		return mk_fail("pmem unbind did not finish");

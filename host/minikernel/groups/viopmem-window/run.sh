@@ -17,6 +17,6 @@ verify() {
   bindings giomap 1
   want "^viopmem: 00000000:00200000 bytes at 00000001:10000000\$" "address of the memory"
   result 6
-  want "^viopmem: released after 1 flushes, 0 failed\$" "end of the driver"
+  want "^viopmem: released after 1 requests, 0 failed\$" "end of the driver"
   cmp "$RUN/expected.img" "$RUN/pmem.img" || fail "pmem.img at the end"
 }

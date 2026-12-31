@@ -13,12 +13,16 @@
  * through register sets, so this driver can copy data only if the host makes
  * the range one: VIOPMEM_WINDOW_REGSET is its number.
  *
- * A flush is one 32-bit request and one 32-bit answer. Each of the
- * VIOPMEM_FLUSHES slots has a place for both in a DMA page. While flushes
- * run, a timer looks at the queue every second. It finds completions whose
- * interrupt was lost, and gives up on the device after FLUSH_SECONDS. The
- * device may still write to the page then, so only the reset at unbind
- * makes its slots free again.
+ * A flush is one 32-bit request and one 32-bit answer in a DMA page. The
+ * device gets one at a time: QEMU takes one request for each notification, so
+ * that a second one whose notification was merged with the first would never
+ * be answered. Flushes that arrive meanwhile wait and then share the next
+ * request, which covers all the stores made before it.
+ *
+ * While the device has a request, a timer looks at the queue every second. It
+ * finds a completion whose interrupt was lost, and gives up on the device
+ * after FLUSH_SECONDS. The device may still write to the page then, so no
+ * request follows before the reset at unbind.
  */
 
 #define UDI_VERSION		0x101
@@ -53,8 +57,7 @@
 #define REQ_FLUSH	0	/* le32 type */
 #define RESP_OK		0	/* le32 ret, anything else: failed */
 
-#define SLOT_BYTES	16	/* in the DMA page */
-#define SLOT_RESP	4
+#define RESP		4	/* the answer's place, after the request */
 #define NO_RESP		0xFFFFFFFFUL
 #define FLUSH_SECONDS	30	/* the host may have much to write */
 
@@ -64,10 +67,9 @@ typedef struct {
 } chan_t;
 
 typedef struct {
-	udi_boolean_t	busy;		/* the device has it */
-	udi_ubit8_t	age;		/* seconds */
-	udi_gio_xfer_cb_t *cb;		/* NULL: the client has left */
-} slot_t;
+	udi_gio_xfer_cb_t *cb;		/* NULL: free */
+	udi_boolean_t	sent;		/* the device's request covers it */
+} flush_t;
 
 typedef struct {
 	vio_dev_t	v;		/* first: the library's */
@@ -78,16 +80,17 @@ typedef struct {
 	udi_boolean_t	have_path;
 	udi_ubit8_t	geometry[CFG_LEN];	/* as in the configuration */
 
-	slot_t		slot[VIOPMEM_FLUSHES];
-	udi_ubit8_t	n_busy;
+	flush_t		flush[VIOPMEM_FLUSHES];
+	udi_boolean_t	in_device;	/* it has a request */
+	udi_ubit8_t	age;		/* of that, in seconds */
 	udi_boolean_t	failed;		/* no more flushes until a reset */
 	udi_boolean_t	timer_on;
 
 	udi_boolean_t	child_bound;
 	udi_ubit8_t	n_copying;	/* requests in udi_buf_write() */
 	udi_gio_bind_cb_t *child_unbind;	/* waits for copies */
-	udi_mgmt_cb_t	*unbind;	/* waits for flushes */
-	udi_ubit32_t	n_flushes, n_errors;
+	udi_mgmt_cb_t	*unbind;	/* waits for the device */
+	udi_ubit32_t	n_requests, n_errors;
 
 #ifdef VIOPMEM_WINDOW_REGSET
 	udi_pio_handle_t window;
@@ -105,42 +108,35 @@ static void leave(rdata_t *rd);
 
 /* ---- flushes ------------------------------------------------------------------- */
 
-static udi_ubit8_t *
-slot_mem(rdata_t *rd, const slot_t *s)
-{
-	return (udi_ubit8_t *)rd->page.va + SLOT_BYTES * (s - rd->slot);
-}
-
+/* Answer the flushes that the device has just handled, or all of them. */
 static void
-flush_answer(rdata_t *rd, slot_t *s, udi_status_t st)
+answer_flushes(rdata_t *rd, udi_boolean_t all, udi_status_t st)
 {
-	udi_gio_xfer_cb_t *cb = s->cb;
+	udi_gio_xfer_cb_t *cb;
+	flush_t *f;
 
-	s->cb = NULL;
-	if (st != UDI_OK)
-		rd->n_errors++;
-	if (cb == NULL)
-		return;
-	if (st == UDI_OK)
-		udi_gio_xfer_ack(cb);
-	else
-		udi_gio_xfer_nak(cb, st);
+	for (f = rd->flush; f < rd->flush + VIOPMEM_FLUSHES; f++) {
+		if ((cb = f->cb) == NULL || !(all || f->sent))
+			continue;
+		f->cb = NULL;
+		if (st == UDI_OK)
+			udi_gio_xfer_ack(cb);
+		else
+			udi_gio_xfer_nak(cb, st);
+	}
 }
 
-/* The device is lost. Its slots stay busy, see above. */
 static void
 fail(rdata_t *rd, udi_status_t st)
 {
-	int i;
-
 	if (rd->failed)
 		return;
 	rd->failed = TRUE;
-	udi_debug_printf("viopmem: the device failed with %u flushes running\n",
-			 (unsigned)rd->n_busy);
-	for (i = 0; i < VIOPMEM_FLUSHES; i++)
-		if (rd->slot[i].busy)
-			flush_answer(rd, &rd->slot[i], st);
+	udi_debug_printf("viopmem: the device failed %s\n",
+			 rd->in_device ? "during a flush" : "while idle");
+	if (rd->in_device)
+		rd->n_errors++;
+	answer_flushes(rd, TRUE, st);
 }
 
 static void
@@ -149,33 +145,6 @@ stop_timer(rdata_t *rd)
 	if (rd->timer_on)
 		udi_timer_cancel(rd->v.d_gcb);
 	rd->timer_on = FALSE;
-}
-
-/* Take what the device has finished, and return how much that was. */
-static int
-harvest(rdata_t *rd)
-{
-	vio_dev_t *v = &rd->v;
-	udi_ubit32_t len, resp;
-	slot_t *s;
-	int n = 0;
-
-	if (rd->failed)
-		return 0;
-	while ((s = vio_vq_used(v, &v->vq[0], &len)) != NULL) {
-		udi_dma_mem_barrier(rd->page.dmah);
-		resp = vio_le32(slot_mem(rd, s) + SLOT_RESP);
-		s->busy = FALSE;
-		rd->n_busy--;
-		n++;
-		flush_answer(rd, s, len >= 4 && resp == RESP_OK ?
-			     UDI_OK : UDI_STAT_HW_PROBLEM);
-	}
-	if (v->gone || v->broken)
-		fail(rd, v->gone ? UDI_STAT_NOT_RESPONDING : UDI_STAT_HW_PROBLEM);
-	if (rd->n_busy == 0)
-		stop_timer(rd);
-	return n;
 }
 
 static void tick(udi_cb_t *gcb);
@@ -191,22 +160,86 @@ start_timer(rdata_t *rd)
 	udi_timer_start(tick, rd->v.d_gcb, t);
 }
 
+/* Give the device one request for all the flushes that wait. */
+static void
+send(rdata_t *rd)
+{
+	udi_ubit8_t *m = rd->page.va;
+	vio_seg_t seg[2];
+	int i, n = 0;
+
+	if (rd->in_device || rd->failed)
+		return;
+	for (i = 0; i < VIOPMEM_FLUSHES; i++)
+		if (rd->flush[i].cb != NULL) {
+			rd->flush[i].sent = TRUE;
+			n++;
+		}
+	if (n == 0)
+		return;
+	vio_put32(m, REQ_FLUSH);
+	vio_put32(m + RESP, NO_RESP);
+	udi_dma_mem_barrier(rd->page.dmah);
+	seg[0].bus = rd->page.bus;
+	seg[0].len = 4;
+	seg[0].dev_writes = 0;
+	seg[1].bus = rd->page.bus + RESP;
+	seg[1].len = 4;
+	seg[1].dev_writes = 1;
+	if (!vio_vq_add(&rd->v.vq[0], seg, 2, m)) {
+		/* the device's queue has a single entry */
+		fail(rd, UDI_STAT_HW_PROBLEM);
+		return;
+	}
+	rd->in_device = TRUE;
+	rd->age = 0;
+	rd->n_requests++;
+	vio_vq_publish(&rd->v, &rd->v.vq[0]);
+	if (!rd->timer_on)
+		start_timer(rd);
+}
+
+/* Take what the device has finished and send what waits. TRUE if there was
+ * something to take. */
+static udi_boolean_t
+harvest(rdata_t *rd)
+{
+	vio_dev_t *v = &rd->v;
+	udi_ubit32_t len;
+	udi_boolean_t took = FALSE, ok;
+
+	if (rd->failed)
+		return FALSE;
+	if (vio_vq_used(v, &v->vq[0], &len) != NULL) {
+		took = TRUE;
+		udi_dma_mem_barrier(rd->page.dmah);
+		ok = len >= 4 &&
+		     vio_le32((udi_ubit8_t *)rd->page.va + RESP) == RESP_OK;
+		rd->in_device = FALSE;
+		if (!ok)
+			rd->n_errors++;
+		answer_flushes(rd, FALSE, ok ? UDI_OK : UDI_STAT_HW_PROBLEM);
+	}
+	if (v->gone || v->broken)
+		fail(rd, v->gone ? UDI_STAT_NOT_RESPONDING : UDI_STAT_HW_PROBLEM);
+	send(rd);
+	if (!rd->in_device)
+		stop_timer(rd);
+	return took;
+}
+
 static void
 tick(udi_cb_t *gcb)
 {
 	rdata_t *rd = gcb->context;
-	int i, n;
 
 	rd->timer_on = FALSE;
-	n = harvest(rd);
-	if (n > 0)
-		udi_debug_printf("viopmem: %d flushes finished without an "
-				 "interrupt\n", n);
-	for (i = 0; i < VIOPMEM_FLUSHES; i++)
-		if (rd->slot[i].busy && ++rd->slot[i].age > FLUSH_SECONDS)
-			fail(rd, UDI_STAT_TIMEOUT);
-	/* a client may have sent the next flush already */
-	if (rd->n_busy > 0 && !rd->failed && !rd->timer_on)
+	if (harvest(rd))
+		udi_debug_printf("viopmem: a flush finished without an interrupt\n");
+	else if (rd->in_device && ++rd->age > FLUSH_SECONDS)
+		fail(rd, UDI_STAT_TIMEOUT);
+	/* harvest() may have sent the next request already */
+	if (rd->in_device && !rd->failed && !rd->timer_on)
 		start_timer(rd);
 	leave(rd);
 }
@@ -214,45 +247,21 @@ tick(udi_cb_t *gcb)
 static void
 flush(rdata_t *rd, udi_gio_xfer_cb_t *cb)
 {
-	vio_seg_t seg[2];
-	udi_ubit8_t *m;
-	slot_t *s;
 	int i;
 
 	if (rd->failed) {
 		udi_gio_xfer_nak(cb, UDI_STAT_HW_PROBLEM);
 		return;
 	}
-	for (i = 0; i < VIOPMEM_FLUSHES && rd->slot[i].busy; i++)
+	for (i = 0; i < VIOPMEM_FLUSHES && rd->flush[i].cb != NULL; i++)
 		;
 	if (i == VIOPMEM_FLUSHES) {
 		udi_gio_xfer_nak(cb, UDI_STAT_BUSY);
 		return;
 	}
-	s = &rd->slot[i];
-	m = slot_mem(rd, s);
-	vio_put32(m, REQ_FLUSH);
-	vio_put32(m + SLOT_RESP, NO_RESP);
-	udi_dma_mem_barrier(rd->page.dmah);
-	seg[0].bus = rd->page.bus + SLOT_BYTES * (udi_ubit32_t)i;
-	seg[0].len = 4;
-	seg[0].dev_writes = 0;
-	seg[1].bus = seg[0].bus + SLOT_RESP;
-	seg[1].len = 4;
-	seg[1].dev_writes = 1;
-	if (!vio_vq_add(&rd->v.vq[0], seg, 2, s)) {
-		/* a device whose queue is smaller than we asked for */
-		udi_gio_xfer_nak(cb, UDI_STAT_BUSY);
-		return;
-	}
-	s->busy = TRUE;
-	s->age = 0;
-	s->cb = cb;
-	rd->n_busy++;
-	rd->n_flushes++;
-	vio_vq_publish(&rd->v, &rd->v.vq[0]);
-	if (!rd->timer_on)
-		start_timer(rd);
+	rd->flush[i].cb = cb;
+	rd->flush[i].sent = FALSE;
+	send(rd);
 }
 
 /* ---- the end of a client and of the driver --------------------------------------- */
@@ -270,7 +279,7 @@ leave(rdata_t *rd)
 		rd->child_unbind = NULL;
 		udi_gio_unbind_ack(u);
 	}
-	if (m == NULL || (rd->n_busy > 0 && !rd->failed))
+	if (m == NULL || (rd->in_device && !rd->failed))
 		return;
 	stop_timer(rd);
 	rd->unbind = NULL;
@@ -642,8 +651,8 @@ release(vio_dev_t *v)
 		udi_mem_free(rd->mem);
 	rd->mem = NULL;
 #endif
-	udi_debug_printf("viopmem: released after %u flushes, %u failed\n",
-			 (unsigned)rd->n_flushes, (unsigned)rd->n_errors);
+	udi_debug_printf("viopmem: released after %u requests, %u failed\n",
+			 (unsigned)rd->n_requests, (unsigned)rd->n_errors);
 }
 
 /* VIRTIO_PMEM_F_SHMEM_REGION (bit 0) is not accepted. Then the range is in the
@@ -651,7 +660,7 @@ release(vio_dev_t *v)
 const vio_driver_t vio_driver = {
 	VIRTIO_ID_PMEM, "viopmem",
 	(1UL << VIRTIO_F_EVENT_IDX), 0,
-	1, { 2 * VIOPMEM_FLUSHES, 0, 0 },
+	1, { 2 },
 	OPS_INTR, CB_INTR_ATTACH, CB_INTR_EVENT, CB_INTR_DETACH, CB_GCB,
 	start, NULL, queue_intr, config_changed, release
 };
@@ -681,14 +690,15 @@ gio_bind_req(udi_gio_bind_cb_t *cb)
 	udi_gio_bind_ack(cb, size, 0, UDI_OK);
 }
 
-/* The client gets its requests back at once. The device keeps the flushes that
- * it has, and their slots. */
+/* The client gets its requests back at once. The device keeps the one that it
+ * has. */
 static void
 gio_unbind_req(udi_gio_bind_cb_t *cb)
 {
 	rdata_t *rd = ((chan_t *)UDI_GCB(cb)->context)->rdata;
+#ifdef VIOPMEM_WINDOW_REGSET
 	udi_gio_xfer_cb_t *x;
-	int i;
+#endif
 
 	rd->child_bound = FALSE;
 #ifdef VIOPMEM_WINDOW_REGSET
@@ -699,11 +709,7 @@ gio_unbind_req(udi_gio_bind_cb_t *cb)
 		udi_gio_xfer_nak(x, UDI_STAT_TERMINATED);
 	}
 #endif
-	for (i = 0; i < VIOPMEM_FLUSHES; i++)
-		if ((x = rd->slot[i].cb) != NULL) {
-			rd->slot[i].cb = NULL;
-			udi_gio_xfer_nak(x, UDI_STAT_TERMINATED);
-		}
+	answer_flushes(rd, TRUE, UDI_STAT_TERMINATED);
 	rd->child_unbind = cb;
 	leave(rd);
 }
@@ -762,7 +768,7 @@ enumerate_req(udi_enumerate_cb_t *cb, udi_ubit8_t level)
 	switch (level) {
 	case UDI_ENUMERATE_START:
 	case UDI_ENUMERATE_START_RESCAN:
-		if (!rd->v.running)
+		if (!rd->v.running || rd->v.gone)
 			break;
 		udi_strcpy(a[0].attr_name, "gio_type");
 		udi_strcpy((char *)a[0].attr_value, "pmem");
@@ -798,9 +804,8 @@ devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t op, udi_ubit8_t parent_id)
 		udi_devmgmt_ack(cb, 0, UDI_OK);
 		return;
 	}
-	if (rd->n_busy > 0)
-		udi_debug_printf("viopmem: unbind with %u flushes in the device\n",
-				 (unsigned)rd->n_busy);
+	if (rd->in_device)
+		udi_debug_printf("viopmem: unbind with a request in the device\n");
 	rd->unbind = cb;
 	leave(rd);
 }

@@ -19,10 +19,11 @@ devices and eight checks:
 * The second device has anonymous memory. QEMU's `fsync` fails, as its trace
   shows, and the driver reports `UDI_STAT_HW_PROBLEM`.
 * `READ`, `WRITE`, unknown operations and wrong lengths are refused.
-* With INTx disabled, eight flushes run, the ninth gets `UDI_STAT_BUSY` and
-  the driver's timer completes the eight.
-* Unbind with three flushes in the device returns them as terminated, waits
-  for the device and frees the memory.
+* With INTx disabled, eight flushes are sent and the ninth gets
+  `UDI_STAT_BUSY`. The driver's timer completes the first, and then the other
+  seven, which share a request. QEMU's trace has two `fsync`s for them.
+* Unbind with three flushes sent, one of them in the device, returns them as
+  terminated, waits for the device and frees the memory.
 * The second device still answers afterwards. Then it is unbound too.
 
 The file alone does not prove a flush, because stores to a shared mapping

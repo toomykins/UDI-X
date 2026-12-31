@@ -42,15 +42,21 @@ that partitions and file systems can use it. Both are left for review.
 
 ## Behaviour
 
-* Up to eight flushes run at once. The next one gets `UDI_STAT_BUSY`.
-* While flushes run, a timer looks at the queue every second. It completes
-  flushes whose interrupt was lost.
-* After 30 seconds without an answer all running flushes fail with
+* The driver holds up to eight flushes. The next one gets `UDI_STAT_BUSY`.
+* The device gets one request at a time. Flushes that arrive meanwhile wait
+  and share the next one. QEMU takes one request per notification, so two
+  requests with one notification between them would stop the queue: a test
+  that held one notification back lost every flush after it.
+* While the device has a request, a timer looks at the queue every second. It
+  completes a request whose interrupt was lost.
+* After 30 seconds without an answer all flushes fail with
   `UDI_STAT_TIMEOUT`. The driver then refuses flushes until it is bound
   again, which resets the device. A host that needs longer for one flush
   also triggers this.
 * A client that leaves gets its requests back with `UDI_STAT_TERMINATED`.
-  Unbind waits for the flushes that the device has, or for the timeout.
+  Unbind waits for the request that the device has, or for the timeout.
+* A device that asks for a reset fails all flushes with
+  `UDI_STAT_HW_PROBLEM`, also until the driver is bound again.
 * A range of zero bytes or one that wraps around is refused.
 
 ## Tests
