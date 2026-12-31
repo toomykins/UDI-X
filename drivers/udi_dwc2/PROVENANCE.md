@@ -68,5 +68,5 @@ Not tested here:
 - the RK3328 and any other real hardware.
 
 A transfer that a disk holds back inside QEMU for longer than the class
-driver's timeout (20 s) still completes in the model after the driver gave it up.
+driver's timeout (30 s with `udi_sd`) still completes in the model after the driver gave it up.
 QEMU then stops with an assertion, if the channel is in use again.
