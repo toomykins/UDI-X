@@ -337,6 +337,34 @@ le32(const volatile udi_ubit8_t *p)
 	return lo | (le16(p + 2) << 16);
 }
 
+/*
+ * The queue indices are shared with the running firmware.  Each is one
+ * access of 32 bits: from single bytes, a step from 0xFF to 0x100 could be
+ * seen as 0x1FF.
+ */
+typedef union {
+	udi_ubit32_t	w;
+	udi_ubit8_t	b[4];
+} ms_le32_t;
+
+static udi_ubit32_t
+index_read(const udi_ubit8_t *p)
+{
+	ms_le32_t u;
+
+	u.w = *(const volatile udi_ubit32_t *)(const void *)p;
+	return le32(u.b);
+}
+
+static void
+index_write(udi_ubit8_t *p, udi_ubit32_t v)
+{
+	ms_le32_t u;
+
+	put32(u.b, v);
+	*(volatile udi_ubit32_t *)(void *)p = u.w;
+}
+
 static udi_ubit32_t
 be16(const udi_ubit8_t *p)
 {
@@ -1214,7 +1242,7 @@ drain(ms_rdata_t *rd)
 	int i, taken = 0;
 
 	while (rd->queue_up) {
-		producer = le32(comm + COMM_PRODUCER);
+		producer = index_read(comm + COMM_PRODUCER);
 		if (producer >= rd->nreply) {
 			ctrl_reset(rd, "bad reply queue index", FALSE);
 			break;
@@ -1227,7 +1255,7 @@ drain(ms_rdata_t *rd)
 		context = le32(rd->dma[DB_REPLY].va + 4 * rd->consumer);
 		if (++rd->consumer == rd->nreply)
 			rd->consumer = 0;
-		put32(comm + COMM_CONSUMER, rd->consumer);
+		index_write(comm + COMM_CONSUMER, rd->consumer);
 		i = (int)(context & 0xFF);
 		if (i == MS_CTL && rd->ctl_busy && context == rd->ctl_context) {
 			st = *(volatile udi_ubit8_t *)(frame_va(rd, MS_CTL) +
