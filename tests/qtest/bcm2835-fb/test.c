@@ -314,6 +314,7 @@ static const struct qt_device fake_mbox = {
 static struct {
 	bool on, refuse;
 	uint32_t base, align, limit;	/* framebuffer, of a line, bytes to give at most */
+	uint32_t pitch, lines;		/* if not 0, what it claims: any number */
 	uint32_t w, h, vw, vh, depth, x, y, messages;
 	uint8_t edid[128];
 } fw;
@@ -352,10 +353,10 @@ static uint32_t fw_tag(uint32_t tag, uint32_t *v)
 	switch (tag) {
 	case GET_SIZE: v[0] = fw.w; v[1] = fw.h; return 8;
 	case 0x00048003: fw.w = v[0]; fw.h = v[1]; return 8;
-	case 0x00048004: fw.vw = v[0]; fw.vh = v[1]; return 8;
+	case 0x00048004: fw.vw = v[0]; fw.vh = v[1]; v[1] = fw.lines ? fw.lines : v[1]; return 8;
 	case 0x00048005: fw.depth = v[0]; return 4;
 	case 0x00048009: fw.x = v[0]; fw.y = v[1]; return 8;
-	case GET_PITCH: v[0] = fw_pitch(); return 4;
+	case GET_PITCH: v[0] = fw.pitch ? fw.pitch : fw_pitch(); return 4;
 	case 0x00030020: v[1] = 0; memcpy(v + 2, fw.edid, 128); return 136;
 	case 0x00040001:
 		size = fw_pitch() * fw.vh;
@@ -436,6 +437,18 @@ static void other_firmware(void)
 	fw.limit /= 4;
 	pitch = 0;
 	fw.align = 1;
+	fw.pitch = 1u << 27;		/* times 480 is 0 in 32 bits */
+	qt_check(mk_display_modeset(640, 480, XRGB, 0, &pitch) == MK_DISPLAY_UNSUPPORTED,
+		 "nor to lines so long that their product with the height overflows");
+	fw.pitch = 0;
+	pitch = 0;
+	fw.lines = 5000;
+	qt_check(!mk_display_modeset(640, 480, XRGB, 0, &pitch) && pitch == PITCH(640) &&
+		 !mk_display_flip((2 * PAGE / PITCH(640) - 480) * PITCH(640)) &&
+		 mk_display_flip((2 * PAGE / PITCH(640) - 479) * PITCH(640)),
+		 "no flip behind the framebuffer, whatever number of lines the firmware claims");
+	fw.lines = 0;
+	pitch = 0;
 	fw.base += 4096;
 	qt_check(mk_display_modeset(640, 480, XRGB, 0, &pitch) == MK_DISPLAY_FAILED,
 		 "a modeset that moves the framebuffer fails");
@@ -464,6 +477,11 @@ static void other_firmware(void)
 	fw_reset(PAGE - 1);
 	qt_rescan();
 	qt_check(mk_display_info(&info), "with less it offers no display");
+	fw_reset(2 * PAGE);
+	fw.pitch = 1u << 28;
+	qt_rescan();
+	qt_check(mk_display_info(&info), "nor with lines of 256 MiB");
+	fw.pitch = 0;
 	fw_reset(PAGE);
 	fw.on = false;
 	start = qt_now();

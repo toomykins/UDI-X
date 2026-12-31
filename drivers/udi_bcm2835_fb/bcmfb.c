@@ -425,6 +425,18 @@ own_pitch(udi_ubit32_t w, udi_ubit32_t Bpp)
 	       ~(udi_ubit32_t)(BF_PITCH_ALIGN - 1);
 }
 
+/*
+ * The lines that a flip may use: those the firmware names, but none that
+ * ends behind size bytes, as flushes write where the scanout is.
+ */
+static udi_ubit32_t
+pool_lines(udi_ubit32_t vh, udi_ubit32_t size, udi_ubit32_t pitch)
+{
+	if (vh > size / pitch)
+		vh = size / pitch;
+	return vh > 0xFFFF ? 0xFFFF : vh;
+}
+
 /* ---- client requests: queue ---------------------------------------------- */
 
 static void q_serve(bf_rdata_t *rd);
@@ -723,7 +735,14 @@ modeset_done(void *owner, udi_status_t st)
 	/* the client maps, and flushes write, the pool and no more */
 	if (size > rd->pool_size)
 		size = rd->pool_size;
-	rd->ms_vh = (udi_ubit16_t)bcm_get32(mb, v + 4);
+	if (pitch < rd->ms_pitch || pitch % Bpp != 0 ||
+	    pitch > size / rd->ms_h) {	/* it can be any number: no product */
+		rd->lit = FALSE;
+		modeset_ack(rd, UDI_STAT_NOT_SUPPORTED);
+		return;
+	}
+	rd->ms_vh = (udi_ubit16_t)pool_lines(bcm_get32(mb, v + 4), size,
+					     pitch);
 	if (pitch != rd->ms_pitch) {
 		/* the firmware padded the lines: the offset as x, y moves */
 		if (rd->ms_fixed_pitch ||
@@ -1877,7 +1896,9 @@ pool_done(void *owner, udi_status_t st)
 		bcm_mbox_call(mb, release_done);
 		return;
 	}
-	if (size < want || pitch < own_pitch(rd->max_w, 4) ||
+	if (size < want || (phys & (BF_FB_ALIGN - 1)) != 0 ||
+	    pitch < own_pitch(rd->max_w, 4) || pitch % 4 != 0 ||
+	    pitch > size / ((udi_ubit32_t)rd->pool_pages * rd->max_h) ||
 	    vh < (udi_ubit32_t)rd->pool_pages * rd->max_h) {
 		pool_retry(rd, UDI_STAT_RESOURCE_UNAVAIL);
 		return;
@@ -1891,7 +1912,7 @@ pool_done(void *owner, udi_status_t st)
 	rd->w = rd->max_w;
 	rd->h = rd->max_h;
 	rd->vw = (udi_ubit16_t)(own_pitch(rd->max_w, 4) / 4);
-	rd->vh = (udi_ubit16_t)(vh > 0xFFFF ? 0xFFFF : vh);
+	rd->vh = (udi_ubit16_t)pool_lines(vh, size, pitch);
 	rd->fmt = UDI_X_DISPLAY_FMT_XRGB8888;
 	rd->pitch = pitch;
 	rd->scan_off = 0;

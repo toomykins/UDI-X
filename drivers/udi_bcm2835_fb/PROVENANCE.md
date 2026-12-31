@@ -161,13 +161,16 @@ buffer.
 `make check-qtest GROUP=bcm2835-fb` runs this driver against the models of QEMU 8.2.2
 on `raspi0` and `raspi2b`, and against a firmware that the test plays itself.
 Its [README](../../tests/qtest/bcm2835-fb/README.md) lists the checks and what they
-leave out. It found these defects, now corrected:
+leave out. It and a review found these defects, now corrected:
 
 - The pool had lines of max_w pixels, but the driver's own pitch is longer. So
   the second page of the largest 32-bit mode did not fit and its flip was refused.
 - Unbind left the interrupt channel and the bus bind control block allocated.
 - A modeset accepted as much memory as the firmware's answer named, which could
   be more than the pool that the client maps.
+- The line length and the number of lines in the firmware's answers were not bounded by
+  the pool. A long line overflowed the check, and a flip could go behind the pool, where
+  a flush would then write.
 
 ## Earlier tests (QEMU 8.2.2, raspi1ap)
 

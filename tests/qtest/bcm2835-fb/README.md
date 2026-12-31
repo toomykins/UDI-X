@@ -20,9 +20,9 @@ interrupt handler has to put up with.
   fails after two seconds; an unbind requested meanwhile then completes. The driver binds
   again, but not to a mailbox that reads as all ones.
 * `firmware`: here the test answers the mailbox, for what QEMU never does. This is **not**
-  a QEMU device. It has an EDID, pads lines, moves the framebuffer, refuses a message,
-  falls silent, has memory for one page or for none, and uses another bus alias. There
-  is no interrupt, so the driver polls.
+  a QEMU device. It has an EDID, pads lines, claims impossible line lengths and numbers of
+  lines, moves the framebuffer, refuses a message, falls silent, has memory for one page
+  or for none, and uses another bus alias. There is no interrupt, so the driver polls.
 
 `make check-qtest-faults GROUP=bcm2835-fb` changes a pixel of either kind, breaks the
 EDID and withholds the interrupts. Each run must fail.
