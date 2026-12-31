@@ -161,6 +161,12 @@ def scenarios(port):
         for result in ["error", "stall", "timeout"][:number + 1] * 4:
             s.add(f"in {s.bulk_in:02x} {result} -", "run 50")
         yield f"receive fails often {number}", s.arrives(from_network(s.rng, 60)).add("detach")
+    # A driver may give up at some time, but then a new start has to help.
+    s = Script(port, 0).joined().add("note uncompared")
+    for _ in range(60):
+        s.add(f"in {s.bulk_in:02x} error -", "run 50")
+    s.add("taken", "down", "up", "note compared", "channel 6", f"join {NETWORK.hex()} 1 100 1 1").mark("associated")
+    yield "receive fails for ever", s.tx().arrives(from_network(s.rng, 60)).add("detach")
     for name, access in port.LATER_READS.items():
         s = Script(port, 0).joined().add(f"failreg {access} 0 timeout").tx().add("run 1500").tx(61)
         yield f"control {name}", s.arrives(from_network(s.rng, 60)).tx(62).mark("after").add("detach")

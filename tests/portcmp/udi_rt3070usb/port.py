@@ -194,12 +194,9 @@ NO_STATE = {("REG", a) for a in (0x500, 0x580, 0x101C, 0x404, 0x7010, 0x7014, 0x
 INTENDED = [
     # Ranked by how well each explains the link that is lost after one or two minutes. None is proven: that takes the
     # adapter. "to check" is for the AC100, see "Which cause" in the driver's PROVENANCE.md.
-    {"name": "failed bulk IN", "rank": 1,
-     "why": "TO FIX. The original clears a stall and receives again after any failure. The port stops receiving and tells its "
-            "client to start the radio again.",
-     "key": ".*", "where": r"^receive "},
     {"name": "failed bulk OUT", "rank": 1,
-     "why": "TO FIX. The original counts it, clears a stall and sends the next frame. The port stops as above.",
+     "why": "TO FIX. The original counts it, clears a stall and sends the next frame. The port stops receiving and tells its "
+            "client to start the radio again.",
      "key": ".*", "where": r"^send "},
     {"name": "failed control read", "rank": 1,
      "why": "TO FIX. The original leaves its counters alone and reads them a second later. The port stops as above.",

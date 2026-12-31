@@ -48,6 +48,9 @@ struct radio {
 	/* Endpoints cleared so far, and the removal is told to the client. */
 	unsigned clearing, told;
 	udi_x_wlan_ctrl_cb_t *later;
+	/* The bulk IN endpoint waits to be cleared, the request for that is
+	 * under way, and change() waits for it; failed transfers in a row. */
+	unsigned halted, healing, postponed, bad;
 #endif
 #ifdef RT_LISTEN
 	unsigned posted, done, bytes, dropped, told, shown;
@@ -151,6 +154,10 @@ static void close_client(udi_x_wlan_bind_cb_t *cb)
 	send_next(r);
 	if (r->tx || r->aborting || r->switching || r->delivering)
 		return;
+#ifndef RT_LISTEN
+	if (r->healing)
+		return;
+#endif
 	if (r->online && !r->gone) {
 		change(r);
 		return;
