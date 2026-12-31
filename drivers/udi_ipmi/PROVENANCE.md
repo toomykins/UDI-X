@@ -59,7 +59,8 @@ Open questions:
   reset. Without an interrupt line, or if the BMC refuses, the driver polls.
 * It looks for the attention flag once a second as well, because a BMC may
   set it without an interrupt.
-* Registers that read as all ones are not believed. The request times out, and
+* Registers that read as all ones are not believed, and an interrupt with them is
+  not claimed. The request times out, and
   the driver goes on when the device is back.
 * A request that fails is never repeated, as the BMC may have acted on it. The
   driver then aborts the transfer (KCS) or waits until the BMC is ready (BT).

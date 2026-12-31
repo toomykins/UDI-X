@@ -65,6 +65,7 @@ static udi_pio_trans_t intr_list[] = {
 	INTR_ARMING,
 	LABEL(1), LABEL(2), LABEL(3),
 	IN1(R0, K_STATUS),
+	IFGONE(R0, R1), BR(9),
 	MOV(R1, R0), ANDI(R1, ST_OBF | ST_ATN),
 	SKIPNZ(R1), BR(9),
 	ANDI(R1, ST_OBF),

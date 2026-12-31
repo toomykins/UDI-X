@@ -81,7 +81,9 @@ static udi_pio_trans_t reg_list[] = {
 static udi_pio_trans_t intr_list[] = {
 	INTR_ARMING,
 	LABEL(1), LABEL(2), LABEL(3),
-	IN1(R0, B_INTMASK), ANDI(R0, IRQ),
+	IN1(R0, B_INTMASK),
+	IFGONE(R0, R1), BR(9),
+	ANDI(R0, IRQ),
 	SKIPNZ(R0), BR(9),
 	PUT1(B_INTMASK, IRQ_ON | IRQ),
 	LOOK,

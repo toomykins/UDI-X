@@ -44,6 +44,8 @@
 #define PUT1(reg, v)	IMM(R6, (v)), OUT1(R6, reg)
 #define ENDR(r)		{ UDI_PIO_END, B2, (r) }
 #define ENDI(v)		{ UDI_PIO_END_IMM, B2, (v) }
+/* Run the next operation only if r is FFh: nobody decodes the register. */
+#define IFGONE(r, tmp)	IMM(tmp, 0xFF), { UDI_PIO_XOR + (tmp), B4, (r) }, SKIPNZ(tmp)
 /* the word after the message in the trans memory */
 #define GETWORD(r)	IMM(R6, M_WORD * 4), { UDI_PIO_LOAD + UDI_PIO_MEM + R6, B4, (r) }
 #define SETWORD(r)	IMM(R6, M_WORD * 4), { UDI_PIO_STORE + UDI_PIO_MEM + R6, B4, (r) }
