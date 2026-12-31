@@ -32,6 +32,14 @@ ETSEC(nic1_phy, "nic1", NIC1, 5, MAC1, QT_U32("etsec_phy_addr", 0));
 ETSEC(nic2_bare, "nic2", NIC2, 8, QT_U32("etsec_fixed_link_mbps", 10));
 ETSEC(nic1_no_link, "nic1", NIC1, 5, MAC1);
 
+/* The node promises a third interrupt that the bus cannot attach. */
+static const struct qt_device nic1_two_lines = {
+	.name = "nic1", .compatible = { "fsl,etsec2" },
+	.regs = { { .base = NIC1, .size = 0x1000, .widths = 4 } },
+	.irqs = { QT_LINE(5), QT_LINE(6) },
+	.attrs = { MAC1, QT_U32("etsec_fixed_link_mbps", 1000), QT_U32("plat_nirq", 3) },
+};
+
 /* The model never asserts the third line, as nothing can go wrong in it. Here it
  * is asserted while there is an injected value of IEVENT to be read. */
 static bool err_line(void)
@@ -99,7 +107,7 @@ static udi_nic_info_cb_t info(void)
 }
 
 /* Many times more frames than there is room for, while the client takes none. The
- * driver looks after each hundred. It drops old ones, so that the ring never
+ * driver looks after every 50. It drops old ones, so that the ring never
  * halts, and goes on with the others. nic_flood() would not let it look. */
 static void crowd(void)
 {
@@ -440,6 +448,17 @@ static void run_control(void)
 	while (mk_nic_rx(0, f, sizeof f) > 0)
 		;
 	qt_check(passes(20) && reg(R_MACSTNADDR1) == 0x55443322 && groups_are(set), "frames pass, all as before");
+
+	/* The reset answers before it has begun. The enable that follows must
+	 * outlast both it and the stop. */
+	qt_check(qt_nic_ctrl(0, UDI_NIC_HW_RESET, NULL, 0, 0) == UDI_OK && !reg(R_IMASK), "a reset runs");
+	qt_check(qt_nic_disable(0) == UDI_OK && !reg(R_IMASK), "disabled before it is over");
+	qt_check(qt_nic_enable(0) == UDI_OK, "enabled");
+	qt_run(100000);
+	qt_check(reg(R_MACCFG1) == (MAC1_RX_EN | MAC1_TX_EN) && QT_WAIT(mk_nic_link(0) == 1, 2000), "the controller is on");
+	while (mk_nic_rx(0, f, sizeof f) > 0)
+		;
+	qt_check(passes(30), "frames pass");
 	qt_unbind("udi_etsec");
 	qt_check(is_off() && reg(R_MACSTNADDR1) == 0x56341200 && reg(R_MACSTNADDR2) == 0x54520000,
 		 "off, with the first address");
@@ -503,6 +522,12 @@ static void run_no_link(void)
 	qt_check(qt_bound("udi_etsec") == 0 && !reg(R_MACCFG1), "not bound");
 }
 
+/* The bus refuses the last interrupt. The host looks for what is left behind. */
+static void run_no_interrupt(void)
+{
+	qt_check(qt_bound("udi_etsec") == 0 && is_off(), "not bound, the controller is off");
+}
+
 #define WIRE	"-netdev", "socket,id=wire,fd={link:wire}", \
 		"-device", "eTSEC,id=nic1,netdev=wire,mac=52:54:00:12:34:56"
 #define WIRE2	"-netdev", "socket,id=wire2,fd={link:wire2}", \
@@ -529,6 +554,8 @@ const struct qt_case qt_cases[] = {
 	  .args = QT_LIST(WIRE, WIRE2), .run = run_no_address },
 	{ .name = "no-link", .board = &ppce500, .devices = QT_DEVICES(&nic1_no_link), .links = { "wire" },
 	  .args = QT_LIST(WIRE), .run = run_no_link },
+	{ .name = "no-interrupt", .board = &ppce500, .devices = QT_DEVICES(&nic1_two_lines), .links = { "wire" },
+	  .args = QT_LIST(WIRE), .run = run_no_interrupt },
 	{ .name = "ppc64", .board = &ppce500_64, .devices = QT_DEVICES(&nic1_fixed), .links = { "wire" },
 	  .args = QT_LIST(WIRE), .run = run_ppc64 },
 	{0}
