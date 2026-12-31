@@ -174,8 +174,10 @@ maker(const udi_ubit8_t *id, sn_chip_t *chip)
 			chip->flags |= CHIP_SRERR;
 		break;
 	case 0x1f:
-		/* Bit 4 of the chips with protected sectors is the WP# pin. */
-		if (id[1] != 0x66 && id[1] != 0x25) {
+		/* The AT26 and AT25DF families have a lock for each sector, set
+		 * at power-up, and bit 4 is the WP# pin. Others, such as the
+		 * AT25SF, keep the usual bits, which are not ours to clear. */
+		if (id[1] == 0x04 || (id[1] >= 0x44 && id[1] <= 0x48)) {
 			chip->protect = 0x0c;
 			chip->flags |= CHIP_VOLATILE;
 		}
@@ -189,11 +191,13 @@ maker(const udi_ubit8_t *id, sn_chip_t *chip)
 		chip->flags |= CHIP_FSR;
 		break;
 	case 0x89:
-		chip->flags |= CHIP_VOLATILE;
+		if (id[1] == 0x89)
+			chip->flags |= CHIP_VOLATILE;
 		break;
 	case 0xbf:
 		chip->protect = 0x3c;
-		chip->flags |= CHIP_VOLATILE;
+		if (id[1] == 0x25)	/* not the SST26 */
+			chip->flags |= CHIP_VOLATILE;
 		break;
 	case 0x1c:
 	case 0x9d:
@@ -424,6 +428,8 @@ sn_chip_from_sfdp(const udi_ubit8_t *id, const udi_ubit8_t *basic, unsigned basi
 		if (power < 12 || power > 18 || op == 0 || op == 0xff)
 			continue;
 		size = (udi_ubit32_t)1 << power;
+		if (size > chip->size)
+			continue;
 		if (chip->flags & CHIP_4OPS) {
 			if (four == NULL)
 				op = erase4(op);
