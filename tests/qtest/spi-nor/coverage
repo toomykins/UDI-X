@@ -1,0 +1,5 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    ast2600-evb sabrelite
+package   udi_spinor
+category  Storage
+history   QEMU reads, writes and erases on 134 chips
