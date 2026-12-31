@@ -105,7 +105,8 @@ def main(path, rate, fault=None):
     if fault == "end":
         pcm[-1] = 100
     names = [f"note {k + 1}" for k in range(9)] + [
-        "soft", "half sine", "FM", "release", "chord", "registers", "unbind"]
+        "soft", "half sine", "FM", "release", "chord", "quiet",
+        "registers", "unbind"]
     parts = split(pcm, rate)
     for a, b in parts:
         print(f"wave: sound from {a / rate * 1000:.0f} to {b / rate * 1000:.0f} ms")
@@ -163,6 +164,11 @@ def main(path, rate, fault=None):
         chord.require(f"level at {hertz} Hz", chord.level(chip(hertz)), want, FULL * 0.005)
     chord.require("level at 450 Hz", chord.level(450), 0, FULL * 0.002)
     print("wave: chord: nine voices at one level")
+
+    # Level 63, which only a reset has set. The patch of the chord had 24.
+    quiet = s["quiet"].lasts(200).cut(20, 170)
+    quiet.pitch(440, 0.001)
+    quiet.require("level", quiet.level(f), decibel(63 * 0.75), 4)
 
     s["unbind"].lasts(200).cut(20, 170).pitch(660, 0.001)
     if parts[-1][1] > len(pcm) - rate * 0.2:

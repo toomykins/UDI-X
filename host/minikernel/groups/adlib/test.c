@@ -101,6 +101,7 @@ timbres(void)
 static int
 together(void)
 {
+	static mk_u8 attack[] = { 0x23, 0x21, 0x63, 0xF0, 0x83, 0x0F, 0xC0, 0x01 };
 	unsigned k, bad = 0;
 
 	for (k = 0; k < OPL2_VOICES; k++)
@@ -111,12 +112,20 @@ together(void)
 	if (bad != 0 || mk_gio(0, OPL2_OP_RESET, 0, 0, 0, MS) != UDI_OK)
 		return mk_fail("chord: %u requests failed", bad);
 	mk_udi_run(GAP);
-	/* The patches are gone: this must not be heard. */
+	/* The patches are gone: without an attack this must not be heard. */
 	if (note(OPL2_OP_NOTE_ON, 0, 440000) != UDI_OK)
 		return mk_fail("note after the reset");
 	mk_udi_run(50);
 	if (note(OPL2_OP_NOTE_OFF, 0, 0) != UDI_OK)
 		return mk_fail("note after the reset");
+	/* With one it is, but at the lowest level, which the reset has set. */
+	if (mk_gio(0, OPL2_OP_REGS, 0, attack, sizeof attack, MS) != UDI_OK ||
+	    note(OPL2_OP_NOTE_ON, 0, 440000) != UDI_OK)
+		return mk_fail("quiet note after the reset");
+	mk_udi_run(200);
+	if (note(OPL2_OP_NOTE_OFF, 0, 0) != UDI_OK)
+		return mk_fail("quiet note after the reset");
+	mk_udi_run(GAP);
 	return mk_pass("nine voices at once, ended by a reset");
 }
 

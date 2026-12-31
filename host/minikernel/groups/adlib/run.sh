@@ -26,7 +26,7 @@ verify() {
     tail -n 1 "$RUN/$fault.txt"
   done
   for complaint in "pitch.txt:note 1: frequency" "voice.txt:chord: level at 700 Hz" \
-      "end.txt:17 sounds"; do
+      "end.txt:18 sounds"; do
     grep -q "^wave: ${complaint#*:}" "$RUN/${complaint%%:*}" || fail "no complaint in ${complaint%%:*}"
   done
 }
