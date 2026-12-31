@@ -452,6 +452,35 @@ is_seed(mk_u32 s)
 
 /* More frames than anybody has buffers for, and nobody reads them. The client
  * takes the first ones at some time, so the lost ones can be in the middle. */
+/* The same frames, but the chip is restarted before the driver looks at the
+ * counter of missed frames, and once more later. Each frame counts once. */
+static int
+restarted(void)
+{
+	udi_nic_info_cb_t c;
+	int i;
+
+	if (!after_tick() || !counters(&c, 1) || !ask("many", mac, seed, "80"))
+		return 0;
+	seed += 80;
+	mk_udi_run(300);
+	for (i = 1; i < 3; i++) {
+		if (!ctrl(UDI_NIC_HW_RESET, 0, 0, 0, UDI_OK))
+			return 0;
+		mk_udi_run(1200);
+		if (!counters(&c, 0))
+			return 0;
+		if (c.rx_packets + c.rx_discards + c.rx_overrun != 80 ||
+		    c.rx_overrun < 80 - RING - CLIENT)
+			return mk_fail("nic%d: 80 frames, %d restarts: %u received, %u discarded, "
+				       "%u overruns", no, i, c.rx_packets, c.rx_discards,
+				       c.rx_overrun);
+	}
+	while (receive(200) != 0)
+		;
+	return alive();
+}
+
 static int
 overrun(void)
 {
@@ -474,8 +503,9 @@ overrun(void)
 	    c.rx_overrun != (unsigned)(80 - kept))
 		return mk_fail("nic%d: %d of 80 frames, %u received, %u overruns", no, kept,
 			       c.rx_packets, c.rx_overrun);
-	return alive() && mk_pass("nic%d: %d of 80 unread frames kept, the others counted", no,
-				  kept);
+	if (!alive() || !restarted())
+		return 0;
+	return mk_pass("nic%d: %d of 80 unread frames kept, the others counted", no, kept);
 }
 
 static int

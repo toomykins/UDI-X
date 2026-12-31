@@ -24,8 +24,10 @@ byte that they receive.
 * Another MAC address works. Bad control requests are refused.
 * A frame of 3000 bytes fills three descriptors and counts as one error.
 * Of 80 frames that nobody reads, between 32 and 48 arrive in order. The chip's
-  counter has the others.
-* The link goes down and up through QEMU's `set_link`.
+  counter has the others. Restarts of the chip neither lose nor repeat them in
+  the statistics.
+* The link goes down and up through QEMU's `set_link`. Without it 20 frames fail
+  with an error in their descriptors.
 * The chip is reset behind the driver's back. 20 frames sent then arrive once
   and in order.
 * With INTx disabled in the PCI command register, frames still arrive.

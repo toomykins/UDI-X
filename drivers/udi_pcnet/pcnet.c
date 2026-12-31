@@ -163,6 +163,7 @@ static udi_pio_trans_t reg_list[] = {
 	SELECT(1), FROM_MEM(R0, M_IADR_LO), OUT(R0, R_RDP),
 	SELECT(2), FROM_MEM(R0, M_IADR_HI), OUT(R0, R_RDP),
 	SELECT(3), WRITE(CSR3_IDONM),
+	SELECT(112), READ(M_MISSED),
 	SELECT(0), WRITE(CSR0_INIT),
 	IMM(R2, 100),
 	LABEL(10),
@@ -176,6 +177,8 @@ static udi_pio_trans_t reg_list[] = {
 	END(0),
 
 	LABEL(L_STOP),
+	READ(M_CSR0),
+	SELECT(112), READ(M_MISSED),
 	STOP_CHIP(12, 13),
 	END(0),
 
@@ -681,7 +684,8 @@ started(rdata_t *rd, udi_boolean_t ok)
 	udi_nic_tx_cb_t *t;
 
 	rd->up = rd->fresh = TRUE;
-	rd->missed = 0;			/* a stop has cleared the counter */
+	/* A stop clears the counter, but not QEMU's. */
+	rd->missed = (udi_ubit16_t)(rd->mem[M_MISSED] & 0xFFFF);
 	rd->stall = 0;
 	if (!ok) {
 		udi_debug_printf("udi_pcnet: the chip does not initialize\n");
@@ -708,20 +712,28 @@ started(rdata_t *rd, udi_boolean_t ok)
 	rx_run(rd);
 }
 
+/* A list has read the counter of missed frames. */
+static void
+count_missed(rdata_t *rd)
+{
+	udi_ubit16_t missed = (udi_ubit16_t)(rd->mem[M_MISSED] & 0xFFFF);
+
+	rd->rx_overruns += (udi_ubit16_t)(missed - rd->missed);
+	rd->missed = missed;
+}
+
 /* L_CHECK has run. */
 static void
 checked(rdata_t *rd)
 {
 	udi_ubit32_t csr0 = rd->mem[M_CSR0];
-	udi_ubit16_t missed = (udi_ubit16_t)(rd->mem[M_MISSED] & 0xFFFF);
 
 	if ((csr0 & CSR0_ON) != (CSR0_TXON | CSR0_RXON)) {
 		udi_debug_printf("udi_pcnet: CSR0 %04x\n", (unsigned)(csr0 & 0xFFFF));
 		restart(rd, "transmitter or receiver off");
 		return;
 	}
-	rd->rx_overruns += (udi_ubit16_t)(missed - rd->missed);
-	rd->missed = missed;
+	count_missed(rd);
 	link_check(rd);
 	tx_reclaim(rd);
 	tx_start(rd);
@@ -744,6 +756,9 @@ io_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 		started(rd, st == UDI_OK && result == 0);
 		break;
 	case IO_STOP:
+		/* A chip that had stopped by itself has lost its count. */
+		if (st == UDI_OK && !(rd->mem[M_CSR0] & CSR0_STOP))
+			count_missed(rd);
 		tx_unsent(rd);
 		if (!rd->enabled)
 			tx_flush(rd);
