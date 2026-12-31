@@ -12,7 +12,7 @@ import threading
 import time
 
 APP, OEM = 0x06, 0x30
-ECHO, SLOW, SILENT, WRONG, ATTN_IRQ, ATTN, ATTN_OFF = range(1, 8)
+ECHO, SLOW, SILENT, WRONG, ATTN_IRQ, ATTN, ATTN_OFF, SLOWER = range(1, 9)
 LONG = WRONG + 0x10
 
 
@@ -104,8 +104,8 @@ class Bmc(threading.Thread):
         good = b"\0" + self.guest.pattern(1000 + size, 0, body[0])
         if cmd == SILENT:
             return
-        if cmd == SLOW:
-            self.later(0.3, self.respond, ident, netfn, cmd, good)
+        if cmd in (SLOW, SLOWER):
+            self.later(0.3 if cmd == SLOW else 2, self.respond, ident, netfn, cmd, good)
         elif cmd == WRONG:
             self.respond(ident, netfn, cmd ^ 1, b"\0")
         elif cmd == LONG:

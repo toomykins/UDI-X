@@ -99,6 +99,7 @@ struct rdata {
 	then_t		*then;
 	udi_timestamp_t	started;
 	udi_ubit32_t	limit_ms;
+	udi_ubit32_t	message_ms;	/* the message's own limit */
 	udi_boolean_t	again;		/* recover, then send it */
 	udi_ubit8_t	restarts;
 	udi_boolean_t	late;		/* this look found what was missed */
@@ -127,7 +128,7 @@ struct rdata {
 
 	/* the unbind */
 	udi_mgmt_cb_t	*unbind;
-	udi_boolean_t	hurried, restored, quiet;
+	udi_boolean_t	restored, quiet;
 };
 
 static void run(rdata_t *rd);
@@ -334,7 +335,7 @@ submit(rdata_t *rd, then_t *then, udi_ubit32_t limit_ms)
 	s->phase = IPMI_START;
 	s->polled = !rd->irq_ok;
 	rd->then = then;
-	rd->limit_ms = limit_ms;
+	rd->limit_ms = rd->message_ms = limit_ms;
 	rd->started = udi_time_current();
 	rd->restarts = 0;
 	rd->late = rd->lost = FALSE;
@@ -435,6 +436,7 @@ ipmi_recovered(ipmi_state_t *s)
 		s->mode = IPMI_ACTIVE;
 		s->phase = IPMI_START;
 		rd->started = udi_time_current();
+		rd->limit_ms = rd->message_ms;
 		rd->look = TRUE;
 		return;
 	}
@@ -906,11 +908,10 @@ teardown(rdata_t *rd)
 		return TRUE;
 	}
 	if (rd->s.mode != IPMI_IDLE && !rd->stuck) {
-		if (!rd->hurried && rd->limit_ms > RECOVER_MS) {
+		if (rd->limit_ms > RECOVER_MS) {
 			rd->started = udi_time_current();
 			rd->limit_ms = RECOVER_MS;
 		}
-		rd->hurried = TRUE;
 		return FALSE;
 	}
 	if (rd->have_enables && !rd->restored && rd->s.mode == IPMI_IDLE) {

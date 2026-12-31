@@ -37,6 +37,7 @@
 #define  ATTN_IRQ	5
 #define  ATTN		6
 #define  ATTN_OFF	7
+#define  SLOWER		8
 
 static const char *const names[] = { "kcs", "bt" };
 static const mk_pci_dev_t *dev[2];
@@ -537,9 +538,17 @@ slow(int u)
 		return 0;
 	start = mk_ticks - start;
 	/* 300 ms for the host can be fewer on the guest's clock */
-	return start >= 50 && start < 2000 ?
-	       mk_pass("%s response after 300 ms", names[u]) :
-	       mk_fail("%s slow response after %lu ms", names[u], start);
+	if (start < 50 || start >= 2000)
+		return mk_fail("%s slow response after %lu ms", names[u], start);
+	/* Two seconds, after the driver had to end a foreign transfer. The time
+	 * that this may take must not become the limit of the request. */
+	if (!polled) {
+		if (u == 0)
+			mk_outb(port(u, 1), 0x61);
+		if (!echo(u, SLOWER, 6, 6))
+			return 0;
+	}
+	return mk_pass("%s slow responses", names[u]);
 }
 
 static int

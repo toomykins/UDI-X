@@ -46,7 +46,8 @@ With `drive.py`, six checks:
 
 * Requests of 3 to 254 bytes arrive exactly, and responses of 3 to 254 bytes
   return. Both sides compare them with patterns.
-* A response after 300 ms.
+* A response after 300 ms, and one after two seconds. Before the second one KCS
+  has to end a foreign transfer first.
 * A BMC that never answers: `UDI_STAT_TIMEOUT` after 300 ms, then
   `UDI_STAT_HW_PROBLEM` while the interface is stuck, then success once QEMU
   has given up on the BMC.
