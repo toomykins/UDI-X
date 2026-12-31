@@ -8,8 +8,8 @@ with LEDs, and the register that switches the board off.
 The code is original. Its frame follows this project's
 [udi_syscon_power](../udi_syscon_power/) and [udi_xtfpga](../udi_xtfpga/). The hardware
 facts come from Linux 6.17's `arch/sh/boards/mach-r2d` and
-`arch/sh/include/mach-common/mach/r2d.h`, and QEMU's `hw/sh4/r2d.c`. No Linux or QEMU code was copied. There was no manual at
-hand.
+`arch/sh/include/mach-common/mach/r2d.h`, and QEMU's `hw/sh4/r2d.c`. No Linux or QEMU
+code was copied. There was no manual at hand.
 
 ## Interfaces
 
