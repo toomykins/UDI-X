@@ -12,7 +12,7 @@ machines.
   17 bad requests change nothing. After an unbind the PROM's table is back.
 * `lance`: the same with a LANCE and `sparc32-ledma`. A frame goes out and one comes in on a
   socket, with the rings and buffers behind the IOMMU.
-* `counters-ss5` and `counters-ss20`, with one and three CPUs: periods are compared with
+* `counters-ss5` and `counters-ss20`, with one and four CPUs: periods are compared with
   QEMU's clock. Time read from a counter never goes back. An expiry counts once, whether
   READ or the interrupt sees it first. STOP, START, a single run and bad requests follow.
 * `power-ss5` and `power-ss20`: OFF and RESET give QEMU's events, and nothing else does. On the

@@ -29,7 +29,7 @@ struct chips {
 	.iommu = 0xfe0000000, .esp = (esp_), .espdma = (espdma_),		\
 	.counter = 0xff1300000, .system_counter = 0xff1310000,			\
 	.aux1 = 0xff1800000, .aux2 = 0xff1a01000, .control = 0xff1f00000,	\
-	.leds = 0xff1600000, .iommu_chip = (chip), .cpus = 3 }
+	.leds = 0xff1600000, .iommu_chip = (chip), .cpus = 4 }
 
 static const struct chips ss5_chips = SMALL_CHIPS(0x05);	/* and SS-4 and so on */
 static const struct chips lx_chips = SMALL_CHIPS(0x04);
@@ -63,8 +63,8 @@ static const struct qt_device small_counter = {
 static const struct qt_device large_counter = {
 	.name = "counter", .compatible = { "sun4m-counter" },
 	.regs = { REG(0xff1300000, 0x10, 4), REG(0xff1301000, 0x10, 4), REG(0xff1302000, 0x10, 4),
-		  REG(0xff1310000, 0x14, 4) },
-	.irqs = { QT_LINE(32), QT_LINE(33), QT_LINE(34), QT_LINE(19) },
+		  REG(0xff1303000, 0x10, 4), REG(0xff1310000, 0x14, 4) },
+	.irqs = { QT_LINE(32), QT_LINE(33), QT_LINE(34), QT_LINE(35), QT_LINE(19) },
 };
 static const struct qt_device small_auxio = {
 	.name = "auxio", .compatible = { "sun4m-auxio" }, .regs = { REG(0x71900000, 1, 1) },
@@ -111,8 +111,8 @@ SUN(lx_bare, "LX", small_prom, 4, "-smp", "1");
 SUN(classic_bare, "SPARCClassic", small_prom, 4, "-smp", "1");
 SUN(sparcbook_bare, "SPARCbook", small_prom, 4, "-smp", "1");
 SUN(voyager_bare, "Voyager", small_prom, 4, "-smp", "1");
-SUN(ss10_bare, "SS-10", large_prom, 5, "-smp", "3");
-SUN(ss20_bare, "SS-20", large_prom, 5, "-smp", "3");
-SUN(ss600mp_bare, "SS-600MP", large_prom, 5, "-smp", "3");
+SUN(ss10_bare, "SS-10", large_prom, 6, "-smp", "4");
+SUN(ss20_bare, "SS-20", large_prom, 6, "-smp", "4");
+SUN(ss600mp_bare, "SS-600MP", large_prom, 6, "-smp", "4");
 
 #endif

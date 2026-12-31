@@ -546,7 +546,7 @@ static void counter(unsigned t)
 static void counters(void)
 {
 	static uint32_t time[2] = { 0, 1000000 }, w[6][6];
-	unsigned n = chips()->cpus + 1u, i, status, ok = 0, terminated = 0, seen;
+	unsigned n = chips()->cpus + 1u, i, status, ok = 0, terminated = 0, seen, total;
 	const struct bad bad[] = {
 		{ TIMER_GIO_OP_START, 0, 1, 8, UDI_STAT_NOT_UNDERSTOOD },		/* no time at all */
 		{ TIMER_GIO_OP_START, 0, 0, 8, UDI_STAT_NOT_UNDERSTOOD },
@@ -588,9 +588,11 @@ static void counters(void)
 	for (i = 0; i < n; i++)
 		start(i, TIMER_GIO_REPEAT, (3 + i) * MS);
 	qt_run(60500);
-	for (i = ok = 0; i < n; i++)
+	for (i = ok = total = 0; i < n; i++) {
 		ok += look(i).count == 60 / (3 + i);
-	qt_check(ok == n && events(0) - seen <= 60 / 3 + 60 / 4 + 60 / 5 + 60 / 6 && events(0) - seen >= 60 / 3,
+		total += 60 / (3 + i);
+	}
+	qt_check(ok == n && events(0) - seen == total,
 		 "together: %u of %u have the right number, %u events", ok, n, events(0) - seen);
 
 	/* With a queue of requests */
