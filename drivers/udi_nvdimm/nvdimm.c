@@ -550,8 +550,13 @@ got_disk_size(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t length)
 {
 	rdata_t *rd = gcb->context;
 
-	if (type == UDI_ATTR_UBIT32 && length == 4 &&
-	    UDI_ATTR32_GET(rd->attr) != rd->nfit.range[rd->probe].size_lo) {
+	if (type != UDI_ATTR_UBIT32 || length != 4) {
+		/* The bus stated the size of the table, so it states them all. */
+		if (rd->table_room != 0) {
+			skip_disk(rd, gcb, "it has no register set");
+			return;
+		}
+	} else if (UDI_ATTR32_GET(rd->attr) != rd->nfit.range[rd->probe].size_lo) {
 		skip_disk(rd, gcb, "its register set has another size");
 		return;
 	}
