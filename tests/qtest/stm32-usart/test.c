@@ -248,6 +248,20 @@ static void errors(void)
 	after = counters();
 	qt_check(after.errors - before.errors == 5 && after.breaks == 1, "%lu errors are counted",
 		 after.errors - before.errors);
+	/* PE may come before RXNE, and a write to DR clears it. Here the service
+	 * that sends a byte sees it twice, before and after its look at the
+	 * receiver, and the byte in question follows. */
+	before = after;
+	inject(SR, IDLE_TX | PE, 2);
+	write_all((const uint8_t *)"t", 1);
+	qt_check(qt_receive(link, &byte, 1, 100) == 1 && byte == 't' && !qt_injections_left(),
+		 "a byte is sent while PE is set");
+	qt_send(link, "p", 1);
+	qt_check(QT_WAIT(mk_serial_read(&byte, 1), 100) && byte == 'p' && counters().errors - before.errors == 1,
+		 "the parity error is still reported with its byte");
+	qt_send(link, "q", 1);
+	qt_check(QT_WAIT(mk_serial_read(&byte, 1), 100) && byte == 'q' && counters().errors - before.errors == 1,
+		 "and not with the next one");
 }
 
 /* More input than all buffers hold, while the client reads nothing. */
@@ -255,7 +269,8 @@ static void flood(void)
 {
 	const char *link = qt_case->links[0];
 	struct mk_serial_counters before, after;
-	size_t n, i;
+	uint8_t more[500];
+	size_t n, kept;
 
 	qt_pattern(want, LOTS, 7);
 	qt_check(set(&rts_cts) == UDI_OK, "RTS/CTS flow control");
@@ -275,15 +290,31 @@ static void flood(void)
 	before = after;
 	qt_send(link, want, LOTS);
 	qt_run(1000000);
-	n = read_all(got, LOTS);
 	after = counters();
-	for (i = 0; i < n && got[i] == want[i]; i++)
-		;
-	qt_check(i == n && n >= CLIENT + 1024 && after.sw_overruns - before.sw_overruns == LOTS - n,
-		 "the first %zu bytes arrive, %lu are counted as lost", n, after.sw_overruns - before.sw_overruns);
+	kept = after.rx - before.rx;
+	qt_check(kept >= CLIENT + 1024 && kept < LOTS && after.sw_overruns - before.sw_overruns == LOTS - kept,
+		 "%zu bytes are kept, %lu are counted as lost", kept, after.sw_overruns - before.sw_overruns);
+	/* The driver's buffer is full to the last byte. With RTS/CTS what follows
+	 * has to wait in the device, from the first byte on. It is there before
+	 * the driver looks, which without interrupts is at its next tick, just
+	 * after the one that takes the first byte here. */
+	qt_hold_interrupts(true);
 	qt_send(link, "x", 1);
-	qt_check(read_all(got, 1) == 1 && *got == 'x' && (mk_serial_rx_flags() & UDI_X_SERIAL_RX_SW_OVERRUN),
-		 "the next byte says so");
+	before = after;
+	qt_check(QT_WAIT((after = counters()).sw_overruns == before.sw_overruns + 1, 100), "one more is lost");
+	qt_pattern(more, sizeof more, 11);
+	qt_send(link, more, sizeof more);
+	qt_check(QT_WAIT(reg(SR) & RXNE, 5) && set(&rts_cts) == UDI_OK &&
+		 !(mk_serial_rx_flags() & UDI_X_SERIAL_RX_SW_OVERRUN), "RTS/CTS flow control with a full buffer");
+	qt_hold_interrupts(false);
+	qt_run(100000);
+	n = read_all(got, LOTS);
+	before = counters();
+	qt_check(n == kept + sizeof more && !memcmp(got, want, kept) && !memcmp(got + kept, more, sizeof more) &&
+		 before.sw_overruns == after.sw_overruns, "the first %zu bytes arrive, and all of the %zu after the gap",
+		 kept, n - kept);
+	qt_check(mk_serial_rx_flags() & UDI_X_SERIAL_RX_SW_OVERRUN, "the gap is reported");
+	qt_check(set(&normal) == UDI_OK, "no flow control again");
 }
 
 static void xon_xoff(void)
@@ -370,6 +401,9 @@ static void stuck(void)
 	qt_run(100000);
 	waiting = tx->waiting;
 	qt_check(waiting == 16 && !tx->aborted, "%u requests wait for the transmitter", waiting);
+	qt_check(!mk_serial_ctrl(0, UDI_X_SERIAL_CTRL_SEND_XCHAR, 'x') &&
+		 !mk_serial_ctrl(1, UDI_X_SERIAL_CTRL_SEND_XCHAR, 'y') && answer(0, 100) == UDI_OK &&
+		 answer(1, 100) == UDI_OK && !qt_available(qt_case->links[0]), "two SEND_XCHAR are accepted");
 	start = qt_now();
 	qt_check(control(UDI_X_SERIAL_CTRL_DRAIN, 50) == UDI_STAT_TIMEOUT && qt_now() - start >= 50000000,
 		 "DRAIN times out after %u us", (unsigned)((qt_now() - start) / 1000));
@@ -382,8 +416,8 @@ static void stuck(void)
 	inject(SR, 0, 0);
 	qt_hold_interrupts(false);
 	write_all((const uint8_t *)"on", 2);
-	qt_check(qt_receive(qt_case->links[0], got, 2, 100) == 2 && !memcmp(got, "on", 2) &&
-		 control(UDI_X_SERIAL_CTRL_DRAIN, 1000) == UDI_OK, "the transmitter works again");
+	qt_check(qt_receive(qt_case->links[0], got, 4, 100) == 4 && !memcmp(got, "xyon", 4) &&
+		 control(UDI_X_SERIAL_CTRL_DRAIN, 1000) == UDI_OK, "the transmitter sends both and works again");
 }
 
 static void unbind(void)
@@ -392,8 +426,17 @@ static void unbind(void)
 	static const uint8_t bytes[1000];
 	unsigned waiting;
 
-	qt_check(!mk_serial_unbind() && QT_WAIT(!mk_serial_ready() && !mk_serial_bind(), 1000) &&
-		 QT_WAIT(mk_serial_ready(), 1000) && reg(CR1) == 0x202c, "the client unbinds and binds again");
+	qt_check(!mk_serial_unbind() && QT_WAIT(reg(CR1) == 0x2008, 1000),
+		 "the client unbinds, and the receiver is off");
+	qt_run(1000);
+	/* A byte that came as the receiver was turned off stays in DR. */
+	qt_write(qt_case->devices[0]->regs[0].base + CR1, 4, QT_LITTLE, 0x200c);
+	qt_send(qt_case->links[0], "?", 1);
+	qt_check(QT_WAIT(reg(SR) & RXNE, 100), "a byte for nobody is left in the device");
+	qt_write(qt_case->devices[0]->regs[0].base + CR1, 4, QT_LITTLE, 0x2008);
+	qt_check(!mk_serial_bind() && QT_WAIT(mk_serial_ready(), 1000) && QT_WAIT(reg(CR1) == 0x202c, 100),
+		 "the client binds again");
+	qt_check(!read_all(got, 8), "it does not get that byte");
 	qt_send(qt_case->links[0], "again", 5);
 	qt_check(read_all(got, 8) == 5 && !memcmp(got, "again", 5), "it receives");
 

@@ -20,15 +20,17 @@ On the first port of each board as well:
   are refused and change nothing. BREAK and the modem lines are refused.
 * With 7 data bits the parity bit is kept out of the data.
 * Noise, parity, framing, break and overrun, injected into the status register,
-  are reported with the right byte and counted.
+  are reported with the right byte and counted. So is a parity error whose flag
+  the transmitter sees before the byte is there.
 * 12000 bytes for a client that reads none: with RTS/CTS the driver leaves a byte
   in the device and all arrive later. Without flow control the lost ones are
-  counted and reported.
+  counted and reported. RTS/CTS that begins with a full buffer loses nothing more.
 * XOFF stops the transmitter, SEND_XCHAR passes it and XON starts it again. The
   driver sends both itself as its buffer fills and empties.
 * DRAIN and SET_LINE wait for the end of the last byte. With the transmitter stuck,
-  DRAIN times out and FLUSH returns every request.
-* The client binds again. Unbind returns queued requests, a DRAIN and a SET_LINE.
+  DRAIN times out and FLUSH returns every request. Two SEND_XCHAR both go out
+  later, ahead of the data.
+* The client binds again and does not get a byte that arrived in between. Unbind returns queued requests, a DRAIN and a SET_LINE.
 
 Two more cases: `gone` loses the device during a request, binds it again and
 refuses six wrong devices or descriptions. `polled` has no interrupt.
