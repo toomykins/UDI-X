@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# A SCSI peripheral driver for the tests that need several commands at a time,
+# aborts and resets. Two attributes match, so it gets the disk UASSLOW and
+# leaves the other disks to the ordinary SCSI mapper.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 SCSI command queue test client (minikernel)
+release 3 0.1
+supplier 1
+contact 2
+name 3
+shortname uas_pd
+requires udi 0x101
+requires udi_scsi 0x101
+module uas_pd
+source_files pd.c pd.h
+region 0
+parent_bind_ops 1 0 1 1	# SCSI meta, primary region, ops 1, bind CB 1
+meta 1 udi_scsi
+message 101 The disk UASSLOW
+device 101 1 scsi_dev_type ubit32 0 scsi_product_id string UASSLOW

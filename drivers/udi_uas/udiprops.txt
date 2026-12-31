@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# drivers/udi_uas: USB Attached SCSI, a udi_scsi host adapter for one USB
+# interface. Without bulk streams, so not at SuperSpeed (see PROVENANCE.md).
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 USB Attached SCSI host adapter driver
+supplier 1
+contact 2
+name 3
+shortname udi_uas
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_usbdi 0x091
+requires udi_scsi 0x101
+
+meta 1 udi_usbdi
+meta 2 udi_scsi
+
+parent_bind_ops 1 0 1 1	# udi_usbdi client: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_scsi HD: one child per logical unit
+
+message 101 USB mass storage, SCSI transparent, USB Attached SCSI
+device 101 1 usb_intfc_class ubit32 8 usb_intfc_subclass ubit32 6 usb_intfc_protocol ubit32 0x62
+
+module udi_uas
+region 0
+
+source_files uas.c
