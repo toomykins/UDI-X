@@ -25,9 +25,9 @@ nine checks:
   usable, and more than the host asked for. The driver refuses bad lengths,
   offsets and block numbers. Nothing has changed afterwards.
 * Three blocks are unplugged. Their contents are gone. The others are intact.
-* While QEMU migrates to a file in the test's directory, the device answers
-  every change with `UDI_STAT_BUSY`. After the migration was cancelled a
-  request succeeds.
+* While QEMU migrates, the device answers every change with `UDI_STAT_BUSY`.
+  The migration goes to a socket that nobody reads, so it cannot end before
+  the test cancels it. After that a request succeeds.
 * With INTx disabled a request completes by the driver's timer. Eight more
   wait meanwhile and the next one gets `UDI_STAT_BUSY`.
 * The host asks for four blocks while ten are plugged. The guest cannot plug

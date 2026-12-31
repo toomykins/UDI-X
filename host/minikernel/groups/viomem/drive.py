@@ -3,9 +3,10 @@
 """Ask for memory, and compare what the guest did with QEMU's records."""
 
 import re
+import socket
 
 EDGE = 8192
-SAVE = "migration.bin"
+SINK = "migration.sock"     # drive() runs in the directory of the boot
 
 
 class Device:
@@ -113,20 +114,25 @@ def plain(guest, devices, trace):
     guest.answer()
 
     guest.request("migrate")
-    guest.command("migrate-set-parameters", max_bandwidth=1)
-    guest.command("migrate", uri=f"file:{SAVE}")
-    while (status := guest.command("query-migrate").get("status")) == "setup":
-        pass
-    guest.require(status == "active", f"migration: {status}")
-    guest.answer()
-    guest.request("cancel")
-    guest.require(guest.command("query-migrate")["status"] == "active", "migration has ended")
-    device.size(8, "during the migration")
-    guest.command("migrate_cancel")
-    while (status := guest.command("query-migrate")["status"]) == "cancelling":
-        pass
+    # Nobody reads from the socket. QEMU fills its buffer with a part of the
+    # guest's memory and then waits, until the migration is cancelled. With a
+    # limit on the bandwidth instead, the end would come after some time.
+    with socket.socket(socket.AF_UNIX) as sink:
+        sink.bind(SINK)
+        sink.listen(1)
+        guest.command("migrate", uri=f"unix:{SINK}")
+        while (status := guest.command("query-migrate").get("status")) == "setup":
+            pass
+        guest.require(status == "active", f"migration: {status}")
+        guest.answer()
+        guest.request("cancel")
+        guest.require(guest.command("query-migrate")["status"] == "active",
+                      "migration has ended")
+        device.size(8, "during the migration")
+        guest.command("migrate_cancel")
+        while (status := guest.command("query-migrate")["status"]) == "cancelling":
+            pass
     guest.require(status == "cancelled", f"migration: {status}")
-    (guest.run / SAVE).unlink()
     trace.news(device)
     guest.answer()
 
