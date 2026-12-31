@@ -398,7 +398,8 @@ typedef struct {
 	stream_t	*sio_st;
 	udi_boolean_t	servicing, look;
 	udi_boolean_t	timer_on, ticked;
-	udi_boolean_t	irq_seen, no_irq;	/* since the last tick; reported */
+	udi_boolean_t	irq_seen, progress;	/* since the last tick */
+	udi_boolean_t	no_irq;		/* reported */
 	udi_ubit8_t	quiet;		/* ticks with progress, but no interrupt */
 	udi_ubit32_t	n_intr;
 
@@ -734,12 +735,8 @@ service(rdata_t *rd, stream_t *st, udi_ubit32_t pos)
 		n += (could - went + ring / 2) / ring * st->periods;
 	st->looked = udi_time_current();
 
-	if (rd->irq_seen)
-		rd->quiet = 0;
-	else if (n > 0 && rd->ticked && ++rd->quiet >= 3 && !rd->no_irq) {
-		udi_debug_printf("udi_es1370: no interrupts, polling\n");
-		rd->no_irq = TRUE;
-	}
+	if (n > 0)
+		rd->progress = TRUE;
 	/* Once may be a coincidence, if the driver was late. */
 	if (went != 0) {
 		st->moved = st->looked;
@@ -763,6 +760,19 @@ service(rdata_t *rd, stream_t *st, udi_ubit32_t pos)
 }
 
 /* ---- the timer ---------------------------------------------------------- */
+
+/* At a tick: did periods end since the last one, but without an interrupt? */
+static void
+watch_interrupts(rdata_t *rd)
+{
+	if (rd->irq_seen)
+		rd->quiet = 0;
+	else if (rd->progress && !rd->no_irq && ++rd->quiet == 3) {
+		udi_debug_printf("udi_es1370: no interrupts, polling\n");
+		rd->no_irq = TRUE;
+	}
+	rd->irq_seen = rd->progress = rd->ticked = FALSE;
+}
 
 static void
 tick(udi_cb_t *gcb)
@@ -925,7 +935,7 @@ sio_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t status, udi_ubit16_t result
 				service(rd, &rd->st[i], rd->mem[M_POS + i]);
 		rd->servicing = FALSE;
 		if (rd->ticked)
-			rd->irq_seen = rd->ticked = FALSE;
+			watch_interrupts(rd);
 		start_tick(rd);
 		break;
 	default:			/* SIO_PREPARE, SIO_OFF */
@@ -1201,6 +1211,8 @@ leave(rdata_t *rd)
 		drain_end(&rd->st[i], UDI_STAT_TERMINATED);
 		data_abort(&rd->st[i], UDI_STAT_TERMINATED);
 		rd->st[i].open = rd->st[i].failed = FALSE;
+		rd->st[i].ev_error = FALSE;	/* not for the next client */
+		rd->st[i].ev_xruns = 0;
 	}
 	if (rd->ev_n < CLIENT_EVENTS)
 		return;			/* until event_res() */
