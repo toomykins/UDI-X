@@ -639,7 +639,7 @@ proceed(vb_rdata_t *rd)
 		return;
 	case P_TELL:
 		if (cfg_settled(rd))
-			finish(rd, UDI_OK);
+			finish(rd, usable(rd) ? UDI_OK : why_not(rd));
 		return;
 	case P_LEAVE:
 		if (cfg_settled(rd)) {
