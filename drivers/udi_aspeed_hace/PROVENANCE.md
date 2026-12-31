@@ -77,6 +77,8 @@ Open questions:
   and computes SHA-256 for the second.
 * QEMU 8.2.2 ignores the byte order bits. They are as in U-Boot. The one for MD5 is
   defined there but not used, so it is the least certain.
+* The pieces of a list were always neighbours in memory in the tests. Pieces from
+  different places are untested.
 * By its source, the accumulative mode of QEMU 8.2.2 keeps pointers to earlier
   parts of a message instead of a state, looks only at the first piece of a list,
   and without a list includes the padding in the message.

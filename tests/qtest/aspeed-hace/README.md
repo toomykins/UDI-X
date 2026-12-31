@@ -16,14 +16,16 @@ digests of 24 parts of it with each algorithm. The four cases `ast*` check
 * one interrupt for each message that is not empty, and the command in the
   engine's register,
 * that a message is in the DMA memory while the engine has it and not afterwards,
+* on the last two boards, that the engine collects 65536 bytes from a list of 17 pieces,
 * **requests**: unknown algorithms, operations and wrong sizes never reach the
   engine. Of twelve requests at once the driver serves those that it has room for,
   each with its own digest.
 
 The others:
 
-* `errors-old`, `errors-new`: digests without interrupts, an engine that never
-  answers, one that stays busy, and an interrupt that is not the engine's. Each time
+* `errors-old`, `errors-new`: digests without interrupts, an engine that is ready
+  but still busy at one look, one that never answers, one that stays busy, and an
+  interrupt that is not the engine's. Each time
   the next digest must be right. Unbinding with four requests outstanding returns
   them. An engine in reset or always busy is refused, one that finishes the
   firmware's request is bound. Unbinding waits for a busy engine.
@@ -36,5 +38,7 @@ withholds the interrupts. Each run must fail.
 
 The model hashes at the moment of the command, so a busy engine and a missing
 answer are status values that the test injects. The model has no ciphers, no HMAC
-and ignores the byte order bits. QEMU connects the AST1030's interrupt to input 0,
+and ignores the byte order bits. The pieces of the list lie one behind the other,
+as the host allocates DMA memory in one block, so a driver that expects this
+would pass as well. QEMU connects the AST1030's interrupt to input 0,
 as it has no number for it.

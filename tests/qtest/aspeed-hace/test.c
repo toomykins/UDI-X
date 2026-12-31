@@ -184,12 +184,28 @@ static unsigned in_memory(unsigned i)
 	       !!memmem(dma, 256 * KIB, text + i + MAX - 16, 16);
 }
 
+/* Entries of the list from which the engine collected a message of size bytes,
+ * or 0 if it is not a proper list. The driver keeps it until it answers. */
+static unsigned pieces(const struct chip *c, uint32_t size)
+{
+	const uint8_t *e = qt_ram(qt_case->board->ram_base | reg(c, 0x20), 32 * 8);
+	uint32_t length, sum = 0;
+	unsigned n = 0;
+
+	do {
+		length = (uint32_t)e[0] | (uint32_t)e[1] << 8 | (uint32_t)e[2] << 16 | (uint32_t)e[3] << 24;
+		sum += length & 0x7fffffff;
+		e += 8;
+	} while (++n < 32 && !(length >> 31));
+	return length >> 31 && sum == size ? n : 0;
+}
+
 static void all(const struct chip *c)
 {
 	static const uint32_t commands[] = { 0x204, 0x228, 0x248, 0x258, 0x668, 0x268 };
 	uint8_t info[HASH_GIO_INFO_SIZE];
 	unsigned long before;
-	unsigned a, i, ok, served, busy;
+	unsigned a, i, ok, n, served, busy;
 
 	qt_check(qt_bound("aspeed_hace") == 1 && mk_gio_units() == 1 && mk_gio_size(0) == MAX, "the driver and its client are bound");
 	qt_check(mk_gio(0, HASH_GIO_OP_INFO, 0, info, sizeof info, 1000) == UDI_OK && info[4] == (1u << c->algorithms) - 1 &&
@@ -212,9 +228,12 @@ static void all(const struct chip *c)
 	start(0, HASH_GIO_SHA1, LENGTHS - 1);
 	qt_run(1000);
 	ok = in_memory(LENGTHS - 1);
+	n = c->list ? pieces(c, MAX) : 0;
 	qt_hold_interrupts(false);
 	finish(0);
 	qt_check(ok == 3 && right(0) && !in_memory(LENGTHS - 1), "a message is in the driver's memory only until it is answered");
+	if (c->list)	/* 3584 bytes, 15 pages, and the rest */
+		qt_check(n == 17, "the engine collected it from %u pieces", n);
 
 	refused(c);
 
@@ -259,6 +278,15 @@ static void errors(const struct chip *c)
 	qt_run(50000);
 	since = qt_now();
 	qt_check(digest(last, 17) && ms_since(since) < 2, "with interrupts it takes %u ms again", ms_since(since));
+
+	/* It says that it is ready while it is still busy, for one look. */
+	qt_hold_interrupts(true);
+	qt_inject("hace", 0, 0x1c, 0x201, 1);
+	since = qt_now();
+	qt_check(digest(last, 18) && !qt_injections_left() && ms_since(since) >= 39 && ms_since(since) <= 45,
+		 "ready but still busy, it gives the digest after %u ms", ms_since(since));
+	qt_hold_interrupts(false);
+	qt_run(50000);
 
 	/* The engine never says that it is ready, nor that it is busy. */
 	qt_hold_interrupts(true);
