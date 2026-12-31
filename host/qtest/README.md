@@ -178,6 +178,7 @@ Tests use the drivers through the clients of the minikernel, with the API in
 | `serial` | `mk_serial.h` | A UART |
 | `display` | `mk_display.h` | A display controller |
 | `input` | `mk_input.h` | A keyboard, mouse or tablet |
+| `inputctl` | `qt_input.h` | The same with LEDs, batch flags and a client that keeps the events |
 | `audio` | `mk_audio.h` | A sound device |
 | `rtc` | `mk_rtc.h` | A clock, with or without alarm |
 | `rng` | `mk_rng.h` | `gio_type` "entropy" |
