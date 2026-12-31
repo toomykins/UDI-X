@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **160 driver packages** and 13 additional property files.
-The public suite runs code from **151 packages**. The scope ranges from
+This tree has **161 driver packages** and 13 additional property files.
+The public suite runs code from **152 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 61 |
 | QEMU on x86-64 only | 11 |
 | QEMU on other architectures | 8 |
-| QEMU device model without a guest CPU (qtest) | 61 |
+| QEMU device model without a guest CPU (qtest) | 62 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -97,6 +97,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_blkpart`](drivers/udi_blkpart/udiprops.txt)<br>Partition component (MBR, GPT) | **QEMU × 3** | QEMU USB disk partitions | — | `udi_x_blk` |
 | [`udi_esp`](drivers/udi_esp/udiprops.txt) · [notes](drivers/udi_esp/PROVENANCE.md)<br>AMD Am53C974 SCSI host adapter driver | **QEMU × 3** | QEMU SCSI disks and CD | — | — |
 | [`udi_lsi53c8xx`](drivers/udi_lsi53c8xx/udiprops.txt) · [notes](drivers/udi_lsi53c8xx/PROVENANCE.md)<br>Symbios/LSI 53C810 and 53C895A SCSI host adapter driver | **QEMU × 3** | QEMU disks and CD on both chips | — | — |
+| [`udi_macio_ide`](drivers/udi_macio_ide/udiprops.txt) · [notes](drivers/udi_macio_ide/PROVENANCE.md)<br>Apple mac-io ATA/ATAPI host adapter | **QEMU qtest** | — | — | — |
 | [`udi_megasas`](drivers/udi_megasas/udiprops.txt) · [notes](drivers/udi_megasas/PROVENANCE.md)<br>LSI MegaRAID SAS (MFI) host adapter driver | **QEMU × 3** | QEMU reads, writes, aborts and firmware resets | — | — |
 | [`udi_mptsas`](drivers/udi_mptsas/udiprops.txt) · [notes](drivers/udi_mptsas/PROVENANCE.md)<br>LSI SAS1068 host adapter driver | **QEMU × 3** | QEMU disks, CD, aborts and resets | — | — |
 | [`udi_nvme`](drivers/udi_nvme/udiprops.txt) · [notes](drivers/udi_nvme/PROVENANCE.md)<br>NVM Express controller (PCIe) | **QEMU × 3** | QEMU two namespaces and read-only I/O | — | — |
@@ -408,6 +409,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`lan9118`](tests/qtest/lan9118/README.md) | vexpress-a9, vexpress-a15, realview-pb-a8, realview-pbx-a9, kzm, smdkc210, mps2-an385, mps2-an386, mps2-an500, mps2-an511 | `udi_lan9118` |
 | [`lance`](tests/qtest/lance/README.md) | SS-5, SS-20 | `udi_lance` |
 | [`m48t59`](tests/qtest/m48t59/README.md) | sun4u, SS-5, 40p, magnum | `udi_m48t59` |
+| [`macio-ide`](tests/qtest/macio-ide/README.md) | g3beige, mac99 | `udi_macio_ide` |
 | [`mcf-sdramc`](tests/qtest/mcf-sdramc/README.md) | mcf5208evb | `udi_mcf_sdramc` |
 | [`mcf-timer`](tests/qtest/mcf-timer/README.md) | mcf5208evb, an5206 | `udi_mcf_timer` |
 | [`mcf-uart`](tests/qtest/mcf-uart/README.md) | mcf5208evb, an5206 | `udi_mcf_uart` |
