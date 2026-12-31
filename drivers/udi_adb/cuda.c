@@ -251,6 +251,8 @@ event(adb_rdata_t *rd, unsigned b, unsigned sr)
 		}
 		return;
 	case SENDING:
+		if (b & TIP)
+			return;			/* from before the transfer */
 		if (rd->at == 1 && !(b & TREQ))
 			/* Both began at once. Cuda goes first. */
 			end_transfer(rd, WAITING);
@@ -260,6 +262,10 @@ event(adb_rdata_t *rd, unsigned b, unsigned sr)
 			end_transfer(rd, WAITING);
 		return;
 	case READING:
+		/* Cuda asked for this transfer just before it began. What the
+		 * interrupt for that saw is no byte. */
+		if (b & TIP)
+			return;
 		if (rd->n_in < N_PACKET)
 			rd->in[rd->n_in] = (udi_ubit8_t)sr;
 		if (++rd->n_in > 255) {

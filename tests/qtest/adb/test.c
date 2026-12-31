@@ -807,6 +807,30 @@ static void collision(void)
 	qt_check(next_is(QT_KEYBOARD, 7, 0x0e, 0), "and the key goes up");
 }
 
+/* The same, but the interrupt for the key has been taken already. The request is
+ * ahead of it in the queue, so what the interrupt saw reaches the driver only
+ * after the transfer for the request has begun. */
+static void overtaken(void)
+{
+	unsigned long status = ~0ul;
+	uint64_t start;
+	bool ok;
+
+	qt_hold_interrupts(true);
+	key("k", true);
+	qt_run(60000);
+	start = qt_now();
+	qt_input_control(QT_KEYBOARD, UDI_X_INPUT_CTRL_SET_LEDS, 6);
+	qt_hold_interrupts(false);
+	qt_check(qt_run_isrs(), "the interrupt for a key comes just before a request");
+	ok = next_is(QT_KEYBOARD, 7, 0x0e, 1);
+	/* The timer that saves a stuck transfer needs 200 ms and more. */
+	qt_check(ok && QT_WAIT(qt_input_controlled(QT_KEYBOARD, &status), 1000) && status == UDI_OK &&
+		 qt_now() - start < 90000000, "both are done after %u us", (unsigned)((qt_now() - start) / 1000));
+	key("k", false);
+	qt_check(next_is(QT_KEYBOARD, 7, 0x0e, 0) && works(), "all works");
+}
+
 /* The controller's lines stay where they are, whatever the driver does. */
 static void stuck(unsigned lines, const char *what)
 {
@@ -831,6 +855,7 @@ static void trouble(void)
 	if (!ready())
 		return;
 	collision();
+	overtaken();
 	lost_interrupt();
 	/* No interrupt gets through for a while, as if the chip were dead. */
 	qt_hold_interrupts(true);

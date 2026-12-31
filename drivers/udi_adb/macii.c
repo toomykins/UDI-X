@@ -268,6 +268,10 @@ byte_in(adb_rdata_t *rd, unsigned b, unsigned sr)
 static void
 event(adb_rdata_t *rd, unsigned b, unsigned sr)
 {
+	/* An interrupt from before the transaction. If a device was first, there
+	 * is another one after the command. */
+	if (rd->state != IDLE && (b & ST_MASK) == ST_IDLE)
+		return;
 	switch (rd->state) {
 	case IDLE:
 		if (!(b & INT)) {
