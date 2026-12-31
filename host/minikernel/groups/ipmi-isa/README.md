@@ -5,7 +5,7 @@ QEMU's `isa-ipmi-kcs` and `isa-ipmi-bt` through
 They are declared to the kernel as devices at fixed ports, see
 [PC devices at fixed addresses](../README.md).
 
-`make check-ipmi-isa` boots four times. One interface has QEMU's simulated
+`make check-ipmi-isa` boots five times. One interface has QEMU's simulated
 BMC. The BMC of the other is [`ipmi_bmc.py`](../common/ipmi_bmc.py).
 
 | Boot | Simulator | `ipmi_bmc.py` | Machine |
@@ -13,9 +13,10 @@ BMC. The BMC of the other is [`ipmi_bmc.py`](../common/ipmi_bmc.py).
 | plain | KCS at 0xCA2, IRQ 5 | BT at 0xE4, IRQ 7 | q35 |
 | `swapped` | BT at 0xE4, IRQ 5 | KCS at 0xCA2, IRQ 7 | pc |
 | `polled` | KCS at 0xCA8, no IRQ | BT at 0x1E4, no IRQ | q35 |
+| `absent` | none | none, both declared but not there | q35 |
 | `badfru` | KCS, with one bit of the FRU image changed | none | q35 |
 
-Ports 0xCA2 and 0xE4 and IRQ 5 are QEMU's defaults.
+`absent` must end with both devices refused. Ports 0xCA2 and 0xE4 and IRQ 5 are QEMU's defaults.
 
 The checks are those of [`ipmi-pci`](../ipmi-pci/README.md), from the same
 source, with these differences:

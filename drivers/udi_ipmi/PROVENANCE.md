@@ -2,9 +2,15 @@
 
 A driver for the system interfaces through which a host talks to its board
 management controller (BMC): Keyboard Controller Style (KCS) and Block
-Transfer (BT). It supports the two that QEMU offers on PCI, `pci-ipmi-kcs` and
-`pci-ipmi-bt`. Both are 1234:1112 and differ in the programming interface,
-1 and 2.
+Transfer (BT). It supports
+
+* the two that QEMU offers on PCI, `pci-ipmi-kcs` and `pci-ipmi-bt`. Both are
+  1234:1112 and differ in the programming interface, 1 and 2,
+* the same registers at fixed ports of a PC, QEMU's `isa-ipmi-kcs` and
+  `isa-ipmi-bt`.
+
+[`udi_ssif`](../udi_ssif/PROVENANCE.md) is the driver for the third kind of
+interface, on an SMBus.
 
 ## Sources
 
@@ -16,8 +22,13 @@ BMC back ends) supplied the behaviour of the device. Linux 6.17's
 `ipmi_kcs_sm.c` was read for its timeouts and for boards that leave out the
 last KCS byte. No QEMU or Linux code was copied.
 
-`kcs.c` and `bt.c` know nothing of PCI, so that a driver binding for the ISA
-interfaces can use them.
+UDI 1.01 has no binding for ISA. The driver expects such a device as a PCI
+function with vendor 5043h, device 0001h and the class of a PCI interface, 0C07h
+with programming interface 1 or 2. 0001h is the number in IPI0001, the ACPI ID
+of an IPMI interface. This is a convention of the minikernel, where other
+devices of the PC have such IDs too. Finding the ports and the interrupt in
+ACPI or SMBIOS is up to the host. Registers have to follow each other without a
+gap.
 
 ## Interface
 
@@ -61,9 +72,10 @@ Open questions:
 
 ## Tests
 
-`make check-ipmi-pci` with QEMU 8.2.2, x86-64 only: QEMU's Arm and RISC-V
-programs do not have these devices. See the
-[test](../../host/minikernel/groups/ipmi-pci/README.md).
+`make check-ipmi-pci` and `make check-ipmi-isa` with QEMU 8.2.2, x86-64 only:
+QEMU's Arm and RISC-V programs do not have these devices. See the tests for
+[PCI](../../host/minikernel/groups/ipmi-pci/README.md) and
+[ISA](../../host/minikernel/groups/ipmi-isa/README.md).
 
 ## Limits
 
@@ -79,7 +91,10 @@ programs do not have these devices. See the
 * QEMU's KCS handles each byte at once. Real controllers take time for each,
   so polling there would need at least 5 ms a byte. Nothing was tested on
   hardware.
-* SMIC (programming interface 0) and SSIF are not supported, nor IDs other
-  than QEMU's. Other boards may space their registers differently.
+* SMIC (programming interface 0) is not supported, nor PCI IDs other than
+  QEMU's. Other boards may space their registers differently.
+* On an edge triggered line an attention that comes between the driver's
+  reads of the KCS status and data makes no edge. The look once a second finds
+  it.
 * Untested: a KCS response that never ends, an interface that is still not
   idle after two restarts, and a failing register access.

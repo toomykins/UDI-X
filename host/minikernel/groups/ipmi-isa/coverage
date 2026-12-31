@@ -1,4 +1,5 @@
 # QEMU has these devices for x86 machines only (the BT one also for PowerNV).
 archs     x86_64
-variants  swapped polled badfru
+variants  swapped polled absent badfru
 package   udi_ipmi
+category  Platform, serial and time

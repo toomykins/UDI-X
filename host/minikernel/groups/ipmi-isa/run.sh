@@ -26,6 +26,8 @@ else
   DEV="$DEV -device isa-ipmi-bt,bmc=bmc-bt$BT"
 fi
 
+[ "$VARIANT" != absent ] || DEV= DRIVE=
+
 prepare() {
   pattern 11 $FRU > "$RUN/fru"
   if [ "$VARIANT" = badfru ]; then
@@ -43,6 +45,13 @@ EOF
 }
 
 verify() {
+  if [ "$VARIANT" = absent ]; then
+    result 1
+    want "^udi_ipmi: kcs: no device\$" "refusal of KCS"
+    want "^udi_ipmi: bt: no device\$" "refusal of BT"
+    reject "bound udi_ipmi" "binding"
+    return
+  fi
   units=2
   [ "$VARIANT" != badfru ] || units=1
   bindings udi_ipmi $units
