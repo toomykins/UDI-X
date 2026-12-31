@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 the UDI-X port authors.
-drv rtl8139 "$D/udi_rtl8139/rtl8139.c" -std=c90 -pedantic -Wextra -Dudi_init_info=rtl8139_init_info
+# late.c can hold up the driver's register scripts.
+drv rtl8139 "$D/udi_rtl8139/rtl8139.c" -std=c90 -pedantic -Wextra -Dudi_init_info=rtl8139_init_info \
+  -Dudi_pio_trans=late_pio_trans
+cc1 rtl8139_late "$G/late.c" -std=c90 -Wextra
 module "$D/udi_rtl8139/udiprops.txt:rtl8139_init_info"
 # This boot's copy of the network mapper can also send control requests. The
 # manifest is the ordinary one. The defines are those of map_netmap.

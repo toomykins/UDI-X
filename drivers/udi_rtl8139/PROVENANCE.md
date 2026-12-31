@@ -45,16 +45,17 @@ the programming guide that writing ones does. The driver reads, then writes.
 ## Tests
 
 `make check-group GROUP=rtl8139`, `check-group-rv64` and
-`check-group-arm64` with QEMU 8.2.2, `-device rtl8139`. It has no variants
+`check-group-arm64` with QEMU 8.2.2, `-device rtl8139`. The device has no variants
 and presents itself as an RTL8139C+. See the
 [test](../../host/minikernel/groups/rtl8139/README.md).
 
-Two failed binds were only tried by hand, on x86-64: a card with a multicast
-address (`mac=01:54:00:81:39:0c`), and a changed driver that asked for an
-interrupt the card does not have.
+A failed bind for a multicast address (`mac=01:54:00:81:39:0c`) was only
+tried by hand, on x86-64.
 
 ## Limits
 
+* When the client returns a receive block after the answer to its unbind
+  request, the environment frees the block but not its buffer.
 * Never run on a real chip. From the documents only: transmit errors and
   underruns, receive errors, 10 Mbit/s, half duplex, PCI errors, a reset that
   fails, and the steps that a real chip needs after an overrun.

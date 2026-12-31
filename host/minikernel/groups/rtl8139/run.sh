@@ -22,8 +22,9 @@ verify() {
     want "^FAIL: lengths: frame 700 of 700 bytes, byte 321 " "report of the wrong byte"
     return
   fi
-  result 16
-  count "^udi_rtl8139: bind failed: (reset did not finish|no chip or no station address)\$" 6 "refusals in three loads"
+  result 18
+  count "^udi_rtl8139: bind failed: (reset did not finish|no chip or no station address)\$" 8 "refusals in four loads"
+  count "^udi_rtl8139: bind failed: no interrupt\$" 8 "refusals without an interrupt"
   want "^PASS: user: .* [1-9][0-9]* interrupts\$" "interrupt"
   count "^udi_rtl8139: transmitter stalled\$" 1 "transmitter stalls"
   count "^udi_rtl8139: receiver stalled\$" 2 "receiver stalls"

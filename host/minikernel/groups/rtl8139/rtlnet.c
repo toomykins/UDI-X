@@ -166,6 +166,8 @@ net_enable(int nic, int on)
 
 /* ---- unload and load ---- */
 
+extern udi_init_t netmap_init_info;
+
 void
 net_unload(const char *driver)
 {
@@ -179,7 +181,9 @@ net_load(const char *driver)
 	_OSDEP_DRIVER_T os;
 	_udi_driver_t *drv;
 
-	while (m->is_meta || udi_strcmp(m->name, driver) != 0)
+	/* The ordinary mapper is in the table too, under the same name. */
+	while (m->is_meta || udi_strcmp(m->name, driver) != 0 ||
+	       m->info == (void *)&netmap_init_info)
 		if (++m == mk_modules + mk_nmodules)
 			return -1;
 	os.sprops = udi_std_sprops_parse((char *)m->sprops, (int)m->sprops_len, NULL);

@@ -18,6 +18,7 @@
 #include "mk_udi.h"
 #include "mk_nic.h"
 #include "rtlnet.h"
+#include "late.h"
 
 #define MS	5000UL
 #define MAX	1514U
@@ -27,7 +28,8 @@
 #define CARD32(o)	(*(volatile mk_u32 *)(regs + (o)))
 #define RE_TE	0x0C		/* in the command register, 0x37 */
 #define RING	16384U
-#define LOST_REGIONS	4600UL
+#define LOST_REGIONS	4300UL	/* two */
+#define LOST_PATHS	320UL	/* two */
 
 static const mk_u8 user_mac[6] = { 0x52, 0x54, 0, 0x81, 0x39, 0x0A };
 static const mk_u8 wire_mac[6] = { 0x52, 0x54, 0, 0x81, 0x39, 0x0B };
@@ -527,6 +529,7 @@ bad_header(mk_u16 flags, mk_u16 len)
 	volatile mk_u8 *h;
 	mk_u64 end;
 
+	mk_udi_run(20);			/* the last frame has left the ring */
 	if (net_info(wire, &a) != 0 || !mk_host("late frame", 0, 0))
 		return 0;
 	for (end = mk_ticks + MS; CARD8(0x37) & 1; mk_idle())	/* UDI stands still */
@@ -605,43 +608,139 @@ down_and_up(void)
 	return mk_pass("wire: interface down and up six times, nothing leaked");
 }
 
-/* With its registers moved away, the card reads as all ones, or as zeros in
- * QEMU's PC. The bind must fail within a short time and leave nothing behind.
- * Then load the driver again. */
+static int script_waits(void) { return late_waiting > 0; }
+
+/* Down and up again while the driver's timer has a register script under way,
+ * its look at the link. The second request must still be answered. */
 static int
-absent_card(void)
+down_and_up_at_once(void)
 {
-	mk_u32 bar = mk_pci_read(wire_pci->bdf, 0x14, 4);
+	unsigned ms = late_ms;
+	int st, k;
+
+	for (k = 0; k < 4; k++) {
+		mk_udi_run(50);
+		late_ms = 50;
+		if (!mk_wait(script_waits, MS))
+			return mk_fail("down and up at once: no script");
+		if (net_enable(wire, 0) != UDI_OK)
+			return mk_fail("down and up at once: refused");
+		st = net_enable(wire, 1);
+		late_ms = ms;
+		if (st != UDI_OK || !mk_wait(wire_up, MS))
+			return mk_fail("down and up at once: status %d, link %d", st,
+				       mk_nic_link(wire));
+		if (!all_blocks("at once") || !exchange("at once"))
+			return 0;
+	}
+	return mk_pass("wire: interface down and up during a register script");
+}
+
+/* Unload and load the driver, then only its client. Nothing may stay behind. */
+static int
+reload(void)
+{
+	unsigned long heap = 0, now;
+	int k, st;
+
+	for (k = 0; k < 4; k++) {
+		mk_udi_run(20);
+		net_unload("udi_rtl8139");
+		if (mk_bound("udi_rtl8139") || mk_bound("netmap"))
+			return mk_fail("reload: not unloaded");
+		mk_udi_run(20);
+		now = mk_udi_heap_used();
+		if (k == 1)
+			heap = now;
+		else if (k > 1 && now != heap)
+			return mk_fail("reload: heap %lu -> %lu", heap, now);
+		if ((st = net_load("udi_rtl8139")) != UDI_OK)
+			return mk_fail("reload: status %x", st);
+		if (!found() || !exchange("reload") || !ping(500, 0x70))
+			return 0;
+	}
+	for (k = 0; k < 3; k++) {		/* the client alone */
+		mk_udi_run(20);
+		net_unload("netmap");
+		if (mk_bound("udi_rtl8139") != 2 || mk_bound("netmap"))
+			return mk_fail("reload: client not unloaded");
+		if (CARD8(0x37) & RE_TE)
+			return mk_fail("reload: runs without a client");
+		mk_udi_run(20);
+		now = mk_udi_heap_used();
+		/* The environment gives each new client of a node a buffer path
+		 * and frees them with the node. */
+		if (k == 0)
+			heap = now;
+		else if (now > heap + k * LOST_PATHS)
+			return mk_fail("reload: client, heap %lu -> %lu", heap, now);
+		if ((st = net_load("netmap")) != UDI_OK)
+			return mk_fail("reload: client's status %x", st);
+		mk_udi_run(20);
+		if (!found() || !all_blocks("reload") || !exchange("reload") ||
+		    !ping(500, 0x71))
+			return 0;
+	}
+	return mk_pass("both: driver, then client, unloaded and loaded, nothing leaked");
+}
+
+/* Load the driver four times while something is wrong with the card "wire".
+ * The bind must fail within a short time. */
+static int
+refused(const char *what, int want)
+{
 	unsigned long heap;
 	mk_u64 took;
 	int st, k;
 
-	net_unload("udi_rtl8139");
-	if (mk_bound("udi_rtl8139") || mk_bound("netmap"))
-		return mk_fail("absent card: not unloaded");
-	mk_pci_write(wire_pci->bdf, 0x14, 4, bar + 0x100000);
-	if (CARD32(0) != 0xFFFFFFFFU && (CARD32(0) || CARD32(0x40)))
-		return mk_fail("absent card: something answers, %x", CARD32(0));
-	for (k = 0; k < 3; k++) {
+	for (k = 0; k < 4; k++) {
 		heap = mk_udi_heap_used();
 		took = mk_ticks;
 		st = net_load("udi_rtl8139");
 		took = mk_ticks - took;
-		if (st != UDI_STAT_CANNOT_BIND || mk_bound("udi_rtl8139") || took > 2000)
-			return mk_fail("absent card: status %x after %lu ms", st, took);
+		if (st != want || mk_bound("udi_rtl8139") || took > 2000)
+			return mk_fail("%s: status %x after %lu ms", what, st, took);
 		mk_udi_run(20);
 		/* A load tries the bind twice, and the environment leaves the
-		 * region of a failed bind (2.2 KB) allocated: see README.md.
-		 * The driver's own memory would come on top. */
-		if (mk_udi_heap_used() > heap + LOST_REGIONS)
-			return mk_fail("absent card: heap %lu -> %lu", heap,
+		 * region of a failed bind allocated: see README.md. Anything
+		 * that the driver leaves would come on top. The first time
+		 * the management agent's pool may grow. */
+		if (k > 0 && mk_udi_heap_used() > heap + LOST_REGIONS)
+			return mk_fail("%s: heap %lu -> %lu", what, heap,
 				       mk_udi_heap_used());
 	}
+	return 1;
+}
+
+/* First the card's registers are moved away: it reads as all ones, or as zeros
+ * in QEMU's PC. Then it has no interrupt line. */
+static int
+broken_card(void)
+{
+	mk_u32 bar = mk_pci_read(wire_pci->bdf, 0x14, 4);
+	mk_pci_dev_t *dev = (mk_pci_dev_t *)wire_pci;
+	int st, irq = dev->irq, ok;
+
+	mk_udi_run(20);
+	net_unload("udi_rtl8139");
+	if (mk_bound("udi_rtl8139") || mk_bound("netmap"))
+		return mk_fail("broken card: not unloaded");
+	mk_pci_write(wire_pci->bdf, 0x14, 4, bar + 0x100000);
+	if (CARD32(0) != 0xFFFFFFFFU && (CARD32(0) || CARD32(0x40)))
+		return mk_fail("broken card: something answers, %x", CARD32(0));
+	ok = refused("absent card", UDI_STAT_CANNOT_BIND);
 	mk_pci_write(wire_pci->bdf, 0x14, 4, bar);
+	if (!ok)
+		return 0;
+	dev->irq = -1;
+	ok = refused("no interrupt line", UDI_STAT_RESOURCE_UNAVAIL);
+	dev->irq = irq;
+	if (!ok)
+		return 0;
 	if ((st = net_load("udi_rtl8139")) != UDI_OK)
-		return mk_fail("absent card: loading again: %x", st);
+		return mk_fail("broken card: loading again: %x", st);
 	return found() && exchange("loaded again") && ping(1000, 0x80) &&
-	       mk_pass("wire: a card that does not answer is refused; loaded again");
+	       mk_pass("wire: refused without registers or interrupt; loaded again");
 }
 
 /* ---- unbind ------------------------------------------------------------------------- */
@@ -695,7 +794,13 @@ test(void)
 	(void)(binding() && user_net() && lengths() && odd_lengths() && overflow() &&
 	       duplex() && filter() && link_loss() && no_interrupt() &&
 	       stalled_transmitter() && bad_headers() && reset() && down_and_up() &&
-	       absent_card() && unbind());
+	       down_and_up_at_once() && reload() && broken_card() && unbind());
 }
 
-MK_GROUP = { .name = "rtl8139", .test = test };
+static void
+setup(void)
+{
+	late_ms = mk_word_in("deferred", mk_variant()) ? 1 : 0;
+}
+
+MK_GROUP = { .name = "rtl8139", .test = test, .setup = setup };

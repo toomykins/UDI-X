@@ -6,7 +6,8 @@ mapper, on x86-64, RV64 and AArch64. They share an interrupt line. One is on
 QEMU's user network. The other ends at `drive.py`, which makes every frame it
 receives and compares every frame it sends.
 
-`make check-group GROUP=rtl8139` boots twice. The first boot has 16 checks:
+`make check-group GROUP=rtl8139` boots three times. The first boot has 18
+checks:
 
 * Both cards bind with their own address and get a link.
 * ARP and 14 pings of 60 to 1514 bytes are answered at the first attempt,
@@ -27,9 +28,13 @@ receives and compares every frame it sends.
 * Five damaged receive headers, written into the ring before the driver sees
   the frame. None is delivered, and frames flow again.
 * `HW_RESET` with frames queued.
-* Interface down and up six times without a leak.
-* The driver is unloaded and loaded while one card's registers are moved
-  away. That card is refused, three times. Then both work again.
+* Interface down and up six times without a leak. Then down and up at once
+  while the driver is reading the link.
+* The driver is unloaded and loaded four times, then its client alone three
+  times. The heap must return to the same size.
+* The driver is loaded four times while one card's registers are moved away,
+  and four times while the card has no interrupt line. That card is refused.
+  Then both work again.
 * Unbind under load in both directions. `drive.py` checks that the card is
   off while frames keep coming.
 * The other card still answers a ping, then unbinds.
@@ -41,16 +46,28 @@ card on the user network counted no errors.
 In the `corrupt` boot the host flips one bit in one frame. The guest must
 report exactly that byte.
 
+The `deferred` boot repeats all checks of the first one, but each register
+script of the driver runs a millisecond after it was started. In the ordinary
+boot a script is over before the call that started it returns, a reset
+included. That hides mistakes that a real chip would show.
+
 ## Files of note
+
+`late.c` holds the driver's register scripts up. `build.sh` compiles the
+driver with `udi_pio_trans` renamed for it.
 
 `rtlnet.c` replaces the ordinary network mapper in these boots. It includes
 that mapper's source unchanged and adds control requests, statistics,
 interface down and up, and driver loading.
 
-## Known leak
+## Known leaks
 
-Each failed bind leaves 2.2 KB allocated. It is the driver's region: the
+They are the environment's, and the test allows for no more than these.
+
+Each failed bind leaves 2.1 KB allocated. It is the driver's region: the
 environment marks it for destruction while it runs, and
 `_udi_queue_callback_l()` in `udi_imc.c` does not look at that mark
-afterwards, as the other places do that run a region. The test allows for
-exactly these regions.
+afterwards, as the other places do that run a region.
+
+Each new client of a card that stays bound gets a buffer path, which is freed
+only with the card's node.
