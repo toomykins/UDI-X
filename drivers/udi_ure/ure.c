@@ -526,7 +526,8 @@ op_applies(un_rdata_t *rd, const ure_op_t *o)
 	un_wr(rd, P, URE_PLA_OCP_GPHY_BASE, 2, (udi_ubit32_t)(a) & 0xf000)
 #define OCP_REG(a)	((udi_ubit16_t)(((a) & 0x0fff) | 0xb000))
 
-/* 1: the op is done (go to the next); 0: a request went out */
+/* 1: the op is done (go to the next); 0: a request went out, or the op
+   failed and ended the sequence */
 static int
 op_step(un_rdata_t *rd, const ure_op_t *o)
 {
@@ -563,10 +564,15 @@ op_step(un_rdata_t *rd, const ure_op_t *o)
 		return 0;
 	case O_POLL1: case O_POLL2:
 		if (s > 0) {
-			if (rd->s_st != UDI_OK && o->addr == URE_PLA_OOB_CTRL)
-				udi_debug_printf("ure: timeout waiting for OOB "
-						 "control\n");
-			return 1;
+			if (rd->s_st == UDI_OK || (o->addr != URE_PLA_OOB_CTRL &&
+						   o->addr != URE_PLA_BOOT_CTRL))
+				return 1;
+			/* ETIMEDOUT: no attach, or the interface stays down */
+			udi_debug_printf("ure: timeout waiting for %s\n",
+					 o->addr == URE_PLA_OOB_CTRL ?
+					 "OOB control" : "chip autoload");
+			un_seq_end(rd, UDI_STAT_HW_PROBLEM);
+			return 0;
 		}
 		if (o->addr == 0xe000)
 			rd->c_quiet = TRUE;	/* ALDPS off: 20 ms, best effort */
@@ -785,7 +791,7 @@ ure_run(un_rdata_t *rd)
 			c->sub = 0;
 			continue;
 		}
-		return;		/* a request is out; its completion resumes */
+		return;		/* a request is out and resumes, or the end */
 	}
 }
 
