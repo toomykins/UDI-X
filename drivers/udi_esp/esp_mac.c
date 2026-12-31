@@ -77,7 +77,7 @@ static udi_pio_trans_t engine[] = {
 
 	P_LABEL(ESP_E_MOVE),
 	P_BEGIN, P_IMM(R5, PATIENCE),
-	P_LOAD(R0, ESP_M_IN), P_SKIPNZ(R0), P_BR(50),
+	P_LOAD(R0, ESP_M_IN), P_SKIPNZ(R0), P_BR(49),
 
 	P_LABEL(40),				/* in */
 	P_SKIPNZ(R3), P_BR(61),
@@ -95,7 +95,13 @@ static udi_pio_trans_t engine[] = {
 	P_LABEL(44),
 	P_WAIT(40, 60, 61),
 
-	P_LABEL(50),				/* out */
+	/* Out. If the timer called just after the chip's interrupt was fetched,
+	 * ESP_S_INT is gone and the FIFO can be empty, but nobody takes data any
+	 * more. The bus phase shows that. During a selection it means nothing. */
+	P_LABEL(49),
+	P_LOAD(R0, ESP_M_CMD), P_AND(R0, ESP_C_XFER), P_SKIPNZ(R0), P_BR(50),
+	P_IN(R0, ESP_STAT), P_AND(R0, ESP_S_PHASE), P_SKIPZ(R0), P_BR(60),
+	P_LABEL(50),
 	P_SKIPNZ(R3), P_BR(61),
 	P_IN(R0, ESP_STAT), P_AND(R0, ESP_S_INT), P_SKIPZ(R0), P_BR(61),
 	P_FIFO, P_SKIPZ(R2), P_BR(54),
@@ -116,8 +122,8 @@ static udi_pio_trans_t engine[] = {
 	P_STORE(ESP_M_MORE, R0), P_STORE(ESP_M_ADDR, R1), P_STORE(ESP_M_LEFT, R3),
 	P_END(0),
 
-	/* Coming in, the end of the data can still be in the FIFO. An odd last
-	 * byte makes no DMA request. Going out, what is there was not sent. */
+	/* Coming in, the end of the data can still be in the FIFO. The odd last
+	 * byte of a short reply makes no DMA request. Going out, what is there was not sent. */
 	P_LABEL(ESP_E_END),
 	P_BEGIN, P_FIFO,
 	P_LOAD(R0, ESP_M_IN), P_SKIPNZ(R0), P_BR(72),
