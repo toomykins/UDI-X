@@ -139,13 +139,20 @@ is not known yet.
 At bind the driver stops a MAC that still runs from before a warm restart,
 then resets it. RADIO off and on resets the MAC, keeps the firmware and
 clears both endpoints. Every failed USB transfer is logged with its status
-and size. The driver then clears a stall and goes on, as if_run.c does. The
-client gets a STATE_LOST event only after 32 failed bulk IN or 8 failed bulk
-OUT transfers in a row (until 2026-12-31 after the first one). The mapper scans again
-after 6 s without a beacon, restarts the radio after 30 s without any frame,
+and size. The driver then clears the endpoint and goes on, much as if_run.c does.
+The client gets a STATE_LOST event only when 33 bulk IN or 9 bulk OUT
+transfers in a row have failed (until 2026-12-31 after the first one), or when
+a frame of more than one USB packet broke off: what the adapter would send
+with the next frame is not known. The mapper scans again after 6 s without a beacon, restarts the radio after 30 s without any frame,
 logs the reason code of a deauthentication, and joins again by itself,
 trying every 5 s. These paths have run in the host model only
 (warm start, stalled OUT and stalled IN).
+
+When a start, a stop or a change of the channel fails half way, the end of the
+client tries up to twice to reset the MAC, so that the radio does not stay on.
+`recovery_test.c` puts the driver between a USB host and a client that do
+everything in random order, with failures and unplugging, and checks who owns
+what and that the MAC is off at the end. It knows nothing of the radio.
 
 ## Comparison with if_run.c
 
@@ -153,16 +160,18 @@ trying every 5 s. These paths have run in the host model only
 if_run.c 1.141 against the same model of the adapter and compares the states
 that they reach: after the start, a change of the channel and the association,
 for each frame sent and received, in 150 quiet seconds and after failed
-transfers. The driver is no straight port, so 45 entries for differences are
+transfers. The driver is no straight port, so 50 entries for differences are
 listed there, each with its reason (`portcmp.py udi_rt3070usb --listed`). The
 model answers as the original expects: this says nothing about the radio.
 
 It led to these corrections, none of them tried on the adapter yet:
 
-- a failed bulk IN, bulk OUT or 1718 read no longer ends the link
+- a failed bulk IN, bulk OUT or 1718 read no longer ends the link. Unlike
+  if_run.c the driver clears the endpoint after every error, not only after a
+  stall, as `udi_usbdi.h` asks
 - transfers may take 5 s, not 1 s
 - after three frames without a report the driver asks again from the next
-  change of the channel on. Before it never did
+  change of the channel on, after it has emptied 1718. Before it never did
 - queue 2, which sends, has the best effort values in 0214 to 0224 too
 - 1404 keeps bit 1 when the preamble is set
 
@@ -185,16 +194,16 @@ only when a frame has come or gone, so when all is silent the next lines come
 with the client's new scan.
 
 First look for `failed` in a log of the old build from before the link went.
-Every failed transfer was logged there too, so without such a line 1 and 2 are
-out. Then change one thing at a time.
+Every failed transfer was logged there too, so a complete log without such a
+line rules out 1 and 2. Then change one thing at a time.
 
-| | Candidate | Check on the AC100 |
+| | Candidate, not proven | Check on the AC100 |
 |---|---|---|
-| 1 | One failed transfer ended the link (corrected) | `failed, going on` in the log, and the link stays |
+| 1 | One failed transfer ended the link (corrected) | `failed, going on` in the log, and the link stays. Without `going on` the driver asked for a new start |
 | 2 | A transfer took over 1 s (corrected) | the same line with usb 2 (time limit) |
 | 3 | Rates and reports: the client hears of 0 or 1 repeats, each frame waits up to 0.4 s for its report, and after three missing ones all outcomes are unknown | `no reports on sent frames`, and `again` and `failed` in the line with `sent`. Then hold the client at 1 or 2 Mbit/s: does the link stay? |
 | 4 | Frames wait in queue 2, which had values for video (corrected) | bits 16 to 23 of 0438, the frames in queue 2, stay other than 0 in the watch lines |
-| 5 | The synthesizer drifts as the chip warms up. No difference: neither driver calibrates again while associated, but if_run.c tunes again when it associates. Linux calibrates the VCO of some chips at intervals | `last frame` grows while 1004 is c and 02a0 and 1400 are unchanged, and a change to the same channel brings the beacons back. Try a cold and a warm adapter |
+| 5 | The synthesizer might drift as the chip warms up. No difference: neither driver calibrates again while associated, but if_run.c tunes again when it associates. Linux calibrates the VCO of some chips at intervals | `last frame` grows while 1004 is c and 02a0 and 1400 are unchanged, and a change to the same channel brings the beacons back. Try a cold and a warm adapter |
 | 6 | Antenna: if_run.c selects the main one (command 73 and 0228), this driver does not | 0228, and whether the signal gets weaker before the link goes |
 | 7 | Beacon timers: if_run.c runs the TSF timers of 1114, this driver does not | whether 111c advances |
 | 8 | Duplicates: 1400 drops them, but the table of stations is empty | the third value of `dropped` is 1708: its lower half counts duplicates and jumps when the link goes. The upper half counts frames that found no room |
