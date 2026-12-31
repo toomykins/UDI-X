@@ -304,6 +304,9 @@ static void
 first_faults(rdata_t *rd, job_t *j)
 {
 	rd->fault_left = 1;
+	/* An interrupt that comes from here on starts another look. */
+	rd->log_stopped = rd->overflow;
+	rd->overflow = FALSE;
 	/* In this order: once the log has stopped, the tail is final. */
 	rd->fault_step = step_read(j, R_STATUS);
 	(void)step_read(j, R_EVENT_TAIL);
@@ -356,12 +359,11 @@ next_faults(rdata_t *rd, job_t *j)
 		take_event(rd, log + 4 * rd->log_head);
 		rd->log_head = (udi_ubit16_t)((rd->log_head + 1) % RING_SLOTS);
 	}
-	if (!(status & INTR_OVERFLOW) && !rd->overflow) {
+	if (!(status & INTR_OVERFLOW) && !rd->log_stopped) {
 		(void)step_write(j, R_EVENT_HEAD, (udi_ubit32_t)rd->log_head * 16);
 		return;
 	}
 	/* The log has stopped. It starts again from the beginning. */
-	rd->overflow = FALSE;
 	lost_fault(rd);
 	(void)step_write(j, R_CONTROL, rd->control & ~(udi_ubit32_t)C_LOG);
 	(void)step_poll(j, R_STATUS, S_LOG_RUNS, 0);
