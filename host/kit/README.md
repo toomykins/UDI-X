@@ -48,6 +48,10 @@ The traffic test runs the same kernel each time, with one thing changed:
 
 It also has a disk that is write-protected and one with a block that cannot be read.
 
+One kernel of `check-kit-replaced` is linked to the top of the addresses, with `-mcmodel=kernel` and
+nothing at the low ones, so that a physical address in place of the CPU's stops it. It passes stages
+5 and 6 with three kinds of disks.
+
 ## What it does not do
 
 * Nothing was tried on real hardware. AArch64 and RV64 were built and never started.

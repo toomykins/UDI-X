@@ -44,7 +44,8 @@ ROOT = KIT.parent.parent
 LIMIT = 100				# seconds for one QEMU
 GOOD, BAD = 1, 3			# what QEMU returns for end(0) and end(1)
 NONE = -1				# KIT_NONE
-CFLAGS = {64: "-m64", 32: "-m32 -march=i686"}
+TOP = "64 top"				# a 64-bit kernel at the top of the addresses, in place of a number of bits
+CFLAGS = {64: "-m64", 32: "-m32 -march=i686", TOP: "-m64 -mcmodel=kernel"}
 KERNEL = ("-O2 -ffreestanding -fno-pie -fno-stack-protector -mno-red-zone -mgeneral-regs-only"
           " -Wall -Wextra -Werror").split()
 PORT = "udi_uart16550"
@@ -323,6 +324,12 @@ REPLACED = [
          look=look_at_stack, cards=[talks("e1000,addr=6")]),
     Case("dma", "udi_em drives PCI 00:05.0 (8086:100e)", "started, 1 devices", drivers=["udi_em"], status=GOOD,
          qemu=["-device", "e1000,addr=5"]),
+    # Here a physical address is never one of the CPU, and -mcmodel=kernel must do.
+    Case("at_the_top", "KIT 5 PASS: disk 2", "KIT 6 PASS: card 0 (udi_em)", "test: end", use=[], bits=(TOP,),
+         drivers=["udi_vioblk", "udi_ahci", "udi_nvme", "udi_em"], status=GOOD, never=("FAIL", "STOP"), source="top.c",
+         disks=[disk("virtio-blk-pci,drive=DISK,addr=5"), disk("ide-hd,drive=DISK,bus=ahci.0", 1),
+                disk("nvme,drive=DISK,serial=1,addr=8", 2, block=4096)], cards=[talks("e1000,addr=6")],
+         qemu=["-device", "ahci,id=ahci,addr=7"], look=lambda run: look_at_network(run)),
     # Right after the start these two have a link, and no buffers for 10 ms.
     *(Case(f"at_once_{driver}", "KIT 6 PASS: card 0", use=["dma"], define=checked(6), drivers=[driver], status=GOOD,
            never=("FAIL",), cards=[talks(device)])
@@ -580,7 +587,7 @@ class Builder:
         key = (bits, tuple(drivers))
         with self.lock:
             if key not in self.made:
-                name = "-".join([str(bits), *(Path(d).name.replace(":", "-") for d in drivers)])
+                name = "-".join([str(bits).replace(" ", ""), *(Path(d).name.replace(":", "-") for d in drivers)])
                 target = self.output / f"udi-{name}.o"
                 must([sys.executable, "-B", self.kit / "build.py", "-j", self.jobs, "-o", target,
                       "--cflags", CFLAGS[bits],
@@ -594,20 +601,22 @@ class Builder:
 
     def link(self, bits, where, objects, udi):
         elf = where / "kernel.elf"
-        status, text = command(["ld", "--no-warn-rwx-segments", "-m", "elf_x86_64" if bits == 64 else "elf_i386", "-T",
-                                self.kit / "example/kernel.ld", "-o", elf, *objects, udi])
+        status, text = command(["ld", "--no-warn-rwx-segments", "-m", "elf_i386" if bits == 32 else "elf_x86_64", "-T",
+                                self.kit / ("test/top.ld" if bits == TOP else "example/kernel.ld"), "-o", elf, *objects,
+                                udi])
         if status:
             return None, text
         # QEMU's -kernel loads 32-bit files only. The code in it stays what it is.
-        must(["objcopy", "-O", "elf32-i386", elf, where / "kernel"])
+        must(["objcopy", "-O", "binary" if bits == TOP else "elf32-i386", elf, where / "kernel"])
         elf.unlink()
         return where / "kernel", text
 
     def kernel(self, bits, name, sources, define, drivers):
-        where = self.output / f"{name.replace(' ', '')}-{bits}"
+        where = self.output / f"{name}-{bits}".replace(" ", "")
         where.mkdir(parents=True, exist_ok=True)
         udi = self.udi(bits, drivers)
-        sources = [self.kit / "example" / f"boot{bits}.S", self.kit / "example/pc.c", *sources]
+        boot = "test/boottop.S" if bits == TOP else f"example/boot{bits}.S"
+        sources = [self.kit / boot, self.kit / "example/pc.c", *sources]
         objects = [self.compile(bits, s, where / f"{s.stem}.o", define) for s in sources]
         return self.link(bits, where, objects, udi)
 
@@ -1003,8 +1012,8 @@ def main():
     if "build" in options.what:
         test_build(builder, tell)
     with concurrent.futures.ThreadPoolExecutor(options.j) as pool:
-        jobs = [(f"{c.name}, {bits} bits", pool.submit(one, builder, bits, c, stage, options.show))
-                for bits in all_bits for c, stage in todo if bits in c.bits]
+        jobs = [(f"{c.name}, {bits if bits != TOP else 64} bits", pool.submit(one, builder, bits, c, stage, options.show))
+                for bits in all_bits + [TOP] * (64 in all_bits) for c, stage in todo if bits in c.bits]
         for what, job in jobs:
             error, note, text = job.result()
             tell(what, error, note, text)
