@@ -1,7 +1,3 @@
-UDI-X uses BSD-3-Clause for new original code. Existing files and imported
-material retain their own terms. See THIRD_PARTY.md and the notices in
-each file. This policy does not assign a license to unmarked legacy files.
-
 BSD 3-Clause License
 
 Copyright (c) 2026 the UDI-X port authors.

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### License
+
+- UDI-X's own code moves from BSD-2-Clause to [BSD-3-Clause](LICENSE).
+  Imported code keeps its terms, and [THIRD_PARTY.md](THIRD_PARTY.md) lists
+  the exceptions. Versions 0.1.0 and 0.2.0 keep the terms they were published
+  under.
+
 ## 0.2.0 (experimental)
 
 The minikernel now runs **633 guest checks in 65 QEMU boots** across

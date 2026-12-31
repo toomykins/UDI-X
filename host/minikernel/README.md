@@ -343,7 +343,7 @@ The x86-64 guest uses multiboot, firmware-assigned BARs and the PC PIC.
 
 ## Licensing
 
-The source root contains `LICENSE` for new original UDI-X code,
-`LICENSES/BSD-2-Clause.txt` for existing two-clause project code and
-`THIRD_PARTY.md` for the reference implementation and imported material.
+The source root contains `LICENSE` for UDI-X's own code and `THIRD_PARTY.md`
+for the reference implementation, imported material and the few files under
+other terms.
 Preserve the notices in the files you use.

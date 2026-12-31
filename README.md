@@ -148,10 +148,9 @@ dumps and firmware.
 
 ## Licensing
 
-Use [BSD-3-Clause](LICENSE) for new original UDI-X code. Mark new source
-files with `SPDX-License-Identifier: BSD-3-Clause` and an accurate copyright
-notice. When changing an existing file, preserve its license and credits.
+UDI-X's own code is under [BSD-3-Clause](LICENSE). Mark new source files with
+`SPDX-License-Identifier: BSD-3-Clause` and an accurate copyright notice.
+When changing an existing file, preserve its license and credits.
 
-Many existing UDI-X files use [BSD-2-Clause](LICENSES/BSD-2-Clause.txt).
-The UDI reference implementation and imported drivers have their own
-terms. See the [notice guide](THIRD_PARTY.md) for details.
+The UDI reference implementation, imported drivers and a few other files
+have their own terms. See the [notice guide](THIRD_PARTY.md) for details.

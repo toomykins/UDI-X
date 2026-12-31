@@ -1,11 +1,18 @@
 # UDI-X license and attribution guide
 
-The [project license](LICENSE) applies to new original UDI-X code and to
-files marked `SPDX-License-Identifier: BSD-3-Clause`. Other files keep
-their stated terms. The [two-clause notice](LICENSES/BSD-2-Clause.txt)
-reproduces the UDI-X port authors’ notice from the shared SCSI/ATA translation
-code. Other copyright holders may have their own notices, even when the
-license names match.
+UDI-X uses [BSD-3-Clause](LICENSE) for its own code. Such files have the tag
+`SPDX-License-Identifier: BSD-3-Clause` or a BSD 3-clause notice of the UDI-X
+port authors. In a file with other notices too, that one covers only the part
+that the port authors wrote. Imported material keeps its own terms: see this
+guide and the notices in each file. This policy does not assign a license to
+unmarked legacy files.
+
+`boot.c`, `queues.h` and `station.h` in `drivers/udi_rt3070usb` are still under
+[BSD-2-Clause](LICENSES/BSD-2-Clause.txt). Parts of them follow OpenBSD's
+`if_run.c`, which has an ISC notice.
+
+Other copyright holders may have their own notices, even when the license
+names match.
 
 ## Both source archives
 
@@ -14,6 +21,7 @@ license names match.
   endorsement, and the statement about conformance. The reference utilities
   `udi_memchr.c`, `udi_memmove.c` and `udi_strrchr.c` retain Kevin Van Maren’s
   credit and the empty reference tags present in the 2001 distribution.
+  The [EHCI driver](drivers/udi_ehci/ehci.c) refers to these terms too.
 * The [Intel Ethernet driver](drivers/udi_em/PROVENANCE.md) documents the
   FreeBSD e1000 material and the original driver code separately. See the
   Intel notice in [em.c](drivers/udi_em/em.c).
@@ -34,9 +42,10 @@ license names match.
 * The Acess2 NE2000 driver retains John Hodge’s terms in
   `third_party/acess2/COPYING`. The adjacent `PROVENANCE.md` records local
   changes. The test model in `tests/models/ne2k.c` has separate QEMU credits.
-* The UHCI and EHCI models and self-tests in `tests/models/usb/` refer to
-  the UDI reference terms. The other model sources carry their own
-  two-clause notices. Preserve the individual notices with each file.
+* The UHCI and EHCI models and self-tests in `tests/models/usb/` and the NIC
+  models `ne2k.c`, `rtl8168.c` and `tulip.c` in `tests/models/` refer to
+  the UDI reference terms. The other model sources are under BSD-3-Clause.
+  Preserve the individual notices with each file.
 * Driver directories include source notices and, where available,
   `PROVENANCE.md` files. For example, `drivers/udi_rt2800/` documents
   OpenBSD code under ISC terms, and `drivers/udi_dwc2/` records the BSD
