@@ -206,6 +206,9 @@ static unsigned station_high(struct rt_boot *b)
 /* TRSW, RFTR and both LNA pins. Bits 0-3, the amplifiers, stay clear. */
 #define LISTEN_PINS 0x50300
 #endif
+#ifdef RT_WATCH
+static int commit_regs(struct rt_boot *);
+#endif
 #include "filter.h"
 #ifdef RT_STATION
 #include "station.h"
@@ -487,7 +490,11 @@ int rt_complete(struct rt_boot *b, int ok, unsigned actual)
 		b->stat[b->stats++] = v;
 		if (b->stats < RT_COUNTERS)
 			return read_reg(b, COUNTERS, counters[b->stats]);
+#ifdef RT_WATCH
+		return indirect(b, LOOK_GAIN, 1, 66, -1);
+#else
 		return commit_regs(b);
+#endif
 #endif
 	#ifdef RT_STATION
 	case SET_REG:

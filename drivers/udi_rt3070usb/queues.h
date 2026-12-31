@@ -104,6 +104,28 @@ static void post(struct radio *r)
 	udi_usbdi_xfer_req(x);
 }
 
+#ifdef RT_WATCH
+#define WATCH_SECONDS 10
+static unsigned seconds(void)
+{
+	udi_x_mono_t now;
+	udi_x_mono_now(&now);
+	return now.sec;
+}
+
+/* Every 10 s, when a frame has come or gone and nothing waits. When nothing
+ * comes and goes any more, the client's next change of the channel logs it. */
+static void look(struct radio *r)
+{
+	if (!r->joined || !r->online || r->fault || r->gone || r->closing || r->tx || r->tuning ||
+	    r->waiting || r->later || r->looking || seconds() - r->looked < WATCH_SECONDS)
+		return;
+	r->looked = seconds();
+	r->looking = 1;
+	drive(r, rt_look(r->b));
+}
+#endif
+
 static void resume_io(struct radio *r)
 {
 	if (r->closing)
@@ -120,6 +142,9 @@ static void received(udi_x_wlan_rx_cb_t *cb)
 	cb->frame = NULL;
 	r->delivering = 0;
 	resume_io(r);
+#ifdef RT_WATCH
+	look(r);
+#endif
 }
 
 static void copied_rx(udi_cb_t *cb, udi_buf_t *buf)
@@ -185,6 +210,9 @@ static void failed(struct radio *r, const char *what, udi_usbdi_xfer_cb_t *x,
 		trouble(r, what, st, x->result, x->actual);
 		return;
 	}
+#ifdef RT_WATCH
+	++r->failures;
+#endif
 	udi_debug_printf("rt3070: %s failed, going on: status %d usb %d bytes %d\n",
 	                 what, (int)st, (int)x->result, (int)x->actual);
 	if (x->result == UDI_USB_STALL) {
@@ -223,6 +251,9 @@ static void got_bulk(struct radio *r, udi_usbdi_xfer_cb_t *x, udi_status_t st)
 #else
 		r->bad_in = 0;
 		n = unpack(r->input, x->actual, &rate);
+#ifdef RT_WATCH
+		if (n) r->heard_at = seconds();
+#endif
 		if (n) ++r->heard;
 		else if (x->actual >= 48 && r->refused < 12 &&
 		         !udi_memcmp(r->input + 24, r->b->eeprom + 4, 6)) {
@@ -353,6 +384,9 @@ static void tx_done(struct radio *r, udi_status_t st)
 	}
 	send_next(r);
 	resume_io(r);
+#ifdef RT_WATCH
+	look(r);
+#endif
 }
 
 static void tx_ready(udi_cb_t *cb, udi_buf_t *buf)
@@ -381,7 +415,7 @@ static void transmit(udi_x_wlan_tx_cb_t *cb)
 
 static void send_next(struct radio *r)
 {
-	while (r->waiting && !r->tx && !r->tuning && !(r->halted & 2)) {
+	while (r->waiting && !r->tx && !r->tuning && !(r->halted & 2) && !r->looking) {
 		udi_x_wlan_tx_cb_t *cb = r->line[r->first];
 		r->first = (r->first + 1) % TX_LINE;
 		--r->waiting;
@@ -532,7 +566,7 @@ static void control(udi_x_wlan_ctrl_cb_t *c)
 	else if (r->tuning)
 		st = UDI_STAT_BUSY;
 #ifndef RT_LISTEN
-	else if (r->tx) {
+	else if (r->tx || r->looking) {
 		if (!r->later) {
 			r->later = c;
 			return;
@@ -561,6 +595,11 @@ static void control(udi_x_wlan_ctrl_cb_t *c)
 	} else if (c->op == UDI_X_WLAN_CTRL_SET_BSSID ||
 	           (c->op == UDI_X_WLAN_CTRL_SET_BSS && val && val <= 4095 &&
 	            !c->val[1] && !(c->flags & ~3))) {
+#ifdef RT_WATCH
+		/* A client may clear the BSSID when it has lost the link. */
+		if (c->op == UDI_X_WLAN_CTRL_SET_BSS)
+			r->joined = 1;
+#endif
 		r->tuning = c;
 		drive(r,rt_station(r->b,c->op == UDI_X_WLAN_CTRL_SET_BSSID ? 2 : 3,
 		                   val,c->flags,c->addr));

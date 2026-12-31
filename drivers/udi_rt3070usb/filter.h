@@ -26,7 +26,8 @@ enum filter_step {
 	CAL_READ, CAL_HIGH, CAL_LOW, INIT_RF, WIDTH_READ, WIDTH_SET, CHAIN_READ, CHAIN_SET,
 	RX_READ, RX_SET, LOOP_READ, LOOP_SET, LOOP_CHECK, FILTER_SET, TONE_SET,
 	TONE_START, MEASURE, RETUNE, SILENCE, LOOP_OFF, FINISH_FILTER, VERIFY_FILTER, CHECK_IDLE,
-	TUNE_READ, TUNE_WRITE, TUNE_CHECK, TUNE_PRE, TUNE_HIGH, TUNE_LOW, TUNE_DONE
+	TUNE_READ, TUNE_WRITE, TUNE_CHECK, TUNE_PRE, TUNE_HIGH, TUNE_LOW, TUNE_DONE,
+	LOOK_GAIN, LOOK_BBP, LOOK_RF
 };
 
 static const unsigned char rf_defaults[][2] = {
@@ -119,6 +120,21 @@ static int filter_step(struct rt_boot *b, unsigned v)
 {
 	unsigned i;
 	switch (b->step) {
+#ifdef RT_WATCH
+	case LOOK_GAIN:
+		b->chip[0] = v;
+		return indirect(b, LOOK_BBP, 1, 68, -1);
+	case LOOK_BBP:
+		b->chip[1] = v;
+		return indirect(b, LOOK_RF, 0, 7, -1);
+	case LOOK_RF:
+		b->chip[2] = v;
+		b->looked = 1;
+		if (!b->looking)
+			return commit_regs(b);
+		b->looking = 0;
+		return RT_READY;
+#endif
 	case TUNE_READ:
 		i = b->offset;
 		b->expected = (v & ~tuner[i][1]) | tuning(b);

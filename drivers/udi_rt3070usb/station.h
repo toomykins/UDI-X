@@ -40,8 +40,20 @@ static const unsigned short counters[RT_COUNTERS] = {
 	0x2a0, 0x1004, 0x1328, 0x1400, 0x208, 0x400, 0x408, 0x40c, 0x1018, 0x2a4
 #else
 	0x1700, 0x1704, 0x1708, 0x170c, 0x1710, 0x1714
+#ifdef RT_WATCH
+	, 0x1200, 0x438, 0x2a0, 0x208, 0x1004, 0x1328, 0x228, 0x1114, 0x111c, 0x1400
+#endif
 #endif
 };
+#ifdef RT_WATCH
+/* Read only. The client's settings wait for it. */
+int rt_look(struct rt_boot *b)
+{
+	b->looking = 1;
+	b->stats = 0;
+	return read_reg(b, COUNTERS, counters[0]);
+}
+#endif
 
 #ifdef RT_LISTEN
 /* Receiver only: no automatic reply, amplifier pins off, transmit DMA off,

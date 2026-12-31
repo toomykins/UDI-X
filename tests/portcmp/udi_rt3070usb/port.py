@@ -212,7 +212,7 @@ INTENDED = [
     {"name": "queue", "rank": 4,
      "why": "The original sends best effort on the first bulk OUT endpoint, which is queue 0. The port takes the third, as Linux "
             "does. It gives queue 2 the values that the original has for queue 0, in 0214 to 0224 and in 1308.",
-     "check": "0438 and the counters of 1700 to 1714: whether frames wait in the chip when the link goes",
+     "check": "bits 16 to 23 of 0438 in the watch log: whether frames wait in queue 2 when the link goes",
      "key": r"frame \d+ endpoint", "original": "1", "ported": "3"},
     *({"name": f"values of the queue, {register}", "rank": 4, "must": True, "where": ": mark ", "key": f"REG {register}",
        "why": "see above. The original leaves 1300 to 130c alone as long as there is no WMM.",
@@ -230,7 +230,7 @@ INTENDED = [
     {"name": "entry of the access point", "rank": 7,
      "why": "The original gives the access point an entry in the table at 1800 and names it in each data frame. The port's table "
             "stays empty. Bit 7 of the receive filter drops duplicates, and nobody has checked how it does that without an entry.",
-     "check": "1700 to 1708 in the watch log: frames dropped as duplicates while the link goes",
+     "check": "the lower half of 1708 in the watch log: frames dropped as duplicates while the link goes",
      "key": r"REG wcid|frame \d+ wcid", "ported": "2048 bytes, zero|255"},
     {"name": "keys in hardware", "rank": 8,
      "why": "The original has the chip encrypt with CCMP. In the port the client does it, so keys and packet numbers cannot be "

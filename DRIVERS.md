@@ -1,6 +1,6 @@
 # UDI-X driver coverage
 
-This tree has **256 driver packages** and 17 additional property files.
+This tree has **256 driver packages** and 18 additional property files.
 The public suite runs code from **247 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
@@ -657,6 +657,7 @@ establish support for the others.
 * [`udi_nvec/touch.txt`](drivers/udi_nvec/touch.txt)
 * [`udi_rt3070usb/listen.txt`](drivers/udi_rt3070usb/listen.txt)
 * [`udi_rt3070usb/station.txt`](drivers/udi_rt3070usb/station.txt)
+* [`udi_rt3070usb/watch.txt`](drivers/udi_rt3070usb/watch.txt)
 * [`udi_sdhci/emmc.txt`](drivers/udi_sdhci/emmc.txt)
 * [`udi_sdmmc/emmc.txt`](drivers/udi_sdmmc/emmc.txt)
 * [`udi_tegra_i2c/normal.txt`](drivers/udi_tegra_i2c/normal.txt)

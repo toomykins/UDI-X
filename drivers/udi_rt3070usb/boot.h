@@ -6,7 +6,10 @@
 #endif
 /* Private serialized bootstrap. Bytes are in USB wire order. */
 enum rt_result { RT_FAILED = -1, RT_READY, RT_CONTROL, RT_WAIT };
-#ifdef RT_LISTEN
+#if defined(RT_WATCH) && (!defined(RT_STATION) || defined(RT_LISTEN))
+#error RT_WATCH is the station build that also logs the state of the chip
+#endif
+#if defined(RT_LISTEN) || defined(RT_WATCH)
 #define RT_COUNTERS 16
 #else
 #define RT_COUNTERS 6
@@ -18,6 +21,9 @@ struct rt_boot {
 	unsigned power, running, selected, batch, count, reg[56], val[56];
 	/* What the chip counted on the channel being left. */
 	unsigned stat[RT_COUNTERS], stats, scan, prepared;
+#endif
+#ifdef RT_WATCH
+	unsigned looking, looked, chip[3];	/* BBP 66 and 68, RF 7 */
 #endif
 	unsigned stopband, pass, exact, freq, expected;
 	unsigned bbp, sample, attempts;
@@ -32,6 +38,9 @@ int rt_station(struct rt_boot *, unsigned, unsigned, unsigned, const unsigned ch
 #endif
 #if defined(RT_STATION) && !defined(RT_LISTEN)
 int rt_restart(struct rt_boot *);
+#endif
+#ifdef RT_WATCH
+int rt_look(struct rt_boot *);
 #endif
 int rt_tune(struct rt_boot *, unsigned);
 int rt_begin(struct rt_boot *, const unsigned char *, unsigned);

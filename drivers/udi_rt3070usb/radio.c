@@ -52,6 +52,13 @@ struct radio {
 	 * request for that is under way, and change() waits for it; failed
 	 * transfers in a row. */
 	unsigned halted, healing, postponed, bad_in, bad_out;
+	/* Only with RT_WATCH: a look at the chip is under way. */
+	unsigned looking;
+#ifdef RT_WATCH
+	/* The client has a network; when the last look was and when a frame
+	 * came last; failed transfers since the start. */
+	unsigned joined, looked, heard_at, failures;
+#endif
 #endif
 #ifdef RT_LISTEN
 	unsigned posted, done, bytes, dropped, told, shown;
@@ -156,7 +163,7 @@ static void close_client(udi_x_wlan_bind_cb_t *cb)
 	if (r->tx || r->aborting || r->switching || r->delivering)
 		return;
 #ifndef RT_LISTEN
-	if (r->healing)
+	if (r->healing || r->looking)
 		return;
 #endif
 	if (r->online && !r->gone) {
@@ -238,6 +245,20 @@ static void detach(udi_usbdi_event_cb_t *cb)
 static void answer(struct radio *r, udi_status_t st)
 {
 	udi_x_wlan_bind_cb_t *cb = r->binding;
+#ifdef RT_WATCH
+	if (r->looking) {
+		udi_x_wlan_ctrl_cb_t *c = r->later;
+		r->looking = 0;
+		r->later = NULL;
+		if (st != UDI_OK)
+			udi_debug_printf("rt3070: watch: not readable\n");
+		if (c)
+			control(c);
+		send_next(r);
+		resume_io(r);
+		return;
+	}
+#endif
 #ifdef RT_STATION
 	if (r->switching || r->closing) {
 		r->switching = 0;
@@ -381,6 +402,30 @@ static void drive(struct radio *r, int result)
 		udi_usbdi_xfer_req(x);
 }
 
+#ifdef RT_WATCH
+/* No address in it. */
+static void watch_log(struct radio *r)
+{
+	struct rt_boot *b = r->b;
+	const unsigned *s = b->stat;
+	if (r->joined && b->stats == RT_COUNTERS) {
+		udi_debug_printf("rt3070: watch: last frame %d s ago, %d transfers failed, dropped %x %x %x\n",
+		                 (int)(seconds() - r->heard_at), (int)r->failures, s[0], s[1], s[2]);
+		udi_debug_printf("rt3070: watch: 1200 %x 0438 %x 02a0 %x 0208 %x 1004 %x 1328 %x 0228 %x 1114 %x 111c %x 1400 %x\n",
+		                 s[6], s[7], s[8], s[9], s[10], s[11], s[12], s[13], s[14], s[15]);
+	}
+	if (b->looked) {
+		if (r->joined)
+			udi_debug_printf("rt3070: watch: bbp 66 %x 68 %x rf 7 %x\n",
+			                 b->chip[0], b->chip[1], b->chip[2]);
+		b->looked = 0;
+		/* The first change of the channel after a link logs too. */
+		if (!r->looking)
+			r->joined = 0;
+	}
+}
+#endif
+
 static void completed(udi_usbdi_xfer_cb_t *x, udi_status_t st)
 {
 	struct radio *r = UDI_GCB(x)->context;
@@ -438,6 +483,9 @@ static void completed(udi_usbdi_xfer_cb_t *x, udi_status_t st)
 		udi_buf_free(x->data_buf);
 	x->data_buf = NULL;
 	i = rt_complete(b, ok, x->actual);
+#ifdef RT_WATCH
+	watch_log(r);
+#endif
 #if defined(RT_STATION) && !defined(RT_LISTEN)
 	if (b->stats == RT_COUNTERS) {
 		const unsigned *s = b->stat;
