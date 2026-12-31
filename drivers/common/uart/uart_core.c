@@ -537,14 +537,18 @@ trans_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 	int label = rd->label;
 
 	(void)buf;
-	(void)st;
 	(void)result;
 	rd->label = 0;
+	/* What an incomplete list left in the memory is not to be trusted. */
+	if (st != UDI_OK)
+		put(rd, UART_M_GONE, 1);
 	if (label == UART_L_PROBE) {
 		bind_probed(rd);
 		return;
 	}
-	if (label == UART_L_SERVICE)
+	if (st != UDI_OK)
+		gone(rd);
+	else if (label == UART_L_SERVICE)
 		service_done(rd);
 	else if (rd->k == K_LAST && rd->child == C_BINDING)
 		child_bind_done(rd);
@@ -1183,6 +1187,10 @@ bind_isr_got(udi_cb_t *gcb, udi_pio_handle_t h)
 {
 	uc_rdata_t *rd = gcb->context;
 
+	if (h == UDI_NULL_PIO_HANDLE) {
+		bind_end(rd, UDI_STAT_RESOURCE_UNAVAIL);
+		return;
+	}
 	rd->isr[rd->irq] = h;
 	next_isr(rd, gcb);
 }
@@ -1204,6 +1212,10 @@ bind_pio_got(udi_cb_t *gcb, udi_pio_handle_t h)
 {
 	uc_rdata_t *rd = gcb->context;
 
+	if (h == UDI_NULL_PIO_HANDLE) {
+		bind_end(rd, UDI_STAT_RESOURCE_UNAVAIL);
+		return;
+	}
 	rd->pio = h;
 	rd->irq = -1;
 	next_isr(rd, gcb);
