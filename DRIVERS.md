@@ -238,6 +238,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`imx-wdt`](tests/qtest/imx-wdt/README.md) | imx25-pdk, kzm, sabrelite, mcimx6ul-evk, mcimx7d-sabre | `udi_imx2_wdt` |
 | [`pci-hosts`](tests/qtest/pci-hosts/README.md) | virt, sun4u, g3beige, pc | `udi_em` |
 | [`pl011`](tests/qtest/pl011/README.md) | virt, raspi0 | `udi_pl011` |
+| [`sdhci-platform`](tests/qtest/sdhci-platform/README.md) | raspi2b, sabrelite, mcimx6ul-evk, mcimx7d-sabre, smdkc210, npcm750-evb, palmetto-bmc, ast2500-evb, ast2600-evb, microchip-icicle-kit | `udi_sdhci` |
 | [`sun8i-emac`](tests/qtest/sun8i-emac/README.md) | orangepi-pc, bpim2u | `udi_sun8i_emac` |
 | [`sunxi-ccu`](tests/qtest/sunxi-ccu/README.md) | orangepi-pc, bpim2u, cubieboard | `udi_sun8i_ccu` |
 | [`sunxi-i2c`](tests/qtest/sunxi-i2c/README.md) | orangepi-pc, cubieboard, bpim2u | `udi_mv64xxx_i2c` |
