@@ -127,6 +127,7 @@
 #define AHCI_CB_INTR		2
 #define AHCI_CB_INTR_EVENT	3
 #define AHCI_CB_GCB		4
+#define AHCI_CB_INTR_DETACH	5
 
 /* ---- tunables -------------------------------------------------------- */
 
@@ -2117,7 +2118,7 @@ ahci_intr_event_ind(udi_intr_event_cb_t *cb, udi_ubit8_t flags)
 	udi_intr_event_rdy(cb);
 	for (i = 0; i < rd->np; i++) {
 		pt = rd->port[i];
-		if (pt == NULL || pt->h == UDI_NULL_PIO_HANDLE)
+		if (pt == NULL || pt->h == UDI_NULL_PIO_HANDLE || pt->stopped)
 			continue;
 		pt->want_snap = TRUE;	/* restores PxIE */
 		pt_run(pt);
@@ -2284,7 +2285,8 @@ ahci_usage_ind(udi_usage_cb_t *cb, udi_ubit8_t level)
 /*
  * UNBIND: per port, wait until idle, FLUSH CACHE a disk written since its
  * last flush, then stop the port (ST, CR, FRE, FR off, PxIE 0) so the
- * HBA never touches the DMA pages again; then GHC.IE off and the ack.
+ * HBA never touches the DMA pages again; then GHC.IE off, the interrupt
+ * detached (its line may be shared), unbind from the bridge, and the ack.
  */
 enum { UB_FLUSH, UB_FLUSHED, UB_ST, UB_CR, UB_FRE, UB_FR, UB_IE, UB_NEXT };
 
@@ -2353,6 +2355,7 @@ unbind_port(ahci_port_t *pt, udi_status_t st)
 
 static void ub_ghc_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st,
 			udi_ubit16_t res);
+static void detach_cb_got(udi_cb_t *gcb, udi_cb_t *new_cb);
 
 static void
 unbind_next(ahci_rdata_t *rd)
@@ -2404,12 +2407,23 @@ static void
 ub_ghc_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t res)
 {
 	ahci_rdata_t *rd = gcb->context;
-	udi_mgmt_cb_t *cb = rd->dmgmt_cb;
 
 	(void)buf; (void)st; (void)res;
-	rd->dmgmt_cb = NULL;
-	if (cb != NULL)
-		udi_devmgmt_ack(cb, 0, UDI_OK);
+	if (rd->intr_attached)
+		udi_cb_alloc(detach_cb_got, rd->bind_gcb, AHCI_CB_INTR_DETACH,
+			     rd->bind_gcb->channel);
+	else
+		udi_bus_unbind_req(UDI_MCB(rd->bind_gcb, udi_bus_bind_cb_t));
+}
+
+static void
+detach_cb_got(udi_cb_t *gcb, udi_cb_t *new_cb)
+{
+	udi_intr_detach_cb_t *d = UDI_MCB(new_cb, udi_intr_detach_cb_t);
+
+	new_cb->context = gcb->context;
+	d->interrupt_idx = 0;
+	udi_intr_detach_req(d);
 }
 
 static void
@@ -2439,8 +2453,8 @@ ahci_devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t op, udi_ubit8_t parent_id)
 }
 
 /*
- * Free what the driver allocated.  The interrupt attachment stays (the
- * reference bridge mapper cannot detach from a driver; see udi_ata).
+ * Free what the driver allocated.  The bridge unmapped the preprocessing
+ * handle when the interrupt was detached.
  */
 static void
 ahci_final_cleanup_req(udi_mgmt_cb_t *cb)
@@ -2453,6 +2467,9 @@ ahci_final_cleanup_req(udi_mgmt_cb_t *cb)
 		udi_timer_cancel(rd->tick_gcb);
 		rd->ticking = FALSE;
 	}
+	/* The environment closes only bind channels by itself. */
+	if (rd->intr_channel != UDI_NULL_CHANNEL)
+		udi_channel_close(rd->intr_channel);
 	for (i = 0; i < AHCI_MAXPORTS; i++) {
 		pt = rd->port[i];
 		if (pt == NULL)
@@ -3135,13 +3152,22 @@ kick_all(ahci_rdata_t *rd)
 static void
 ahci_bus_unbind_ack(udi_bus_bind_cb_t *cb)
 {
-	(void)cb;
+	ahci_rdata_t *rd = UDI_GCB(cb)->context;
+	udi_mgmt_cb_t *m = rd->dmgmt_cb;
+
+	rd->dmgmt_cb = NULL;
+	udi_debug_printf("ahci: unbound\n");
+	udi_devmgmt_ack(m, 0, UDI_OK);
 }
 
 static void
 ahci_intr_detach_ack(udi_intr_detach_cb_t *cb)
 {
+	ahci_rdata_t *rd = UDI_GCB(cb)->context;
+
 	udi_cb_free(UDI_GCB(cb));
+	rd->intr_attached = FALSE;
+	udi_bus_unbind_req(UDI_MCB(rd->bind_gcb, udi_bus_bind_cb_t));
 }
 
 /* ---- init tables ----------------------------------------------------------- */
@@ -3202,6 +3228,8 @@ static udi_cb_init_t ahci_cb_init_list[] = {
 	{ AHCI_CB_BUS_BIND, AHCI_META_BUS, UDI_BUS_BIND_CB_NUM, 0, 0, NULL },
 	{ AHCI_CB_INTR, AHCI_META_BUS, UDI_BUS_INTR_ATTACH_CB_NUM, 0, 0, NULL },
 	{ AHCI_CB_INTR_EVENT, AHCI_META_BUS, UDI_BUS_INTR_EVENT_CB_NUM, 0, 0,
+	  NULL },
+	{ AHCI_CB_INTR_DETACH, AHCI_META_BUS, UDI_BUS_INTR_DETACH_CB_NUM, 0, 0,
 	  NULL },
 	{ 0 }
 };
