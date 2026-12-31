@@ -156,8 +156,13 @@ floppy_read(int ch)
 	if (!start(ch, I8237_FROM_DEVICE, FD_CYLINDER) ||
 	    !state(ch, I8237_S_OPEN, FD_CYLINDER))
 		return 0;
-	if (mk_gio_start(unit_of(ch), 1, I8237_GIO_OP_WAIT, 0, 0, 0) != 0 ||
-	    !fd_command(0, 18))
+	/* The driver has the WAIT long before the end, and has to look again. */
+	if (mk_gio_start(unit_of(ch), 1, I8237_GIO_OP_WAIT, 0, 0, 0) != 0)
+		return mk_fail("dma %d: not sent", ch);
+	mk_udi_run(20);
+	if (mk_gio_done(unit_of(ch), 1, 0, 0))
+		return mk_fail("dma %d: a wait ended before the transfer", ch);
+	if (!fd_command(0, 18))
 		return mk_fail("floppy: no command");
 	if (fd_result() != 0)
 		return mk_fail("floppy: the read failed");

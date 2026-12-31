@@ -33,8 +33,9 @@ The other boots:
   device moves in 16-bit units, and the second controller has an end.
 * `absent`: the first register set is where no device is. The driver does not bind.
 
-These changes to the driver made it fail: a wrong page register, and an unbind that
-leaves the channel open.
+These changes to the driver made it fail: a wrong page register, an unbind that
+leaves the channel open or forgets a wait, a wait without its limit, and one that is
+looked after only once.
 
 QEMU differs from the hardware here:
 
