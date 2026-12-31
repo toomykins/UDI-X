@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# The 6522 VIA of a Macintosh and what is behind it: the Apple Desktop Bus with
+# keyboards and mice, the clock, and power control or parameter RAM. A child
+# of the platform bus. One instance per VIA.
+#
+# Register set 0 is the VIA, 8 KB with a register every 512 bytes. Interrupt 0
+# is the VIA's. "via-pmu" needs interrupt 1, the PMU's own, as an edge.
+#
+# "via-cuda" and "via-pmu" are the names in Apple's device trees. A Quadra has
+# no device tree. The two names for it are this package's own.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Macintosh ADB, clock and power control (6522 VIA with Cuda, PMU or Quadra 800)
+supplier 1
+contact 2
+name 3
+shortname udi_adb
+release 4 0.1
+message 4 0.1
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_input 0x091
+requires udi_x_rtc 0x091
+requires udi_gio 0x101
+meta 1 udi_bridge
+meta 2 udi_x_input
+meta 3 udi_x_rtc
+meta 4 udi_gio
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_input provider: each keyboard and mouse
+child_bind_ops 3 0 3	# udi_x_rtc provider: the clock
+child_bind_ops 4 0 4	# udi_gio provider: "power" or "nvram"
+message 101 Cuda with ADB, clock and power control
+message 102 PMU with ADB, clock and power control
+message 103 Quadra 800 VIA1 with ADB, clock and parameter RAM
+message 104 Quadra 800 VIA2, power control only
+device 101 1 bus_type string platform compatible string via-cuda
+device 102 1 bus_type string platform compatible string via-pmu
+device 103 1 bus_type string platform compatible string apple,quadra800-via1
+device 104 1 bus_type string platform compatible string apple,quadra800-via2
+module udi_adb
+region 0
+source_files adb.c keys.c date.c cuda.c pmu.c macii.c adb.h ../common/gio/gio_children.c ../common/gio/gio_children.h ../udi_syscon_power/syscon_power_gio.h
