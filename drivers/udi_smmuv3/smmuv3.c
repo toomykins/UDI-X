@@ -551,7 +551,8 @@ swap32(const rdata_t *rd, udi_ubit32_t v)
 /*
  * Word i of a table. The SMMU may read it at any time, so it must change at
  * once. A 32-bit CPU needs two steps, with the half that has the valid bit
- * first when it goes and last when it comes.
+ * first when it goes and last when it comes. Its tables are all below 4 GiB, so
+ * one valid pointer to a table can replace another.
  */
 static void
 put64(const rdata_t *rd, void *table, unsigned i, u64_t v)
@@ -2325,6 +2326,10 @@ ids_read(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 	}
 	attr[0].attr_type = UDI_DMA_ADDRESSABLE_BITS;
 	attr[0].attr_value = rd->pa_bits;
+	/* See put64(): link_group() replaces an address that is in use, so its
+	 * upper half must stay the same. */
+	if (sizeof (unsigned long) < 8 && rd->pa_bits > 32)
+		attr[0].attr_value = 32;
 	attr[1].attr_type = UDI_DMA_SCGTH_FORMAT;
 	attr[1].attr_value = UDI_SCGTH_32 | UDI_SCGTH_64 | UDI_SCGTH_DRIVER_MAPPED;
 	attr[2].attr_type = UDI_DMA_ELEMENT_ALIGNMENT_BITS;

@@ -51,7 +51,8 @@ Open questions, left for review:
 * Page tables that become empty are freed once the SMMU has forgotten them.
 * An illegal command is replaced and its batch sent once more. Other command
   errors, service failure mode, and five seconds without an answer make the
-  driver refuse requests until it is bound again.
+  driver refuse requests until it is bound again. So does a client that leaves
+  while a command has been waiting for 100 ms.
 * If the SMMU does not acknowledge that it is off, the driver does not free the
   memory the SMMU may still use.
 * Interrupts are edges, one to four of them in any order. Without them a timer
