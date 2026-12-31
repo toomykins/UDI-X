@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# Broadcom BCM2835 to BCM2837 "SDHOST" SD card controller (Raspberry Pi 0 to
+# 3): a udi_bridge child on the platform bus (register set 0, interrupt 0) and
+# a udi_x_mmc provider (0.9 draft) with one slot child. This is not the SDHCI
+# controller of the same chips, which udi_sdhci is for.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Broadcom BCM2835 SDHOST controller
+supplier 1
+contact 2
+name 3
+shortname bcmsdhost
+release 1 0.1
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_mmc 0x091
+meta 1 udi_bridge
+meta 2 udi_x_mmc
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_mmc provider: one slot child
+message 101 Broadcom BCM2835 SDHOST controller (brcm,bcm2835-sdhost)
+device 101 1 bus_type string platform compatible string brcm,bcm2835-sdhost
+module udi_bcm2835_sdhost
+region 0
+source_files bcm2835_sdhost.c bcm2835_sdhost_reg.h
