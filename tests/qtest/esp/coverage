@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    SS-5 SS-20 LX SS-600MP magnum pica61 q800
+package   udi_esp
+category  Storage
