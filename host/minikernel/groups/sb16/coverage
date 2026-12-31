@@ -1,0 +1,6 @@
+# The format is in ../README.md. The device sits on the PC's ISA bus.
+archs     x86_64
+variants  moved wrongdma olddsp absent
+package   udi_sb16
+category  Display, sound and input
+history   QEMU playback
