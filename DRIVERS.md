@@ -1,13 +1,13 @@
 # UDI-X driver coverage
 
-This tree has **120 driver packages** and 12 additional property files.
-The public suite runs code from **110 packages**. The scope ranges from
+This tree has **121 driver packages** and 12 additional property files.
+The public suite runs code from **111 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
 | Public suite | Packages |
 |---|---:|
-| QEMU on three architectures | 51 |
+| QEMU on three architectures | 52 |
 | QEMU on x86-64 only | 10 |
 | QEMU on other architectures | 4 |
 | QEMU device model without a guest CPU (qtest) | 35 |
@@ -33,7 +33,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  94 packages. QEMU means an emulated device. Model means a synthetic
+  95 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -191,6 +191,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_ec`](drivers/udi_ec/udiprops.txt)<br>ACPI Embedded Controller transport | **Compile only** | Model ownership and timeouts | 901 temperature and hotkey queries | `udi_x_ec` |
 | [`udi_edu`](drivers/udi_edu/udiprops.txt) · [notes](drivers/udi_edu/PROVENANCE.md)<br>QEMU edu teaching device driver | **QEMU × 3** | QEMU factorials and DMA | — | — |
 | [`udi_erst`](drivers/udi_erst/udiprops.txt) · [notes](drivers/udi_erst/PROVENANCE.md)<br>ACPI error record store driver | **QEMU × 3** | QEMU error record files | — | — |
+| [`udi_fwcfg`](drivers/udi_fwcfg/udiprops.txt) · [notes](drivers/udi_fwcfg/PROVENANCE.md)<br>QEMU fw_cfg device driver | **QEMU × 3** | QEMU fw_cfg, vmcoreinfo and vmgenid | — | — |
 | [`udi_hwmon_i2c`](drivers/udi_hwmon_i2c/udiprops.txt) · [notes](drivers/udi_hwmon_i2c/PROVENANCE.md)<br>I2C sensor driver | **QEMU qtest** | — | — | — |
 | [`udi_i2cbus`](drivers/udi_i2cbus/udiprops.txt) · [notes](drivers/udi_i2cbus/PROVENANCE.md)<br>I2C bus driver | **QEMU qtest** | QEMU EEPROM, sensor and I/O expander on one bus | — | — |
 | [`udi_i6300esb`](drivers/udi_i6300esb/udiprops.txt) · [notes](drivers/udi_i6300esb/PROVENANCE.md)<br>Intel 6300ESB watchdog timer driver | **QEMU × 3** | QEMU watchdog expiry and reset | — | `udi_x_wdt` |
@@ -258,6 +259,9 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`em-variants`](host/minikernel/groups/em-variants/README.md) | x86-64, RV64, AArch64 | `udi_em` |
 | [`es1370`](host/minikernel/groups/es1370/README.md) | x86-64, RV64, AArch64 | `udi_es1370` |
 | [`esp`](host/minikernel/groups/esp/README.md) | x86-64, RV64, AArch64 | `udi_esp` |
+| [`fwcfg`](host/minikernel/groups/fwcfg/README.md) | x86-64, RV64, AArch64 | `udi_fwcfg` |
+| [`fwcfg-fault`](host/minikernel/groups/fwcfg-fault/README.md) | x86-64, RV64, AArch64 | `udi_fwcfg` |
+| [`fwcfg-move`](host/minikernel/groups/fwcfg-move/README.md) | x86-64, AArch64 | `udi_fwcfg` |
 | [`hda-codecs`](host/minikernel/groups/hda-codecs/README.md) | x86-64, RV64, AArch64 | `udi_hda` |
 | [`i6300esb`](host/minikernel/groups/i6300esb/README.md) | x86-64, RV64, AArch64 | `udi_i6300esb` |
 | [`i8255x`](host/minikernel/groups/i8255x/README.md) | x86-64, RV64, AArch64 | `udi_i8255x` |
