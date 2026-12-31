@@ -900,6 +900,46 @@ laps(unsigned periods)
 		       rounds);
 }
 
+/* A ring size that the driver has not set, as a broken or foreign position
+ * would look. The driver has to stop the engine and report it, and the stream
+ * can start again. */
+static int
+bad_position(unsigned endpoint)
+{
+	stream_t st = format(endpoint, 44100, S16, 2);
+	unsigned i, k, errors = client_events.errors;
+	struct client_ack a;
+
+	memset(pcm, 0, sizeof pcm);
+	if (!OPEN(&st))
+		return 0;
+	for (k = 0; k < 2; k++) {
+		for (i = 0; i < 6; i++)
+			if (!queue(&st, i, i, 0))
+				return 0;
+		if (!START(&st) || !wait_returned(&a) || !good(&a, 0, PERIOD, PERIOD))
+			return 0;
+		if (k == 1)
+			break;
+		mk_outl((mk_u16)(dev->bar[0].base + MEM_PAGE), endpoint == ADC ? 13 : 12);
+		mk_outl((mk_u16)(dev->bar[0].base + (endpoint == DAC2 ? 0x3C : 0x34)), 0x00200010);
+		for (i = 1; i < 6; i++)
+			if (!wait_returned(&a) || a.tag != i || a.status != UDI_STAT_HW_PROBLEM ||
+			    a.frames != 0)
+				return mk_fail("es1370 bad position: buffer %u: tag %u status %x",
+					       i, a.tag, (unsigned)a.status);
+		mk_udi_run(10);
+		if (client_events.errors != errors + 1 || (reg(CONTROL) & RUN(endpoint)))
+			return mk_fail("es1370 bad position: %u events, control %x",
+				       client_events.errors - errors, reg(CONTROL));
+	}
+	if (!CLOSE(&st))
+		return 0;
+	while (client_returned(&a))
+		;
+	return mk_pass("es1370 stream %u stops at a bad position and starts again", endpoint);
+}
+
 /* STOP keeps what was not played, START goes on with it from position 0. */
 static int
 stop_start(void)
@@ -1015,7 +1055,7 @@ recording(void)
 	       capture("S16 mono", 48000, S16, 1, 40, 998, 16) &&
 	       capture("U8 stereo", 16000, U8, 2, 24, 514, 2) && overrun() &&
 	       late_driver(DAC2) && late_driver(ADC) && laps(4) &&
-	       laps(2) && stop_start() && all_engines() &&
+	       laps(2) && bad_position(DAC2) && bad_position(ADC) && stop_start() && all_engines() &&
 	       capture("again", 44100, S16, 2, 40, PERIOD, PERIODS);
 }
 

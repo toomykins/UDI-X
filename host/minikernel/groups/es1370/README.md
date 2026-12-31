@@ -45,6 +45,8 @@ ring, must have been overwritten. The boot also checks
 * playback and capture after UDI has not run for longer than the ring
 * the position after UDI has been late 24 times by 0.7 to 1.4 rings, for two
   ring sizes
+* an engine whose ring size was changed behind the driver's back: it is stopped
+  and reported, and the stream starts again
 * `STOP` and `START` with buffers queued
 * all three engines at once, with different rates, formats and periods
 * a second, idle card on the same interrupt line, which must not claim any
