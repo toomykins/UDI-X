@@ -7,6 +7,7 @@
 #include "group.h"
 #include "mk_udi.h"
 #include "ipmi_test.h"
+#include "strict.h"
 
 static int is(const char *variant) { return !udi_strcmp(mk_variant(), variant); }
 
@@ -21,6 +22,10 @@ setup(void)
 {
 	if (is("outside"))
 		attrs[0].device = 0x7113;		/* PIIX4 on the pc board */
+	if (is("strict")) {
+		attrs[0].name = 0;
+		strict_setup();
+	}
 	if (is("absent"))
 		attrs[0].value = "ipmi-ssif@11";
 }
@@ -29,7 +34,9 @@ static void
 test(void)
 {
 	mk_udi_report();
-	if (!is("absent"))
+	if (is("strict"))
+		strict_test();
+	else if (!is("absent"))
 		ipmi_ssif_test(is("outside"));
 	else
 		ipmi_absent_test("udi_ssif");

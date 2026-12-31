@@ -8,12 +8,14 @@ if [ "$VARIANT" = outside ]; then
   DRIVE=../common/ipmi_bmc.py
   DEV="-chardev socket,id=wire,path=bmc,server=on,wait=off"
   DEV="$DEV -device ipmi-bmc-extern,id=bmc,chardev=wire"
+elif [ "$VARIANT" = strict ]; then
+  DEV=				# the BMCs are in the guest: strictbmc.c
 else
   DEV="-device ipmi-bmc-sim,id=bmc,mfg_id=0x1a2b3c,product_id=0x4d5e"
   DEV="$DEV,guid=00112233-4455-6677-8899-aabbccddee11"
   DEV="$DEV,frudatafile=fru,fruareasize=$FRU"
 fi
-DEV="$DEV -device smbus-ipmi,bmc=bmc,address=0x10"
+[ "$VARIANT" = strict ] || DEV="$DEV -device smbus-ipmi,bmc=bmc,address=0x10"
 [ "$VARIANT" != badfru ] || GUEST_FAILS=1
 
 prepare() {
@@ -34,6 +36,17 @@ EOF
 
 verify() {
   bindings udi_i801 1
+  if [ "$VARIANT" = strict ]; then
+    result 7
+    bindings strictbmc 3
+    bindings udi_ssif 3
+    want "^udi_ssif: address 20: ready, requests of up to 32 bytes\$" "limit without the command"
+    want "^udi_ssif: address 21: ready, requests of up to 64 bytes\$" "limit of two blocks"
+    want "^udi_ssif: address 22: ready, requests of up to 254 bytes\$" "limit of many blocks"
+    # one for each kind of damage and one for the timeout
+    count "^udi_ssif: late response dropped\$" 6 "late responses"
+    return
+  fi
   bindings i2cbus 1
   unchanged "$RUN/fru"
   if [ "$VARIANT" = absent ]; then

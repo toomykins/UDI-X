@@ -61,13 +61,15 @@ before, and takes a wrong count for "not ready".
 ## Tests
 
 `make check-ipmi-ssif` with QEMU 8.2.2, x86-64 only, above `udi_i801` on both
-SMBus controllers of QEMU's PCs. See the
+SMBus controllers of QEMU's PCs. What QEMU's slave never does is tested above a
+BMC that is itself test code: refused writes and reads, damaged responses, and
+BMCs that take one or two blocks. See the
 [test](../../host/minikernel/groups/ipmi-ssif/README.md).
 
 ## Limits
 
-* Never run on hardware.
-* Untested, because the model never does it: a BMC that refuses a write or a
-  read, a block out of order, a BMC without multi-part transfers.
+* Never run on hardware. Refusals and damaged responses were only seen from this
+  project's own test BMC, which follows the same reading of the protocol as the
+  driver.
 * No packet error codes (PEC), and no use of the retry command 0Ah.
 * The controller must have Block Read and Block Write.

@@ -10,6 +10,7 @@ the bus driver where the BMC is.
 |---|---|---|---:|
 | plain | QEMU's simulator | ICH9 on `q35`, interrupts | 8 |
 | `outside` | [`ipmi_bmc.py`](../common/ipmi_bmc.py) | PIIX4 on `pc`, polled | 5 |
+| `strict` | three in the guest, [`strictbmc.c`](strictbmc.c) | none | 7 |
 | `absent` | declared at an address where nobody is | ICH9 | 1 |
 | `badfru` | the simulator, with one bit of the FRU image changed | ICH9 | 1, and 1 failure |
 
@@ -30,6 +31,23 @@ With `ipmi_bmc.py`:
 * A response to another command, and one that QEMU has cut to 255 bytes.
 * The whole stack is unbound, from the controller up, while a request waits
   for a silent BMC.
+
+QEMU's slave accepts every write and answers every read. The `strict` boot has
+BMCs that do not. They are a test driver in the guest, which takes the place of
+the controller, `udi_i2cbus` and the slave, so this boot shows how `udi_ssif`
+reacts and nothing about a real bus:
+
+* One BMC takes a single block, one takes two and one any number. The driver
+  finds that out, sends requests up to the limit and refuses longer ones. The
+  BMC checks the form, the order and the bytes of the blocks.
+* Reads are refused seven times until the response is there, and once for longer
+  than the request may take.
+* A refused write of the first, a middle or the last block begins the request
+  again. The BMC sees it once. After five refusals the request fails.
+* Blocks of a response that are refused, lost, too short or out of order, and bus
+  errors: the response is read again, and the request fails after three times.
+* A response without a last block.
+* The BMC is unbound while a request waits for it.
 
 `absent` offers the BMC's address three times. The driver must refuse it each
 time, leave the bus driver alone and not leak memory.
