@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# ECSPI, the SPI controller of Freescale/NXP i.MX chips, a udi_gio provider
+# with the operations in ../common/spi/spi_gio.h. See PROVENANCE.md.
+#
+# Matched by the device-tree compatible of the chips it was tested for, at any
+# position of the node's list. All of them also name "fsl,imx51-ecspi", as do
+# chips that were not tested.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Freescale/NXP i.MX ECSPI controller driver
+supplier 1
+contact 2
+name 3
+shortname imxspi
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_gio 0x101
+
+meta 1 udi_bridge
+meta 2 udi_gio
+
+parent_bind_ops 1 0 1 1	# platform bus: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_gio provider: one child per chip select
+
+message 101 i.MX6 ECSPI (device tree fsl,imx6q-ecspi)
+device 101 1 bus_type string platform compatible string fsl,imx6q-ecspi
+message 102 i.MX6UL ECSPI (device tree fsl,imx6ul-ecspi)
+device 102 1 bus_type string platform compatible string fsl,imx6ul-ecspi
+message 103 i.MX7D ECSPI (device tree fsl,imx7d-ecspi)
+device 103 1 bus_type string platform compatible string fsl,imx7d-ecspi
+
+module udi_imx_spi
+region 0
+
+source_files imx_spi.c ../common/spi/spi_gio.h
