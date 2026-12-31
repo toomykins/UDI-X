@@ -43,9 +43,14 @@ run must fail.
   them because it looks right after it has written a frame. So the interrupt
   that ends a transmission on hardware is untested.
 * It sends at once. The transmit FIFO never fills up.
+* Its status bits for the FIFO levels are set by an event and not as long as the
+  FIFO has something. So the test also passes if the preprocessing leaves the
+  interrupts switched on, which would never end on hardware.
 * It has no transmit errors, damaged frames, counter of lost frames, half
   duplex, sleep, EEPROM delay or resets that take time. The test injects these
   register values. Only the underrun of the receive FIFO is the model's own.
+* It has no PHY power saving. That the driver switches it off, which a soft reset
+  needs without a cable, is untested.
 * It is always a LAN9118, also where the board has a LAN9215 or LAN9220.
 * On `mps2-*` the chip takes 32-bit accesses only, and its interrupt has to be
   push-pull. The device tree of the AN385 in Linux says neither. The test's
