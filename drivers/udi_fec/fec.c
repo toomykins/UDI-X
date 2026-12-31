@@ -1191,6 +1191,8 @@ tx_rung(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 	(void)st;
 	(void)result;
 	rd->tx_busy = FALSE;
+	if (rd->reclaim_again)
+		reclaim(rd);
 	if (rd->tx_again)
 		tx_start(rd);
 	ctrl_next(rd);
@@ -1234,13 +1236,14 @@ tx_slots_synced(udi_cb_t *gcb)
 }
 
 /* Send what waits, or ring the bell again if tx_bell says so. The ring and
- * tx_prod do not change while the flow runs. */
+ * tx_prod do not change while the flow runs. It takes turns with RECLAIM, whose
+ * sync could undo what is written here and not synced yet. */
 static void
 tx_start(rdata_t *rd)
 {
 	udi_nic_tx_cb_t *cb;
 
-	if (rd->tx_busy) {
+	if (rd->tx_busy || rd->reclaim_busy) {
 		rd->tx_again = TRUE;
 		return;
 	}
@@ -1296,16 +1299,16 @@ reclaim_synced(udi_cb_t *gcb)
 		rd->tx_bell = TRUE;
 	if (head != NULL)
 		udi_nsr_tx_rdy(head);		/* up implies enabled */
+	tx_start(rd);
 	if (rd->reclaim_again)
 		reclaim(rd);
-	tx_start(rd);
 	ctrl_next(rd);
 }
 
 static void
 reclaim(rdata_t *rd)
 {
-	if (rd->reclaim_busy) {
+	if (rd->reclaim_busy || rd->tx_busy) {
 		rd->reclaim_again = TRUE;
 		return;
 	}
