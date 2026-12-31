@@ -85,7 +85,8 @@ struct qt_device {
 
 /* The QEMU device whose lines are intercepted. QEMU allows one per process:
  * its inputs, or with output set its outputs of that name ("sysbus-irq" for
- * the interrupts of any one sysbus device). */
+ * the interrupts of any one sysbus device, "unnamed-gpio-out" for outputs
+ * without a name). */
 struct qt_intercept {
 	const char *path;
 	const char *output;
@@ -227,6 +228,8 @@ void *qt_ram(uint64_t address, size_t size);	/* shared guest RAM */
 
 /* Drive a named input line of a device (NULL: its unnamed ones). */
 void qt_set_line(const char *path, const char *gpio, unsigned line, bool level);
+/* The level of a line of the intercepted device, low until it first changes. */
+bool qt_line_level(unsigned line);
 
 /* The far ends of the links. A receive runs the main loop until enough has
  * arrived or the virtual time is up, and returns the bytes taken. */

@@ -13,7 +13,6 @@
 void qt_qemu_start(void);
 void qt_qemu_stop(void);
 void qt_clock_step(uint64_t ns);
-bool qt_line_level(unsigned line);
 bool qt_line_edge(unsigned line);		/* and forget it */
 void qt_line_check(unsigned line, const char *user);	/* that QEMU has it */
 extern int qt_fatal_status;			/* see main.c */

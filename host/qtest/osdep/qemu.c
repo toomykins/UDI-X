@@ -46,7 +46,13 @@ static char *events[EVENTS];		/* QMP events not taken yet */
 static unsigned n_events;
 
 uint64_t qt_now(void) { return now; }
-bool qt_line_level(unsigned line) { return level[line]; }
+
+bool qt_line_level(unsigned line)
+{
+	if (line >= QT_LINES)
+		qt_fatal("line %u is out of range", line);
+	return level[line];
+}
 
 bool qt_line_edge(unsigned line)
 {
@@ -625,7 +631,9 @@ void qt_qemu_start(void)
 	qt_qmp("{\"execute\": \"qmp_capabilities\"}");
 	big_target = !strcmp(command("endianness"), "big");
 	tap = qt_case->intercept.path ? &qt_case->intercept : &BOARD->intercept;
-	if (tap->path && tap->output)
+	if (tap->path && tap->output && !strcmp(tap->output, "unnamed-gpio-out"))
+		command("irq_intercept_out %s", tap->path);	/* qtest wants no name for these */
+	else if (tap->path && tap->output)
 		command("irq_intercept_out %s %s", tap->path, tap->output);
 	else if (tap->path)
 		command("irq_intercept_in %s", tap->path);

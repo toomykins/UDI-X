@@ -131,6 +131,7 @@ still bound and checks, for every test:
 | Device errors | `qt_inject`: the next reads of a register return a given value |
 | QEMU's monitor and events | `qt_qmp`, `qt_qmp_event` |
 | An input line, such as a button | `qt_set_line` |
+| An output line, such as a GPIO pin | `qt_line_level`, with the device in `.intercept` |
 | Unbind in steps, or bind again | `qt_unbind_start`, `qt_unbound`, `qt_rescan` |
 
 QEMU may get files in `{dir}` only, `-netdev socket` on a link or
@@ -271,7 +272,8 @@ QEMU reports the lines of one device per process, `.intercept`:
   Only inputs without a name can be intercepted.
 * `{ .path = ".../uart0", .output = "sysbus-irq" }`: the interrupt outputs of
   one device, for other controllers. `QT_LINE(0)` is its first. Set it in the
-  case, as each test wants another device.
+  case, as each test wants another device. The outputs of a GPIO controller are
+  usually called `"unnamed-gpio-out"`.
 
 The run fails if the device does not have the line, which `info qom-tree` lists
 as `unnamed-gpio-in[n]` or `sysbus-irq[n]`.
