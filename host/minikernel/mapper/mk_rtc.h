@@ -18,6 +18,7 @@ struct mk_rtc_result {
 	int armed;		/* MK_RTC_GET_ALARM */
 	struct mk_rtc_time time;
 	unsigned msec;		/* 0 for a clock of whole seconds */
+	unsigned events;	/* that had come before the answer */
 };
 
 /* 1 once a client is bound to the driver and no request is outstanding. */
@@ -28,6 +29,16 @@ int mk_rtc_start(enum mk_rtc_op op, const struct mk_rtc_time *t);
 
 /* 1 and the result once the request has completed, else 0. */
 int mk_rtc_done(struct mk_rtc_result *result);
+
+/* GET requests that are sent at once, beside the one of mk_rtc_start. */
+struct mk_rtc_burst {
+	unsigned sent;
+	unsigned ok, busy, terminated, other;	/* answers so far, by status */
+};
+#define MK_RTC_BURST_MAX 32
+/* 0 if queued, -1 if no client is bound or the last burst is not over. */
+int mk_rtc_burst_start(unsigned count);
+void mk_rtc_burst_result(struct mk_rtc_burst *result);
 
 /* The number of events so far. *last is the latest one: ok if it is an alarm. */
 unsigned mk_rtc_events(struct mk_rtc_result *last);

@@ -40,6 +40,13 @@ static struct {
 static struct mk_rtc_result last_event;
 static unsigned n_events;
 
+/* All are allocated before the first is sent. */
+static struct {
+	unsigned count, allocated;
+	udi_x_rtc_time_cb_t *cb[MK_RTC_BURST_MAX];
+	struct mk_rtc_burst result;
+} burst;
+
 /* ---- mk_rtc.h --------------------------------------------------------- */
 
 static void
@@ -99,6 +106,54 @@ mk_rtc_done(struct mk_rtc_result *result)
 	return 1;
 }
 
+static void
+burst_got(udi_cb_t *gcb, udi_cb_t *new_cb)
+{
+	udi_x_rtc_time_cb_t *cb = UDI_MCB(new_cb, udi_x_rtc_time_cb_t);
+	unsigned i;
+
+	new_cb->context = gcb->context;
+	new_cb->initiator_context = &burst;
+	cb->op = UDI_X_RTC_GET_TIME;
+	cb->flags = 0;
+	cb->reserved = 0;
+	burst.cb[burst.allocated] = cb;
+	if (++burst.allocated < burst.count) {
+		udi_cb_alloc(burst_got, gcb, RTC_CB_TIME, gcb->channel);
+		return;
+	}
+	for (i = 0; i < burst.count; i++) {
+		burst.result.sent++;
+		udi_x_rtc_time_req(burst.cb[i]);
+	}
+}
+
+static void
+burst_alloc(udi_cb_t *gcb)
+{
+	udi_cb_alloc(burst_got, gcb, RTC_CB_TIME, gcb->channel);
+}
+
+int
+mk_rtc_burst_start(unsigned count)
+{
+	const struct mk_rtc_burst *b = &burst.result;
+
+	if (bound == NULL || count == 0 || count > MK_RTC_BURST_MAX ||
+	    b->ok + b->busy + b->terminated + b->other != burst.count)
+		return -1;
+	udi_memset(&burst, 0, sizeof burst);
+	burst.count = count;
+	region_callback(UDI_GCB(bound->bind), burst_alloc);
+	return 0;
+}
+
+void
+mk_rtc_burst_result(struct mk_rtc_burst *result)
+{
+	*result = burst.result;
+}
+
 unsigned
 mk_rtc_events(struct mk_rtc_result *last)
 {
@@ -131,7 +186,20 @@ time_ack(udi_x_rtc_time_cb_t *cb, udi_status_t status)
 {
 	rtc_region_t *r = UDI_GCB(cb)->context;
 
+	if (UDI_GCB(cb)->initiator_context == &burst) {
+		if (status == UDI_OK)
+			burst.result.ok++;
+		else if (status == UDI_STAT_BUSY)
+			burst.result.busy++;
+		else if (status == UDI_STAT_TERMINATED)
+			burst.result.terminated++;
+		else
+			burst.result.other++;
+		udi_cb_free(UDI_GCB(cb));
+		return;
+	}
 	save(&io.result, &cb->time, cb->flags, status == UDI_OK, status);
+	io.result.events = n_events;
 	r->req = cb;
 	io.done = 1;
 }
