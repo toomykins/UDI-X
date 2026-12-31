@@ -716,6 +716,39 @@ static bool power_state(bool up)
 	return QT_WAIT(qt_powered(), 5000);
 }
 
+/* Unbind a suspended driver that holds requests, some of which had begun. */
+static void unbind_suspended(void)
+{
+	static uint8_t ram[64];
+	struct mk_rtc_time t = { 2028, 2, 28, 23, 59, 58, 1 };
+	struct mk_rtc_result r = { 0 };
+	unsigned long led = 0;
+	unsigned status = 0;
+
+	if (quadra()) {
+		mk_gio_start(0, 1, UDI_GIO_OP_READ, 0, ram, sizeof ram);
+	} else {
+		mk_rtc_start(MK_RTC_SET, &t);
+		qt_poll();
+	}
+	qt_check(power_state(false), "it suspends again");
+	if (quadra())
+		mk_rtc_start(MK_RTC_GET, NULL);
+	else
+		mk_gio_start(0, 1, POWER_GIO_OP_OFF, 0, NULL, 0);
+	qt_input_control(QT_KEYBOARD, UDI_X_INPUT_CTRL_SET_LEDS, 7);
+	qt_run(300000);
+	qt_check(!mk_rtc_done(&r) && !mk_gio_done(0, 1, &status, NULL) && !qt_input_controlled(QT_KEYBOARD, &led),
+		 "it holds three requests, one of them begun");
+	qt_unbind("udi_adb");
+	qt_check(mk_rtc_done(&r) && r.status == UDI_STAT_TERMINATED && mk_gio_done(0, 1, &status, NULL) &&
+		 status == UDI_STAT_TERMINATED && qt_input_controlled(QT_KEYBOARD, &led) && led == UDI_STAT_TERMINATED,
+		 "unbinding ends all of them as terminated");
+	qt_qemu_finish();
+	qt_qmp("{\"execute\": \"query-status\"}");
+	qt_check(!qt_qmp_event("SHUTDOWN"), "and the machine is still on");
+}
+
 static void suspended(void)
 {
 	struct qt_input e;
@@ -755,8 +788,7 @@ static void suspended(void)
 	qt_check(press("d", 7, 7) && nothing_more(QT_KEYBOARD, 60), "the keyboard works");
 	move(7, -8);
 	qt_check(motion().x == 7, "and the mouse");
-	qt_check(power_state(false), "it suspends again");
-	qt_unbind("udi_adb");
+	unbind_suspended();
 }
 
 /* ---- trouble ----------------------------------------------------------------------------------------- */

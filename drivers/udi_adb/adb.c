@@ -881,6 +881,8 @@ clock_done(adb_rdata_t *rd, udi_status_t st)
 	if (cb->op == UDI_X_RTC_GET_TIME) {
 		adb_date_of(rd->value, &cb->time);
 		cb->flags = cb->time.year < ADB_MIN_YEAR ? UDI_X_RTC_F_INVALID : 0;
+	} else if (rd->clock_unbind != NULL && !rd->written) {
+		st = UDI_STAT_TERMINATED;	/* nobody waits for the check */
 	} else if (!rd->written) {
 		rd->written = TRUE;
 		rd->clock_busy = FALSE;		/* the reading is next */
@@ -966,10 +968,6 @@ gio_next(adb_rdata_t *rd)
 	udi_gio_xfer_cb_t *cb = rd->gio.req;
 
 	rd->gio_waits = FALSE;
-	if (rd->gio_child[0].unbind != NULL) {
-		gio_children_done(&rd->gio, UDI_STAT_TERMINATED);
-		return;
-	}
 	if (rd->ctl->gio_size == 0) {
 		request(rd, cb->op == POWER_GIO_OP_OFF ? REQ_OFF : REQ_RESET, 0,
 			power_done);
@@ -1023,6 +1021,29 @@ gio_children_start(void *rdata)
 	rd->gio_check = FALSE;
 	rd->gio_waits = TRUE;
 	adb_run(rd);
+}
+
+/* The common code keeps an unbind until the request that it has begun ends. If
+ * that only waits its turn, adb_run() ends it now. */
+static void
+a_gio_unbind_req(udi_gio_bind_cb_t *cb)
+{
+	adb_rdata_t *rd = ((gio_child_chan_t *)UDI_GCB(cb)->context)->rdata;
+
+	gio_children_ops.gio_unbind_req_op(cb);
+	adb_run(rd);
+}
+
+static void
+a_gio_bind_req(udi_gio_bind_cb_t *cb)
+{
+	gio_children_ops.gio_bind_req_op(cb);
+}
+
+static void
+a_gio_xfer_req(udi_gio_xfer_cb_t *cb)
+{
+	gio_children_ops.gio_xfer_req_op(cb);
 }
 
 /* ---- LEDs, and the polling of a Quadra ----------------------------------------------------------- */
@@ -1187,6 +1208,12 @@ next_request(adb_rdata_t *rd)
 	}
 	if (rd->pausing)
 		return FALSE;
+	if (rd->gio_waits && rd->gio_child[0].unbind != NULL) {
+		/* also while suspended */
+		rd->gio_waits = FALSE;
+		gio_children_done(&rd->gio, UDI_STAT_TERMINATED);
+		return TRUE;
+	}
 	if (rd->setup != S_NONE) {
 		setup_step(rd);
 		return TRUE;
@@ -1407,9 +1434,13 @@ static void
 a_rtc_unbind_req(udi_x_rtc_bind_cb_t *cb)
 {
 	adb_rdata_t *rd = ((adb_chan_t *)UDI_GCB(cb)->context)->rdata;
-	int keep = rd->clock_busy || rd->written;	/* the first goes on */
+	int keep = rd->clock_busy;		/* the first goes on */
 
 	rd->clock_bound = FALSE;
+	/* A time that is set but not read back yet: a suspended driver would not
+	 * get to that. */
+	if (!keep)
+		rd->written = FALSE;
 	while (rd->clock_n > keep)
 		udi_x_rtc_time_ack(rd->clock_q[--rd->clock_n],
 				   UDI_STAT_TERMINATED);
@@ -1965,6 +1996,11 @@ static udi_x_rtc_provider_ops_t a_rtc_ops = {
 	a_rtc_time_req, a_rtc_event_res
 };
 
+static udi_gio_provider_ops_t a_gio_ops = {
+	a_child_channel_event_ind, a_gio_bind_req, a_gio_unbind_req,
+	a_gio_xfer_req, udi_gio_event_res_unused
+};
+
 static const udi_ubit8_t a_flags[8] = { 0 };
 
 static udi_primary_init_t a_primary_init = {
@@ -1979,7 +2015,8 @@ static udi_ops_init_t a_ops_init_list[] = {
 	  (udi_ops_vector_t *)&a_in_ops, a_flags },
 	{ A_OPS_RTC, A_META_RTC, UDI_X_RTC_PROVIDER_OPS_NUM, sizeof (adb_chan_t),
 	  (udi_ops_vector_t *)&a_rtc_ops, a_flags },
-	GIO_CHILDREN_OPS(A_OPS_GIO, A_META_GIO, a_flags),
+	{ A_OPS_GIO, A_META_GIO, UDI_GIO_PROVIDER_OPS_NUM, sizeof (gio_child_chan_t),
+	  (udi_ops_vector_t *)&a_gio_ops, a_flags },
 	{ A_OPS_IRQ, A_META_BUS, UDI_BUS_INTR_HANDLER_OPS_NUM, 0,
 	  (udi_ops_vector_t *)&a_intr_ops, a_flags },
 	{ 0 }
