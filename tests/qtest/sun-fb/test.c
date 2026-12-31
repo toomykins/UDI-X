@@ -509,9 +509,29 @@ static void vblanks(void)
 	qt_check(ctrl(UDI_X_DISPLAY_CTRL_DPMS, 0) == UDI_OK && interrupts_on(), "display on");
 	FRAMES(3);
 	qt_check(e->vblanks == 17, "they come back with it");
+	qt_check(qt_display_power(0, 0) == UDI_OK && !interrupts_on(), "suspend with events on");
+	FRAMES(3);
+	qt_check(e->vblanks == 17, "no events while suspended");
+	qt_check(qt_display_power(0, 1) == UDI_OK && interrupts_on(), "resume");
+	FRAMES(3);
+	qt_check(e->vblanks == 20 && !e->other, "they come back with the picture");
+	/* A client that has all the events hears of a lost picture when it returns one. */
+	qt_display_hold(0, 1);
+	FRAMES(3);
+	qt_check(e->vblanks == 22 && qt_display_power(0, 0) == UDI_OK, "suspend while the client keeps the events");
+	qt_write(pixel_at(width() * height()), 4, QT_BIG, 0);
+	qt_check(qt_display_power(0, 1) == UDI_OK && !e->other, "resume without the memory");
+	FRAMES(1);
+	qt_display_hold(0, 0);
+	qt_run(1000);
+	qt_check(e->other == 1 && e->other_flags == UDI_X_DISPLAY_EVF_STATE_LOST && e->vblanks == 22,
+		 "the first event says that the picture is lost");
+	expect_black("the lost picture");
+	qt_run(2000);
+	n = e->vblanks;
 	qt_check(ctrl(UDI_X_DISPLAY_CTRL_VBLANK_OFF, 0) == UDI_OK && !interrupts_on() && video(), "events off");
 	FRAMES(3);
-	qt_check(e->vblanks == 17 && !e->other, "none any more");
+	qt_check(e->vblanks == n && e->other == 1, "none any more");
 }
 
 /* What a card without power forgets. */
