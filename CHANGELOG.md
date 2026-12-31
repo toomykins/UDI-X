@@ -29,7 +29,8 @@ tested on real hardware.
   are left.
 - Add an experiment, the [Microkit host](host/microkit/README.md). It runs `udi_pl011`
   and `udi_vioblk` on seL4 in QEMU, isolated from their clients. Disks are offered through
-  the block queue of sDDF. `make check-microkit` needs the Microkit SDK.
+  the block queue of sDDF. One test stops the disk driver 100 times under load and starts
+  it again. `make check-microkit` needs the Microkit SDK.
 
 ### Draft interfaces
 
