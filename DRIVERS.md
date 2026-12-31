@@ -1,15 +1,15 @@
 # UDI-X driver coverage
 
-This tree has **121 driver packages** and 12 additional property files.
-The public suite runs code from **111 packages**. The scope ranges from
+This tree has **125 driver packages** and 13 additional property files.
+The public suite runs code from **115 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
 | Public suite | Packages |
 |---|---:|
-| QEMU on three architectures | 52 |
-| QEMU on x86-64 only | 10 |
-| QEMU on other architectures | 4 |
+| QEMU on three architectures | 54 |
+| QEMU on x86-64 only | 11 |
+| QEMU on other architectures | 5 |
 | QEMU device model without a guest CPU (qtest) | 35 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
@@ -33,7 +33,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  95 packages. QEMU means an emulated device. Model means a synthetic
+  99 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -111,6 +111,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_ufs`](drivers/udi_ufs/udiprops.txt) · [notes](drivers/udi_ufs/PROVENANCE.md)<br>UFS host controller driver | **QEMU × 3** | QEMU logical units, aborts and resets | — | — |
 | [`udi_vio9p`](drivers/udi_vio9p/udiprops.txt) · [notes](drivers/udi_vio9p/PROVENANCE.md)<br>virtio 9P transport driver | **QEMU × 3** | 9P file sharing with QEMU | — | — |
 | [`udi_vioblk`](drivers/udi_vioblk/udiprops.txt)<br>virtio block device driver | **QEMU × 3** | QEMU disk I/O and flushes | — | — |
+| [`udi_viopmem`](drivers/udi_viopmem/udiprops.txt) · [notes](drivers/udi_viopmem/PROVENANCE.md)<br>virtio persistent memory driver | **QEMU x86-64** | QEMU virtio-pmem flushes | — | — |
 | [`udi_vioscsi`](drivers/udi_vioscsi/udiprops.txt) · [notes](drivers/udi_vioscsi/PROVENANCE.md)<br>virtio SCSI host adapter driver (read-only) | **QEMU × 3** | — | — | — |
 
 ## Networking and radio
@@ -173,7 +174,8 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_qxl`](drivers/udi_qxl/udiprops.txt) · [notes](drivers/udi_qxl/PROVENANCE.md)<br>QXL paravirtual display driver | **QEMU x86-64** | QEMU display modes | — | `udi_x_display` |
 | [`udi_sb16`](drivers/udi_sb16/udiprops.txt) · [notes](drivers/udi_sb16/PROVENANCE.md)<br>Sound Blaster 16 audio driver | **QEMU x86-64** | QEMU playback | — | `udi_x_audio` |
 | [`udi_viogpu`](drivers/udi_viogpu/udiprops.txt) · [notes](drivers/udi_viogpu/PROVENANCE.md)<br>virtio GPU 2D display driver | **QEMU × 3** | — | — | `udi_x_display` |
-| [`udi_vioinput`](drivers/udi_vioinput/udiprops.txt)<br>virtio input device driver | **QEMU × 3** | QEMU keyboard, mouse and tablet | — | `udi_x_input` |
+| [`udi_vioinput`](drivers/udi_vioinput/udiprops.txt) · [notes](drivers/udi_vioinput/PROVENANCE.md)<br>virtio input device driver | **QEMU × 3** | QEMU keyboard, mouse and tablet | — | `udi_x_input` |
+| [`udi_viosnd`](drivers/udi_viosnd/udiprops.txt) · [notes](drivers/udi_viosnd/PROVENANCE.md)<br>virtio sound driver | **QEMU × 3** | QEMU playback, capture and faults | — | `udi_x_audio` |
 | [`udi_vmsvga`](drivers/udi_vmsvga/udiprops.txt) · [notes](drivers/udi_vmsvga/PROVENANCE.md)<br>VMware SVGA II display driver | **QEMU x86-64** | QEMU display modes | — | `udi_x_display` |
 
 ## Platform, serial and time
@@ -220,7 +222,9 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_syscon_power`](drivers/udi_syscon_power/udiprops.txt) · [notes](drivers/udi_syscon_power/PROVENANCE.md)<br>Power-off and reset register driver | **QEMU RV64** | QEMU power-off and reset registers | — | — |
 | [`udi_uart16550`](drivers/udi_uart16550/udiprops.txt) · [notes](drivers/udi_uart16550/PROVENANCE.md)<br>PC serial port (16550 family) | **QEMU × 3** | Model UART I/O | — | `udi_x_serial` |
 | [`udi_vioballoon`](drivers/udi_vioballoon/udiprops.txt) · [notes](drivers/udi_vioballoon/PROVENANCE.md)<br>virtio memory balloon driver | **QEMU × 3** | QEMU inflate, deflate and statistics | — | — |
+| [`udi_viocrypto`](drivers/udi_viocrypto/udiprops.txt) · [notes](drivers/udi_viocrypto/PROVENANCE.md)<br>virtio crypto device driver | **QEMU × 3** | QEMU AES-CBC against NIST and OpenSSL | — | — |
 | [`udi_vioiommu`](drivers/udi_vioiommu/udiprops.txt) · [notes](drivers/udi_vioiommu/PROVENANCE.md)<br>virtio IOMMU driver | **QEMU × 2** | QEMU address translation | — | — |
+| [`udi_viomem`](drivers/udi_viomem/udiprops.txt) · [notes](drivers/udi_viomem/PROVENANCE.md)<br>virtio memory device driver | **QEMU × 2** | QEMU virtio-mem plug and unplug | — | — |
 | [`udi_viorng`](drivers/udi_viorng/udiprops.txt)<br>virtio entropy device driver | **QEMU × 3** | QEMU entropy reads | — | — |
 | [`udi_vioserial`](drivers/udi_vioserial/udiprops.txt) · [notes](drivers/udi_vioserial/PROVENANCE.md)<br>virtio console device driver | **QEMU × 3** | — | — | `udi_x_serial` |
 
@@ -297,10 +301,16 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`viogpu-vga`](host/minikernel/groups/viogpu-vga/README.md) | x86-64, RV64 | `udi_viogpu` |
 | [`vioiommu`](host/minikernel/groups/vioiommu/README.md) | x86-64, AArch64 | `udi_vioiommu` |
 | [`vioiommu-mmio`](host/minikernel/groups/vioiommu-mmio/README.md) | RV64, AArch64 | `udi_vioiommu` |
+| [`viomem`](host/minikernel/groups/viomem/README.md) | x86-64, AArch64 | `udi_viomem` |
+| [`viomultitouch`](host/minikernel/groups/viomultitouch/README.md) | x86-64, RV64, AArch64 | `udi_vioinput` |
+| [`viopmem`](host/minikernel/groups/viopmem/README.md) | x86-64 | `udi_viopmem` |
+| [`viopmem-window`](host/minikernel/groups/viopmem-window/README.md) | x86-64 | `udi_viopmem` |
 | [`vioserial-ports`](host/minikernel/groups/vioserial-ports/README.md) | x86-64, RV64, AArch64 | `udi_vioserial` |
 | [`virtio-balloon`](host/minikernel/groups/virtio-balloon/README.md) | x86-64, RV64, AArch64 | `udi_vioballoon` |
+| [`virtio-crypto`](host/minikernel/groups/virtio-crypto/README.md) | x86-64, RV64, AArch64 | `udi_viocrypto` |
 | [`virtio-mmio`](host/minikernel/groups/virtio-mmio/README.md) | RV64, AArch64 | `udi_vioblk`, `udi_vionet`, `udi_viorng` |
 | [`virtio-pcie`](host/minikernel/groups/virtio-pcie/README.md) | x86-64 | `udi_vioblk`, `udi_vionet`, `udi_viorng`, `udi_vioscsi`, `udi_vioserial` |
+| [`virtio-sound`](host/minikernel/groups/virtio-sound/README.md) | x86-64, RV64, AArch64 | `udi_viosnd` |
 | [`virtio-transitional`](host/minikernel/groups/virtio-transitional/README.md) | x86-64, RV64, AArch64 | `udi_vioblk`, `udi_vionet`, `udi_viorng`, `udi_vioscsi`, `udi_vioserial` |
 | [`vmware-svga`](host/minikernel/groups/vmware-svga/README.md) | x86-64 | `udi_vmsvga` |
 | [`vmxnet3`](host/minikernel/groups/vmxnet3/README.md) | x86-64, RV64, AArch64 | `udi_vmxnet3` |
@@ -358,6 +368,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`syscon-power`](tests/qtest/syscon-power/README.md) | virt | `udi_syscon_power` |
 | [`via-uhci`](tests/qtest/via-uhci/README.md) | amigaone | `udi_uhci` |
 | [`vioiommu`](tests/qtest/vioiommu/README.md) | virt | `udi_vioiommu` |
+| [`viomultitouch`](tests/qtest/viomultitouch/README.md) | virt | `udi_vioinput` |
 
 ## Alternative manifests
 
@@ -376,6 +387,7 @@ establish support for the others.
 * [`udi_uart16550/pci.txt`](drivers/udi_uart16550/pci.txt)
 * [`udi_umass/writable.txt`](drivers/udi_umass/writable.txt)
 * [`udi_uvc/tegra.txt`](drivers/udi_uvc/tegra.txt)
+* [`udi_viopmem/window.txt`](drivers/udi_viopmem/window.txt)
 
 ## Additional NIC drivers
 
