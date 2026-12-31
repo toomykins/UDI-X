@@ -33,6 +33,7 @@ contains no microcode and loads none.
 * Multicast by the chip's hash of up to 64 addresses. With more it receives
   all multicast frames. Address changes, promiscuous and all-multicast mode,
   counters, disable and enable work while traffic runs.
+* The chip gets up to 2 ms to accept a command before the next one.
 * A half-second timer reads the link state and the chip's counters, and
   catches up if an interrupt is lost.
 * A command list that takes two seconds, or a chip that stops answering,
@@ -51,9 +52,11 @@ with QEMU 8.2.2: `i82557a`, `i82557b`, `i82557c`, `i82558a`, `i82558b`,
 `i82559a`, `i82559b`, `i82559c`, `i82559er`, `i82550`, `i82551`, `i82562` and
 `i82801`. See the [test](../../host/minikernel/groups/i8255x/README.md).
 
-Tried by hand on x86-64: a device with a group address in its EEPROM is
-refused and everything is released. It is not a test boot because the
-minikernel stops when a driver refuses a device.
+`make check-qtest GROUP=i8255x` runs `i82559c` on `pc`, `i82551` on `sun4u`
+and `i82557b` on `g3beige`, the last two big-endian machines. It also makes the
+chip slow to accept commands and, by misread registers, lets the driver refuse
+a missing chip, EEPROM or PHY, a bad checksum and a group address. Nothing is
+left allocated. See the [test](../../tests/qtest/i8255x/README.md).
 
 ## Limits
 
@@ -66,6 +69,10 @@ minikernel stops when a driver refuses a device.
   ICH's trouble with commands at 10 Mb/s half duplex) are not worked around.
 * The PHY negotiates by itself. The driver never changes its settings.
 * No checksum offload, VLAN handling, flow control, wake-up or MSI.
+* QEMU's model writes a frame's status before its length and data, against
+  the order that the chip keeps and the driver relies on. A guest that looks
+  at that very moment could take an incomplete frame. This was not seen in
+  90,000 frames on three architectures.
 * Untested for lack of a way to cause them in QEMU: a cable that is pulled, a
-  bad EEPROM checksum, a serial or absent PHY, 10 Mb/s and half duplex, an
-  EEPROM of 256 words, and frames that the chip reports as damaged.
+  serial PHY, 10 Mb/s and half duplex, an EEPROM of 256 words, frames that the
+  chip reports as damaged, and a bridge that refuses the driver.

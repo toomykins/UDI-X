@@ -23,13 +23,15 @@
 #define SCB_CMD		0x02
 #define EEPROM		0x0e
 #define EEPROM_ONE	0x08		/* the EEPROM's output is high */
-/* The size check makes 3 reads for each clock after the first. So the output
- * is high for one clock too long, and the chip seems to have 256 words. */
-#define MISREAD		31
+/* The search for the EEPROM's size reads this register once, then four times per
+ * clock. With the output high until clock 10 and the first zeroes of low_mac
+ * after it, the chip seems to have 256 words, and what is read then is wrong. */
+#define MISREAD		40
 #define MDI		0x10
 #define MDI_READY	0x10000000
 
 static const uint8_t mac[6] = { 0x52, 0x54, 0x00, 0x12, 0x34, 0x56 };
+static const uint8_t low_mac[6] = { 0x52, 0x14, 0x00, 0x12, 0x34, 0x58 };
 
 static void ethernet(void)
 {
@@ -65,7 +67,7 @@ static void busy(void)
 	}
 	qt_run(2000);
 	qt_check((qt_read(registers(), 2, QT_LITTLE) & RU_STATE) != RU_READY, "the receive unit has stopped");
-	qt_inject(SLOT5, 0, SCB_CMD, 1, qt_fault("never-accepted") ? 1000000 : 1);
+	qt_inject(SLOT5, 0, SCB_CMD, 1, qt_fault("never-accepted") ? 1100 : 1);
 	for (i = 0; i < KEPT; i++)
 		good += nic_in(mac, 300, i, 0);
 	qt_check(good == KEPT && !qt_injections_left(), "%u of %u frames survive a busy start of the receiver",
@@ -93,7 +95,7 @@ static void refuses(const char *what, uint32_t offset, uint32_t value, unsigned 
 
 static void refused(void)
 {
-	if (!nic_ready(mac) || !qt_check(qt_bound(DRIVER) == 2, "two cards"))
+	if (!nic_ready(low_mac) || !qt_check(qt_bound(DRIVER) == 2, "two cards"))
 		return;
 	refuses("no chip", SCB_STATUS, 0xffff, 1000000);
 	refuses("no EEPROM", EEPROM, EEPROM_ONE, 1000000);
@@ -101,7 +103,7 @@ static void refused(void)
 	refuses("no PHY", MDI, MDI_READY, 1000000);
 	qt_unbind(DRIVER);
 	qt_rescan();
-	qt_check(nic_ready(mac) && nic_out("wire", mac, 300, 1), "a good chip afterwards");
+	qt_check(nic_ready(low_mac) && nic_out("wire", low_mac, 300, 1), "a good chip afterwards");
 }
 
 static void group_address(void)
@@ -119,7 +121,7 @@ const struct qt_case qt_cases[] = {
 	CASE("sun4u", sun4u, ethernet, "i82551,bus=pciB" MAC),
 	CASE("g3beige", g3beige, ethernet, "i82557b" MAC),
 	CASE("busy", pc, busy, "i82801,addr=5" MAC),
-	CASE("refused", pc, refused, "i82559er,addr=5" MAC, "-device", "i82562,addr=6"),
+	CASE("refused", pc, refused, "i82559er,addr=5,netdev=wire,mac=52:14:00:12:34:58", "-device", "i82562,addr=6"),
 	CASE("group-address", pc, group_address, "i82562,addr=6" MAC, "-device", "i82550,addr=5,mac=53:54:00:12:34:56"),
 	{0}
 };
