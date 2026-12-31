@@ -39,7 +39,8 @@ default: on another machine these ports may belong to something else.
   at half the timeout or earlier.
 * `RESET_NOW` writes the value for 0 s. The acknowledgement says 2000 ms, the
   next value's time, as an upper limit, since the card's delay is not
-  documented.
+  documented. After a `STOP` the timeout is these 2 s, so that a start
+  without a timeout does not reset the machine at once.
 * What the driver reports as running and as the timeout is what it has
   written. After an expiry that did not reset the machine it still says
   running. A ping then starts a new count.

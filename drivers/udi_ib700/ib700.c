@@ -41,6 +41,7 @@
 #define MIN_MS		STEP_MS
 #define MAX_MS		(15 * STEP_MS)
 #define CODE_LONGEST	0
+#define CODE_SHORTEST	14
 #define CODE_NOW	15	/* 0 s */
 #define CODE_UNKNOWN	0xFF
 
@@ -206,11 +207,11 @@ start(rdata_t *rd, udi_ubit8_t code)
 }
 
 static void
-stop(rdata_t *rd)
+stop(rdata_t *rd, udi_ubit8_t code)
 {
 	rd->busy = TRUE;
 	rd->new_state = STOPPED;
-	rd->new_code = rd->code;
+	rd->new_code = code;
 	udi_pio_trans(written, rd->io_gcb, rd->port[SET_STOP], 0, NULL, NULL);
 }
 
@@ -227,7 +228,9 @@ request(rdata_t *rd, udi_x_wdt_ctrl_cb_t *cb)
 		start(rd, CODE_NOW);
 		return;
 	case UDI_X_WDT_STOP:
-		stop(rd);
+		/* This ends a reset request. A later start must count the 2 s
+		 * that the acknowledgements have named, not reset at once. */
+		stop(rd, code == CODE_NOW ? CODE_SHORTEST : code);
 		return;
 	case UDI_X_WDT_SET_TIMEOUT:
 	case UDI_X_WDT_PING:
@@ -256,7 +259,7 @@ power(rdata_t *rd)
 	rd->powering = TRUE;
 	if (rd->power_op == UDI_DMGMT_SUSPEND) {
 		rd->rearm = rd->state == RUNNING;
-		stop(rd);
+		stop(rd, rd->code);
 	} else if (rd->rearm) {
 		start(rd, rd->code);
 	} else {
