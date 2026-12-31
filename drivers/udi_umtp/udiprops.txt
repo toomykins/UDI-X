@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# drivers/udi_umtp: USB Media Transfer Protocol devices, a udi_gio provider
+# over udi_usbdi. The operations are in umtp_gio.h. Only the ID of QEMU's
+# usb-mtp is listed. PROVENANCE.md says what another device would need.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 USB Media Transfer Protocol driver
+supplier 1
+contact 2
+name 3
+shortname udi_umtp
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_usbdi 0x091
+requires udi_gio 0x101
+
+meta 1 udi_usbdi
+meta 2 udi_gio
+
+parent_bind_ops 1 0 1 1	# udi_usbdi client: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_gio provider: one child
+
+message 101 QEMU USB MTP file store
+device 101 1 usb_vendor_id ubit32 0x46f4 usb_product_id ubit32 0x0004 usb_intfc_class ubit32 6 usb_intfc_subclass ubit32 1 usb_intfc_protocol ubit32 1
+
+module udi_umtp
+region 0
+
+source_files umtp.c umtp_gio.h
