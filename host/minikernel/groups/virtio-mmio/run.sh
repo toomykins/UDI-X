@@ -10,8 +10,9 @@ if [ "$VARIANT" = modern ]; then
 fi
 DEV="$DEV -drive if=none,id=rw,format=raw,file=rw.img -device virtio-blk-device,drive=rw"
 DEV="$DEV -drive if=none,id=ro,format=raw,file=ro.img,readonly=on -device virtio-blk-device,drive=ro"
-# So slow that a read is still under way when the driver is unbound.
-DEV="$DEV -drive if=none,id=slow,format=raw,file=slow.img,readonly=on,throttling.bps-total=65536"
+# So slow that a read is still under way when the driver is unbound: the
+# second 64 KiB take almost four seconds, also if the host is busy.
+DEV="$DEV -drive if=none,id=slow,format=raw,file=slow.img,readonly=on,throttling.bps-total=16384"
 DEV="$DEV -device virtio-blk-device,drive=slow"
 DEV="$DEV -netdev dgram,id=net,local.type=unix,local.path=qemu,remote.type=unix,remote.path=host"
 DEV="$DEV -device virtio-net-device,netdev=net,mac=52:54:00:4d:4b:01"

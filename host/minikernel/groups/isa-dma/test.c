@@ -182,12 +182,21 @@ unbind(void)
 {
 	unsigned long heap = mk_udi_heap_used();
 	unsigned st = 0, left;
+	int tries = 0;
 
-	if (mk_gio_start(sound, 0, UDI_GIO_OP_WRITE, 0, out, PROBE_BUFFER) != 0)
-		return mk_fail("isa unbind: request not sent");
-	mk_udi_run(50);
-	if (mk_gio_done(sound, 0, &st, 0) || (left = count5()) == 0 || left >= PROBE_BUFFER / 2)
-		return mk_fail("isa unbind: nothing was playing");
+	/* It plays for less than half a second. On a busy host that may be
+	 * over before the guest has looked. The host must find play()'s
+	 * samples once, so these are others. */
+	fill(out, 7, PROBE_BUFFER);
+	do {
+		if (tries++ == 5)
+			return mk_fail("isa unbind: nothing was playing");
+		if (mk_gio_start(sound, 0, UDI_GIO_OP_WRITE, 0, out, PROBE_BUFFER) != 0)
+			return mk_fail("isa unbind: request not sent");
+		mk_udi_run(50);
+	} while (mk_gio_done(sound, 0, &st, 0));
+	if ((left = count5()) == 0 || left >= PROBE_BUFFER / 2 - 1)
+		return mk_fail("isa unbind: channel 5 does not move");
 	while (mk_bound("isaprobe"))
 		if (!mk_unbind("isaprobe", MS))
 			return mk_fail("isa unbind did not finish");
