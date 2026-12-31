@@ -49,6 +49,7 @@ osdep_mem_alloc(udi_size_t size, int flags, int sleep_ok)
 	udi_size_t need = UNIT + ((size + UNIT - 1) & ~(UNIT - 1));
 	block_t **from, *b, *rest;
 
+	pd_point(PD_ALLOC);
 	for (from = &free_list; (b = *from) != NULL && b->size < need; from = &b->next)
 		;
 	if (b == NULL) {
@@ -81,6 +82,7 @@ osdep_mem_free(void *mem)
 
 	if (mem == NULL)
 		return;
+	pd_point(PD_FREE);
 	b = (block_t *)((udi_size_t)mem - UNIT);
 	_OSDEP_ASSERT(b->magic == USED);
 	b->magic = FREE;
@@ -223,6 +225,7 @@ osdep_idle(void)
 	for (i = 0; i < TIMERS; i++)
 		if (timers[i].used && timers[i].due < until)
 			until = timers[i].due;
+	pd_point(PD_IDLE);
 	pd_wait(until);
 }
 

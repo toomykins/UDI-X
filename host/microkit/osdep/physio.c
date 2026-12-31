@@ -138,6 +138,18 @@ mmio(unsigned long address, udi_ubit8_t *b, udi_size_t size, int write)
 {
 	udi_size_t width = size <= 4 ? size : size == 8 && address % 8 == 0 ? 8 : 4, at, i;
 	unsigned long v;
+#ifdef FAULT_RESET			/* the driver resets a virtio device, and believes it */
+	static int believed;
+
+	if (address % 0x200 == 0x70 && size == 4) {
+		if (write)
+			believed = (b[0] | b[1] | b[2] | b[3]) == 0;
+		if (believed) {
+			udi_memset(b, 0, size);
+			return;
+		}
+	}
+#endif
 
 	for (at = 0; at < size; at += width, address += width, b += width) {
 		v = 0;
@@ -191,6 +203,7 @@ in(udi_ubit32_t offset, void *data, udi_size_t size, _udi_pio_handle_t *pio)
 	udi_ubit8_t b[32];
 
 	check(pio, offset, size);
+	pd_point(PD_REGISTER_READ);
 	osdep_pio_fence();
 	mmio(pio->pio_osinfo.address + offset, b, size, 0);
 	osdep_pio_fence();
@@ -217,9 +230,11 @@ out(udi_ubit32_t offset, void *data, udi_size_t size, _udi_pio_handle_t *pio)
 	udi_memcpy(b, data, size);
 	if (pio->flags & _UDI_PIO_DO_SWAP)
 		swap(b, size);
+	pd_point(PD_REGISTER_WRITE);
 	osdep_pio_fence();
 	mmio(pio->pio_osinfo.address + offset, b, size, 1);
 	osdep_pio_fence();
+	pd_point(PD_REGISTER_WRITTEN);
 }
 
 static _udi_pops_t pops = {
@@ -316,12 +331,14 @@ osdep_run_isrs(void)
 		did = 1;
 		delivered++;
 		handlers = claimed = 0;
+		pd_point(PD_INTERRUPT);
 		for (slot = 0; slot < ISRS; slot++)
 			if (isrs[slot].isr != NULL && isrs[slot].irq == irq) {
 				handlers++;
 				if (!(isrs[slot].isr(&slot) & UDI_INTR_UNCLAIMED))
 					claimed++;
 			}
+		pd_point(PD_INTERRUPT_DONE);
 		if (claimed == 0)
 			unclaimed++;
 		if (handlers == 0)

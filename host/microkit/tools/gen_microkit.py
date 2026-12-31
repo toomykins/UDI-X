@@ -16,27 +16,33 @@ It writes, into the output directory:
 The board file has these entries:
 
     board           Microkit's name of the board
-    logs            physical address of RAM for the logs, LOG_SIZE for each PD
+    logs            physical address of RAM for the logs
     [[pd]]          name, priority; stack, heap and dma in bytes; timer = true for a
                     channel to the PD "timer"; irq for a PD that has an interrupt
                     but no driver. The memory for dma is contiguous and uncached.
+                    log is the size of its log, if LOG_SIZE is not enough. parent is
+                    the PD that gets its faults and can restart it, and kept is the
+                    size of memory for what it must still know after that.
     [[pd.device]]   a device for the PD's UDI drivers: name (node@address),
                     compatible, reg, irq (number at the interrupt controller and
                     "level" or "edge") and clock in Hz
     [[shared]]      name, size and two pds: memory that both can write, and a
                     channel between them. pds is a list, or a table that also says
                     by which name each program knows the memory. With writer = PD
-                    only that one can write. With channel = false there is none.
-                    The programs of the PDs in the list `sized' also get its size.
+                    only that one can write. With channel = false there is none, and
+                    with calls = PD that one can also call the other. The programs
+                    of the PDs in the list `sized' also get its size. The list
+                    `readers' has more PDs, which only see the memory.
 
 Microkit's tool sets variables of a PD's program to what it needs to know:
 
     pd_log_region, pd_log_size      every PD
-    pd_stack, pd_heap, and _size    if the board file has them
+    pd_stack, pd_heap, pd_kept, and _size    if the board file has them
     pd_dma, _size, _physical        the same, and the address that devices use
     pd_dt, pd_dt_size               with devices
     pd_ch_timer                     with timer = true
     pd_NAME_irq                     a PD with irq, NAME is the PD
+    pd_NAME_child                   the parent of the PD NAME: Microkit's number for it
     pd_NAME, _size, _channel        shared memory, NAME is the memory
 
 The tool takes no name that a program has twice, even if one is static.
@@ -146,6 +152,7 @@ class Domain:
 
     def __init__(self, entry):
         self.name, self.priority = entry["name"], entry["priority"]
+        self.children = []
         self.lines, self.registers, self.interrupts = [], [], []
         self.address, self.channel = FIRST_ADDRESS, 0
 
@@ -170,6 +177,16 @@ class Domain:
         # The numbers are decimal here: Microkit's tool takes no others.
         self.lines.append(tag("irq", irq=str(number), id=str(channel), trigger=trigger, **options))
         self.interrupts.append((number, channel))
+
+    def text(self, **options):
+        """Its element of the description, with those of its children in it."""
+        out = [tag("protection_domain", "", name=self.name, priority=str(self.priority), **options),
+               f"  {tag('program_image', path=self.name + '.elf')}"]
+        out += [f"  {line}" for line in self.lines]
+        for number, child in enumerate(self.children):
+            out += [f"  {line}" for line in
+                    child.text(id=str(number), setvar_id=f"pd_{child.name}_child")]
+        return out + ["</protection_domain>"]
 
 
 def whole_pages(what, *values):
@@ -196,17 +213,19 @@ def generate(board, output):
     def region(name, size, **options):
         regions.append(tag("memory_region", name=name, size=size, page_size=PAGE, **options))
 
-    whole_pages("logs", board["logs"])
-    for number, entry in enumerate(board["pd"]):
+    log_address = board["logs"]
+    for entry in board["pd"]:
         domain = Domain(entry)
-        name = domain.name
+        name, log_size = domain.name, entry.get("log", LOG_SIZE)
         if name in domains:
             raise BoardError(f"two PDs have the name {name}")
         domains[name] = domain
-        logs[name] = {"address": board["logs"] + number * LOG_SIZE, "size": LOG_SIZE}
-        region(f"{name}_log", LOG_SIZE, phys_addr=logs[name]["address"])
-        domain.map(f"{name}_log", LOG_SIZE, "pd_log_region", "pd_log_size", perms="rw")
-        for kind in ("stack", "heap"):
+        whole_pages(f"{name}: log", log_address, log_size)
+        logs[name] = {"address": log_address, "size": log_size}
+        log_address += log_size
+        region(f"{name}_log", log_size, phys_addr=logs[name]["address"])
+        domain.map(f"{name}_log", log_size, "pd_log_region", "pd_log_size", perms="rw")
+        for kind in ("stack", "heap", "kept"):
             if kind in entry:
                 whole_pages(f"{name}: {kind}", entry[kind])
                 region(f"{name}_{kind}", entry[kind])
@@ -248,6 +267,11 @@ def generate(board, output):
         channels.append("</channel>")
 
     for entry in board["pd"]:
+        if "parent" in entry:
+            child, parent = domains[entry["name"]], domains[entry["parent"]]
+            if child.priority >= parent.priority:
+                raise BoardError(f"{child.name}: its priority must be below its parent's")
+            parent.children.append(child)
         if entry.get("timer"):
             user, timer = domains[entry["name"]], domains["timer"]
             if user.priority >= timer.priority:
@@ -258,24 +282,25 @@ def generate(board, output):
         whole_pages(name, size)
         region(name, size)
         pds, writer, sized = entry["pds"], entry.get("writer"), entry.get("sized", [])
+        calls = entry.get("calls")
         ends = [(domains[pd], f"pd_{pds[pd] if isinstance(pds, dict) else name}") for pd in pds]
-        if len(ends) != 2 or writer not in (None, *pds):
-            raise BoardError(f"{name}: it needs two pds, and its writer must be one of them")
+        if len(ends) != 2 or writer not in (None, *pds) or calls not in (None, *pds):
+            raise BoardError(f"{name}: it needs two pds, and its writer and calls must be of them")
         for domain, symbol in ends:
             domain.map(name, size, symbol, f"{symbol}_size" if domain.name in sized else None,
                        perms="rw" if writer in (None, domain.name) else "r")
+        for pd in entry.get("readers", []):
+            domains[pd].map(name, size, f"pd_{name}", perms="r")
         if entry.get("channel", True):
-            connect(*((domain, {"setvar_id": f"{symbol}_channel"}) for domain, symbol in ends))
+            connect(*((domain, {**({"pp": "true"} if domain.name == calls else {}),
+                                "setvar_id": f"{symbol}_channel"}) for domain, symbol in ends))
 
     text = ['<?xml version="1.0" encoding="UTF-8"?>',
             "<!-- Written by host/microkit/tools/gen_microkit.py. -->", "<system>"]
     text += [f"  {line}" for line in regions]
-    for domain in domains.values():
-        text.append("  " + tag("protection_domain", "", name=domain.name,
-                               priority=str(domain.priority)))
-        text.append(f"    {tag('program_image', path=domain.name + '.elf')}")
-        text += [f"    {line}" for line in domain.lines]
-        text.append("  </protection_domain>")
+    for entry in board["pd"]:
+        if "parent" not in entry:
+            text += [f"  {line}" for line in domains[entry["name"]].text()]
     text += [f"  {line}" for line in channels]
     (output / "system.xml").write_text("\n".join(text) + "\n</system>\n")
     (output / "logs.json").write_text(json.dumps(logs, indent=1) + "\n")

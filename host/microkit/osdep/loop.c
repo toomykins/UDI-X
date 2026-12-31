@@ -43,8 +43,10 @@ start(void)
 void
 init(void)
 {
-	unsigned long words = pd_stack_size / sizeof *pd_stack, i;
+	unsigned long words, i;
 
+	pd_save();
+	words = pd_stack_size / sizeof *pd_stack;
 	for (i = 0; i < words; i++)
 		pd_stack[i] = UNUSED;
 	program = &pd_stack[words - FRAME];

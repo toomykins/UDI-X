@@ -44,7 +44,7 @@ CFLAGS="-march=armv8-a -mgeneral-regs-only -mstrict-align -mno-outline-atomics -
 [ -z "$FAULT" ] || CFLAGS="$CFLAGS -DFAULT_$(echo "$FAULT" | tr a-z A-Z)"
 # What every PD has, and what a PD with a second stack (osdep/loop.c) also has
 PLAIN="$HERE/osdep/log.c $HERE/osdep/time.c $HERE/osdep/mem.c"
-LOOP="$HERE/osdep/loop.c $HERE/osdep/switch.S"
+LOOP="$HERE/osdep/loop.c $HERE/osdep/switch.S $HERE/osdep/restart.c"
 PROGRAMS=
 
 # object PD NAME SOURCE [FLAGS...]

@@ -43,4 +43,29 @@ int pd_in_init(void);		/* 1 until init() has returned to Microkit */
 unsigned pd_timer_wakeups(void);	/* notifications from the timer PD */
 unsigned long pd_stack_used(void);	/* most bytes in use so far */
 
+/* ---- restart.c: PDs with a second stack. It does nothing without a supervisor ---- */
+
+void pd_save(void);		/* the variables, for a restart. loop.c calls it */
+int pd_restarted(void);		/* 1 if this is not the first start */
+void pd_alive(void);		/* tell the supervisor, once, that the PD does its work */
+
+/* The places at which the test can stop a PD: the count-th time that it passes one
+ * of them, a write to an address without memory stops it. The supervisor orders the
+ * stop (restart.h). There are none if PD_STOPS is not defined. */
+enum pd_place {
+	PD_ANY,				/* whichever comes first */
+	PD_REGISTER_READ, PD_REGISTER_WRITE, PD_REGISTER_WRITTEN,
+	PD_ALLOC, PD_FREE,
+	PD_INTERRUPT, PD_INTERRUPT_DONE,	/* before and after the driver has seen it */
+	PD_IDLE,			/* about to wait, often for the device */
+	PD_TAKING, PD_TAKEN,		/* blk_sddf.c: about the list of taken requests */
+	PD_ANSWERING, PD_ANSWERED, PD_SHOWN,	/* and about an answer */
+	PD_PLACES
+};
+#ifdef PD_STOPS
+void pd_point(enum pd_place place);
+#else
+#define pd_point(place)	((void)0)
+#endif
+
 #endif

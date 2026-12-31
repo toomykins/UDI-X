@@ -7,6 +7,11 @@
  * Here it gets the PD's DMA region, which is contiguous in physical memory. There is
  * no IOMMU, so the bus address is the physical one, and nothing but the driver's
  * care keeps the device out of the rest of the memory.
+ *
+ * After a restart (restart.c) the device may still read and write what the driver gave
+ * it before the fault, and we hand out the same memory again. That is safe only if the
+ * driver resets its device before it asks for the first memory. virtio.c does. Look at
+ * this in every other driver.
  */
 #include <udi_env.h>
 #include "lvx_backend.h"
