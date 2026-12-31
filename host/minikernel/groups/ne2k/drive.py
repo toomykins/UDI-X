@@ -4,7 +4,6 @@
 
 from pathlib import Path
 import sys
-import time
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "tulip"))
 from wire import Wire
@@ -22,9 +21,7 @@ def drive(guest):
     wire.send(*(wire.frame(i + 1, size) for i, size in enumerate((42, 1518, 1519, 2000, 60))))
     guest.answer()
 
-    guest.request("burst")
-    guest.answer()
-    time.sleep(0.2)  # UDI runs in the guest until it has the answer
+    guest.request("burst")  # UDI stands still in the guest: no answer
     wire.send(*(wire.frame(i, 1514) for i in range(20)))
     request = guest.request("(.*)")[1]
     guest.require(request == "exchange", request)

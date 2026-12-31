@@ -55,9 +55,10 @@ overflow(void)
 	struct net_info a, b;
 	unsigned k;
 
-	mk_udi_run(20);
-	if (net_info(wire, &a) != 0 || !mk_host("burst", 0, 0))
+	mk_udi_work(20);
+	if (net_info(wire, &a) != 0)
 		return 0;
+	mk_tell("burst");
 	while (!(CSR(5) & 0x80)) {		/* RU; UDI stands still */
 		if (mk_ticks > end)
 			return mk_fail("overflow: status %x", CSR(5));
@@ -142,9 +143,10 @@ bad_status(mk_u32 clear, mk_u32 set)
 	struct net_info a, b;
 	unsigned k = 0;
 
-	mk_udi_run(20);
-	if (net_info(wire, &a) != 0 || !mk_host("one frame", 0, 0))
+	mk_udi_work(20);
+	if (net_info(wire, &a) != 0)
 		return 0;
+	mk_tell("one frame");
 	while ((ring[8 * k] & OWN) || !ring[8 * k]) {	/* UDI stands still */
 		k = (k + 1) % DESCS;
 		if (mk_ticks > end)

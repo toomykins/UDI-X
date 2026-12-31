@@ -80,10 +80,9 @@ overflow(void)
 	unsigned k, start, now = 0;
 	mk_u64 end;
 
-	mk_udi_run(20);
-	if (!mk_host("burst", 0, 0))
-		return 0;
+	mk_udi_work(20);
 	start = page1(CURR);
+	mk_tell("burst");
 	for (end = mk_ticks + MS; now != FIT * FRAME; mk_idle()) {
 		now = (page1(CURR) - start + PAGES) % PAGES;	/* UDI stands still */
 		if (mk_ticks > end)
@@ -160,10 +159,11 @@ bad_header(mk_u8 status, int next, mk_u16 count)
 	mk_u64 end = mk_ticks + MS;
 	mk_u8 page;
 
-	mk_udi_run(20);
-	if (net_info(wire, &a) != 0 || !mk_host("one frame", 0, 0))
+	mk_udi_work(20);
+	if (net_info(wire, &a) != 0)
 		return 0;
 	page = page1(CURR);
+	mk_tell("one frame");
 	while (page1(CURR) == page) {			/* UDI stands still */
 		if (mk_ticks > end)
 			return mk_fail("bad header: no frame came");

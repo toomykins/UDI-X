@@ -152,6 +152,10 @@ class Wire:
         self.guest.answer()
         got = self.frames.get(timeout=20)
         seq, = struct.unpack(">H", got[14:16])
+        # Good frames of the last test can still be on their way.
+        while not 0xC000 <= seq < 0xF000 and got == self.frame(seq, len(got), self.host, self.card):
+            got = self.frames.get(timeout=20)
+            seq, = struct.unpack(">H", got[14:16])
         self.guest.require(got == self.frame(seq, 777, self.host, self.card),
                            "exchange: wrong frame")
         self.send(self.frame((seq & ~FROM_GUEST) + 1, 777))
@@ -162,9 +166,7 @@ class Wire:
         exchanges = 0
         while request != "flood":
             if request == "one frame":
-                # Late, as UDI runs in the guest until it has the answer.
-                self.guest.answer()
-                time.sleep(0.2)
+                # UDI stands still in the guest: no answer.
                 self.send(self.frame(1, 60))
             else:
                 self.guest.require(request == "exchange", request)

@@ -24,9 +24,7 @@ def drive(guest):
     wire.send(*(wire.frame(i + 1, size) for i, size in enumerate((42, 1515, 1519, 2000, 60))))
     guest.answer()
 
-    guest.request("burst")
-    guest.answer()
-    time.sleep(0.2)  # UDI runs in the guest until it has the answer
+    guest.request("burst")  # UDI stands still in the guest: no answer
     wire.send(*(wire.frame(i, 1514) for i in range(80)))
     request = guest.request("(.*)")[1]
     guest.require(request == "exchange", request)

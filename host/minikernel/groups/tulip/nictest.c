@@ -9,6 +9,8 @@
 #include "nictest.h"
 
 #define FROM_US	0x8000U
+/* Before an exchange, numbered from 0x4000 on, the host skips all others. */
+#define FILLER	0x7000U
 #define FAILED_BIND	5000UL	/* see README.md */
 #define DUPLEX	608U		/* a multiple of every nic_batch */
 
@@ -126,14 +128,14 @@ all_blocks(const char *what, int count)
 {
 	int i, r;
 
-	mk_udi_run(50);
-	make_test(0x7000, 60);
+	mk_udi_work(50);
+	make_test(FILLER, 60);
 	for (i = 0; i < count; i++)
 		if ((r = mk_nic_tx(wire, out, 60)) != 0)
 			return mk_fail("%s: %d of %d transmit blocks left (%d)", what, i,
 				       count, r);
 	r = mk_nic_tx(wire, out, 60);
-	mk_udi_run(50);
+	mk_udi_work(50);
 	return r == -1 || mk_fail("%s: more than %d transmit blocks", what, count);
 }
 
@@ -343,7 +345,7 @@ filtered(const char *mode, unsigned want)
 {
 	unsigned got = 0, n;
 
-	mk_udi_run(5);
+	mk_udi_work(5);
 	if (!mk_host("addresses", 0, 0))
 		return 0;
 	do {
@@ -417,7 +419,7 @@ down_and_up(void)
 			return mk_fail("down: refused");
 		/* the first round goes up again at once */
 		if (k)
-			mk_udi_run(20);
+			mk_udi_work(20);
 		if (k && mk_nic_link(wire) == 1)
 			return mk_fail("down: the link is up");
 		if (k && !nic_off("down"))
@@ -437,9 +439,9 @@ down_and_up(void)
 static int
 unloaded(void)
 {
-	mk_udi_run(20);
+	mk_udi_work(20);
 	net_unload(nic_driver);
-	mk_udi_run(20);
+	mk_udi_work(20);
 	return (!mk_bound(nic_driver) && !mk_bound("netmap")) || mk_fail("not unloaded");
 }
 
@@ -499,9 +501,9 @@ absent_card(void)
 		return mk_fail("absent card: something answers");
 	for (k = 0; k < 3; k++) {
 		heap = mk_udi_heap_used();
-		took = mk_ticks;
+		took = mk_ticks_run;
 		st = net_load(nic_driver);
-		took = mk_ticks - took;
+		took = mk_ticks_run - took;
 		if (took > 2000)
 			return mk_fail("absent card: status %x after %lu ms", st, took);
 		if (!one_card(st) || !unloaded())
@@ -540,7 +542,7 @@ unbind(void)
 	irqs = mk_irq_count(wire_pci->irq);
 	if (!mk_host("unbound", 0, 0))
 		return 0;
-	mk_udi_run(50);
+	mk_udi_work(50);
 	if (mk_irq_count(wire_pci->irq) != irqs)
 		return mk_fail("unbind: %lu interrupts", mk_irq_count(wire_pci->irq) - irqs);
 	if (!nic_off("unbind"))
