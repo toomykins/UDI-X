@@ -14,9 +14,11 @@ The code is original. These supplied facts, and no code was copied from them:
 
 * QEMU 9.2 `hw/char/debugcon.c`, `hw/misc/debugexit.c` and `hw/i386/port92.c`.
   The first two devices have no other description.
-* Port 0x92 as generally described: bit 0 resets the CPU when it changes from 0
-  to 1, bit 1 lets address line 20 through, and bits 6 and 7 are the disk
-  light. No datasheet of a chip set was at hand.
+* Intel, "82420 PCIset ISA and EISA Bridges", March 1993, 3.5.3 and 4.5.3: port
+  0x92 of the 82374EB and the 82378IB. Bit 0 resets the CPU when it changes from
+  0 to 1, bit 1 lets address line 20 through, bit 3 locks a password, and bits 6
+  and 7 are the disk light. A chip set may have to be told to decode the port,
+  which is for the firmware or the host to do.
 
 ## Interface
 
