@@ -53,6 +53,10 @@
 #define HWMON_TEMPERATURE	1	/* 0.001 degrees Celsius */
 #define HWMON_PRESSURE		2	/* 0.001 Pa */
 #define HWMON_MAGNETIC		3	/* flux density, 0.001 microtesla */
+#define HWMON_VOLTAGE		4	/* 0.001 V */
+#define HWMON_CURRENT		5	/* 0.001 A */
+#define HWMON_POWER		6	/* 0.001 W */
+#define HWMON_FAN		7	/* speed, revolutions per minute */
 
 #define HWMON_LIMIT_LOW		0x100
 #define HWMON_LIMIT_HIGH	0x200
