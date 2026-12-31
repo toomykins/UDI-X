@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    versatilepb vexpress-a9 petalogix-ml605 malta sam460ex pc xilinx-zynq-a9 musicpal r2d canon-a1100
+package   udi_cfiflash
+category  Storage
