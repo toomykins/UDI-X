@@ -89,14 +89,15 @@ enum { S_PORT, S_COUNT_PORT, S_ADDRESS, S_COUNT = S_ADDRESS + 2, S_MODE = S_COUN
 
 #define L_RESET		1	/* the result is 0 if the registers work */
 #define L_CASCADE	2
-#define L_PROGRAM	3	/* and open the channel */
+#define L_PROGRAM	3	/* the channel is closed afterwards */
 #define L_CLOSE		4
 #define L_COUNT		5	/* also store the count in scratch */
 #define L_STATUS	6
-#define L_SECOND	7
-#define L_BAD		8
+#define L_OPEN		7	/* the last number at which a list can start */
+#define L_SECOND	8
+#define L_BAD		9
 /* L_PROGRAM to L_STATUS give the status register, or this: the controller did
- * not take the count, and the channel is closed. */
+ * not take the count. */
 #define BAD_COUNT	0x100
 
 /* The registers of the second controller are two ports apart. */
@@ -123,11 +124,13 @@ enum { S_PORT, S_COUNT_PORT, S_ADDRESS, S_COUNT = S_ADDRESS + 2, S_MODE = S_COUN
 	IMM(R3, 0), INAT(R3, R5), XOR(R3, R1), SKIPZ(R3), BR(L_BAD), \
 	INAT(R3, R5), XOR(R3, R2), SKIPZ(R3), BR(L_BAD), \
 	/* an end that this shows is that of an earlier transfer */ \
-	IMM(R6, 0), IN(R6, DMA_STATUS * (k)), \
-	GET(R0, S_MASK), { UDI_PIO_AND_IMM + R0, B2, 3 }, OUT(R0, DMA_MASK * (k)), \
-	END(R6), \
+	IMM(R6, 0), IN(R6, DMA_STATUS * (k)), END(R6), \
 	LABEL(L_BAD), \
 	ENDI(BAD_COUNT), \
+	\
+	LABEL(L_OPEN), \
+	GET(R0, S_MASK), { UDI_PIO_AND_IMM + R0, B2, 3 }, OUT(R0, DMA_MASK * (k)), \
+	ENDI(0), \
 	\
 	LABEL(L_CLOSE), \
 	GET(R0, S_MASK), OUT(R0, DMA_MASK * (k)), \
@@ -200,9 +203,12 @@ typedef struct {
 	udi_ubit32_t	limit;		/* ms, 0: none */
 } channel_t;
 
-/* the trans list that is running */
-enum { IO_RESET, IO_CASCADE, IO_SG, IO_PAGE, IO_HIGH, IO_PROGRAM, IO_CLOSE, IO_COUNT,
-       IO_STATUS };
+/* The trans list that is running. Those from IO_PROGRAM on give the status
+ * register. A start takes PAGE, PROGRAM, HIGH and OPEN, in this order: the 82374
+ * clears a channel's high page register when its page or address register is
+ * written. */
+enum { IO_RESET, IO_CASCADE, IO_SG, IO_PAGE, IO_HIGH, IO_OPEN, IO_PROGRAM, IO_CLOSE,
+       IO_COUNT, IO_STATUS };
 
 typedef struct {
 	udi_init_context_t init_context;
@@ -241,12 +247,12 @@ static void bind_next(rdata_t *rd);
 
 static void io_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result);
 
-/* The scratch space is set for IO_PAGE, IO_HIGH and IO_PROGRAM only. */
+/* channel_io() sets the scratch space for those that need it. */
 static void
 io(rdata_t *rd, int what, udi_index_t controller)
 {
 	static const udi_ubit8_t label[] = {
-		L_RESET, L_CASCADE, 0, 0, 0, L_PROGRAM, L_CLOSE, L_COUNT, L_STATUS
+		L_RESET, L_CASCADE, 0, 0, 0, L_OPEN, L_PROGRAM, L_CLOSE, L_COUNT, L_STATUS
 	};
 	udi_ubit8_t set;
 
@@ -400,8 +406,7 @@ io_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 		if (st != UDI_OK)
 			finish(rd, UDI_STAT_HW_PROBLEM);
 		else
-			channel_io(rd, rd->eisa && rd->io == IO_PAGE ? IO_HIGH : IO_PROGRAM,
-				   ch);
+			channel_io(rd, rd->io == IO_PAGE ? IO_PROGRAM : IO_OPEN, ch);
 		break;
 	case IO_PROGRAM:
 		if (st != UDI_OK || result >= BAD_COUNT) {
@@ -410,8 +415,11 @@ io_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 			finish(rd, UDI_STAT_HW_PROBLEM);
 			break;
 		}
-		ch->open = TRUE;
-		finish(rd, UDI_OK);
+		channel_io(rd, rd->eisa ? IO_HIGH : IO_OPEN, ch);
+		break;
+	case IO_OPEN:
+		ch->open = st == UDI_OK;
+		finish(rd, st != UDI_OK ? UDI_STAT_HW_PROBLEM : UDI_OK);
 		break;
 	case IO_CLOSE:
 		/* After a failure there is nothing else to try. */

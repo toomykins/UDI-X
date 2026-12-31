@@ -12,11 +12,15 @@ code was copied from them:
 
 * The 8237A and the port assignment of the PC/AT as generally described, as in
   `isadma.c`: the second controller moves words, its registers are two ports
-  apart, and a page register holds address bits 16 to 23. The datasheets were
-  not at hand.
-* QEMU 9.2 `hw/dma/i8257.c`, `hw/dma/i82374.c`, `hw/isa/i82378.c`: the high page
-  registers from port 0x480, the scatter/gather registers from port 0x400 and
-  their stop command 0x42.
+  apart, and a page register holds address bits 16 to 23. The 8237A's datasheet
+  was not at hand.
+* Intel, "82420 PCIset ISA and EISA Bridges", March 1993, the part on the 82374EB:
+  the high page registers from port 0x480 (3.2.14, 6.7.1), which the chip clears
+  when the low page or the address is written, the high counts, which it clears
+  with the low ones (3.2.10), and the scatter/gather commands (3.2.21).
+* QEMU 9.2 `hw/dma/i8257.c`, `hw/dma/i82374.c`, `hw/isa/i82378.c`: how the
+  models differ. The stop command is 0x42, the only one that QEMU takes without
+  a message.
 
 ## Interface
 
@@ -51,8 +55,8 @@ Open questions, for whoever designs an interface for this:
   each channel.
 * All channels work at the same time. Register access is one trans list after
   the other.
-* A start writes the count and reads it back before it opens the channel. If the
-  count is wrong the channel stays closed.
+* A start writes the count and reads it back. If the count is wrong the channel
+  stays closed. The high page register comes last, and then the channel is opened.
 * The controllers have no interrupt. While a client waits for an end the driver
   looks every 5 ms. Clients whose device interrupts need no wait.
 * At the end the driver closes the channel, unless it is cyclic. An 8237
@@ -77,7 +81,10 @@ QEMU 8.2.2:
   stops them.
 * Only single transfers, with rising addresses. No demand or block mode, no
   transfer from memory to memory, no software requests, and none of the 82374's
-  other timings and widths.
+  other timings and widths. Its extended mode registers (0x40B, 0x4D6) have to be as
+  after a reset of the machine. The driver does not write them, and its reset of the
+  controllers does not either.
+* No test covers a failed transaction.
 * On a board whose PCI bridge gives memory another address on the bus, the host has to
   give bus addresses, as always. QEMU's boards do not translate ISA DMA.
 * Suspend and resume do nothing.

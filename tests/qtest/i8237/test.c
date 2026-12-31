@@ -43,13 +43,57 @@ static void sg_access(uint32_t offset, uint8_t *bytes, unsigned width, bool writ
 		sg_wrong++;
 }
 
+/* The hardware clears a channel's high page when its page or address register is
+ * written, which QEMU does not. So these are the high pages of the hardware,
+ * and those of the channels that were opened with a wrong one. */
+static uint8_t high_page[8];
+static unsigned opened, open_wrong;
+static void high_access(uint32_t offset, uint8_t *bytes, unsigned width, bool write)
+{
+	static const int channel[16] = { -1, 2, 3, 1, -1, -1, -1, 0, -1, 6, 7, 5, -1, -1, -1, -1 };
+
+	(void)width;
+	if (write && channel[offset & 15] >= 0)
+		high_page[channel[offset & 15]] = bytes[0];
+}
+static void page_access(uint32_t offset, uint8_t *bytes, unsigned width, bool write)
+{
+	uint8_t zero = 0;
+
+	(void)bytes;
+	high_access(offset, &zero, width, write);
+}
+static void registers(unsigned first, uint32_t reg, uint8_t value)
+{
+	unsigned channel = first + (value & 3);
+
+	if (reg < 8 && !(reg & 1)) {
+		high_page[first + reg / 2] = 0;
+	} else if (reg == 0xa && !(value & 4) && channel != 4) {
+		opened++;
+		open_wrong += high_page[channel] != qt_case->board->dma_base >> 24;
+	}
+}
+static void bytes_access(uint32_t offset, uint8_t *bytes, unsigned width, bool write)
+{
+	(void)width;
+	if (write)
+		registers(0, offset, bytes[0]);
+}
+static void words_access(uint32_t offset, uint8_t *bytes, unsigned width, bool write)
+{
+	(void)width;
+	if (write)
+		registers(4, offset / 2, bytes[0]);
+}
+
 #define CONTROLLERS(variable, io) \
 	static const struct qt_device variable = { \
 		.name = "dma", .compatible = { "intel,82374" }, \
-		.regs = { { .base = (io) + 0x00, .size = 0x10, .widths = 1 }, \
-			  { .base = (io) + 0x80, .size = 0x10, .widths = 1 }, \
-			  { .base = (io) + 0xc0, .size = 0x20, .widths = 1 }, \
-			  { .base = (io) + 0x480, .size = 0x10, .widths = 1 }, \
+		.regs = { { .base = (io) + 0x00, .size = 0x10, .widths = 1, .extra = bytes_access }, \
+			  { .base = (io) + 0x80, .size = 0x10, .widths = 1, .extra = page_access }, \
+			  { .base = (io) + 0xc0, .size = 0x20, .widths = 1, .extra = words_access }, \
+			  { .base = (io) + 0x480, .size = 0x10, .widths = 1, .extra = high_access }, \
 			  { .base = (io) + 0x400, .size = 0x40, .widths = 1, .extra = sg_access } } }
 CONTROLLERS(prep_dma, PREP_IO);
 CONTROLLERS(alpha_dma, ALPHA_IO);
@@ -134,8 +178,11 @@ static void floppy(unsigned channel)
 	qt_check(start(channel, I8237_FROM_DEVICE, FD_CYLINDER) == UDI_OK &&
 		 pc_in(0x400 + page[channel]) == high, "channel %u is open for memory at %u MiB",
 		 channel, high * 16);
-	qt_check(mk_gio_start(unit_of(channel), 1, I8237_GIO_OP_WAIT, 0, NULL, 0) == 0 &&
-		 fd_command(0, 18) && fd_result() == 0, "the controller reads a cylinder");
+	/* The driver has the WAIT long before the end, and has to look again. */
+	st = (unsigned)mk_gio_start(unit_of(channel), 1, I8237_GIO_OP_WAIT, 0, NULL, 0);
+	qt_run(20000);
+	qt_check(st == 0 && !mk_gio_done(unit_of(channel), 1, NULL, NULL), "a wait goes on");
+	qt_check(fd_command(0, 18) && fd_result() == 0, "the controller reads a cylinder");
 	st = 0xff;
 	qt_check(QT_WAIT(mk_gio_done(unit_of(channel), 1, &st, NULL), 1000) && st == UDI_OK,
 		 "the end is reported");
@@ -146,6 +193,8 @@ static void floppy(unsigned channel)
 	qt_check(mk_gio(unit_of(channel), UDI_GIO_OP_WRITE, 0, data, HALF, MS) == UDI_OK &&
 		 start(channel, I8237_TO_DEVICE, HALF) == UDI_OK && fd_command(1, 18) &&
 		 fd_result() == 0, "it writes %u bytes", HALF);
+	qt_check(opened == 2 && open_wrong == 0,
+		 "the high page was written after the page and address both times");
 	/* This clears the end of all four channels in the hardware. */
 	qt_check(look(channel < 4 ? channel ^ 1 : channel == 5 ? 6 : 5) &&
 		 request(channel, I8237_GIO_OP_WAIT, 1000) == UDI_OK,
@@ -273,6 +322,8 @@ static void run(void)
 	floppy(2);
 	sound();
 	unbind();
+	/* two for the floppy controller and two for the card */
+	qt_check(opened == 4 && open_wrong == 0, "each of the 4 starts wrote the high page last");
 	sg_writes = 0;
 	qt_rescan();
 	qt_check(bound() && look(2) && flags == 0 && left == 0, "bound again");

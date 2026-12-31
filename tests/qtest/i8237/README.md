@@ -16,6 +16,9 @@ PC's have a [minikernel group](../../../host/minikernel/groups/i8237/README.md).
 
 * The buffers are above 16 MiB, so nothing works without the high page
   registers. The test also reads the one of the channel.
+* The hardware clears a high page register when the low page or the address is
+  written. QEMU does not, so the test follows the driver's accesses and checks
+  that every channel is opened with the right high page.
 * A cylinder comes from the disk and 4608 bytes go to it. The image is compared.
   The end of the transfer is not lost by a look at another channel.
 * A Sound Blaster 16 plays 8000 bytes from channel 5. QEMU's recording has them.
@@ -27,8 +30,9 @@ PC's have a [minikernel group](../../../host/minikernel/groups/i8237/README.md).
   that change while they are read, and the end of a cyclic transfer, twice.
 
 `make check-qtest-faults GROUP=i8237` changes a bit on the disk, of what was
-written, or of the sound. Each run must fail. A driver that did not write the high page
-registers failed too, as did one that forgot the end of the other channels.
+written, or of the sound. Each run must fail. So did these drivers: one that did
+not write the high page registers, one that wrote them too early, one that forgot
+the end of the other channels, and one that looked for an end only once.
 
 The floppy controller and the sound card are added with `-device`, as the
 boards leave out theirs without default devices. They are worked by their ports
