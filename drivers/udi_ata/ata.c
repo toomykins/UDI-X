@@ -3,9 +3,9 @@
  * PIIX/ICH IDE functions and the ICH7-M SATA controller in IDE mode
  * (8086:27c4, the EeePC 901's boot SSD), an IDE channel on the ISA bus, and
  * one whose registers are in memory (a platform bus node).  A udi_scsi HD
- * (host adapter) driver: each ATA or ATAPI device found is one SCSI child (bus = channel,
- * target = device 0/1, LUN 0), so the SCSI disk mapper and any other
- * udi_scsi PD work on it unchanged.
+ * (host adapter) driver: each ATA or ATAPI device found is one SCSI child
+ * (bus = channel, target = device 0/1, LUN 0), so the SCSI disk mapper and
+ * any other udi_scsi PD work on it unchanged.
  *
  *   ATA disks    SCSI is translated to ATA the way SAT (T10 SCSI/ATA
  *                Translation) describes: INQUIRY and READ CAPACITY from
@@ -2464,8 +2464,9 @@ ata_devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t op, udi_ubit8_t parent_id)
 }
 
 /*
- * Free what the driver allocated.  The bridge unmapped the preprocessing
- * handle when the interrupt was detached.
+ * Free what the driver allocated.  The bridge unmaps a preprocessing handle
+ * that it took when the interrupt is detached; rd->isr is one that it did not
+ * take.
  */
 static void
 ata_final_cleanup_req(udi_mgmt_cb_t *cb)
@@ -2500,8 +2501,10 @@ ata_final_cleanup_req(udi_mgmt_cb_t *cb)
 	}
 	if (rd->bm != UDI_NULL_PIO_HANDLE)
 		udi_pio_unmap(rd->bm);
-	if (rd->cfg != UDI_NULL_PIO_HANDLE && rd->cfg != rd->isr)
+	if (rd->cfg != UDI_NULL_PIO_HANDLE)
 		udi_pio_unmap(rd->cfg);
+	if (rd->isr != UDI_NULL_PIO_HANDLE)
+		udi_pio_unmap(rd->isr);
 	if (rd->cfgmem != NULL)
 		udi_mem_free(rd->cfgmem);
 	if (rd->lists != NULL)
@@ -2885,9 +2888,9 @@ one_looked(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 }
 
 /*
- * The register blocks of a PCI function, in order: config space; per channel the command
- * block (BAR 0/2) and the control block (BAR 1/3: offset 2 of the 4-byte
- * native BAR, offset 0 of the one-port legacy range); BAR 4 for the bus
+ * The register blocks of a PCI function, in order: config space; per channel
+ * the command block (BAR 0/2) and the control block (BAR 1/3: offset 2 of the
+ * 4-byte native BAR, offset 0 of the one-port legacy range); BAR 4 for the bus
  * master; the preprocessing handle.
  */
 static void
@@ -3050,11 +3053,10 @@ ata_intr_attach_ack(udi_intr_attach_cb_t *cb, udi_status_t st)
 	if (st != UDI_OK) {
 		/* the tick finds every completion: run polled */
 		udi_debug_printf("ata: no interrupt (%d), polling\n", (int)st);
-		udi_pio_unmap(rd->isr);		/* the bridge did not take it */
-		rd->isr = UDI_NULL_PIO_HANDLE;
 		bind_event_cb(rd->bind_gcb, NULL);
 		return;
 	}
+	rd->isr = UDI_NULL_PIO_HANDLE;	/* the bridge's now */
 	rd->intr_attached = TRUE;
 	rd->n_intr_event_cb = 0;
 	udi_cb_alloc(bind_event_cb, rd->bind_gcb, ATA_CB_INTR_EVENT,
