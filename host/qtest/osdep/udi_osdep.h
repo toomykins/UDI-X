@@ -126,9 +126,11 @@ void osdep_dma_mem_free(struct _udi_dma_handle *dma);
 #define _OSDEP_DMA_BUF_MAP_DISCARD(request)	osdep_dma_buf_map_discard(request)
 #define _OSDEP_DMA_BUF_UNMAP(dma)	osdep_dma_buf_unmap(dma)
 #define _OSDEP_DMA_SCGTH_FREE(dma)	osdep_dma_scgth_free(dma)
-#define _OSDEP_DMA_SYNC(dma, off, len, flags)	((void)0)
-#define _OSDEP_DMA_SCGTH_SYNC(dma)	((void)0)
-#define _OSDEP_DMA_MEM_BARRIER(dma)	((void)0)
+/* QEMU is another process on another CPU. Without a fence a driver can read what QEMU
+ * wrote before QEMU sees what the driver has just written, and a queue stops for good. */
+#define _OSDEP_DMA_SYNC(dma, off, len, flags)	__sync_synchronize()
+#define _OSDEP_DMA_SCGTH_SYNC(dma)	__sync_synchronize()
+#define _OSDEP_DMA_MEM_BARRIER(dma)	__sync_synchronize()
 #define _OSDEP_DMA_MEM_ALLOC(dma, size, flags)	osdep_dma_mem_alloc((dma), (size), (flags))
 #define _OSDEP_DMA_MEM_FREE(dma)	osdep_dma_mem_free(dma)
 
