@@ -8,9 +8,10 @@ board are on one emulated bus.
 
 All cases but `no-clock` and `no-irq` exist for both boards. The driver has both controllers in the first two:
 
-* `zcu102`, `versal`: 72 frames with 0 to 8 bytes and 8 identifiers, 8 remote frames and a
-  stream of 50 arrive at the other controller, in both directions. On `versal` also 22 FD
-  frames of 0 to 64 bytes and a stream of 50 with 64 bytes. The counters and the number of
+* `zcu102`, `versal`: 72 frames with 0 to 8 bytes and 8 identifiers and 8 remote frames arrive
+  at the other controller, half of them in each direction, and then a stream of 50 from the
+  first to the second. On `versal` also 22 FD frames of 0 to 64 bytes in both directions, and
+  a stream of 50 with 64 bytes from the second to the first. The counters and the number of
   interrupts agree. Malformed requests are refused, the filter works, and after an unbind
   with READs and frames waiting the controllers are off and can be bound again.
 * `listen`: a listening controller receives and refuses to send.
@@ -19,7 +20,8 @@ In the others the driver has the first controller. **The test works the second o
 its registers**, with its own code for the layout of a frame. An error that the driver
 makes both when sending and when receiving shows up only here:
 
-* `formats`: data, remote and FD frames have the right words in the registers, both ways.
+* `formats`: data, remote and FD frames have the right words in the registers, both ways. A
+  filter that was left in the controller has no effect.
 * `overrun`: 66 frames come while no interrupt gets through. 64 arrive in order and one
   overrun is counted. A full driver does not cause endless interrupts and still sends.
 
@@ -31,8 +33,10 @@ The driver alone:
 
 QEMU does not have the following, so **the test changes what the driver reads or writes**:
 
-* `timeouts`: a frame is not sent. It fails after a second and received frames are kept. STOP
-  and unbind return WRITEs in transmission and behind it.
+* `timeouts`: a frame is not sent. It fails after a second and received frames are kept. The
+  test counts the driver's resets: the CAN FD controller needs one only if it does not cancel
+  the frame. For the other one the test empties the receive FIFO on a reset, as the hardware
+  does and the model does not. STOP and unbind return WRITEs in transmission and behind it.
 * `errors`: error warning, error passive, bus-off, a controller that reads as all ones, and a
   reset that does not end.
 * `absent`: three devices that are no such controller are refused.

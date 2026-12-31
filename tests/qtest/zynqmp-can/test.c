@@ -612,6 +612,10 @@ static void formats(void)
 	uint32_t w[18];
 	unsigned i, n = 0;
 
+	/* Firmware left a filter that lets only identifier 0x7ff pass. */
+	set_reg(0, fd_board() ? D_AFMR : 0x64, 0xffffffff);
+	set_reg(0, fd_board() ? D_AFIR : 0x68, 0xffe00000);
+	set_reg(0, fd_board() ? D_AFR : F_AFR, 1);
 	single();
 	for (i = 0; i < N_IDS; i++)
 		n += both_ways(ids[i], (i * 3 + 1) % 9, 0, i);
@@ -755,15 +759,32 @@ static void overrun(void)
  * registers of the driver's controller behave as if no node acknowledged the
  * frame. FIFO: TXOK does not come. The other nodes still get the frame. FD: the
  * request for buffer 0 does not reach the model and stays set until it is
- * cancelled, or with "stuck" for ever.
+ * cancelled, or with "stuck" until a reset.
  */
 static bool unsent, stuck, requested;
+static unsigned resets;			/* by the driver */
+
+/* Take the oldest frame out of a FIFO controller, if there is one. */
+static bool drain(int n)
+{
+	if (!(reg(n, X_ISR) & INT_RXNEMP))
+		return false;
+	for (int i = 0; i < 4; i++)
+		reg(n, F_RXFIFO + 4 * i);
+	set_reg(n, X_ICR, INT_RXNEMP);
+	return true;
+}
 
 static void no_ack(uint32_t offset, uint8_t *bytes, unsigned width, bool write)
 {
 	(void)width;
-	if (offset == X_SRR && write)
+	if (offset == X_SRR && write && (bytes[0] & SRR_SRST)) {
 		requested = false;
+		resets++;
+		/* A real FIFO is empty then, the model's is not. */
+		while (!fd_board() && drain(0))
+			;
+	}
 	if (!unsent)
 		return;
 	if (offset == X_IER && write)
@@ -780,7 +801,8 @@ static void no_ack(uint32_t offset, uint8_t *bytes, unsigned width, bool write)
 		requested = false;
 }
 
-static uint8_t pending[TX_SLOTS][CAN_FD_FRAME_SIZE];
+#define WRITES		10		/* one more than the driver takes */
+static uint8_t pending[WRITES][CAN_FD_FRAME_SIZE];
 static void post_write(unsigned slot, uint32_t id)
 {
 	struct frame f;
@@ -810,22 +832,24 @@ static void stop_with_frames(void)
 {
 	uint64_t t;
 
-	post_write(0, 1);
-	post_write(1, 2);
-	post_write(2, 3);
+	for (unsigned i = 0; i < WRITES; i++)
+		post_write(i, i);
 	qt_run(5000);
+	qt_check(ended(WRITES - 1, 1, UDI_STAT_BUSY, 0), "a tenth WRITE is refused, as eight wait behind the first");
 	t = qt_now();
-	qt_check(stop(0) == UDI_OK && ended(0, 3, UDI_STAT_TERMINATED, 0) && qt_now() - t < 300000000 &&
-		 !(reg(0, X_SRR) & SRR_CEN), "STOP returns a frame in transmission and two behind it");
+	qt_check(stop(0) == UDI_OK && ended(0, WRITES - 1, UDI_STAT_TERMINATED, 0) && qt_now() - t < 300000000 &&
+		 !(reg(0, X_SRR) & SRR_CEN), "STOP returns a frame in transmission and those behind it");
 	if (start(0) != UDI_OK)
 		qt_fatal("no START");
 }
 
 static void timeouts(void)
 {
+	static uint8_t state[CAN_STATUS_SIZE];
+	const unsigned kept = fd_board() ? 40 : 32;
 	struct frame f;
 	uint64_t t;
-	unsigned i, n = 0;
+	unsigned i, n = 0, before;
 
 	single();
 	unsent = true;
@@ -833,28 +857,50 @@ static void timeouts(void)
 	start(0);
 	for (i = 0; i < 40; i++)
 		raw_send(frame(&f, i, 4, 0, i));
+	before = resets;
 	t = qt_now();
 	post_write(0, 0x10);
 	post_write(1, 0x11);
 	qt_check(ended(0, 1, UDI_STAT_TIMEOUT, 3000) && qt_now() - t > 900000000 && qt_now() - t < 1300000000,
 		 "a frame that nobody acknowledges fails after a second");
 	qt_check(ended(1, 1, UDI_STAT_TIMEOUT, 3000), "so does the next");
-	for (i = 0; i < 32; i++)
+	/* The FIFO controller has to be reset, which loses what is still in it. */
+	qt_check(resets - before == (fd_board() ? 0 : 2), "%u resets to be rid of them", resets - before);
+	for (i = 0; i < kept; i++)
 		n += expect(0, frame(&f, i, 4, 0, i));
-	qt_check(n == 32, "%u of 32 received frames in the driver are kept", n);
+	qt_check(n == kept && quiet(0) && status(0, CAN_T_OVERRUNS) == (fd_board() ? 0 : 1),
+		 "%u of 40 received frames are kept, and a loss is counted", n);
 	qt_check(status(0, CAN_T_TIMEOUTS) == 2 && status(0, CAN_T_STATE) == CAN_STATE_ACTIVE, "the counter says two");
-	if (fd_board()) {
-		stuck = true;
-		post_write(0, 0x12);
-		qt_check(ended(0, 1, UDI_STAT_TIMEOUT, 3000), "a frame that cannot be cancelled fails as well");
-		stuck = false;
-	}
+
+	/* A reset with frames in the controller that no interrupt has reported.
+	 * The FD controller needs one if it does not cancel. */
+	stuck = true;
+	before = resets;
+	qt_hold_interrupts(true);
+	for (i = n = 0; i < 6; i++)
+		raw_send(frame(&f, 0x40 + i, 4, 0, i));
+	post_write(0, 0x12);
+	qt_check(ended(0, 1, UDI_STAT_TIMEOUT, 3000), "a frame that cannot be cancelled fails as well");
+	qt_run(1000);
+	qt_check(resets - before == 1, "after a reset");
+	qt_hold_interrupts(false);
+	for (i = 0; i < 6; i++)
+		n += expect(0, frame(&f, 0x40 + i, 4, 0, i));
+	qt_check(n == 6, "%u of 6 frames in the controller were taken out before it", n);
+	stuck = false;
+
+	/* The frame gets through just when the driver gives it up. */
+	before = resets;
+	qt_inject("can0", 0, X_ISR, INT_TXOK, 1);
+	post_write(0, 0x13);
+	qt_check(ended(0, 1, UDI_OK, 3000) && !qt_injections_left() && resets == before &&
+		 status(0, CAN_T_TIMEOUTS) == 3, "a frame that is sent at the last moment does not fail");
 	stop_with_frames();
 	unsent = false;
 	raw_start();
 	stop(0);
 	start(0);
-	qt_check(both_ways(0x44, 8, 0, 4) && status(0, CAN_T_TIMEOUTS) == (fd_board() ? 3 : 2), "then frames are sent again");
+	qt_check(both_ways(0x44, 8, 0, 4) && status(0, CAN_T_TIMEOUTS) == 3, "then frames are sent again");
 
 	unsent = true;
 	stop(0);
@@ -863,8 +909,17 @@ static void timeouts(void)
 		post_write(i, i);
 	post(0);
 	qt_run(5000);
+	/* The STOP has to wait for the frame, and the STATUS for the STOP. */
+	stuck = true;
+	if (mk_gio_start(unit[0], CTL, CAN_OP_STOP, 0, NULL, 0) ||
+	    mk_gio_start(unit[0], TX + TX_SLOTS, CAN_OP_STATUS, 0, state, sizeof state))
+		qt_fatal("STOP or STATUS not sent");
+	qt_run(5000);
+	qt_check((reg(0, X_SRR) & SRR_CEN) != 0, "a STOP and a STATUS wait");
 	qt_unbind(DRIVER);
-	qt_check(!(reg(0, X_SRR) & SRR_CEN) && !reg(0, X_IER), "unbind with four WRITEs and a READ outstanding");
+	qt_check(!(reg(0, X_SRR) & SRR_CEN) && !reg(0, X_IER),
+		 "unbind with four WRITEs, a READ, a STOP and a STATUS outstanding");
+	stuck = false;
 	unsent = false;
 	model_log(NULL);
 }
@@ -886,6 +941,9 @@ static void errors(void)
 	qt_inject("can0", 0, X_ECR, 0x8112, 1);
 	qt_check(status(0, CAN_T_TX_ERRORS) == 0x12, "the transmit error counter");
 	qt_check(status(0, CAN_T_STATE) == CAN_STATE_ACTIVE, "and it recovers");
+	qt_inject("can0", 0, X_SR, SR_BUS_OFF, 1);
+	qt_check(status(0, CAN_T_STATE) == CAN_STATE_BUS_OFF && !(reg(0, X_SRR) & SRR_CEN),
+		 "bus-off without its interrupt");
 
 	/* Bus-off, with a frame in transmission and one behind it. A received
 	 * frame brings the interrupt: preprocessing reads ISR first. */
