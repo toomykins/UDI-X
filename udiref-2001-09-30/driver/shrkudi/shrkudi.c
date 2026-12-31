@@ -1459,11 +1459,12 @@ shrk_devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t mgmt_op, udi_ubit8_t pid)
 		break;
 	case UDI_DMGMT_UNBIND:
 		DEBUG01(("shrk_devmgmt_req(UNBIND)\n"));
-		/*
-		 * driver unbinds from bus parent and detaches interrupts
-		 * in the secondary region when the gio channel gets closed
-		 */
-		break;
+		/* this also comes after a bind that failed half way */
+		shrk_go_down(dv);
+		dv->removing = TRUE;
+		dv->mgmt_cb = cb;	/* shrk_removed acks */
+		shrk_ctl_run(dv);
+		return;
 	}
 
 	udi_devmgmt_ack(cb, flags, UDI_OK);
@@ -1478,36 +1479,80 @@ shrk_devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t mgmt_op, udi_ubit8_t pid)
 void
 shrk_final_cleanup_req(udi_mgmt_cb_t *cb)
 {
-	shrktx_rdata_t *dv = UDI_GCB(cb)->context;
+	/* UDI_DMGMT_UNBIND has released everything */
+	udi_final_cleanup_ack(cb);
+}
+
+/*
+ * shrk_removed
+ *	- primary region
+ *
+ * The secondary region has detached the interrupt and has left the bus.  Free
+ * all that this region has; a bind that failed may have left only a part.
+ */
+void
+shrk_removed(shrktx_rdata_t *dv)
+{
+	udi_mgmt_cb_t *cb = dv->mgmt_cb;
 	udi_ubit16_t i;
 
-	DEBUG01(("shrk_final_cleanup_req(cb %x) dv %x\n", cb, dv));
+	if (dv->log_cb == NULL)
+		return;		/* shrk_log_complete calls again */
 
-	/* TODO2 release all resources and region instance context */
+	shrk_free_tx_cbs(dv);
 
 	for (i = 0; i < SHRK_PIO_COUNT; i++) {
-		if (dv->pio_handles[i] != UDI_NULL_PIO_HANDLE)
-			udi_pio_unmap(dv->pio_handles[i]);
+		udi_pio_unmap(dv->pio_handles[i]);
+		dv->pio_handles[i] = UDI_NULL_PIO_HANDLE;
 	}
-
-#if 0 /* still having problems will un-unmaped buffers */
-	for (i = 0; i < dv->max_desc - 1; i++) {
-DEBUG15(("shrk_final_cleanup_req: freeing sdmah %d\n", i));
-		udi_dma_free(dv->tx_sdmah[i].dmah);
-	}
-DEBUG15(("shrk_final_cleanup_req: done freeing sdmah\n"));
-#endif
+	while (dv->n_dmah != 0)
+		udi_dma_free(dv->tx_sdmah[--dv->n_dmah].dmah);
 	udi_mem_free(dv->tx_sdmah);
+	dv->tx_sdmah = dv->next_sdmah = NULL;
 
 	udi_dma_free(dv->txd_dmah);
+	dv->txd_dmah = UDI_NULL_DMA_HANDLE;
+	dv->desc = NULL;
 	udi_dma_free(dv->setup_dmah);
+	dv->setup_dmah = UDI_NULL_DMA_HANDLE;
+	dv->setup_mem = NULL;
 
 	udi_dma_constraints_free(dv->tx_cnst);
+	dv->tx_cnst = UDI_NULL_DMA_CONSTRAINTS;
 	udi_dma_constraints_free(dv->txd_cnst);
+	dv->txd_cnst = UDI_NULL_DMA_CONSTRAINTS;
 
 	udi_mem_free(dv->srom_contents);
+	dv->srom_contents = NULL;
 
-	udi_final_cleanup_ack(cb);
+	if (dv->gio_event_cb != NULL)
+		udi_cb_free(UDI_GCB(dv->gio_event_cb));
+	dv->gio_event_cb = NULL;
+	udi_cb_free(dv->ctl_cb);
+	udi_cb_free(dv->timer_cb);
+	udi_cb_free(dv->setup_cb);
+	udi_cb_free(dv->log_cb);
+	dv->ctl_cb = dv->timer_cb = dv->setup_cb = dv->log_cb = NULL;
+
+	dv->flags &= ~SHRK_RUNNING;
+	dv->mgmt_cb = NULL;
+	udi_devmgmt_ack(cb, 0, UDI_OK);
+}
+
+/* free the transmit cbs and close their channel */
+void
+shrk_free_tx_cbs(shrktx_rdata_t *dv)
+{
+	udi_nic_tx_cb_t *txcb;
+
+	while ((txcb = dv->txrdy_cb) != NULL) {
+		dv->txrdy_cb = txcb->chain;
+		udi_cb_free(UDI_GCB(txcb));
+	}
+	if (dv->tx_chan != UDI_NULL_CHANNEL) {
+		udi_channel_close(dv->tx_chan);
+		dv->tx_chan = UDI_NULL_CHANNEL;
+	}
 }
 
 /*
@@ -1547,9 +1592,8 @@ shrk_instance_attr_get(udi_cb_t *cb, udi_instance_attr_type_t type,
 	if (type == (udi_instance_attr_type_t) -1) {
 		dv->index = (udi_ubit32_t)-1;
 	} else {
-		if (type != UDI_ATTR_NONE) {
-			udi_assert(shrk_attr_names[dv->index].attr_type == type);
-		}
+		if (shrk_attr_names[dv->index].attr_type != type)
+			type = UDI_ATTR_NONE;
 		/* set default */
 		dv->attr_values[dv->index] = shrk_attr_names[dv->index].defval;
 		switch(type) {
@@ -1679,7 +1723,6 @@ void
 shrk_gio_xfer_req(udi_gio_xfer_cb_t *cb)
 {
 	shrktx_rdata_t *dv = UDI_GCB(cb)->context;
-	shrk_constraints_set_scratch_t *scratch = UDI_GCB(cb)->scratch;
 	shrk_gio_xfer_params_t *params = cb->tr_params;
 
 	DEBUG01(("shrk_gio_xfer_req(cb %x) dv %x op %x\n", cb, dv, cb->op));
@@ -1690,7 +1733,7 @@ shrk_gio_xfer_req(udi_gio_xfer_cb_t *cb)
 		/* receive descriptor memory from secondary */
 		dv->rxpaddr = params->rxpaddr;
 		/* bus constraints from secondary region */
-		scratch->parent_constraints = params->parent_constraints;
+		dv->txd_cnst = params->parent_constraints;
  		/* make a copy; we need one for tx and one for txd */
  		udi_dma_constraints_attr_set(shrk_tx_constraints_set,
   			UDI_GCB(cb), params->parent_constraints,
@@ -1747,6 +1790,10 @@ shrk_gio_event_res(udi_gio_event_cb_t *cb)
 	case SHRK_GIO_NIC_LINK_DOWN:
 	case SHRK_GIO_NIC_DISABLE:
 		shrk_stopped(dv);
+		break;
+	case SHRK_GIO_REMOVE:
+		dv->rem_wait = TRUE;
+		shrk_removed(dv);
 		break;
 	case SHRK_GIO_NIC_INFO:
 		shrk_info(dv, (shrk_gio_event_params_t *)cb->event_params);
@@ -1888,7 +1935,6 @@ void
 shrk_tx_constraints_set(udi_cb_t *cb, udi_dma_constraints_t cnst, udi_status_t st)
 {
 	shrktx_rdata_t *dv = cb->context;
-	shrk_constraints_set_scratch_t *scratch = cb->scratch;
 
 	DEBUG01(("shrk_tx_constraints_set(cb %x cnst %x st %x) dv %x\n",
 		cb, cnst, st, dv));
@@ -1903,7 +1949,7 @@ shrk_tx_constraints_set(udi_cb_t *cb, udi_dma_constraints_t cnst, udi_status_t s
  	dv->tx_cnst = cnst;	/* save tx data buffer constraints */
   
   	udi_dma_constraints_attr_set(shrk_txd_constraints_set,
-  		cb, scratch->parent_constraints, shrk_constraints,
+  		cb, dv->txd_cnst, shrk_constraints,
  		sizeof(shrk_constraints) /
  			sizeof(udi_dma_constraints_attr_spec_t), 0);
 }
@@ -1921,6 +1967,13 @@ shrk_txd_constraints_set(udi_cb_t *cb, udi_dma_constraints_t cnst, udi_status_t 
 
 	DEBUG01(("shrk_txd_constraints_set(cb %x cnst %x) dv %x\n",
 		cb, cnst, dv));
+
+	if (st != UDI_OK) {
+		/* the handle stays as it was; shrk_removed frees it */
+		udi_gio_xfer_nak(UDI_MCB(cb, udi_gio_xfer_cb_t),
+			UDI_STAT_RESOURCE_UNAVAIL);
+		return;
+	}
 
 	dv->txd_cnst = cnst; /* save tx descriptor constraints */
 
@@ -1963,6 +2016,7 @@ shrk_tx_dmah(udi_cb_t *cb, udi_dma_handle_t dmah)
 		cb, dmah, dv->index));
 
 	dv->tx_sdmah[dv->index].dmah = dmah;
+	dv->n_dmah = dv->index + 1;
 
 	if (dv->index < dv->max_desc - 2) {	/* one descriptor is unused */
 		dv->tx_sdmah[dv->index].next = &(dv->tx_sdmah[dv->index + 1]);
@@ -2070,9 +2124,7 @@ shrk_pio_map(udi_cb_t *cb, udi_pio_handle_t pio_handle)
 		    udi_pio_trans(shrk_wakeup_done, cb,
 			dv->pio_handles[SHRK_PIO_WAKEUP], 0, NULL, NULL);
 		} else {
-		    /* allocate memory for contents of SROM */
-		    udi_mem_alloc(shrk_read_srom, cb, SHRK_SROMSIZE,
-							UDI_MEM_MOVABLE);
+		    shrk_nic_reset(dv, cb, shrk_probed);
 		}
 	} else {
 		/* map next trans list */
@@ -2093,8 +2145,40 @@ shrk_wakeup_done(udi_cb_t *cb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t res
 	DEBUG01(("shrk_wakeup_done(cb %x buf %x st %x res %x)\n",
 							cb, buf, st, res));
 
+	shrk_nic_reset(cb->context, cb, shrk_probed);
+}
+
+/*
+ * shrk_probed
+ *	- primary region
+ *
+ * The first reset tells whether there is a chip at all.  Reading the serial
+ * ROM and looking for a phy takes much longer.
+ */
+void
+shrk_probed(udi_cb_t *cb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t res)
+{
+	if (st != UDI_OK || res != 0) {
+		shrk_bind_failed(cb, UDI_STAT_NOT_RESPONDING);
+		return;
+	}
+
 	/* allocate memory for contents of SROM */
 	udi_mem_alloc(shrk_read_srom, cb, SHRK_SROMSIZE, UDI_MEM_MOVABLE);
+}
+
+/* no usable chip: log it, then tell the secondary region */
+void
+shrk_bind_failed(udi_cb_t *cb, udi_status_t st)
+{
+	udi_log_write(shrk_bind_logged, cb, UDI_TREVENT_LOG, UDI_LOG_ERROR,
+		SHRK_BUS_META, st, 304, "shrkudi");
+}
+
+void
+shrk_bind_logged(udi_cb_t *cb, udi_status_t correlated_status)
+{
+	udi_gio_xfer_nak(UDI_MCB(cb, udi_gio_xfer_cb_t), correlated_status);
 }
 
 /*
@@ -2168,6 +2252,11 @@ shrk_process_srom(udi_cb_t *cb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t re
 		UDI_MBSET_2(smp, mac, ma[i]);
 		dv->factaddr[i*2] = smp->mac0;
 		dv->factaddr[(i*2)+1] = smp->mac1;
+	}
+
+	if (st != UDI_OK || !shrk_station_addr(dv->factaddr)) {
+		shrk_bind_failed(cb, UDI_STAT_HW_PROBLEM);
+		return;
 	}
 
 	udi_memcpy((void *)dv->hwaddr, (const void *)dv->factaddr,
@@ -2316,6 +2405,7 @@ shrkrx_gio_channel_event_ind(udi_channel_event_cb_t *cb)
 		break;
 	case UDI_CHANNEL_CLOSED:
 		DEBUG03(("gio_chan CLOSED\n"));
+		udi_channel_event_complete(cb, UDI_OK);
 		break;
 	default:
 		UDI_GCB(cb)->initiator_context = cb;
@@ -2468,17 +2558,13 @@ shrkrx_gio_event_ind(udi_gio_event_cb_t *cb)
 	case SHRK_GIO_NIC_UNBIND:
 		DEBUG03(("shrkrx_gio_event_ind SHRK_GIO_NIC_UNBIND\n"));
 
-		/* close rx channel */
-		udi_channel_close(rxdv->rx_chan);
-		rxdv->rx_chan = UDI_NULL_CHANNEL;
-
-		udi_dma_free(rxdv->rxd_dmah);
-		/* Note: environment unmaps interrupt preprocessing pio */
-		/* TODO2 free bus resources, rx cbs, unmap rx bufs, rx_dmah's */
-		rxdv->flags |= SHRK_BUS_UNBIND;
 		rxdv->nic_state = UNBOUND;
-		udi_cb_alloc(shrkrx_gio_close_cb, UDI_GCB(cb),
-			SHRK_BUS_BIND_CB_IDX, rxdv->bus_chan);
+		rxdv->ev_cb = cb;
+		shrkrx_release(rxdv);	/* this responds */
+		return;
+	case SHRK_GIO_REMOVE:
+		DEBUG03(("shrkrx_gio_event_ind SHRK_GIO_REMOVE\n"));
+		shrkrx_leave_bus(rxdv, cb);
 		return;
 	case SHRK_GIO_NIC_INFO:
 		DEBUG03(("shrkrx_gio_event_ind SHRK_GIO_NIC_INFO\n"));
@@ -2561,6 +2647,7 @@ shrkrx_gio_xfer_ack(udi_gio_xfer_cb_t *xcb)
 	case SHRK_GIO_TX_COMPLETE:
 		DEBUG03(("shrkrx_gio_xfer_ack SHRK_GIO_TX_COMPLETE\n"));
 		shrkrx_tell_primary(rxdv);	/* more may have come */
+		shrkrx_release(rxdv);
 		break;
 	default:
 		udi_assert(0);
@@ -2579,7 +2666,7 @@ shrkrx_tell_primary(shrkrx_rdata_t *rxdv)
 {
 	udi_gio_xfer_cb_t *xcb = rxdv->gio_xfer_cb;
 
-	if (rxdv->pend == 0 || xcb == NULL)
+	if (rxdv->pend == 0 || xcb == NULL || rxdv->ev_cb != NULL)
 		return;
 	((shrk_gio_xfer_params_t *)xcb->tr_params)->status = rxdv->pend;
 	rxdv->pend = 0;
@@ -2602,6 +2689,11 @@ shrkrx_gio_xfer_nak(udi_gio_xfer_cb_t *cb, udi_status_t st)
 	DEBUG03(("shrkrx_gio_xfer_nak(cb %x st %x)\n", cb, st));
 
 	rxdv->gio_xfer_cb = cb;
+	UDI_GCB(cb)->initiator_context = NULL;
+
+	/* the primary region found no usable device */
+	if (cb->op == SHRK_GIO_BUS_BIND)
+		shrkrx_bound(rxdv, UDI_STAT_CANNOT_BIND);
 }
 
 /*
@@ -2732,11 +2824,9 @@ shrkrx_bus_channel_event_ind(udi_channel_event_cb_t *cb)
 		udi_channel_event_complete(cb, UDI_STAT_NOT_SUPPORTED);
 		break;
 	case UDI_CHANNEL_CLOSED:
-		/* TODO3 free resources, disable hardware */
+		/* the environment closes the channel that it has made */
 		DEBUG03(("shrk_bus_channel_event: CLOSED\n"));
-		rxdv->bus_chan = UDI_NULL_CHANNEL;
 		udi_channel_event_complete(cb, UDI_OK);
-		udi_channel_close(chan);
 		break;
 	default:
 		UDI_GCB(cb)->initiator_context = cb;
@@ -2758,15 +2848,15 @@ shrkrx_bus_bind_ack(udi_bus_bind_cb_t *cb,
 		udi_dma_constraints_t parent_constraints,
 		udi_ubit8_t pref, udi_status_t st)
 {
-	udi_channel_event_cb_t *ecb;
+	shrkrx_rdata_t *rxdv = UDI_GCB(cb)->context;
 	shrk_constraints_set_scratch_t *scratch = UDI_GCB(cb)->scratch;
 
-	ecb = UDI_MCB(UDI_GCB(cb)->initiator_context, udi_channel_event_cb_t);
+	DEBUG01(("shrkrx_bus_bind_ack(cb %x pref %x st %x) rxdv %x\n",
+		cb, pref, st, rxdv));
 
-	DEBUG01(("shrkrx_bus_bind_ack(cb %x pref %x st %x) rxdv %x ecb %x\n",
-		cb, pref, st, UDI_GCB(cb)->context, ecb));
-
+	rxdv->bus_cb = cb;
 	if (st == UDI_OK) {
+		rxdv->bus_bound = TRUE;
 		scratch->parent_constraints = parent_constraints;
  		/* make a copy; send one to tx region; keep the other */
  		udi_dma_constraints_attr_set(shrkrx_rx_constraints_set,
@@ -2778,7 +2868,7 @@ shrkrx_bus_bind_ack(udi_bus_bind_cb_t *cb,
 	} else {
 		/* TODO3 log */
 		DEBUG02(("shrkrx_bus_bind_ack: bad status %d\n", st));
-		udi_channel_event_complete(ecb, UDI_STAT_CANNOT_BIND);
+		shrkrx_bound(rxdv, UDI_STAT_CANNOT_BIND);
 	}
 }
 
@@ -2797,9 +2887,10 @@ shrkrx_intr_attach_ack(udi_intr_attach_cb_t *cb, udi_status_t st)
 	DEBUG01(("shrkrx_intr_attach_ack(cb %x st %x) rxdv %x intr_prep %x\n",
 		cb, st, rxdv, cb->preprocessing_handle));
 
-	udi_assert(rxdv->chan_cb);
 	if (st == UDI_OK) {
-		udi_channel_event_complete(rxdv->chan_cb, UDI_OK);
+		/* the handle is the dispatcher's now */
+		rxdv->pio_intr_prep = UDI_NULL_PIO_HANDLE;
+		rxdv->intr_attached = TRUE;
 
 		/* allocate intr_event cbs, pass to dispatcher */
 		udi_cb_alloc(shrkrx_intr_cb, UDI_GCB(cb),
@@ -2808,10 +2899,24 @@ shrkrx_intr_attach_ack(udi_intr_attach_cb_t *cb, udi_status_t st)
 		/* TODO3 log */
 		udi_cb_free(UDI_GCB(cb));
 		DEBUG02(("shrkrx_intr_attach_ack: bad status %d\n", st));
-		udi_channel_event_complete(rxdv->chan_cb, UDI_STAT_CANNOT_BIND);
+		shrkrx_bound(rxdv, UDI_STAT_CANNOT_BIND);
 	}
+}
+
+/*
+ * shrkrx_bound
+ *	- secondary region
+ *
+ * The bind to the bus has ended.  After a failure the environment sends
+ * UDI_DMGMT_UNBIND, and that frees whatever there is by now.
+ */
+void
+shrkrx_bound(shrkrx_rdata_t *rxdv, udi_status_t st)
+{
+	udi_channel_event_cb_t *cb = rxdv->chan_cb;
 
 	rxdv->chan_cb = NULL;
+	udi_channel_event_complete(cb, st);
 }
 
 /*
@@ -2839,6 +2944,7 @@ shrkrx_intr_cb(udi_cb_t *cb, udi_cb_t *new_cb)
 	} else {
 		/* free intr_attach_ack cb */
 		udi_cb_free(cb);
+		shrkrx_bound(rxdv, UDI_OK);
 	}
 }
 
@@ -2936,6 +3042,7 @@ shrkrx_intr_event_ind(udi_intr_event_cb_t *cb, udi_ubit8_t flags)
 void
 shrkrx_intr_channel_event_ind(udi_channel_event_cb_t *cb)
 {
+	shrkrx_rdata_t *rxdv = UDI_GCB(cb)->context;
 	udi_channel_t chan = UDI_GCB(cb)->channel;
 
 	DEBUG01(("shrk_intr_channel_event_ind(cb %x) chan %x event %x\n",
@@ -2943,6 +3050,7 @@ shrkrx_intr_channel_event_ind(udi_channel_event_cb_t *cb)
 
 	switch (cb->event) {
 	case UDI_CHANNEL_CLOSED:
+		rxdv->intr_chan = UDI_NULL_CHANNEL;
 		udi_channel_event_complete(cb, UDI_OK);
 		udi_channel_close(chan);
 		break;
@@ -2971,45 +3079,39 @@ shrkrx_bus_unbind_ack(udi_bus_bind_cb_t *cb)
 	DEBUG01(("shrkrx_bus_unbind_ack(cb %x) rxdv %x initiator %x\n",
 		cb, rxdv, UDI_GCB(cb)->initiator_context));
 
-	rxdv->flags &= ~SHRK_BUS_UNBIND;
-	rxdv->flags |= SHRK_INTR_DETACH;
-	/* the gcb will eventually get used for the channel_event_ind */
-	udi_cb_alloc(shrkrx_gio_close_cb, UDI_GCB(cb),
-		SHRK_BUS_INTR_DETACH_CB_IDX, rxdv->bus_chan);
+	rxdv->bus_bound = FALSE;
+	shrkrx_leave_bus(rxdv, rxdv->rem_cb);
 }
 
 /*
- * shrkrx_gio_close_cb
+ * shrkrx_leave_bus
  *	- secondary region
  *
- * gio close cb allocation handler used during teardown
+ * The device is quiet.  Undo the interrupt attachment and the bus binding, one
+ * step per call, then free everything and respond to the event.
  */
 void
-shrkrx_gio_close_cb(udi_cb_t *cb, udi_cb_t *new_cb)
+shrkrx_leave_bus(shrkrx_rdata_t *rxdv, udi_gio_event_cb_t *cb)
 {
-	shrkrx_rdata_t *rxdv = cb->context;
-	udi_intr_detach_cb_t *dcb;
-
-	DEBUG01(("shrkrx_gio_close_cb(cb %x new_cb %x) rxdv %x\n",
-		cb, new_cb, rxdv));
-
-	new_cb->initiator_context = cb;
-
-	switch(rxdv->flags & (SHRK_BUS_UNBIND|SHRK_INTR_DETACH)) {
-	case SHRK_BUS_UNBIND:
-		DEBUG11(("shrkrx_gio_close_cb: BUS_UNBIND\n"));
-		udi_gio_event_res(UDI_MCB(cb, udi_gio_event_cb_t));
-		udi_bus_unbind_req(UDI_MCB(new_cb, udi_bus_bind_cb_t));
-		break;
-	case SHRK_INTR_DETACH:
-		DEBUG11(("shrkrx_gio_close_cb: INTR_DETACH\n"));
-		dcb = UDI_MCB(new_cb, udi_intr_detach_cb_t);
-		dcb->interrupt_idx = 0;
-		udi_intr_detach_req(dcb);
-		break;
-	default:
-		udi_assert(0);
+	rxdv->rem_cb = cb;
+	if (rxdv->intr_attached) {
+		udi_cb_alloc(shrkrx_intr_detach_cb, UDI_GCB(cb),
+			SHRK_BUS_INTR_DETACH_CB_IDX, rxdv->bus_chan);
+	} else if (rxdv->bus_bound) {
+		udi_bus_unbind_req(rxdv->bus_cb);
+	} else {
+		rxdv->ev_cb = cb;
+		shrkrx_release(rxdv);
 	}
+}
+
+void
+shrkrx_intr_detach_cb(udi_cb_t *cb, udi_cb_t *new_cb)
+{
+	udi_intr_detach_cb_t *dcb = UDI_MCB(new_cb, udi_intr_detach_cb_t);
+
+	dcb->interrupt_idx = 0;
+	udi_intr_detach_req(dcb);
 }
 
 /*
@@ -3021,12 +3123,72 @@ shrkrx_gio_close_cb(udi_cb_t *cb, udi_cb_t *new_cb)
 void
 shrkrx_intr_detach_ack(udi_intr_detach_cb_t *cb)
 {
-	DEBUG_VAR(udi_channel_event_cb_t *ecb;)
+	shrkrx_rdata_t *rxdv = UDI_GCB(cb)->context;
 
-	DEBUG01(("shrk_intr_detach_cb(cb %x) ecb %x\n", cb, ecb));
-	udi_assert(cb->interrupt_idx == 0);
+	DEBUG01(("shrkrx_intr_detach_ack(cb %x)\n", cb));
 
 	udi_cb_free(UDI_GCB(cb));
+	rxdv->intr_attached = FALSE;
+	shrkrx_leave_bus(rxdv, rxdv->rem_cb);
+}
+
+/*
+ * shrkrx_release
+ *	- secondary region
+ *
+ * Free the receive cbs for SHRK_GIO_NIC_UNBIND, or everything for
+ * SHRK_GIO_REMOVE, then respond.  A control block that a service or the
+ * primary region still has must come back first; that calls this again.
+ */
+void
+shrkrx_release(shrkrx_rdata_t *rxdv)
+{
+	udi_gio_event_cb_t *cb = rxdv->ev_cb;
+	udi_nic_rx_cb_t *rxcb;
+
+	if (cb == NULL || rxdv->rx_mapping)
+		return;
+	if (cb->event_code == SHRK_GIO_REMOVE
+			&& (rxdv->gio_xfer_cb == NULL || rxdv->log_cb == NULL))
+		return;
+	rxdv->ev_cb = NULL;
+
+	while ((rxcb = rxdv->rxrdy_cb) != NULL) {
+		rxdv->rxrdy_cb = rxcb->chain;
+		udi_buf_free(rxcb->rx_buf);
+		udi_cb_free(UDI_GCB(rxcb));
+	}
+	if (rxdv->rx_chan != UDI_NULL_CHANNEL) {
+		udi_channel_close(rxdv->rx_chan);
+		rxdv->rx_chan = UDI_NULL_CHANNEL;
+	}
+
+	if (cb->event_code == SHRK_GIO_REMOVE) {
+		if (rxdv->intr_chan != UDI_NULL_CHANNEL)
+			udi_channel_close(rxdv->intr_chan);
+		rxdv->intr_chan = UDI_NULL_CHANNEL;
+		udi_pio_unmap(rxdv->pio_intr_prep);
+		rxdv->pio_intr_prep = UDI_NULL_PIO_HANDLE;
+
+		while (rxdv->n_dmah != 0)
+			udi_dma_free(rxdv->rx_sdmah[--rxdv->n_dmah].dmah);
+		udi_mem_free(rxdv->rx_sdmah);
+		rxdv->rx_sdmah = rxdv->next_sdmah = NULL;
+		udi_dma_free(rxdv->rxd_dmah);
+		rxdv->rxd_dmah = UDI_NULL_DMA_HANDLE;
+		rxdv->desc = NULL;
+		udi_dma_constraints_free(rxdv->rxd_cnst);
+		rxdv->rxd_cnst = UDI_NULL_DMA_CONSTRAINTS;
+
+		if (rxdv->bus_cb != NULL)
+			udi_cb_free(UDI_GCB(rxdv->bus_cb));
+		rxdv->bus_cb = NULL;
+		udi_cb_free(UDI_GCB(rxdv->gio_xfer_cb));
+		rxdv->gio_xfer_cb = NULL;
+		udi_cb_free(rxdv->log_cb);
+		rxdv->log_cb = NULL;
+	}
+	udi_gio_event_res(cb);
 }
 
 /*
@@ -3048,7 +3210,7 @@ shrkrx_rx_constraints_set(udi_cb_t *cb, udi_dma_constraints_t cnst,
 			  udi_status_t st)
 {
 	shrkrx_rdata_t *rxdv = cb->context;
-	udi_channel_event_cb_t *ecb;
+	shrk_constraints_set_scratch_t *scratch = cb->scratch;
 
 	DEBUG01(("shrkrx_rx_constraints_set(cb %x cnst %x st %x) rxdv %x\n",
 		cb, cnst, st, rxdv));
@@ -3056,9 +3218,8 @@ shrkrx_rx_constraints_set(udi_cb_t *cb, udi_dma_constraints_t cnst,
 	if (st != UDI_OK) {
 		DEBUG02(("shrkrx_rx_constraints_set: bad state %d\n", st));
 		udi_dma_constraints_free(cnst);
-		ecb = UDI_MCB(cb->initiator_context, udi_channel_event_cb_t);
-		/* TODO3: track state */
-		udi_channel_event_complete(ecb, UDI_STAT_CANNOT_BIND);
+		udi_dma_constraints_free(scratch->parent_constraints);
+		shrkrx_bound(rxdv, UDI_STAT_CANNOT_BIND);
 		return;
 	}
 
@@ -3139,6 +3300,7 @@ shrkrx_rx_dmah(udi_cb_t *cb, udi_dma_handle_t dmah)
 		cb, dmah, rxdv->index));
 
 	rxdv->rx_sdmah[rxdv->index].dmah = dmah;
+	rxdv->n_dmah = rxdv->index + 1;
 
 	if (rxdv->index < rxdv->max_desc - 2) {	/* one descriptor is unused */
 		rxdv->rx_sdmah[rxdv->index].next =
@@ -3659,17 +3821,14 @@ shrkrx_nd_rx_rdy(udi_nic_rx_cb_t *rxcb)
 void
 shrk_nd_ctrl_channel_event_ind(udi_channel_event_cb_t *cb)
 {
-	shrktx_rdata_t *dv = UDI_GCB(cb)->context;
-	udi_channel_t chan = UDI_GCB(cb)->channel;
+	DEBUG_VAR(udi_channel_t chan = UDI_GCB(cb)->channel;)
 
 	DEBUG01(("shrk_nd_ctrl_channel_event_ind(cb %x) chan %x event %x\n", cb, chan, cb->event));
 
 	switch (cb->event) {
 	case UDI_CHANNEL_CLOSED:
-		dv->ctl_chan = UDI_NULL_CHANNEL;
-		/* TODO3 free resources, disable hardware */
+		/* the environment closes the channel that it has made */
 		udi_channel_event_complete(cb, UDI_OK);
-		udi_channel_close(chan);
 		break;
 	case UDI_CHANNEL_BOUND:      /* won't happen since NSR is initiator */
 	case UDI_CHANNEL_OP_ABORTED: /* nsr ctrl channel ops not abortable */
@@ -3944,7 +4103,7 @@ shrk_ctl_run(shrktx_rdata_t *dv)
 		dv->ctl_op = SHRK_CTL_UNBIND;
 		shrk_nd_unbind(dv);
 	} else if (dv->mgmt_cb != NULL) {
-		dv->ctl_op = SHRK_CTL_SUSPEND;
+		dv->ctl_op = dv->removing ? SHRK_CTL_REMOVE : SHRK_CTL_SUSPEND;
 		shrk_stop(dv);
 	} else if (dv->enable_cb != NULL) {
 		dv->ctl_op = SHRK_CTL_ENABLE;
@@ -4048,16 +4207,26 @@ shrk_timer(void *context, udi_ubit32_t nmissed)
 void
 shrk_nd_unbind(shrktx_rdata_t *dv)
 {
-	udi_nic_tx_cb_t *txcb;
+	udi_nic_ctrl_cb_t *ccb;
+	udi_nic_info_cb_t *icb;
+	udi_nic_cb_t *ncb;
 
-	while ((txcb = dv->txrdy_cb) != NULL) {
-		dv->txrdy_cb = txcb->chain;
-		udi_cb_free(UDI_GCB(txcb));
+	/* requests that were still waiting end here */
+	if ((ncb = dv->enable_cb) != NULL) {
+		dv->enable_cb = NULL;
+		udi_nsr_enable_ack(ncb, UDI_STAT_TERMINATED);
 	}
-	if (dv->tx_chan != UDI_NULL_CHANNEL) {
-		udi_channel_close(dv->tx_chan);
-		dv->tx_chan = UDI_NULL_CHANNEL;
+	while ((ccb = dv->ctrl_q) != NULL) {
+		dv->ctrl_q = *(udi_nic_ctrl_cb_t **)UDI_GCB(ccb)->scratch;
+		udi_nsr_ctrl_ack(ccb, UDI_STAT_TERMINATED);
 	}
+	while ((icb = dv->info_q) != NULL) {
+		dv->info_q = *(udi_nic_info_cb_t **)UDI_GCB(icb)->scratch;
+		icb->interface_is_active = FALSE;
+		udi_nsr_info_ack(icb);
+	}
+
+	shrk_free_tx_cbs(dv);
 
 	UDI_GCB(dv->gio_event_cb)->initiator_context = dv->unbind_cb;
 	dv->unbind_cb = NULL;
@@ -4091,6 +4260,11 @@ shrk_tx_idle(shrktx_rdata_t *dv)
 	if (!dv->stop_wait || dv->tx_pipe != NULL)
 		return;
 	dv->stop_wait = FALSE;
+	if (dv->pio_handles[SHRK_PIO_NIC_RESET] == UDI_NULL_PIO_HANDLE) {
+		/* the bind failed before there was a chip to reset */
+		shrk_stop_done(dv->ctl_cb, NULL, UDI_OK, 0);
+		return;
+	}
 	shrk_nic_reset(dv, dv->ctl_cb, shrk_stop_done);
 }
 
@@ -4102,8 +4276,17 @@ shrk_stop_done(udi_cb_t *cb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t res)
 	shrk_clean_ring(dv);
 	dv->setup_busy = FALSE;
 	dv->tx_stuck = SHRK_NOT_HELD;
-	shrk_gio_event(dv, dv->ctl_op == SHRK_CTL_DISABLE ?
-			SHRK_GIO_NIC_DISABLE : SHRK_GIO_NIC_LINK_DOWN);
+	switch (dv->ctl_op) {
+	case SHRK_CTL_DISABLE:
+		shrk_gio_event(dv, SHRK_GIO_NIC_DISABLE);
+		break;
+	case SHRK_CTL_REMOVE:
+		shrk_gio_event(dv, SHRK_GIO_REMOVE);
+		break;
+	default:
+		shrk_gio_event(dv, SHRK_GIO_NIC_LINK_DOWN);
+		break;
+	}
 }
 
 /* both rings are clean */
@@ -4185,10 +4368,10 @@ shrk_reset_complete(udi_cb_t *cb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t 
 
 	if (st != UDI_OK || res) {
 		/* no device present */
-		dv->flags &= ~SHRK_RUNNING;
-	} else {
-		dv->flags |= SHRK_RUNNING;
+		shrk_bind_failed(cb, UDI_STAT_NOT_RESPONDING);
+		return;
 	}
+	dv->flags |= SHRK_RUNNING;
 	udi_gio_xfer_ack(UDI_MCB(cb, udi_gio_xfer_cb_t));
 }
 
@@ -5094,6 +5277,7 @@ shrkrx_rx_buf_map(udi_cb_t *cb, udi_scgth_t *scgth, udi_boolean_t done, udi_stat
 			rxdv->rx_discards++;
 			rxdv->rx_nomap = TRUE;
 		}
+		shrkrx_release(rxdv);
 		return;
 	}
 
@@ -5291,6 +5475,8 @@ shrk_log_complete(udi_cb_t *cb, udi_status_t correlated_status)
 
 	udi_assert(dv->log_cb == NULL);
 	dv->log_cb = cb;
+	if (dv->rem_wait)
+		shrk_removed(dv);
 }
 
 void
@@ -5321,6 +5507,7 @@ shrkrx_log_complete(udi_cb_t *cb, udi_status_t correlated_status)
 
 	udi_assert(rxdv->log_cb == NULL);
 	rxdv->log_cb = cb;
+	shrkrx_release(rxdv);
 }
 
 /*

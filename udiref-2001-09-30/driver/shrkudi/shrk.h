@@ -339,7 +339,6 @@ typedef struct shrktx_rdata {
 	udi_channel_t      tx_chan;       /* NSR tx channel */
 	udi_index_t        rx_idx;        /* NSR rx channel index */
 	udi_channel_t	   rx_chan;	  /* NSR (unanchored) rx channel */
-	udi_bus_bind_cb_t  *bus_cb;       /* bus bind control block */
 
 	udi_channel_t      gio_chan;      /* channel to secondary (rx) region */
 	udi_gio_event_cb_t *gio_event_cb; /* gio event control block */
@@ -351,6 +350,8 @@ typedef struct shrktx_rdata {
 	udi_nic_cb_t       *enable_cb;    /* request to answer */
 	udi_nic_cb_t       *unbind_cb;    /* request to answer */
 	udi_mgmt_cb_t      *mgmt_cb;      /* request to answer */
+	udi_boolean_t      removing;      /* it is UDI_DMGMT_UNBIND */
+	udi_boolean_t      rem_wait;      /* only shrk_removed is left to do */
 	udi_nic_ctrl_cb_t  *ctrl_q;       /* requests, linked by scratch */
 	udi_nic_info_cb_t  *info_q;       /* requests, linked by scratch */
 	udi_boolean_t      stop_wait;     /* shrk_stop waits for tx_pipe */
@@ -389,6 +390,7 @@ typedef struct shrktx_rdata {
 	udi_ubit32_t       rxpaddr;       /* phys addr of first rx descriptor */
 	udi_dma_constraints_t tx_cnst;    /* tx data DMA constraints */
 	shrk_dma_element_t *tx_sdmah;	  /* tx DMA handles */
+	udi_ubit32_t       n_dmah;        /* number of them */
 	shrk_dma_element_t *next_sdmah;	  /* next tx DMA handle */
 	udi_boolean_t      swap;          /* driver must swap endianness */
 
@@ -422,9 +424,14 @@ typedef struct shrkrx_rdata {
 	udi_channel_t      gio_chan;      /* channel to primary region */
 	udi_gio_xfer_cb_t  *gio_xfer_cb;  /* gio xfer req/ack control block */
 	udi_ubit32_t       pend;          /* CSR5 bits to pass on */
+	udi_gio_event_cb_t *ev_cb;        /* event for shrkrx_release */
+	udi_gio_event_cb_t *rem_cb;       /* event for shrkrx_leave_bus */
 
 	udi_index_t        bus_idx;       /* BUS rx region channel index */
 	udi_channel_t      bus_chan;      /* BUS rx region channel */
+	udi_bus_bind_cb_t  *bus_cb;       /* bus bind control block */
+	udi_boolean_t      bus_bound;     /* the bus has accepted it */
+	udi_boolean_t      intr_attached; /* there is something to detach */
 
 	udi_index_t        rx_idx;        /* NSR rx region channel index */
 	udi_channel_t      rx_chan;       /* NSR rx channel */
@@ -442,6 +449,7 @@ typedef struct shrkrx_rdata {
 	udi_ubit32_t       rxpaddr;       /* phys addr of first rx descriptor */
 	udi_nic_rx_cb_t    *rxrdy_cb;     /* free receive control block chain */
 	shrk_dma_element_t *rx_sdmah;     /* rx dma handles */
+	udi_ubit32_t       n_dmah;        /* number of them */
 	shrk_dma_element_t *next_sdmah;   /* next rx dma handle */
 	udi_boolean_t      swap;          /* driver must swap endianness */
 
@@ -475,8 +483,6 @@ typedef struct shrkrx_rdata {
 #define SHRK_SUSPENDED     0x00000100   /* NIC suspended */
 #define SHRK_SPEED_100M    0x00000400   /* speed is 100 Mbps */
 #define SHRK_DUPLEX_FULL   0x00000800   /* full duplex */
-#define SHRK_BUS_UNBIND    0x00001000   /* handling bus_unbind */
-#define SHRK_INTR_DETACH   0x00002000   /* handling interrupt detach */
 
 /* operations of the control engine */
 #define SHRK_CTL_IDLE      0
@@ -489,6 +495,7 @@ typedef struct shrkrx_rdata {
 #define SHRK_CTL_LINK      7            /* check the link, start or stop */
 #define SHRK_CTL_RESET     8            /* stop after a failure */
 #define SHRK_CTL_SUSPEND   9            /* suspend or shutdown */
+#define SHRK_CTL_REMOVE    10           /* unbind from the bus */
 
 #define SHRK_WANT_DISABLE  0x01
 #define SHRK_WANT_RESET    0x02
@@ -522,6 +529,7 @@ static udi_layout_t shrk_gio_xfer_params_layout[] = {
 #define SHRK_GIO_NIC_INFO      0x05   /* processing nd_info_req */
 #define SHRK_GIO_NIC_DISABLE   0x06   /* processing nd_disable_req */
 #define SHRK_GIO_NIC_UNBIND    0x07   /* processing nd_unbind_req */
+#define SHRK_GIO_REMOVE        0x08   /* leave the bus and free everything */
 
 typedef struct shrk_gio_event_params {
 	/* nic bind parameter */
@@ -861,6 +869,15 @@ udi_timer_tick_call_t shrk_timer;
 udi_timer_expired_call_t shrk_setup_timer;
 udi_cb_alloc_call_t shrk_status_ind_cb;
 udi_cb_alloc_call_t shrk_gio_event_cb;
+void shrk_removed(shrktx_rdata_t *);
+void shrk_free_tx_cbs(shrktx_rdata_t *);
+udi_pio_trans_call_t shrk_probed;
+void shrk_bind_failed(udi_cb_t *, udi_status_t);
+udi_log_write_call_t shrk_bind_logged;
+void shrkrx_bound(shrkrx_rdata_t *, udi_status_t);
+void shrkrx_leave_bus(shrkrx_rdata_t *, udi_gio_event_cb_t *);
+udi_cb_alloc_call_t shrkrx_intr_detach_cb;
+void shrkrx_release(shrkrx_rdata_t *);
 void shrk_ctl_run(shrktx_rdata_t *);
 void shrk_ctl_done(shrktx_rdata_t *);
 void shrk_gio_event(shrktx_rdata_t *, udi_ubit8_t);
@@ -905,7 +922,6 @@ void shrkrx_sked_receive(shrkrx_rdata_t *);
 udi_dma_buf_map_call_t shrkrx_rx_buf_map;
 udi_cb_alloc_call_t shrkrx_gio_bind_cb;
 void shrkrx_intr_detach_ack(udi_intr_detach_cb_t *);
-udi_cb_alloc_call_t shrkrx_gio_close_cb;
 udi_cb_alloc_call_t shrk_log_cb, shrkrx_log_cb;
 udi_cb_alloc_call_t shrkrx_gioxfer_cb;
 void shrkrx_rx_dmah(udi_cb_t *, udi_dma_handle_t);
