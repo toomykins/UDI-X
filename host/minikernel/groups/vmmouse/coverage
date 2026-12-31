@@ -1,0 +1,6 @@
+# The format is in groups/README.md.
+archs     x86_64
+variants  pc none wrong
+package   udi_vmmouse
+category  Display, sound and input
+history   QEMU vmmouse on vmport

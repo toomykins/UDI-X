@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# mapper/input.txt without absolute pointers. test.c looks at the PS/2 mouse
+# with it, and vmmap has the pointer.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Minikernel input mapper, PS/2 devices only
+supplier 1
+contact 2
+name 3
+shortname inputmap
+release 3 0.1
+requires udi 0x101
+requires udi_x_input 0x091
+module inputmap_mk
+source_files ../../mapper/inputmap_mk.c ../../mapper/mk_input.h
+region 0
+parent_bind_ops 1 0 1 1
+meta 1 udi_x_input
+message 101 Keyboard
+message 102 Mouse
+message 103 Wheel mouse
+device 101 1 input_kinds ubit32 1
+device 102 1 input_kinds ubit32 2
+device 103 1 input_kinds ubit32 6
