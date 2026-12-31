@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# QEMU's firmware configuration device, fw_cfg, a udi_gio provider with a child
+# for the items, one for vmcoreinfo and one for vmgenid (fwcfg_gio.h). See
+# PROVENANCE.md.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 QEMU fw_cfg device driver
+supplier 1
+contact 2
+name 3
+shortname udi_fwcfg
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_gio 0x101
+
+meta 1 udi_bridge
+meta 2 udi_gio
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_gio provider: up to three children
+
+# The I/O ports of a PC. They are on no bus that UDI 1.01 can describe. The host
+# declares them with the attributes of a PCI function, and these IDs, made from
+# the ACPI ID QEMU0002, are a convention between it and this driver. Register
+# set 0 starts at port 0x510.
+message 101 QEMU fw_cfg device (I/O ports)
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x5145 pci_device_id ubit32 0x0002
+message 102 QEMU fw_cfg device (memory-mapped)
+device 102 1 bus_type string platform compatible string qemu,fw-cfg-mmio
+
+module udi_fwcfg
+region 0
+
+source_files fwcfg.c fwcfg_gio.h ../common/gio/gio_children.c ../common/gio/gio_children.h
