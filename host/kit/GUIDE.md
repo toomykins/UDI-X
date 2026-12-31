@@ -352,6 +352,10 @@ come in, or if your next timer interrupt would be too late for `until`. **While 
 that is at most a millisecond away.** So with 100 Hz the CPU halts only if every device in use has its
 interrupt, and with 1000 Hz it always can. Your timer must already run.
 
+The drivers have timers of their own too, and just before each of them the CPU does not halt. In a
+trial in QEMU, a quiet kernel with two to four drivers and all interrupts halted for 77 to 91 % of the
+time with 100 Hz, and for 99 % with 1000 Hz.
+
 The kit calls `host_idle()` in `kit_idle()`, in `kit_run()`, and while it waits for a disk. It never
 does so in `kit_poll()`: a loop of only that keeps the CPU busy.
 
@@ -479,6 +483,9 @@ This is how you build them, both at once here:
 python3 host/kit/build.py -o build/udi-more.o --cflags "-m64" --adapter host/kit/example/rtc \
   --adapter host/kit/example/keys udi_rtc udi_i8042
 ```
+
+Your kernel includes the header of the adapter, such as `kit_keys.h`. Add the adapter's directory to
+your own flags with `-I`.
 
 To write your own, copy a directory and change:
 
