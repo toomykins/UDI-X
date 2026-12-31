@@ -1,15 +1,15 @@
 # UDI-X driver coverage
 
-This tree has **100 driver packages** and 12 additional property files.
-The public suite runs code from **90 packages**. The scope ranges from
+This tree has **103 driver packages** and 12 additional property files.
+The public suite runs code from **93 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
 | Public suite | Packages |
 |---|---:|
-| QEMU on three architectures | 38 |
+| QEMU on three architectures | 40 |
 | QEMU on x86-64 only | 5 |
-| QEMU on other architectures | 3 |
+| QEMU on other architectures | 4 |
 | QEMU device model without a guest CPU (qtest) | 34 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
@@ -33,7 +33,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  76 packages. QEMU means an emulated device. Model means a synthetic
+  79 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -106,6 +106,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_sdmmc`](drivers/udi_sdmmc/udiprops.txt) · [notes](drivers/udi_sdmmc/PROVENANCE.md)<br>SD/MMC card (udi_x_blk provider) | **QEMU × 3** | QEMU SD I/O and removal | AC100 1-bit and 8-bit eMMC reads | `udi_x_mmc`, `udi_x_blk` |
 | [`udi_sr`](drivers/udi_sr/udiprops.txt) · [notes](drivers/udi_sr/PROVENANCE.md)<br>SCSI CD/DVD drive (udi_x_blk provider) | **QEMU × 3** | QEMU discs, tray and medium changes | — | `udi_x_blk` |
 | [`udi_sunxi_mmc`](drivers/udi_sunxi_mmc/udiprops.txt) · [notes](drivers/udi_sunxi_mmc/PROVENANCE.md)<br>Allwinner SD/MMC host controller | **QEMU qtest** | QEMU Orange Pi SDHC | — | `udi_x_mmc` |
+| [`udi_vio9p`](drivers/udi_vio9p/udiprops.txt) · [notes](drivers/udi_vio9p/PROVENANCE.md)<br>virtio 9P transport driver | **QEMU × 3** | 9P file sharing with QEMU | — | — |
 | [`udi_vioblk`](drivers/udi_vioblk/udiprops.txt)<br>virtio block device driver | **QEMU × 3** | QEMU disk I/O and flushes | — | — |
 | [`udi_vioscsi`](drivers/udi_vioscsi/udiprops.txt) · [notes](drivers/udi_vioscsi/PROVENANCE.md)<br>virtio SCSI host adapter driver (read-only) | **QEMU × 3** | — | — | — |
 
@@ -200,6 +201,8 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_sunxi_wdt`](drivers/udi_sunxi_wdt/udiprops.txt) · [notes](drivers/udi_sunxi_wdt/PROVENANCE.md)<br>Allwinner A10/A31/H3 watchdog | **QEMU qtest** | QEMU H3 watchdog reset | — | `udi_x_wdt` |
 | [`udi_syscon_power`](drivers/udi_syscon_power/udiprops.txt) · [notes](drivers/udi_syscon_power/PROVENANCE.md)<br>Power-off and reset register driver | **QEMU RV64** | QEMU power-off and reset registers | — | — |
 | [`udi_uart16550`](drivers/udi_uart16550/udiprops.txt) · [notes](drivers/udi_uart16550/PROVENANCE.md)<br>PC serial port (16550 family) | **QEMU × 3** | Model UART I/O | — | `udi_x_serial` |
+| [`udi_vioballoon`](drivers/udi_vioballoon/udiprops.txt) · [notes](drivers/udi_vioballoon/PROVENANCE.md)<br>virtio memory balloon driver | **QEMU × 3** | QEMU inflate, deflate and statistics | — | — |
+| [`udi_vioiommu`](drivers/udi_vioiommu/udiprops.txt) · [notes](drivers/udi_vioiommu/PROVENANCE.md)<br>virtio IOMMU driver | **QEMU × 2** | QEMU address translation | — | — |
 | [`udi_viorng`](drivers/udi_viorng/udiprops.txt)<br>virtio entropy device driver | **QEMU × 3** | QEMU entropy reads | — | — |
 | [`udi_vioserial`](drivers/udi_vioserial/udiprops.txt) · [notes](drivers/udi_vioserial/PROVENANCE.md)<br>virtio console device driver | **QEMU × 3** | — | — | `udi_x_serial` |
 
@@ -253,8 +256,15 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`syscon-power`](host/minikernel/groups/syscon-power/README.md) | RV64 | `udi_syscon_power` |
 | [`uart16550-multi`](host/minikernel/groups/uart16550-multi/README.md) | x86-64, RV64, AArch64 | `udi_uart16550` |
 | [`uhci`](host/minikernel/groups/uhci/README.md) | x86-64, RV64, AArch64 | `udi_uhci` |
+| [`vio9p`](host/minikernel/groups/vio9p/README.md) | x86-64, RV64, AArch64 | `udi_vio9p` |
 | [`viogpu-vga`](host/minikernel/groups/viogpu-vga/README.md) | x86-64, RV64 | `udi_viogpu` |
+| [`vioiommu`](host/minikernel/groups/vioiommu/README.md) | x86-64, AArch64 | `udi_vioiommu` |
+| [`vioiommu-mmio`](host/minikernel/groups/vioiommu-mmio/README.md) | RV64, AArch64 | `udi_vioiommu` |
+| [`vioserial-ports`](host/minikernel/groups/vioserial-ports/README.md) | x86-64, RV64, AArch64 | `udi_vioserial` |
+| [`virtio-balloon`](host/minikernel/groups/virtio-balloon/README.md) | x86-64, RV64, AArch64 | `udi_vioballoon` |
 | [`virtio-mmio`](host/minikernel/groups/virtio-mmio/README.md) | RV64, AArch64 | `udi_vioblk`, `udi_vionet`, `udi_viorng` |
+| [`virtio-pcie`](host/minikernel/groups/virtio-pcie/README.md) | x86-64 | `udi_vioblk`, `udi_vionet`, `udi_viorng`, `udi_vioscsi`, `udi_vioserial` |
+| [`virtio-transitional`](host/minikernel/groups/virtio-transitional/README.md) | x86-64, RV64, AArch64 | `udi_vioblk`, `udi_vionet`, `udi_viorng`, `udi_vioscsi`, `udi_vioserial` |
 | [`vmxnet3`](host/minikernel/groups/vmxnet3/README.md) | x86-64, RV64, AArch64 | `udi_vmxnet3` |
 
 ## QEMU qtest tests
@@ -306,6 +316,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`sunxi-wdt`](tests/qtest/sunxi-wdt/README.md) | orangepi-pc, cubieboard | `udi_sunxi_wdt` |
 | [`syscon-power`](tests/qtest/syscon-power/README.md) | virt | `udi_syscon_power` |
 | [`via-uhci`](tests/qtest/via-uhci/README.md) | amigaone | `udi_uhci` |
+| [`vioiommu`](tests/qtest/vioiommu/README.md) | virt | `udi_vioiommu` |
 
 ## Alternative manifests
 
