@@ -1365,9 +1365,10 @@ probe_cfg_done(bx_rdata_t *rd, udi_status_t st)
 	rd->vendor = (udi_ubit16_t)(id & 0xFFFF);
 	rd->device = (udi_ubit16_t)(id >> 16);
 	rd->class_code = cls >> 8;
-	/* QEMU leaves BAR2 out with mmio=off */
-	if (s_val(rd, 2) == 0 || (s_val(rd, 2) & 1) || s_val(rd, 3) == 0 ||
-	    (s_val(rd, 3) & 1)) {
+	/* QEMU leaves BAR2 out with mmio=off.  An address of 0 is a BAR that
+	 * nobody has assigned: its low bits can still be set. */
+	if ((s_val(rd, 2) & ~0xFUL) == 0 || (s_val(rd, 2) & 1) ||
+	    (s_val(rd, 3) & ~0xFUL) == 0 || (s_val(rd, 3) & 1)) {
 		udi_debug_printf("bochs: no framebuffer or no register BAR "
 				 "(%08x, %08x)\n", (unsigned)s_val(rd, 2),
 				 (unsigned)s_val(rd, 3));
