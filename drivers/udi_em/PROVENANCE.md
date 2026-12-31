@@ -21,7 +21,7 @@ QEMU 8.2.2 on x86-64, RV64 and AArch64 guests:
 
 | Device | Chip | Test group |
 |---|---|---|
-| `e1000` | 82540EM, 100E | `em` |
+| `e1000` | 82540EM, 100E | `em`, also in `all` |
 | `e1000-82544gc` | 82544GC, 100C | `em-variants` |
 | `e1000-82545em` | 82545EM, 100F | `em-variants` |
 | `e1000e` | 82574L, 10D3; on `q35` for x86-64 | `em-variants` |
