@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **133 driver packages** and 13 additional property files.
-The public suite runs code from **123 packages**. The scope ranges from
+This tree has **136 driver packages** and 13 additional property files.
+The public suite runs code from **127 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,12 +10,12 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 56 |
 | QEMU on x86-64 only | 11 |
 | QEMU on other architectures | 5 |
-| QEMU device model without a guest CPU (qtest) | 41 |
+| QEMU device model without a guest CPU (qtest) | 45 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
 | Component test | 3 |
-| [Compile only](#compile-only-packages) | 10 |
+| [Compile only](#compile-only-packages) | 9 |
 
 ## Compile-only packages
 
@@ -23,7 +23,7 @@ The public suite builds these packages and has no runtime tests for them.
 The tables below list earlier QEMU, model and hardware results separately.
 
 * **Networking and radio** `udi_atl1e`, `udi_rt2800`, `udi_smsc`, `udi_ubt`, `udi_ure`
-* **USB bus and peripherals** `udi_dwc2`, `udi_uvc`
+* **USB bus and peripherals** `udi_uvc`
 * **Display, sound and input** `udi_gma950`
 * **Platform, serial and time** `udi_ec`, `udi_resnull`
 
@@ -137,6 +137,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_rtl8139`](drivers/udi_rtl8139/udiprops.txt) · [notes](drivers/udi_rtl8139/PROVENANCE.md)<br>RealTek RTL8139 Fast Ethernet driver | **QEMU × 3** | QEMU ARP, ICMP and ring wrap | — | — |
 | [`udi_rtl8168`](drivers/udi_rtl8168/udiprops.txt) · [notes](drivers/udi_rtl8168/PROVENANCE.md)<br>Realtek RTL8168 Ethernet driver | **Linux mock** | Model frames and interrupts | RTL8168H MAC loopback | — |
 | [`udi_sja1000`](drivers/udi_sja1000/udiprops.txt) · [notes](drivers/udi_sja1000/PROVENANCE.md)<br>SJA1000 CAN controllers on PCI cards | **QEMU × 3** | QEMU CAN frames between two cards | — | — |
+| [`udi_smc91x`](drivers/udi_smc91x/udiprops.txt) · [notes](drivers/udi_smc91x/PROVENANCE.md)<br>SMSC LAN91C111 Ethernet driver | **QEMU qtest** | — | — | — |
 | [`udi_smsc`](drivers/udi_smsc/udiprops.txt) · [notes](drivers/udi_smsc/PROVENANCE.md)<br>SMSC LAN95xx USB Ethernet | **Compile only** | Model LAN9512 on xHCI. One EHCI unbind failed. | — | `udi_usbdi` |
 | [`udi_sun8i_emac`](drivers/udi_sun8i_emac/udiprops.txt) · [notes](drivers/udi_sun8i_emac/PROVENANCE.md)<br>Allwinner sun8i EMAC Ethernet driver | **QEMU qtest** | QEMU Orange Pi interrupts | — | — |
 | [`udi_ubt`](drivers/udi_ubt/udiprops.txt) · [notes](drivers/udi_ubt/PROVENANCE.md)<br>Bluetooth HCI USB transport | **Compile only** | Model Bluetooth HCI and ACL echo | AC100 HCI commands and two discovery runs | `udi_usbdi`, `udi_x_bt` |
@@ -148,7 +149,7 @@ Draft interfaces can change. Each package remains experimental.
 
 | Package and function | Public suite | Earlier run | Earlier hardware | Draft interfaces |
 |---|---|---|---|---|
-| [`udi_dwc2`](drivers/udi_dwc2/udiprops.txt) · [notes](drivers/udi_dwc2/PROVENANCE.md)<br>Synopsys DWC2 USB host controller driver | **Compile only** | QEMU Raspberry Pi USB | — | `udi_usbhc` |
+| [`udi_dwc2`](drivers/udi_dwc2/udiprops.txt) · [notes](drivers/udi_dwc2/PROVENANCE.md)<br>Synopsys DWC2 USB host controller driver | **QEMU qtest** | QEMU Raspberry Pi USB | — | `udi_usbhc` |
 | [`udi_ehci`](drivers/udi_ehci/udiprops.txt) · [notes](drivers/udi_ehci/PROVENANCE.md)<br>Intel EHCI USB 2.0 host controller driver | **QEMU × 3** | QEMU Orange Pi disk and keyboard | 901 BIOS handoff and AC100 hub, camera and mouse transfers | `udi_usbhc` |
 | [`udi_mxs_usbphy`](drivers/udi_mxs_usbphy/udiprops.txt) · [notes](drivers/udi_mxs_usbphy/PROVENANCE.md)<br>i.MX6 USB PHY driver | **QEMU qtest** | — | — | — |
 | [`udi_ohci`](drivers/udi_ohci/udiprops.txt) · [notes](drivers/udi_ohci/PROVENANCE.md)<br>OpenHCI USB host controller driver | **QEMU × 3** | QEMU Orange Pi interrupts and polling | — | `udi_usbhc` |
@@ -210,6 +211,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_ipoctal`](drivers/udi_ipoctal/udiprops.txt) · [notes](drivers/udi_ipoctal/PROVENANCE.md)<br>IP-Octal 232 serial ports on a TPCI200 carrier | **QEMU × 3** | QEMU TPCI200 with four modules | — | `udi_x_serial` |
 | [`udi_itco`](drivers/udi_itco/udiprops.txt) · [notes](drivers/udi_itco/PROVENANCE.md)<br>Intel ICH9 TCO watchdog | **QEMU x86-64** | QEMU q35 watchdog expiry and reset | — | `udi_x_wdt` |
 | [`udi_ivshmem`](drivers/udi_ivshmem/udiprops.txt) · [notes](drivers/udi_ivshmem/PROVENANCE.md)<br>Inter-VM shared memory driver | **QEMU × 3** | Shared memory and doorbells between QEMU and a host peer | — | — |
+| [`udi_m48t59`](drivers/udi_m48t59/udiprops.txt) · [notes](drivers/udi_m48t59/PROVENANCE.md)<br>M48T59, M48T08 and DS1225Y driver | **QEMU qtest** | — | — | `udi_x_rtc` |
 | [`udi_mv64xxx_i2c`](drivers/udi_mv64xxx_i2c/udiprops.txt) · [notes](drivers/udi_mv64xxx_i2c/PROVENANCE.md)<br>Allwinner I2C controller driver | **QEMU qtest** | — | — | — |
 | [`udi_parport`](drivers/udi_parport/udiprops.txt) · [notes](drivers/udi_parport/PROVENANCE.md)<br>PC parallel port driver | **QEMU x86-64** | QEMU printer output on three ports | — | — |
 | [`udi_pca954x`](drivers/udi_pca954x/udiprops.txt) · [notes](drivers/udi_pca954x/PROVENANCE.md)<br>PCA954x I2C multiplexer driver | **QEMU qtest** | — | — | — |
@@ -222,6 +224,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_resnull`](drivers/udi_resnull/udiprops.txt)<br>Resources-already-on clock and reset provider | **Compile only** | QEMU Orange Pi with resources already enabled | — | `udi_x_clk`, `udi_x_reset` |
 | [`udi_rtc`](drivers/udi_rtc/udiprops.txt) · [notes](drivers/udi_rtc/PROVENANCE.md)<br>PC real-time clock (MC146818A) | **QEMU x86-64** | Model CMOS time and alarm | — | `udi_x_rtc` |
 | [`udi_samsung_uart`](drivers/udi_samsung_uart/udiprops.txt) · [notes](drivers/udi_samsung_uart/PROVENANCE.md)<br>Samsung UART | **QEMU qtest** | — | — | `udi_x_serial` |
+| [`udi_stm32_usart`](drivers/udi_stm32_usart/udiprops.txt) · [notes](drivers/udi_stm32_usart/PROVENANCE.md)<br>STM32 USART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_sun8i_ccu`](drivers/udi_sun8i_ccu/udiprops.txt) · [notes](drivers/udi_sun8i_ccu/PROVENANCE.md)<br>Allwinner H3/R40/A10 clock control unit (clocks and resets) | **QEMU qtest** | QEMU Orange Pi clocks and resets | — | `udi_x_clk`, `udi_x_reset` |
 | [`udi_sunxi_rtc`](drivers/udi_sunxi_rtc/udiprops.txt) · [notes](drivers/udi_sunxi_rtc/PROVENANCE.md)<br>Allwinner A10/A31/H3 real-time clock | **QEMU qtest** | QEMU H3 clock reads | — | `udi_x_rtc` |
 | [`udi_sunxi_wdt`](drivers/udi_sunxi_wdt/udiprops.txt) · [notes](drivers/udi_sunxi_wdt/PROVENANCE.md)<br>Allwinner A10/A31/H3 watchdog | **QEMU qtest** | QEMU H3 watchdog reset | — | `udi_x_wdt` |
@@ -347,6 +350,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`bcm2835-wdt`](tests/qtest/bcm2835-wdt/README.md) | raspi0 | `udi_bcm2835_wdt` |
 | [`cadence-gem`](tests/qtest/cadence-gem/README.md) | xilinx-zynq-a9, xlnx-zcu102, xlnx-versal-virt, sifive_u, microchip-icicle-kit | `udi_cadence_gem` |
 | [`cadence-uart`](tests/qtest/cadence-uart/README.md) | xilinx-zynq-a9, xlnx-zcu102 | `udi_cadence_uart` |
+| [`dwc2`](tests/qtest/dwc2/README.md) | raspi0, raspi1ap, raspi2b, raspi3b, raspi3ap | `udi_dwc2` |
 | [`ehci-platform`](tests/qtest/ehci-platform/README.md) | orangepi-pc, cubieboard, smdkc210, npcm750-evb, sam460ex, sabrelite, mcimx6ul-evk, mcimx7d-sabre, imx25-pdk, xilinx-zynq-a9 | `udi_ehci`, `udi_mxs_usbphy`, `udi_ohci` |
 | [`escc`](tests/qtest/escc/README.md) | SS-5, LX, mac99, g3beige, q800, next-cube | `udi_z8530` |
 | [`exynos-uart`](tests/qtest/exynos-uart/README.md) | smdkc210, nuri | `udi_samsung_uart` |
@@ -363,6 +367,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`imx-uart`](tests/qtest/imx-uart/README.md) | sabrelite, mcimx7d-sabre, mcimx6ul-evk, kzm, imx25-pdk | `udi_imx_uart` |
 | [`imx-wdt`](tests/qtest/imx-wdt/README.md) | imx25-pdk, kzm, sabrelite, mcimx6ul-evk, mcimx7d-sabre | `udi_imx2_wdt` |
 | [`lan9118`](tests/qtest/lan9118/README.md) | vexpress-a9, vexpress-a15, realview-pb-a8, realview-pbx-a9, kzm, smdkc210, mps2-an385, mps2-an386, mps2-an500, mps2-an511 | `udi_lan9118` |
+| [`m48t59`](tests/qtest/m48t59/README.md) | sun4u, SS-5, 40p, magnum | `udi_m48t59` |
 | [`ohci-platform`](tests/qtest/ohci-platform/README.md) | orangepi-pc, spitz, r2d | `udi_ohci` |
 | [`open-eth`](tests/qtest/open-eth/README.md) | kc705, kc705-nommu, lx60, lx60-nommu, lx200, lx200-nommu, ml605, or1k-sim | `udi_ethoc` |
 | [`parport`](tests/qtest/parport/README.md) | B160L | `udi_parport` |
@@ -375,7 +380,9 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`pl181`](tests/qtest/pl181/README.md) | versatilepb, vexpress-a9 | `udi_pl181` |
 | [`pl181-slot`](tests/qtest/pl181-slot/README.md) | versatilepb | `udi_pl181` |
 | [`sdhci-platform`](tests/qtest/sdhci-platform/README.md) | raspi2b, sabrelite, mcimx6ul-evk, mcimx7d-sabre, smdkc210, npcm750-evb, palmetto-bmc, ast2500-evb, ast2600-evb, microchip-icicle-kit | `udi_sdhci` |
+| [`smc91c111`](tests/qtest/smc91c111/README.md) | versatilepb, versatileab, integratorcp, mainstone, realview-eb, realview-eb-mpcore, verdex | `udi_smc91x` |
 | [`spi-nor`](tests/qtest/spi-nor/README.md) | ast2600-evb, sabrelite | `udi_spinor` |
+| [`stm32-usart`](tests/qtest/stm32-usart/README.md) | netduinoplus2, netduino2, stm32vldiscovery | `udi_stm32_usart` |
 | [`sun8i-emac`](tests/qtest/sun8i-emac/README.md) | orangepi-pc, bpim2u | `udi_sun8i_emac` |
 | [`sunhme`](tests/qtest/sunhme/README.md) | sun4u, sun4v | `udi_hme` |
 | [`sunxi-ccu`](tests/qtest/sunxi-ccu/README.md) | orangepi-pc, bpim2u, cubieboard | `udi_sun8i_ccu` |
