@@ -23,7 +23,8 @@ test share.
 * One injected data CRC error is repaired by a repeat. Repeated ones are
   reported, and the next read works.
 * Unbind ends a read that never completes.
-* On the R40 the new timing mode is set and DATA0 is not left masked.
+* On the R40 the new timing mode is set. By QEMU's trace of register writes, DATA0
+  is masked in each update of the card clock and in no other command.
 * `r40-slots` reads and writes both cards. Each controller has its own card and
   interrupt.
 

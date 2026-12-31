@@ -7,6 +7,8 @@
  * each addressing mode. All data moves by the controller's own DMA. The test
  * compares it with the image file.
  */
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <udi.h>
 #define UDI_X_BLK_VERSION 0x091
@@ -21,6 +23,7 @@
 #define RINT	0x38			/* raw interrupt status */
 #define CRC	0x80			/* a data CRC error in it */
 #define CLKCR	0x04			/* card clock */
+#define CMD	0x18
 #define NTSR	0x5c			/* bit 31: the A64's sample timing */
 #define SAMP_DL	0x144			/* bit 7: the delay is the one given */
 
@@ -66,6 +69,45 @@ static void check_timing(uint32_t base)
 	qt_check(qt_read(base + NTSR, 4, QT_LITTLE) >> 31 && qt_read(base + SAMP_DL, 4, QT_LITTLE) == 0x80 &&
 		 qt_read(base + CLKCR, 4, QT_LITTLE) >> 16 == 1,
 		 "the new timing mode is set and the card clock runs");
+}
+
+/* QEMU's trace has every register write. In each update of the card clock
+ * DATA0 has to be masked, and in every other command it must not be. */
+static void check_mask(uint32_t base)
+{
+	const uint32_t start = 1u << 31, update = 1u << 21, mask = 1u << 31;
+	unsigned updates = 0, commands = 0, wrong = 0, others = 0;
+	uint32_t clock = 0;
+	char line[256];
+	FILE *f;
+
+	qt_qemu_finish();
+	f = fopen(qt_path("guest-errors.log"), "r");
+	if (!f)
+		qt_fatal("QEMU's log cannot be read");
+	while (fgets(line, sizeof line, f)) {
+		const char *addr = strstr(line, " addr 0x"), *value = strstr(line, " value 0x");
+		uint32_t a, v;
+
+		if (strncmp(line, "memory_region_ops_write ", 24) || !addr || !value) {
+			others++;
+			qt_log("QEMU: %s", line);
+			continue;
+		}
+		a = (uint32_t)strtoul(addr + 6, NULL, 16);
+		v = (uint32_t)strtoul(value + 7, NULL, 16);
+		if (a == base + CLKCR)
+			clock = v;
+		if (a != base + CMD || !(v & start))
+			continue;
+		updates += !!(v & update);
+		commands += !(v & update);
+		wrong += !(v & update) != !(clock & mask);
+	}
+	fclose(f);
+	qt_check(updates > 2 && commands > 20 && !wrong,
+		 "DATA0 is masked in %u clock updates and in none of %u commands", updates, commands);
+	qt_check(!others, "no complaint of the model");
 }
 
 static void unbind_now(void)
@@ -146,6 +188,8 @@ static void card(void)
 		 "controller and card are unbound");
 	qt_hold_interrupts(false);
 	qt_run(10000);
+	if (qt_case->board == &bpim2u)
+		check_mask(R40_MMC(0));
 }
 
 /* Two controllers of the R40 at once. The sizes tell the cards apart. */
@@ -206,7 +250,10 @@ const struct qt_case qt_cases[] = {
 	CASE("sdsc", orangepi_pc, h3_mmc0, sdsc),
 	CASE("sdhc", orangepi_pc, h3_mmc0, sdhc),
 	CASE("a10", cubieboard, a10_mmc0, sdsc),
-	CASE("r40", bpim2u, r40_mmc0, sdhc),
+	/* Writes appear in the log for guest errors. check_mask() looks for real ones. */
+	{ .name = "r40", .board = &bpim2u, .devices = QT_DEVICES(&r40_mmc0), .run = card, .prepare = prepare_sdhc,
+	  .args = QT_LIST("-drive", "if=sd,format=raw,file={dir}/card.img", "-trace", "memory_region_ops_write"),
+	  .guest_errors = "they are the trace of writes" },
 	{ .name = "r40-slots", .board = &bpim2u, .devices = QT_DEVICES(&r40_mmc1, &r40_mmc3), .run = slots,
 	  .prepare = prepare_slots, .args = QT_LIST("-drive", "if=sd,index=1,format=raw,file={dir}/slot1.img",
 						    "-drive", "if=sd,index=3,format=raw,file={dir}/slot3.img") },
