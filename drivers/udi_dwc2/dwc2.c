@@ -1412,10 +1412,14 @@ svc_done(dw_rdata_t *rd, udi_status_t st)
 		for (ci = 0; ci < rd->nch; ci++) {
 			dw_chan_t *c = &rd->ch[ci];
 
-			if ((got & (1UL << ci)) && (c->state == CH_RUN ||
-			    c->state == CH_HALTING) &&
-			    (hcint[ci] & HCINTMSK_CHHLTD))
+			if (!(got & (1UL << ci)) || (c->state != CH_RUN &&
+			    c->state != CH_HALTING))
+				continue;
+			if (hcint[ci] & HCINTMSK_CHHLTD)
 				chan_halted(rd, ci, hcint[ci], tsiz[ci]);
+			else if (hcint[ci] & HCINTMSK_AHBERR)
+				/* the core does not halt it by itself */
+				chan_kill(rd, ci, UDI_USB_DATABUF);
 		}
 		rd->want_c = TRUE;
 		sched(rd);
