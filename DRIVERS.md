@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **77 driver packages** and 11 additional property files.
-The public suite runs code from **67 packages**. The scope ranges from
+This tree has **78 driver packages** and 11 additional property files.
+The public suite runs code from **68 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 32 |
 | QEMU on x86-64 only | 5 |
 | QEMU on other architectures | 1 |
-| QEMU device model without a guest CPU (qtest) | 19 |
+| QEMU device model without a guest CPU (qtest) | 20 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -159,6 +159,7 @@ Draft interfaces can change. Each package remains experimental.
 |---|---|---|---|---|
 | [`udi_aspeed_wdt`](drivers/udi_aspeed_wdt/udiprops.txt) · [notes](drivers/udi_aspeed_wdt/PROVENANCE.md)<br>ASPEED watchdog timer driver | **QEMU qtest** | — | — | `udi_x_wdt` |
 | [`udi_bcm2835_aux`](drivers/udi_bcm2835_aux/udiprops.txt) · [notes](drivers/udi_bcm2835_aux/PROVENANCE.md)<br>BCM2835 mini UART | **QEMU qtest** | — | — | `udi_x_serial` |
+| [`udi_bcm2835_gpio`](drivers/udi_bcm2835_gpio/udiprops.txt) · [notes](drivers/udi_bcm2835_gpio/PROVENANCE.md)<br>BCM2835 GPIO driver | **QEMU qtest** | — | — | — |
 | [`udi_bcm2835_rng`](drivers/udi_bcm2835_rng/udiprops.txt) · [notes](drivers/udi_bcm2835_rng/PROVENANCE.md)<br>BCM2835 hardware random number generator driver | **QEMU qtest** | QEMU Raspberry Pi entropy reads | — | — |
 | [`udi_bcm2835_wdt`](drivers/udi_bcm2835_wdt/udiprops.txt) · [notes](drivers/udi_bcm2835_wdt/PROVENANCE.md)<br>BCM2835 watchdog, reset and power-off driver | **QEMU qtest** | QEMU Raspberry Pi watchdog | — | — |
 | [`udi_cadence_uart`](drivers/udi_cadence_uart/udiprops.txt) · [notes](drivers/udi_cadence_uart/PROVENANCE.md)<br>Cadence UART | **QEMU qtest** | — | — | `udi_x_serial` |
@@ -228,6 +229,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`aspeed-wdt`](tests/qtest/aspeed-wdt/README.md) | palmetto-bmc, ast2500-evb, ast2600-evb, ast1030-evb | `udi_aspeed_wdt` |
 | [`bcm2835-aux`](tests/qtest/bcm2835-aux/README.md) | raspi0, raspi2b | `udi_bcm2835_aux` |
 | [`bcm2835-fb`](tests/qtest/bcm2835-fb/README.md) | raspi0, raspi2b | `udi_bcm2835_fb` |
+| [`bcm2835-gpio`](tests/qtest/bcm2835-gpio/README.md) | raspi0, raspi2b | `udi_bcm2835_gpio` |
 | [`bcm2835-rng`](tests/qtest/bcm2835-rng/README.md) | raspi0 | `udi_bcm2835_rng` |
 | [`bcm2835-sdhost`](tests/qtest/bcm2835-sdhost/README.md) | raspi0, raspi2b, raspi3b | `udi_bcm2835_sdhost` |
 | [`bcm2835-sdhost-commands`](tests/qtest/bcm2835-sdhost-commands/README.md) | raspi2b | `udi_bcm2835_sdhost` |
