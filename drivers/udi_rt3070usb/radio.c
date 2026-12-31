@@ -48,9 +48,10 @@ struct radio {
 	/* Endpoints cleared so far, and the removal is told to the client. */
 	unsigned clearing, told;
 	udi_x_wlan_ctrl_cb_t *later;
-	/* The bulk IN endpoint waits to be cleared, the request for that is
-	 * under way, and change() waits for it; failed transfers in a row. */
-	unsigned halted, healing, postponed, bad;
+	/* Endpoints that wait to be cleared (1 bulk IN, 2 bulk OUT), the
+	 * request for that is under way, and change() waits for it; failed
+	 * transfers in a row. */
+	unsigned halted, healing, postponed, bad_in, bad_out;
 #endif
 #ifdef RT_LISTEN
 	unsigned posted, done, bytes, dropped, told, shown;
@@ -409,7 +410,12 @@ static void completed(udi_usbdi_xfer_cb_t *x, udi_status_t st)
 		}
 		if (ok && !x->ep_addr && !got_report(r, report))
 			return;
-		if (!ok) trouble(r, x->ep_addr ? "sending" : "a report", st, x->result, x->actual);
+		if (!ok && x->ep_addr)
+			failed(r, "sending", x, st);
+		else if (!ok)
+			trouble(r, "a report", st, x->result, x->actual);
+		else
+			r->bad_out = 0;
 		tx_done(r,ok ? UDI_OK : UDI_STAT_HW_PROBLEM);
 		return;
 	}

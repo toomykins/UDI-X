@@ -92,7 +92,7 @@ static void post(struct radio *r)
 #ifdef RT_LISTEN
 	++r->posted;
 #else
-	if (r->halted)
+	if (r->halted & 1)
 		return;
 #endif
 	r->reading = 1;
@@ -151,16 +151,31 @@ static int signal_dbm(const unsigned char *eeprom, unsigned v)
 }
 
 #ifndef RT_LISTEN
-/* Failed transfers in a row that are worth another try. */
-#define BAD_ROW 32
+/* Failed transfers in a row that are worth another try. One that is sent may
+ * take USB_LIMIT to fail. */
+#define BAD_IN 32
+#define BAD_OUT 8
+/* Clear the next endpoint, one at a time. */
+static void heal(struct radio *r)
+{
+	if (!r->halted || r->healing)
+		return;
+	r->healing = r->halted & 1 ? 1 : 2;
+	r->pipe->op = UDI_USBDI_PIPE_CLEAR_HALT;
+	r->pipe->ep_addr = r->halted & 1 ? r->in : r->out;
+	udi_usbdi_pipe_req(r->pipe);
+}
+
 /* As run_rxeof and run_txeof of if_run.c: clear a stall and go on. Without a
  * limit it would try for ever, so then the client starts the radio again. */
 static void failed(struct radio *r, const char *what, udi_usbdi_xfer_cb_t *x,
                    udi_status_t st)
 {
+	int in = x == r->bulk;
 	if (r->fault || r->gone)
 		return;
-	if (++r->bad > BAD_ROW || x->result == UDI_USB_NO_DEVICE ||
+	if ((in ? ++r->bad_in > BAD_IN : ++r->bad_out > BAD_OUT) ||
+	    x->result == UDI_USB_NO_DEVICE ||
 	    x->result == UDI_USB_ABORTED || st == UDI_STAT_ABORTED) {
 		trouble(r, what, st, x->result, x->actual);
 		return;
@@ -168,10 +183,8 @@ static void failed(struct radio *r, const char *what, udi_usbdi_xfer_cb_t *x,
 	udi_debug_printf("rt3070: %s failed, going on: status %d usb %d bytes %d\n",
 	                 what, (int)st, (int)x->result, (int)x->actual);
 	if (x->result == UDI_USB_STALL) {
-		r->halted = r->healing = 1;
-		r->pipe->op = UDI_USBDI_PIPE_CLEAR_HALT;
-		r->pipe->ep_addr = x->ep_addr;
-		udi_usbdi_pipe_req(r->pipe);
+		r->halted |= in ? 1 : 2;
+		heal(r);
 	}
 }
 #endif
@@ -203,7 +216,7 @@ static void got_bulk(struct radio *r, udi_usbdi_xfer_cb_t *x, udi_status_t st)
 		if (!n)
 			++r->dropped;
 #else
-		r->bad = 0;
+		r->bad_in = 0;
 		n = unpack(r->input, x->actual, &rate);
 		if (n) ++r->heard;
 		else if (x->actual >= 48 && r->refused < 12 &&
@@ -363,7 +376,7 @@ static void transmit(udi_x_wlan_tx_cb_t *cb)
 
 static void send_next(struct radio *r)
 {
-	while (r->waiting && !r->tx && !r->tuning) {
+	while (r->waiting && !r->tx && !r->tuning && !(r->halted & 2)) {
 		udi_x_wlan_tx_cb_t *cb = r->line[r->first];
 		r->first = (r->first + 1) % TX_LINE;
 		--r->waiting;
@@ -448,7 +461,7 @@ static void change(struct radio *r)
 			udi_usbdi_pipe_req(r->pipe);
 			return;
 		}
-		r->clearing = r->bad = 0;
+		r->clearing = r->halted = r->bad_in = r->bad_out = 0;
 		r->online = 0;
 		r->switching = 1;
 		drive(r,rt_restart(r->b));
@@ -474,12 +487,19 @@ static void pipe_ack(udi_usbdi_pipe_cb_t *cb, udi_status_t st)
 		                 (int)cb->ep_addr, (int)st, (int)cb->result);
 	if (r->healing) {
 		/* If that did not help, the next transfer fails too. */
-		r->healing = r->halted = 0;
-		if (r->postponed) {
+		r->halted &= ~r->healing;
+		r->healing = 0;
+		if (!r->gone)
+			heal(r);
+		else
+			r->halted = 0;
+		if (r->postponed && !r->healing) {
 			r->postponed = 0;
 			change(r);
-		} else
+		} else if (!r->postponed) {
+			send_next(r);
 			resume_io(r);
+		}
 		return;
 	}
 	if (cb->op == UDI_USBDI_PIPE_CLEAR_HALT && !r->gone) {

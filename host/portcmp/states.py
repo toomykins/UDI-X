@@ -131,7 +131,7 @@ def side_facts(section, port, writers):
     if commands:
         facts["commands"] = ", ".join(commands), None
     if pipes:
-        facts["endpoints"] = ", ".join(dict.fromkeys(pipes)), None
+        facts["endpoints"] = ", ".join(sorted(set(pipes))), None
     if touched:
         facts["registers"] = ", ".join(sorted(set(touched))), None
     if user:
