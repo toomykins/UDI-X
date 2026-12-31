@@ -27,6 +27,8 @@ tested on real hardware.
   `make check-qtest-faults` shows that they can fail.
 - Ten of the 19 packages that were compile only now run in one of the two. Nine
   are left.
+- Add an experiment, the [Microkit host](host/microkit/README.md). It runs `udi_pl011`
+  on seL4 in QEMU, isolated from its client. `make check-microkit` needs the Microkit SDK.
 
 ### Draft interfaces
 

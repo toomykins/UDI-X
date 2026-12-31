@@ -9,6 +9,14 @@ check-qtest:
 check-qtest-faults:
 	python3 -B host/qtest/run.py --faults $(GROUP)
 
+# host/microkit/README.md. Only these two need the Microkit SDK (MICROKIT_SDK=DIR).
+.PHONY: check-microkit check-microkit-faults
+check-microkit:
+	python3 -B host/microkit/run.py $(GROUP)
+
+check-microkit-faults:
+	python3 -B host/microkit/run.py --faults $(GROUP)
+
 .PHONY: drivers inventory components usb-models mock demo source
 drivers:
 	python3 -B tools/driver_matrix.py --check
