@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# Two parts of Apple's mac-io chips, children of the platform bus
+# (meta/platform/udi_x_platform.h: register set 0). Each instance is a udi_gio
+# provider with one child:
+#   mac-io-gpio		the pins, with the operations in
+#			../common/gpio/gpio_gio.h
+#   udi,macio-nvram	the NVRAM, with UDI_GIO_OP_READ and UDI_GIO_OP_WRITE. The
+#			name is this driver's own (PROVENANCE.md).
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Apple mac-io GPIO and NVRAM driver
+supplier 1
+contact 2
+name 3
+shortname macio_misc
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_gio 0x101
+
+meta 1 udi_bridge
+meta 2 udi_gio
+
+parent_bind_ops 1 0 1 1	# platform bus: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_gio provider: one child
+
+message 101 Apple mac-io GPIO cell
+device 101 1 bus_type string platform compatible string mac-io-gpio
+message 102 Power Macintosh NVRAM
+device 102 1 bus_type string platform compatible string udi,macio-nvram
+
+module udi_macio_misc
+region 0
+
+source_files module.c gpio.c nvram.c ../common/gio/gio_platform.c ../common/gio/gio_children.c macio_misc.h ../common/gio/gio_platform.h ../common/gio/gio_platform_pio.h ../common/gio/gio_children.h ../common/gpio/gpio_gio.h
