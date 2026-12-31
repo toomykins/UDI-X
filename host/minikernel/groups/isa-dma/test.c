@@ -177,6 +177,13 @@ count5(void)
 	return low | (unsigned)mk_inb(0xC6) << 8;
 }
 
+/* The mask of the second 8237, which QEMU shows at 0xD2. Set: closed. */
+static int
+closed5(void)
+{
+	return mk_inb(0xD2) >> 1 & 1;
+}
+
 static int
 unbind(void)
 {
@@ -195,7 +202,7 @@ unbind(void)
 			return mk_fail("isa unbind: request not sent");
 		mk_udi_run(50);
 	} while (mk_gio_done(sound, 0, &st, 0));
-	if ((left = count5()) == 0 || left >= PROBE_BUFFER / 2 - 1)
+	if (closed5() || (left = count5()) == 0 || left >= PROBE_BUFFER / 2 - 1)
 		return mk_fail("isa unbind: channel 5 does not move");
 	while (mk_bound("isaprobe"))
 		if (!mk_unbind("isaprobe", MS))
@@ -204,7 +211,7 @@ unbind(void)
 		return mk_fail("isa unbind: status %x", st);
 	left = count5();
 	mk_udi_run(100);
-	if (left == 0xFFFF || count5() != left)
+	if (!closed5() || left == 0xFFFF || count5() != left)
 		return mk_fail("isa unbind: channel 5 is still open");
 	if (mk_bound("giomap") || mk_udi_heap_used() + 4 * PROBE_BUFFER > heap)
 		return mk_fail("isa unbind: heap %lu -> %lu", heap, mk_udi_heap_used());
