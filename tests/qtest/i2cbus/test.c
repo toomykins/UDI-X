@@ -164,10 +164,21 @@ static void hold(void)
 	qt_check(i2c_transfer(EXPANDER, 0x31 | flag, "\x03", 2, 8)->status == UDI_STAT_NOT_RESPONDING, "or a wrong one");
 	qt_run(50000);
 	qt_check(!mk_gio_done(ROM_A, 1, &a.status, &a.size), "which does not give the bus back");
-	qt_check(i2c_transfer(EXPANDER, 0x20, "\x02\x34", 2, 0)->status == UDI_OK, "its last transfer does");
+	qt_check(i2c_transfer(EXPANDER, 0x31 | I2C_SLAVE_HOLD_FAILED, "\x03", 1, 0)->status == UDI_STAT_NOT_RESPONDING,
+		 "a last transfer that fails and may be repeated");
+	qt_run(50000);
+	qt_check(!mk_gio_done(ROM_A, 1, &a.status, &a.size) && !mk_gio_done(ROM_B, 1, &b.status, &b.size),
+		 "still nothing for the others");
+	qt_check(i2c_transfer(EXPANDER, 0x20 | I2C_SLAVE_HOLD_FAILED, "\x02\x34", 2, 0)->status == UDI_OK,
+		 "the same with success gives it back");
 	i2c_finish(ROM_A, 1, &a);
 	i2c_finish(ROM_B, 1, &b);
 	qt_check(right(ROM_A, 0x200, &a, 20) && right(ROM_B, 0x200, &b, 20) && all_work(), "and the others go on");
+
+	/* Without either flag the bus is free after a failure too. */
+	i2c_transfer(EXPANDER, 0x20 | I2C_SLAVE_HOLD, "\x02\x34", 2, 0);
+	qt_check(i2c_transfer(EXPANDER, 0x31, "\x03", 1, 0)->status == UDI_STAT_NOT_RESPONDING && reads(ROM_A, 0, 20),
+		 "a hold also ends with a failed transfer that does not ask to keep it");
 }
 
 /* With the bus held by one child, one of its requests on the wire and the rest

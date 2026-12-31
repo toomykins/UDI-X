@@ -398,8 +398,9 @@ static void sunxi(void)
 	i2c_set(DEVICE("t"), "temperature", 21500);
 	i2c_set(DEVICE("e"), "temperature2", 33000);
 	i2c_set(DEVICE("m"), "mag-x", 40000);
+	/* The case dps310 calculates what that chip measures. */
 	qt_check(mk_gio_units() == 4 && value(0, 0) == 21500 && value(1, 2) == 33000 && abs(value(3, 0) - 40000) < 92 &&
-		 abs(value(2, 0) - 23000) < 20000, "four sensors on one bus");
+		 abs(value(2, 0) - 24738) <= 3 && abs(value(2, 1) - 92946312) <= 3, "four sensors on one bus");
 	for (i = 0; i < 4; i++)
 		for (k = 0; k < 8; k++)
 			mk_gio_start((int)i, (int)k, HWMON_GIO_OP_READ, 0, data[i][k], 8);

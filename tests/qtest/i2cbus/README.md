@@ -18,7 +18,7 @@ The cases `aspeed` and `sunxi` check
 * **queues**: twelve requests of each child at once. The children take turns, each gets
   its own answers in order, and `UDI_STAT_BUSY` for what its queue does not hold,
 * **the hold**: one child keeps the bus over several transfers, also over one that fails,
-  and the others wait until its last,
+  and the others wait until its last. That can ask to keep the bus if it fails,
 * **unbind**: with the bus held, a transfer on the wire and eleven requests in the queues,
   first `udi_i2cbus` and then the controller unbinds. All requests come back as terminated.
   Bound again, everything works.
