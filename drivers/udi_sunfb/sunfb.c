@@ -1363,7 +1363,7 @@ probed(rdata_t *rd, udi_status_t st)
 		}
 		rd->prom_video = (v & MISC_VIDEO) != 0;
 		rd->control = v & ~(MISC_VSYNC_OFF | MISC_HSYNC_OFF | MISC_VIDEO |
-				    MISC_IENAB);
+				    MISC_IENAB | MISC_ERR_IENAB);
 	}
 	set_control(rd, quieted);
 }

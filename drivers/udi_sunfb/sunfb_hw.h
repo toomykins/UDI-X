@@ -36,12 +36,13 @@
 #define STIP_BLACK_24	0x3300		/* control bits 3: direct colour */
 
 #define THC_MISC	0x818
+#define MISC_ERR_IENAB	0x20000000UL	/* "software error" interrupt */
 #define MISC_VSYNC_OFF	0x02000000UL
 #define MISC_HSYNC_OFF	0x01000000UL
 #define MISC_VIDEO	0x00000400UL
 #define MISC_IENAB	0x00000020UL
 #define THC_CURSXY	0x8FC		/* S24 only */
-#define CURSOR_AWAY	0xFFFFFFFFUL
+#define CURSOR_AWAY	0x7FFF7FFFUL	/* all ones could mean -1,-1 */
 #define THC_LEN		0x81C		/* without the cursor */
 #define THC_LEN_S24	0xA00
 

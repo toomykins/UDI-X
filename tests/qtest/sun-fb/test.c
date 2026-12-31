@@ -712,7 +712,7 @@ static void inherited(void)
 	uint32_t prom = is_cg3() ? 0x64 : 0x49f;
 	unsigned i;
 
-	set_control(prom | (is_cg3() ? 0x90 : 0x20));		/* and it left its interrupts on */
+	set_control(prom | (is_cg3() ? 0x90 : 0x20000020));		/* and it left its interrupts on */
 	if (is_cg3())
 		for (i = 0x14; i < 0x20; i++)
 			qt_write(SS5_FB + 0x400000 + i, 1, QT_BIG, 0xa0 + i);

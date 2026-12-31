@@ -11,10 +11,10 @@ Sun published no manual for these cards that we know of. Hardware facts come fro
 
 - NetBSD's `sys/dev/sbus/tcxreg.h` and `tcx.c` (1.69), `sys/dev/sun/btreg.h` and
   `cgthreereg.h`: register sets, bits of the THC and of the cgthree's control and status
-  registers, control bits of an S24 pixel, the 64-bit stipple store, and what differs
-  between the TCX and the S24.
+  registers, control bits of an S24 pixel, the 64-bit stipple store, what differs between
+  the TCX and the S24, and the position that puts the S24's cursor out of sight.
 - Linux 6.17.7, `drivers/video/fbdev/tcx.c` and `cg3.c`: the PROM's properties, the byte
-  order in the palette registers, blanking, and how to put the cursor away.
+  order in the palette registers, and blanking.
 - QEMU 9.2.50, `hw/display/tcx.c`, `hw/display/cg3.c` and `hw/sparc/sun4m.c`: addresses, the
   interrupt line, and what the models leave out.
 
