@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **189 driver packages** and 16 additional property files.
-The public suite runs code from **180 packages**. The scope ranges from
+This tree has **190 driver packages** and 16 additional property files.
+The public suite runs code from **181 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 62 |
 | QEMU on x86-64 only | 18 |
 | QEMU on other architectures | 9 |
-| QEMU device model without a guest CPU (qtest) | 81 |
+| QEMU device model without a guest CPU (qtest) | 82 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -204,6 +204,7 @@ Draft interfaces can change. Each package remains experimental.
 | Package and function | Public suite | Earlier run | Earlier hardware | Draft interfaces |
 |---|---|---|---|---|
 | [`udi_applesmc`](drivers/udi_applesmc/udiprops.txt) · [notes](drivers/udi_applesmc/PROVENANCE.md)<br>Apple System Management Controller driver | **QEMU x86-64** | QEMU key reads | — | — |
+| [`udi_aspeed_gpio`](drivers/udi_aspeed_gpio/udiprops.txt) · [notes](drivers/udi_aspeed_gpio/PROVENANCE.md)<br>ASPEED GPIO driver | **QEMU qtest** | — | — | — |
 | [`udi_aspeed_hace`](drivers/udi_aspeed_hace/udiprops.txt) · [notes](drivers/udi_aspeed_hace/PROVENANCE.md)<br>ASPEED hash engine driver | **QEMU qtest** | QEMU digests against Python's hashlib | — | — |
 | [`udi_aspeed_i2c`](drivers/udi_aspeed_i2c/udiprops.txt) · [notes](drivers/udi_aspeed_i2c/PROVENANCE.md)<br>ASPEED I2C bus driver | **QEMU qtest** | — | — | — |
 | [`udi_aspeed_smc`](drivers/udi_aspeed_smc/udiprops.txt) · [notes](drivers/udi_aspeed_smc/PROVENANCE.md)<br>ASPEED FMC and SPI flash controller driver | **QEMU qtest** | QEMU AST2400, AST2500, AST2600 and AST1030 flash controllers | — | — |
@@ -416,6 +417,7 @@ Run it with `make check-qtest GROUP=NAME`.
 |---|---|---|
 | [`ahci-platform`](tests/qtest/ahci-platform/README.md) | cubieboard, highbank, midway, sbsa-ref, xlnx-zcu102 | `udi_ahci` |
 | [`arm-sysreg`](tests/qtest/arm-sysreg/README.md) | vexpress-a9, versatilepb, realview-eb, realview-pb-a8, realview-pbx-a9, integratorcp | `udi_versatile_sysreg` |
+| [`aspeed-gpio`](tests/qtest/aspeed-gpio/README.md) | palmetto-bmc, ast2500-evb, ast2600-evb, ast1030-evb | `udi_aspeed_gpio` |
 | [`aspeed-hace`](tests/qtest/aspeed-hace/README.md) | palmetto-bmc, ast2500-evb, ast2600-evb, ast1030-evb | `udi_aspeed_hace` |
 | [`aspeed-i2c`](tests/qtest/aspeed-i2c/README.md) | palmetto-bmc, ast2500-evb, ast2600-evb, ast1030-evb | `udi_aspeed_i2c` |
 | [`aspeed-smc`](tests/qtest/aspeed-smc/README.md) | palmetto-bmc, ast2500-evb, ast2600-evb, ast1030-evb | `udi_aspeed_smc` |
