@@ -53,7 +53,8 @@ with and without the command in front.
   read back, and a clock that did not take the time is an error.
 * Written parameter RAM is read back too.
 * SUSPEND stops the polling and holds requests. RESUME sets the bus up from the
-  reset on, tells clients STATE_LOST and brings the LEDs back.
+  reset on, tells clients STATE_LOST and brings the LEDs back. An unbind meanwhile
+  ends the held requests as terminated.
 
 ## Tested
 
@@ -68,7 +69,8 @@ the models leave out. No real Macintosh has run this driver.
   the PMU ends it, and interrupt preprocessing cannot do that. On a bus that
   delivers it as a level it would never stop.
 * If Cuda and the host begin a transfer at the same instant, the driver yields to
-  Cuda. No test reaches this.
+  Cuda. No test reaches this, nor a polled packet between a request and its reply,
+  nor a packet that does not end.
 * The VIA is found by the address in the platform attributes. The driver does not
   look for it in the mac-io chip.
 * An absent VIA2 is not noticed. Nothing in it says that it is there.
