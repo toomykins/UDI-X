@@ -34,7 +34,9 @@ have the [older groups](../../host/minikernel/README.md).
   device dictates, contiguous over several pages. The library's rings fit
   into one page. Legacy MMIO works on little-endian CPUs. QEMU's big-endian
   boards have register version 2, and `make check-qtest GROUP=virtio-mmio`
-  runs the drivers on two of them.
+  runs the drivers on two of them. The specification defines the GPU, input and
+  crypto devices for modern transports only. With register version 1 their
+  drivers do what QEMU 8.2.2 does: the same little-endian structures.
 * INTx only, no MSI-X. No packed rings, indirect descriptors or
   `VIRTIO_F_ACCESS_PLATFORM`.
 * `udi_viorng` answers a read that waits in the device with
