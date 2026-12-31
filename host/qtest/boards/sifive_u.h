@@ -54,6 +54,11 @@ static const struct qt_device fu540_qspi2 = FU540_SPI_DEVICE(2, 6, "mmc-spi-slot
 static const struct qt_device fu540_pwm0 = FU540_PWM_DEVICE(0, 42);
 static const struct qt_device fu540_pwm1 = FU540_PWM_DEVICE(1, 46);
 
+static const struct qt_device fu540_prci = {
+	.name = "prci", .compatible = { "sifive,fu540-c000-prci" }, .regs = { { .base = FU540_PRCI, .size = 0x1000, .widths = 4 } },
+	.attrs = { QT_U32("plat_clock_frequency", FU540_HFCLK) },
+};
+
 static const struct qt_device fu540_otp = {
 	.name = "otp", .compatible = { "sifive,fu540-c000-otp" }, .regs = { { .base = FU540_OTP, .size = 0x1000, .widths = 4 } },
 };

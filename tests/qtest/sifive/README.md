@@ -129,3 +129,20 @@ such times.
 * Requests that are out of range, uneven or want to write, registers that do not work, a
   memory that somebody else is programming, and too few registers.
 * Unbind with two reads on their way.
+
+## Clocks and resets
+
+[`udi_sifive_prci`](../../../drivers/udi_sifive_prci/PROVENANCE.md) on `sifive_u` and
+`sifive_e`. In QEMU nothing depends on these registers. The test sets them past the
+driver, works out the rates by hand and sees the driver's writes in QEMU's trace.
+
+* All rates in three clock trees of the FU540 and seven of the FE310.
+* The Ethernet clock and reset and the FE310's oscillators, each with two consumers that
+  hold them. Other bits of the registers stay.
+* Rates of the Ethernet PLL: the setting from the manual, and 12 rates against a search
+  through all settings. The clock is off while the PLL locks.
+* A PLL and an oscillator that are slow or never ready, and a register that does not
+  change.
+* What the CPU and the memory need cannot be switched. Wrong grants and requests are
+  refused.
+* Unbind while one request waits for the PLL and seven behind it.

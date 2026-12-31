@@ -38,6 +38,10 @@ extern const struct qt_device pdma_u, pdma_icicle, pdma_cut, pdma_deaf, pdma_bli
 void otp_prepare(void), otp_run(void), otp_blank(void), otp_errors(void), otp_choice(void);
 extern const struct qt_device otp_cut;
 
+/* prci.c */
+void prci_u(void), prci_e(void), prci_choice(void);
+extern const struct qt_device prci_cut, prci_slow;
+
 /* wdt.c */
 void wdt_run(void), wdt_reset(void), wdt_errors(void), wdt_choice(void);
 extern const struct qt_device aon_fast, aon_cut, aon_slow;

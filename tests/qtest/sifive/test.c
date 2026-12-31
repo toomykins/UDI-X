@@ -63,5 +63,10 @@ const struct qt_case qt_cases[] = {
 	{ .name = "otp-blank", .board = &sifive_u, .devices = QT_DEVICES(&fu540_otp), .run = otp_blank },
 	{ .name = "otp-errors", .board = &sifive_u, .devices = QT_DEVICES(&fu540_otp), .run = otp_errors },
 	{ .name = "otp-choice", .board = &sifive_u, .devices = QT_DEVICES(&otp_cut), .run = otp_choice },
+	/* Writes appear in the log for guest errors. The cases look for real ones. */
+#define TRACED	.args = QT_LIST("-trace", "memory_region_ops_write"), .guest_errors = "they are the trace of writes"
+	{ .name = "u-prci", .board = &sifive_u, .devices = QT_DEVICES(&fu540_prci), .run = prci_u, TRACED },
+	{ .name = "e-prci", .board = &sifive_e, .devices = QT_DEVICES(&fe310_prci), .run = prci_e, TRACED },
+	{ .name = "prci-choice", .board = &sifive_u, .devices = QT_DEVICES(&prci_cut, &prci_slow), .run = prci_choice },
 	{0}
 };

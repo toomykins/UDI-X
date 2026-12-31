@@ -37,6 +37,12 @@ static const struct qt_device fe310_aon = {
 	.regs = { { .base = FE310_AON, .size = 0x1000, .widths = 4 } }, .irqs = { QT_LINE(1) },
 };
 
+/* The crystal, and the ring oscillator's rate by the manual */
+static const struct qt_device fe310_prci = {
+	.name = "prci", .compatible = { "sifive,fe310-g000-prci" }, .regs = { { .base = FE310_PRCI, .size = 0x1000, .widths = 4 } },
+	.attrs = { QT_U32("plat_clock_frequency", 16000000), QT_U32("prci_hfrosc_hz", 72000000) },
+};
+
 /* Its 16 KiB of RAM are too small for the host's DMA memory. No device does DMA. */
 static const struct qt_board sifive_e = {
 	.name = "sifive_e", .qemu = "riscv64", .machine = "sifive_e",
