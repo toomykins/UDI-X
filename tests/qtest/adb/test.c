@@ -131,6 +131,8 @@ static const struct { const char *name; unsigned page, usage; } keys[] = {
 #define DOWN(k)	EVENT(k, "true")
 #define UP(k)	EVENT(k, "false")
 
+static void drain(void);
+
 static void keyboard(void)
 {
 	struct qt_input e;
@@ -198,6 +200,37 @@ static void keyboard(void)
 	key("e", false);
 	qt_check(next_is(QT_KEYBOARD, 7, 0x06, 0) && next_is(QT_KEYBOARD, 7, 0x14, 0) &&
 		 next_is(QT_KEYBOARD, 7, 0x08, 0) && !qt_input_flags(QT_KEYBOARD), "no key is stuck");
+}
+
+/* More keys go down than fit in one event. The batches are one frame. */
+static void large_frame(void)
+{
+	enum { FIRST = 4, LAST = 44 };
+	struct qt_input e;
+	unsigned i, n = 0, good = 0, frame = 0;
+
+	qt_input_hold(QT_KEYBOARD, 1);
+	for (i = 0; i < LAST; i++) {
+		key(keys[i].name, true);
+		qt_run(25000);
+	}
+	drain();
+	qt_input_flags(QT_KEYBOARD);
+	qt_input_hold(QT_KEYBOARD, 0);
+	while (QT_WAIT(qt_input_read(QT_KEYBOARD, &e), 60)) {
+		if (n++ == 0)
+			frame = e.batch;
+		for (i = FIRST; i < LAST; i++)
+			good += keys[i].usage == e.usage && e.value == 1 && e.batch == frame;
+	}
+	i = qt_input_flags(QT_KEYBOARD);
+	qt_check(n == LAST - FIRST && good == n && i == (UDI_X_INPUT_DROPPED | UDI_X_INPUT_MORE),
+		 "%u keys at once are one frame in several events, with flags 0x%x", n, i);
+	for (i = n = 0; i < LAST; i++) {
+		key(keys[i].name, false);
+		n += next_is(QT_KEYBOARD, 7, keys[i].usage, 0);
+	}
+	qt_check(n == LAST && !qt_input_flags(QT_KEYBOARD), "and all go up");
 }
 
 /* ---- mouse ----------------------------------------------------------------------------- */
@@ -425,6 +458,7 @@ static void run(void)
 	qt_check(m->kinds == UDI_X_INPUT_KIND_POINTER && m->buttons == 2 && !m->leds, "a mouse with two buttons");
 	clock_first();
 	keyboard();
+	large_frame();
 	mouse();
 	if (!quadra())		/* its model ignores what is written to the clock */
 		clock_set();
@@ -449,7 +483,7 @@ static unsigned adb_byte(bool first, unsigned b, int *last)
 	/* LEDs are the second byte of register 2, 0 for on. */
 	if (trace.n != 2 || (trace.cmd & 0xf) != 0xa)
 		return 0;
-	*last = ~b & 7;
+	*last = ~b & 0xff;
 	return 1;
 }
 
@@ -514,6 +548,8 @@ static void leds(void)
 
 		got = -1;
 		/* Num, Caps and Scroll Lock, in the order of HID */
+		if (i == 5)
+			ask |= 0xf8;		/* LEDs that it does not have */
 		good += control(QT_KEYBOARD, UDI_X_INPUT_CTRL_SET_LEDS, ask) == UDI_OK && led_changes(&got) == 1 &&
 			got == (int)want;
 	}

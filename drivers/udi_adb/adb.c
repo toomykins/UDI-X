@@ -44,6 +44,9 @@
 #define T_POWER		1000	/* for the machine to stop */
 #define SET_SLACK	2	/* s that may pass until the clock is read back */
 
+#define LEDS		(UDI_X_INPUT_LED_NUM_LOCK | UDI_X_INPUT_LED_CAPS_LOCK | \
+			 UDI_X_INPUT_LED_SCROLL_LOCK)
+
 #define NELEM(a)	(sizeof (a) / sizeof ((a)[0]))
 
 /* ---- register access -------------------------------------------------------- */
@@ -585,7 +588,11 @@ report(adb_dev_t *d)
 		cb->flags = (udi_ubit8_t)
 			((d->dropped ? UDI_X_INPUT_DROPPED : 0) |
 			 (d->state_lost ? UDI_X_INPUT_STATE_LOST : 0));
-		cb->frame_seq = d->frame++;
+		cb->frame_seq = d->frame;
+		if (adb_state_pending(&d->state))
+			cb->flags |= UDI_X_INPUT_MORE;
+		else
+			d->frame++;
 		cb->ev_time.sec = cb->ev_time.nsec = 0;
 		d->dropped = d->state_lost = FALSE;
 		udi_x_input_event_ind(cb);
@@ -1075,7 +1082,7 @@ leds_next(adb_rdata_t *rd, int i)
 	adb_dev_t *d = &rd->dev[i];
 
 	/* also if the keyboard misses it: it gets them at the RESUME */
-	d->leds = d->ledq[d->led_head]->arg;
+	d->leds = d->ledq[d->led_head]->arg & LEDS;
 	if (d->addr == 0) {
 		led_answer(d, UDI_STAT_NOT_RESPONDING);
 		return;
@@ -1297,9 +1304,7 @@ ev_got(udi_cb_t *gcb, udi_cb_t *new_cb)
 	b->kinds = (udi_ubit8_t)(mouse ? UDI_X_INPUT_KIND_POINTER :
 				 UDI_X_INPUT_KIND_KEYBOARD);
 	b->n_buttons = (udi_ubit8_t)(mouse ? 2 : 0);
-	b->leds = (udi_ubit8_t)(mouse ? 0 : UDI_X_INPUT_LED_NUM_LOCK |
-				UDI_X_INPUT_LED_CAPS_LOCK |
-				UDI_X_INPUT_LED_SCROLL_LOCK);
+	b->leds = (udi_ubit8_t)(mouse ? 0 : LEDS);
 	b->max_contacts = 0;
 	b->vendor_id = b->product_id = b->version = 0;
 	b->bus_type = UDI_X_INPUT_BUS_OTHER;
@@ -1675,7 +1680,10 @@ pio_got(udi_cb_t *gcb, udi_pio_handle_t h)
 	adb_rdata_t *rd = gcb->context;
 
 	rd->pio = h;
-	next_intr(rd);
+	if (UDI_HANDLE_IS_NULL(h, udi_pio_handle_t))
+		bind_fail(rd, UDI_STAT_RESOURCE_UNAVAIL);
+	else
+		next_intr(rd);
 }
 
 static void
@@ -1684,6 +1692,10 @@ isr_got(udi_cb_t *gcb, udi_pio_handle_t h)
 	adb_rdata_t *rd = gcb->context;
 
 	rd->isr[rd->n_attached] = h;
+	if (UDI_HANDLE_IS_NULL(h, udi_pio_handle_t)) {
+		bind_fail(rd, UDI_STAT_RESOURCE_UNAVAIL);
+		return;
+	}
 	udi_channel_spawn(intr_chan_got, gcb, gcb->channel,
 			  (udi_index_t)rd->n_attached, A_OPS_IRQ, rd);
 }
