@@ -64,10 +64,16 @@ Limits:
 - At most 52 MHz: no UHS modes, 1.8 V signalling or tuning. Only SD cards on 4
   lines were tested, no eMMC. QEMU does not model the clock, bus timing or signal
   voltage.
-- The i.MX6Q's ERR004536 bit and the uSDHC's FIFO levels are written as Linux
-  does, but the model ignores them.
-- The Exynos 4210 of a real board divides the clock in its clock controller too.
-  The driver only uses the divider in the SDHCI.
+- The i.MX6Q's ERR004536 bit is cleared as Linux does. The uSDHC's FIFO levels are
+  set to what we believe is their reset value, which is lower than what Linux sets.
+  The model ignores both.
+- The Exynos 4210 is probably of no use on hardware yet. Linux treats its SDHCI
+  divider as absent or not standard, and sets the card clock in the SoC's clock
+  controller and in registers that the driver does not touch. The driver uses the
+  standard divider, which the model accepts.
+- On the uSDHC and the Exynos 4210 a Transfer Complete of an earlier command with
+  busy could end the next transfer early. The driver therefore checks Present State.
+  QEMU does not show such an interrupt, so the test only imitates one.
 - Card detection is the controller's own. Boards that use a GPIO need a platform
   service. Write protection is not reported.
 - The i.MX25's eSDHC is not matched. QEMU gives it the uSDHC model, but Linux
