@@ -1915,6 +1915,8 @@ rx_kick(em_rdata_t *rd)
 		d = rxd(rd, i);
 		if (!(d[12] & EM_RXD_STA_DD))
 			break;
+		/* the rest, and the frame, count only if read after DD */
+		udi_dma_mem_barrier(rd->g[0].dmah);
 		len = get_le16(d + 8);
 		if (!(d[12] & EM_RXD_STA_EOP) || (d[13] & EM_RXD_ERR_FRAME) ||
 		    len < EM_MIN_FRAME || len > EM_MAX_FRAME + 4) {
