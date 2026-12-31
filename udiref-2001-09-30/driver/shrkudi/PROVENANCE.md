@@ -52,6 +52,12 @@ does not reach, or that only show later.
    client came. It now resets the chip first and refuses to bind if the bus
    mode register does not keep its value, or if the serial ROM holds no
    station address.
+9. **Smaller errors**, found by a review. With 256 or more transmit buffers
+   configured, an 8-bit counter made the driver allocate for ever. The
+   descriptor rings were allocated for output only, although the chip writes
+   the status back. Reading the station address into a buffer of less than six
+   bytes was an invalid buffer operation. If no receive buffer could be mapped,
+   nothing tried again. A disable was lost while an enable waited.
 
 ## Tests
 
@@ -68,6 +74,7 @@ does not reach, or that only show later.
   errors, which the model never reports.
 - Multicast filters are perfect ones. The hash filter is not used.
 - `UDI_NIC_BAD_RXPKT` is not supported, and no checksum is offloaded.
+  `UDI_NIC_GET_CURR_MAC` and `UDI_NIC_GET_FACT_MAC` need a data buffer.
 - Suspend and resume use the paths of reset and disable, but no test asks
   for them.
 - A client that leaves or disables before its enable is answered is handled

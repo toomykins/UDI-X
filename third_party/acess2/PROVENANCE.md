@@ -111,6 +111,11 @@ b79b97680aee05e22b64e8e9f1f73d99058001da180cabc444b75c625328a512  UDI/drivers/ne
    - Symptom on the QEMU model: The driver cannot be unloaded: the management agent waits for ever.
    - Change: An NSR can leave and return. UDI_DMGMT_UNBIND stops the card, detaches the interrupt, unbinds from the bus and frees everything, also after a bind that failed.
 
+19. **Errors found by a review** (ne2000_pio.h, ne2000_core.c; marked `[UDI port fix 19]`).
+   - Bug: An odd frame length went into the remote byte count, while the chip gets 16-bit words. A chip that counts down in twos need not report the end of the transfer. After a reset, an interrupt from before it could be taken for the end of a later frame, and the next frame would overwrite that one. A restart set IMR also while the dispatcher had no event CB, and label 3 left it so. A disable was lost while an enable waited. A request for the station address without a buffer was an invalid buffer operation.
+   - Symptom on the QEMU model: none. It ends the transfer at 0 or below, and sends within the write of CMD.TXP. The request without a buffer stopped the minikernel.
+   - Change: The count is rounded up. The Tx list waits up to 2 ms while CMD.TXP is set. Label 3 clears IMR. The waiting enable is answered with UDI_STAT_TERMINATED, the request with UDI_STAT_NOT_UNDERSTOOD.
+
 ## Outside the driver
 
 Bugs in our tree that this driver exposed, fixed there (not in these
@@ -134,7 +139,7 @@ NE2000 model (`tests/models/ne2k.c`).
 `make check-group GROUP=ne2k` runs it in a guest against QEMU's `ne2k_pci`:
 see `host/minikernel/groups/ne2k/README.md`.
 
-Facts about the chip for changes 12 to 18 come from the register section of
+Facts about the chip for changes 12 to 19 come from the register section of
 Realtek's RTL8019AS data sheet, the ISA sibling of the RTL8029, and from the
 behaviour of QEMU's `hw/net/ne2000.c`. No code was taken from QEMU or Linux.
 
@@ -148,6 +153,8 @@ QEMU's `ne2k_pci` cannot show these:
   only reads the registers back.
 - Link state. The driver reports a link at 10 Mbit/s half duplex when enabled
   and does not read the chip's configuration registers.
+- The wait for CMD.TXP. The model never leaves the bit set.
+- `UDI_NIC_GET_CURR_MAC` and `UDI_NIC_GET_FACT_MAC` need a data buffer.
 - Suspend and resume, and a client that leaves or disables before its enable
   is answered. The code handles them, but nothing here asks for them.
 
