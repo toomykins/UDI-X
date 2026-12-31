@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **202 driver packages** and 17 additional property files.
-The public suite runs code from **193 packages**. The scope ranges from
+This tree has **211 driver packages** and 17 additional property files.
+The public suite runs code from **202 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 62 |
 | QEMU on x86-64 only | 22 |
 | QEMU on other architectures | 11 |
-| QEMU device model without a guest CPU (qtest) | 88 |
+| QEMU device model without a guest CPU (qtest) | 97 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -33,7 +33,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  124 packages. QEMU means an emulated device. Model means a synthetic
+  126 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -111,6 +111,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_sdhci`](drivers/udi_sdhci/udiprops.txt) · [notes](drivers/udi_sdhci/PROVENANCE.md)<br>SD Host Controller (SDHCI) | **QEMU × 3** | QEMU PCI SDSC and SDHC | AC100 1-bit and 8-bit eMMC reads | `udi_x_mmc` |
 | [`udi_sdmmc`](drivers/udi_sdmmc/udiprops.txt) · [notes](drivers/udi_sdmmc/PROVENANCE.md)<br>SD/MMC card (udi_x_blk provider) | **QEMU × 3** | QEMU SD I/O and removal | AC100 1-bit and 8-bit eMMC reads | `udi_x_mmc`, `udi_x_blk` |
 | [`udi_spinor`](drivers/udi_spinor/udiprops.txt) · [notes](drivers/udi_spinor/PROVENANCE.md)<br>SPI NOR flash (udi_x_blk provider) | **QEMU qtest** | QEMU reads, writes and erases on 134 chips | — | `udi_x_blk` |
+| [`udi_spisd`](drivers/udi_spisd/udiprops.txt) · [notes](drivers/udi_spisd/PROVENANCE.md)<br>SD card slot on SPI (udi_x_mmc provider) | **QEMU qtest** | QEMU SD cards on SPI buses | — | `udi_x_mmc` |
 | [`udi_sr`](drivers/udi_sr/udiprops.txt) · [notes](drivers/udi_sr/PROVENANCE.md)<br>SCSI CD/DVD drive (udi_x_blk provider) | **QEMU × 3** | QEMU discs, tray and medium changes | — | `udi_x_blk` |
 | [`udi_sunxi_mmc`](drivers/udi_sunxi_mmc/udiprops.txt) · [notes](drivers/udi_sunxi_mmc/PROVENANCE.md)<br>Allwinner SD/MMC host controller | **QEMU qtest** | QEMU Orange Pi SDHC | — | `udi_x_mmc` |
 | [`udi_uas`](drivers/udi_uas/udiprops.txt) · [notes](drivers/udi_uas/PROVENANCE.md)<br>USB Attached SCSI host adapter driver | **QEMU × 3** | QEMU disks and a CD on xHCI and EHCI | — | `udi_usbdi` |
@@ -234,6 +235,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_fwcfg`](drivers/udi_fwcfg/udiprops.txt) · [notes](drivers/udi_fwcfg/PROVENANCE.md)<br>QEMU fw_cfg device driver | **QEMU × 3** | QEMU fw_cfg, vmcoreinfo and vmgenid | — | — |
 | [`udi_ged`](drivers/udi_ged/udiprops.txt) · [notes](drivers/udi_ged/PROVENANCE.md)<br>ACPI Generic Event Device driver | **QEMU × 2** | QEMU power button, memory slots and power-off | — | — |
 | [`udi_goldfish_rtc`](drivers/udi_goldfish_rtc/udiprops.txt) · [notes](drivers/udi_goldfish_rtc/PROVENANCE.md)<br>Goldfish virtual platform real-time clock | **QEMU RV64** | QEMU virt time and alarms | — | `udi_x_rtc` |
+| [`udi_goldfish_tty`](drivers/udi_goldfish_tty/udiprops.txt) · [notes](drivers/udi_goldfish_tty/PROVENANCE.md)<br>Goldfish virtual platform console | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_highbank_regs`](drivers/udi_highbank_regs/udiprops.txt) · [notes](drivers/udi_highbank_regs/PROVENANCE.md)<br>Calxeda system register driver | **QEMU qtest** | — | — | `udi_x_clk` |
 | [`udi_hpet`](drivers/udi_hpet/udiprops.txt) · [notes](drivers/udi_hpet/PROVENANCE.md)<br>High Precision Event Timer driver | **QEMU x86-64** | QEMU one-shot and periodic timers | — | — |
 | [`udi_hwmon_i2c`](drivers/udi_hwmon_i2c/udiprops.txt) · [notes](drivers/udi_hwmon_i2c/PROVENANCE.md)<br>I2C sensor driver | **QEMU qtest** | — | — | — |
@@ -252,7 +254,9 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_ipoctal`](drivers/udi_ipoctal/udiprops.txt) · [notes](drivers/udi_ipoctal/PROVENANCE.md)<br>IP-Octal 232 serial ports on a TPCI200 carrier | **QEMU × 3** | QEMU TPCI200 with four modules | — | `udi_x_serial` |
 | [`udi_itco`](drivers/udi_itco/udiprops.txt) · [notes](drivers/udi_itco/PROVENANCE.md)<br>Intel ICH9 TCO watchdog | **QEMU x86-64** | QEMU q35 watchdog expiry and reset | — | `udi_x_wdt` |
 | [`udi_ivshmem`](drivers/udi_ivshmem/udiprops.txt) · [notes](drivers/udi_ivshmem/PROVENANCE.md)<br>Inter-VM shared memory driver | **QEMU × 3** | Shared memory and doorbells between QEMU and a host peer | — | — |
+| [`udi_ls7a_rtc`](drivers/udi_ls7a_rtc/udiprops.txt) · [notes](drivers/udi_ls7a_rtc/PROVENANCE.md)<br>Loongson LS7A real-time clock | **QEMU qtest** | — | — | `udi_x_rtc` |
 | [`udi_m48t59`](drivers/udi_m48t59/udiprops.txt) · [notes](drivers/udi_m48t59/PROVENANCE.md)<br>M48T59, M48T08 and DS1225Y driver | **QEMU qtest** | — | — | `udi_x_rtc` |
+| [`udi_macio_misc`](drivers/udi_macio_misc/udiprops.txt) · [notes](drivers/udi_macio_misc/PROVENANCE.md)<br>Apple mac-io GPIO and NVRAM driver | **QEMU qtest** | — | — | — |
 | [`udi_mcf_sdramc`](drivers/udi_mcf_sdramc/udiprops.txt) · [notes](drivers/udi_mcf_sdramc/PROVENANCE.md)<br>ColdFire SDRAM controller | **QEMU qtest** | — | — | — |
 | [`udi_mcf_timer`](drivers/udi_mcf_timer/udiprops.txt) · [notes](drivers/udi_mcf_timer/PROVENANCE.md)<br>ColdFire timer driver | **QEMU qtest** | — | — | — |
 | [`udi_mcf_uart`](drivers/udi_mcf_uart/udiprops.txt) · [notes](drivers/udi_mcf_uart/PROVENANCE.md)<br>ColdFire UART | **QEMU qtest** | — | — | `udi_x_serial` |
@@ -265,12 +269,16 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_pl031`](drivers/udi_pl031/udiprops.txt) · [notes](drivers/udi_pl031/PROVENANCE.md)<br>Arm PrimeCell real-time clock (PL031) | **QEMU AArch64** | QEMU virt time and alarms | — | `udi_x_rtc` |
 | [`udi_pl061`](drivers/udi_pl061/udiprops.txt) · [notes](drivers/udi_pl061/PROVENANCE.md)<br>PL061 GPIO driver | **QEMU AArch64** | QEMU PL061 pins, edges and power switch | — | — |
 | [`udi_pl08x`](drivers/udi_pl08x/udiprops.txt) · [notes](drivers/udi_pl08x/PROVENANCE.md)<br>Arm PL080/PL081 DMA controller driver | **QEMU qtest** | — | — | — |
+| [`udi_ppc_soc`](drivers/udi_ppc_soc/udiprops.txt) · [notes](drivers/udi_ppc_soc/PROVENANCE.md)<br>PowerPC on-chip GPIO, I2C and timer driver | **QEMU qtest** | — | — | — |
 | [`udi_pvpanic`](drivers/udi_pvpanic/udiprops.txt) · [notes](drivers/udi_pvpanic/PROVENANCE.md)<br>QEMU pvpanic device driver | **QEMU × 3** | QEMU guest panic events | — | — |
 | [`udi_qtestdev`](drivers/udi_qtestdev/udiprops.txt) · [notes](drivers/udi_qtestdev/PROVENANCE.md)<br>QEMU test device driver | **QEMU × 3** | QEMU registers, memory, IRQ | — | — |
+| [`udi_r2d_fpga`](drivers/udi_r2d_fpga/udiprops.txt) · [notes](drivers/udi_r2d_fpga/PROVENANCE.md)<br>R2D-PLUS board register driver | **QEMU qtest** | — | — | — |
 | [`udi_resnull`](drivers/udi_resnull/udiprops.txt)<br>Resources-already-on clock and reset provider | **Compile only** | QEMU Orange Pi with resources already enabled | — | `udi_x_clk`, `udi_x_reset` |
 | [`udi_rtc`](drivers/udi_rtc/udiprops.txt) · [notes](drivers/udi_rtc/PROVENANCE.md)<br>PC real-time clock (MC146818A) | **QEMU x86-64** | Model CMOS time and alarm | — | `udi_x_rtc` |
 | [`udi_samsung_uart`](drivers/udi_samsung_uart/udiprops.txt) · [notes](drivers/udi_samsung_uart/PROVENANCE.md)<br>Samsung UART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_sbsa_gwdt`](drivers/udi_sbsa_gwdt/udiprops.txt) · [notes](drivers/udi_sbsa_gwdt/PROVENANCE.md)<br>Arm SBSA Generic Watchdog driver | **QEMU qtest** | — | — | `udi_x_wdt` |
+| [`udi_sh_sci`](drivers/udi_sh_sci/udiprops.txt) · [notes](drivers/udi_sh_sci/PROVENANCE.md)<br>SuperH SCIF | **QEMU qtest** | — | — | `udi_x_serial` |
+| [`udi_sh_tmu`](drivers/udi_sh_tmu/udiprops.txt) · [notes](drivers/udi_sh_tmu/PROVENANCE.md)<br>SuperH TMU driver | **QEMU qtest** | — | — | — |
 | [`udi_sifive_gpio`](drivers/udi_sifive_gpio/udiprops.txt) · [notes](drivers/udi_sifive_gpio/PROVENANCE.md)<br>SiFive GPIO driver | **QEMU qtest** | — | — | — |
 | [`udi_sifive_otp`](drivers/udi_sifive_otp/udiprops.txt) · [notes](drivers/udi_sifive_otp/PROVENANCE.md)<br>SiFive OTP memory driver | **QEMU qtest** | — | — | — |
 | [`udi_sifive_pdma`](drivers/udi_sifive_pdma/udiprops.txt) · [notes](drivers/udi_sifive_pdma/PROVENANCE.md)<br>SiFive PDMA driver | **QEMU qtest** | — | — | — |
@@ -281,6 +289,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_sifive_wdt`](drivers/udi_sifive_wdt/udiprops.txt) · [notes](drivers/udi_sifive_wdt/PROVENANCE.md)<br>SiFive watchdog driver | **QEMU qtest** | — | — | `udi_x_wdt` |
 | [`udi_sp804`](drivers/udi_sp804/udiprops.txt) · [notes](drivers/udi_sp804/PROVENANCE.md)<br>Arm SP804 timer driver | **QEMU qtest** | — | — | — |
 | [`udi_ssif`](drivers/udi_ssif/udiprops.txt) · [notes](drivers/udi_ssif/PROVENANCE.md)<br>IPMI SMBus system interface driver | **QEMU x86-64** | — | — | — |
+| [`udi_stm32_periph`](drivers/udi_stm32_periph/udiprops.txt) · [notes](drivers/udi_stm32_periph/PROVENANCE.md)<br>STM32 SPI, ADC, timer and external interrupt driver | **QEMU qtest** | QEMU STM32F2 and F4 SPI flash, ADC, timers and external interrupts | — | — |
 | [`udi_stm32_usart`](drivers/udi_stm32_usart/udiprops.txt) · [notes](drivers/udi_stm32_usart/PROVENANCE.md)<br>STM32 USART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_sun4m`](drivers/udi_sun4m/udiprops.txt) · [notes](drivers/udi_sun4m/PROVENANCE.md)<br>Sun sun4m system device driver | **QEMU qtest** | — | — | — |
 | [`udi_sun8i_ccu`](drivers/udi_sun8i_ccu/udiprops.txt) · [notes](drivers/udi_sun8i_ccu/PROVENANCE.md)<br>Allwinner H3/R40/A10 clock control unit (clocks and resets) | **QEMU qtest** | QEMU Orange Pi clocks and resets | — | `udi_x_clk`, `udi_x_reset` |
@@ -465,6 +474,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`fec`](tests/qtest/fec/README.md) | sabrelite, mcimx6ul-evk, mcimx7d-sabre, imx25-pdk, mcf5208evb | `udi_fec` |
 | [`ftgmac100`](tests/qtest/ftgmac100/README.md) | palmetto-bmc, ast2500-evb, ast2600-evb | `udi_ftgmac100` |
 | [`goldfish-rtc`](tests/qtest/goldfish-rtc/README.md) | virt | `udi_goldfish_rtc` |
+| [`goldfish-tty`](tests/qtest/goldfish-tty/README.md) | virt | `udi_goldfish_tty` |
 | [`highbank-regs`](tests/qtest/highbank-regs/README.md) | highbank, midway | `udi_highbank_regs` |
 | [`i2c-clients`](tests/qtest/i2c-clients/README.md) | ast2600-evb, orangepi-pc | `udi_hwmon_i2c` |
 | [`i2c-eeprom`](tests/qtest/i2c-eeprom/README.md) | orangepi-pc, cubieboard, bpim2u | `udi_at24`, `udi_i2cbus` |
@@ -481,8 +491,10 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`integrator-timer`](tests/qtest/integrator-timer/README.md) | integratorcp | `udi_integrator_timer` |
 | [`lan9118`](tests/qtest/lan9118/README.md) | vexpress-a9, vexpress-a15, realview-pb-a8, realview-pbx-a9, kzm, smdkc210, mps2-an385, mps2-an386, mps2-an500, mps2-an511 | `udi_lan9118` |
 | [`lance`](tests/qtest/lance/README.md) | SS-5, SS-20 | `udi_lance` |
+| [`ls7a-rtc`](tests/qtest/ls7a-rtc/README.md) | virt | `udi_ls7a_rtc` |
 | [`m48t59`](tests/qtest/m48t59/README.md) | sun4u, SS-5, 40p, magnum | `udi_m48t59` |
 | [`macio-ide`](tests/qtest/macio-ide/README.md) | g3beige, mac99 | `udi_macio_ide` |
+| [`macio-misc`](tests/qtest/macio-misc/README.md) | g3beige, mac99 | `udi_macio_misc` |
 | [`mcf-sdramc`](tests/qtest/mcf-sdramc/README.md) | mcf5208evb | `udi_mcf_sdramc` |
 | [`mcf-timer`](tests/qtest/mcf-timer/README.md) | mcf5208evb, an5206 | `udi_mcf_timer` |
 | [`mcf-uart`](tests/qtest/mcf-uart/README.md) | mcf5208evb, an5206 | `udi_mcf_uart` |
@@ -501,13 +513,20 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`pl11x`](tests/qtest/pl11x/README.md) | versatilepb, integratorcp, vexpress-a9 | `udi_pl11x` |
 | [`pl181`](tests/qtest/pl181/README.md) | versatilepb, vexpress-a9 | `udi_pl181` |
 | [`pl181-slot`](tests/qtest/pl181-slot/README.md) | versatilepb | `udi_pl181` |
+| [`ppc-misc`](tests/qtest/ppc-misc/README.md) | mpc8544ds, ppce500, ref405ep, sam460ex | `udi_ppc_soc`, `udi_syscon_power` |
+| [`r2d-fpga`](tests/qtest/r2d-fpga/README.md) | r2d | `udi_r2d_fpga` |
 | [`sbsa-ref`](tests/qtest/sbsa-ref/README.md) | sbsa-ref | `udi_sbsa_gwdt` |
 | [`sdhci-platform`](tests/qtest/sdhci-platform/README.md) | raspi2b, sabrelite, mcimx6ul-evk, mcimx7d-sabre, smdkc210, npcm750-evb, palmetto-bmc, ast2500-evb, ast2600-evb, microchip-icicle-kit | `udi_sdhci` |
+| [`sh-scif`](tests/qtest/sh-scif/README.md) | r2d, shix | `udi_sh_sci` |
+| [`sh-tmu`](tests/qtest/sh-tmu/README.md) | r2d | `udi_sh_tmu` |
 | [`sifive`](tests/qtest/sifive/README.md) | sifive_u, sifive_e, microchip-icicle-kit | `udi_sifive_gpio`, `udi_sifive_otp`, `udi_sifive_pdma`, `udi_sifive_prci`, `udi_sifive_pwm`, `udi_sifive_spi`, `udi_sifive_uart`, `udi_sifive_wdt` |
 | [`sii9022`](tests/qtest/sii9022/README.md) | vexpress-a9, versatilepb | `udi_sii9022` |
 | [`smc91c111`](tests/qtest/smc91c111/README.md) | versatilepb, versatileab, integratorcp, mainstone, realview-eb, realview-eb-mpcore, verdex | `udi_smc91x` |
 | [`sp804`](tests/qtest/sp804/README.md) | versatilepb, vexpress-a9, highbank | `udi_sp804` |
 | [`spi-nor`](tests/qtest/spi-nor/README.md) | ast2600-evb, sabrelite | `udi_spinor` |
+| [`spi-sd`](tests/qtest/spi-sd/README.md) | lm3s6965evb, sifive_u | `udi_spisd` |
+| [`spi-sd-slot`](tests/qtest/spi-sd-slot/README.md) | lm3s6965evb, sifive_u | `udi_spisd` |
+| [`stm32-misc`](tests/qtest/stm32-misc/README.md) | netduinoplus2, netduino2 | `udi_stm32_periph` |
 | [`stm32-usart`](tests/qtest/stm32-usart/README.md) | netduinoplus2, netduino2, stm32vldiscovery | `udi_stm32_usart` |
 | [`sun4i-emac`](tests/qtest/sun4i-emac/README.md) | cubieboard, bpim2u | `udi_sun4i_emac` |
 | [`sun4m`](tests/qtest/sun4m/README.md) | SS-5, SS-10, SS-20, SS-600MP, Voyager, LX, SS-4, SPARCClassic, SPARCbook | `udi_sun4m` |
