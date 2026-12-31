@@ -2492,14 +2492,27 @@ _udi_MA_match_drivers(_udi_driver_t *driver)
 	_udi_driver_t *drv;
 	udi_status_t status;
 	_udi_dev_node_t *node;
+	MA_unbound_node_elem_t end;
 
 	status = UDI_OK;
+
+	/*
+	 * LOCAL FIX: a node whose bind fails goes back to the end of this
+	 * list.  Stop at what is the end now, or two such nodes never let
+	 * us finish.
+	 */
+	end.node = NULL;
+	UDI_ENQUEUE_TAIL(&_udi_MA_unbound_node_list, &end.link);
 
 	UDI_QUEUE_FOREACH(&_udi_MA_unbound_node_list, elem, tmp) {
 		MA_unbound_node_elem_t *q_el;
 
+		if (elem == &end.link)
+			break;
 		q_el = UDI_BASE_STRUCT(elem, MA_unbound_node_elem_t, link);
 		node = q_el->node;
+		if (node == NULL)
+			continue;	/* the mark of another walk */
 
 		drv = _udi_MA_match_children(node);
 #if 1
@@ -2530,6 +2543,7 @@ _udi_MA_match_drivers(_udi_driver_t *driver)
 			status = driver->MA_status;
 		}
 	}
+	UDI_QUEUE_REMOVE(&end.link);
 	return status;
 }
 
