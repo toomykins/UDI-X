@@ -588,18 +588,104 @@ bad_silence(void)
 	return pcm_op(&s, UDI_X_AUDIO_ST_CLOSE) == UDI_OK && no_event(0);
 }
 
+/* ---- many streams ----------------------------------------------------------------------- */
+
+/* The last device has five streams each way. A queue has room for 21 periods,
+ * so of streams with 8 the third gets 5 and the fourth nothing. All 21 can then
+ * be with the device at once. */
+static int
+shared_queues(void)
+{
+	static const unsigned periods[] = { 8, 8, 5 };
+	udi_x_audio_bind_cb_t b;
+	pcm_t s[2][4];
+	unsigned long heap;
+	unsigned i, d, k, seen, back[3] = { 0, 0, 0 };
+	mk_u64 until = mk_ticks + TIMEOUT;
+	static mk_u8 into[3][4096];
+	snd_event_t e;
+	snd_ack_t a;
+	ring_t q[2];
+	tap_t t;
+
+	REQUIRE(tap(&t, 3) && bind(3, &b) == UDI_OK && b.n_endpoints == 10);
+	heap = mk_udi_heap_used();
+	for (d = 0; d < 2; d++) {
+		q[d] = tap_ring(&t, d ? VSND_VQ_RX : VSND_VQ_TX);
+		REQUIRE(q[d].size == 64);
+		for (i = 0; i < 4; i++) {
+			s[d][i] = pcm(3, 5 * d + i);
+			s[d][i].periods = 8;
+			if (i == 3)
+				REQUIRE(open_pcm(&s[d][i]) == UDI_STAT_RESOURCE_UNAVAIL);
+			else
+				REQUIRE(open_pcm(&s[d][i]) == UDI_OK && s[d][i].periods == periods[i]);
+		}
+	}
+	for (i = 0; i < 3; i++)
+		for (k = 0; k < periods[i]; k++)
+			REQUIRE(snd_play(3, i, k, data[0], 4096,
+					 k + 1 == periods[i] ? UDI_X_AUDIO_DF_LAST : 0));
+	seen = AVAIL_IDX(&q[0]);
+	for (i = 0; i < 3; i++)
+		REQUIRE(pcm_op(&s[0][i], UDI_X_AUDIO_ST_START) == UDI_OK);
+	REQUIRE((mk_u16)(AVAIL_IDX(&q[0]) - seen) == 21);
+	/* the short one first: QEMU's mixer waits for a stream that has ended */
+	send_op(&s[0][2], SND_STREAM, UDI_X_AUDIO_ST_DRAIN);
+	send_op(&s[0][0], SND_STREAM2, UDI_X_AUDIO_ST_DRAIN);
+	REQUIRE(answer_op(&s[0][2], SND_STREAM) == UDI_OK && s[0][2].position == 5 * 1024);
+	REQUIRE(pcm_op(&s[0][1], UDI_X_AUDIO_ST_DRAIN) == UDI_OK && s[0][1].position == 8 * 1024);
+	REQUIRE(answer_op(&s[0][0], SND_STREAM2) == UDI_OK && s[0][0].position == 8 * 1024);
+	for (i = 0; i < 21; i++) {
+		REQUIRE(snd_returned(3, &a) && a.stream < 3 && a.status == UDI_OK && a.flags == 0);
+		REQUIRE(a.tag == back[a.stream] && a.position == 1024UL * ++back[a.stream]);
+	}
+	/* what one stream gives back another can have */
+	REQUIRE(pcm_op(&s[0][1], UDI_X_AUDIO_ST_CLOSE) == UDI_OK);
+	REQUIRE(open_pcm(&s[0][3]) == UDI_OK && s[0][3].periods == 8);
+
+	seen = AVAIL_IDX(&q[1]);
+	for (i = 0; i < 3; i++) {
+		REQUIRE(pcm_op(&s[1][i], UDI_X_AUDIO_ST_START) == UDI_OK);
+		REQUIRE((mk_u16)(AVAIL_IDX(&q[1]) - seen) >= 8 * i + periods[i]);
+	}
+	for (i = 0; i < 3; i++) {
+		memset(into[i], 0x55, sizeof into[i]);
+		REQUIRE(snd_record(3, s[1][i].stream, i, into[i], 4096));
+	}
+	for (k = 0; k < 3; ) {
+		REQUIRE(mk_ticks < until);
+		if (!snd_returned(3, &a)) {
+			step();
+			continue;
+		}
+		REQUIRE(a.stream == 5 + a.tag && a.status == UDI_OK && a.bytes == 4096);
+		REQUIRE(filled(into[a.tag], 0, 4096));
+		k++;
+	}
+	for (i = 0; i < 3; i++)
+		REQUIRE(pcm_op(&s[1][i], UDI_X_AUDIO_ST_CLOSE) == UDI_OK);
+	REQUIRE(pcm_op(&s[0][0], UDI_X_AUDIO_ST_CLOSE) == UDI_OK);
+	REQUIRE(pcm_op(&s[0][2], UDI_X_AUDIO_ST_CLOSE) == UDI_OK);
+	REQUIRE(pcm_op(&s[0][3], UDI_X_AUDIO_ST_CLOSE) == UDI_OK);
+	while (snd_event(3, &e))		/* nobody read at times */
+		REQUIRE(e.event == UDI_X_AUDIO_EV_XRUN && e.id >= 5);
+	REQUIRE(mk_udi_heap_used() == heap);
+	return call(3, SND_UNBIND, NULL) == UDI_OK;
+}
+
 /* ---- the end of a device ------------------------------------------------------------------- */
 
 /* A client with a running playback stream on another device. */
 static int
-begin(int unit, tap_t *t, ring_t *r, pcm_t *s)
+begin(int unit, unsigned endpoints, tap_t *t, ring_t *r, pcm_t *s)
 {
 	udi_x_audio_bind_cb_t b;
 	unsigned i;
 
 	REQUIRE(tap(t, unit));
 	*r = tap_ring(t, VSND_VQ_CONTROL);
-	REQUIRE(bind(unit, &b) == UDI_OK && b.n_endpoints == 2);
+	REQUIRE(bind(unit, &b) == UDI_OK && b.n_endpoints == endpoints);
 	*s = pcm(unit, 0);
 	REQUIRE(open_pcm(s) == UDI_OK);
 	for (i = 0; i < SND_BUFFERS; i++)
@@ -645,7 +731,7 @@ needs_reset(void)
 	pcm_t s, in;
 	volatile mk_u32 *streams;
 
-	REQUIRE(begin(1, &t, &r, &s));
+	REQUIRE(begin(1, 2, &t, &r, &s));
 	streams = (volatile mk_u32 *)(t.config + 4);
 	REQUIRE(*streams == 2);
 	*streams = 1;
@@ -665,7 +751,7 @@ bad_id(void)
 	pcm_t s;
 	unsigned next;
 
-	REQUIRE(begin(2, &t, &r, &s));
+	REQUIRE(begin(2, 2, &t, &r, &s));
 	q = tap_ring(&t, VSND_VQ_TX);
 	tap_intx(&t, 0);
 	next = USED_IDX(&q);
@@ -691,7 +777,7 @@ no_answer(void)
 	udi_status_t status;
 	snd_ack_t a;
 
-	REQUIRE(begin(3, &t, &r, &s));
+	REQUIRE(begin(3, 10, &t, &r, &s));
 	in = pcm(3, 1);
 	hold(&t, &r);
 	open_send(&in);
@@ -776,6 +862,7 @@ fault_tests(void)
 	CHECK(bad_playback(), "bad status of played periods");
 	CHECK(bad_capture(), "bad status of recorded periods");
 	CHECK(bad_silence(), "bad status of silence, XRUN event");
+	CHECK(shared_queues(), "streams share a queue's descriptors");
 	CHECK(needs_reset(), "DEVICE_NEEDS_RESET");
 	CHECK(bad_id(), "bad descriptor in the used ring");
 	CHECK(no_answer(), "a request without an answer");

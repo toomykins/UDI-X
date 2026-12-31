@@ -18,7 +18,8 @@ case $VARIANT in
       # A backend for each: QEMU's mixer waits for every running stream, and a
       # device that has failed no longer gets samples.
       for n in 6 7 8; do
-        DEV="$DEV -audiodev none,id=snd$n $SOUND,audiodev=snd$n,addr=$n.0"
+        [ $n = 8 ] && streams=10 || streams=2
+        DEV="$DEV -audiodev none,id=snd$n $SOUND,audiodev=snd$n,addr=$n.0,streams=$streams"
       done ;;
 esac
 
@@ -29,7 +30,7 @@ verify() {
   if [ "$VARIANT" = faults ]; then
     bindings viosnd 4
     bindings sndclient 4
-    result 18
+    result 19
     return
   fi
   bindings viosnd 1
