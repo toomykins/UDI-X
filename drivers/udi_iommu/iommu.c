@@ -147,16 +147,19 @@ static void
 pump(rdata_t *rd)
 {
 	script_t *script = rd->d.mem;
-	job_t *j = rd->faults.pending ? &rd->faults : &rd->op;
+	job_t *j;
 
 	if (rd->running != NULL)
 		return;
+	/* In turns, so that a stream of faults does not hold up the requests. */
+	j = rd->faults.pending && !(rd->op.pending && rd->last == &rd->faults) ?
+		&rd->faults : &rd->op;
 	if (!j->pending) {
 		if (rd->unbind != NULL)
 			stop(rd);
 		return;
 	}
-	rd->running = j;
+	rd->running = rd->last = j;
 	rd->polls = 0;
 	script->at = FIRST_STEP;
 	udi_memcpy(script->step, j->step, sizeof (step_t) * (j->n + 1U));
@@ -486,6 +489,8 @@ static void read_faults(rdata_t *rd);
 static void
 faults_read(rdata_t *rd, udi_status_t st)
 {
+	udi_boolean_t again;
+
 	if (st != UDI_OK)
 		fail(rd, st);
 	else {
@@ -495,20 +500,26 @@ faults_read(rdata_t *rd, udi_status_t st)
 			return;
 		}
 	}
-	if (rd->fault_again) {
-		read_faults(rd);
-		return;
-	}
-	if (rd->fault_asked)
+	rd->reading = FALSE;
+	again = rd->fault_again;
+	/* "None" is an answer only after a look that began after the question. */
+	if (rd->fault_asked && (rd->fault_n != 0 || !again))
 		answer_fault(rd);
+	if (again)
+		read_faults(rd);
 }
 
 static void
 read_faults(rdata_t *rd)
 {
-	rd->fault_again = rd->faults.pending;
-	if (rd->fault_again)
+	/* This can be called from next_faults(): broken() ends a request, and the
+	 * next one may ask for a fault. */
+	if (rd->reading) {
+		rd->fault_again = TRUE;
 		return;
+	}
+	rd->reading = TRUE;
+	rd->fault_again = FALSE;
 	rd->hw->first_faults(rd, &rd->faults);
 	run(rd, &rd->faults, faults_read);
 }

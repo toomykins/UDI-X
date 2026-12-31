@@ -176,7 +176,7 @@ struct rdata {
 
 	/* registers */
 	job_t		op, faults;
-	job_t		*running;
+	job_t		*running, *last;
 	udi_ubit16_t	polls;		/* ms that a POLL step waits */
 
 	/* set by check() */
@@ -225,7 +225,8 @@ struct rdata {
 	udi_ubit8_t	fault[VIOMMU_FAULTS][VIOMMU_FAULT_SIZE];
 	udi_ubit8_t	fault_head, fault_n;
 	udi_boolean_t	fault_asked;	/* the request waits for the job */
-	udi_boolean_t	fault_again;	/* an interrupt came during the job */
+	udi_boolean_t	reading;	/* from read_faults() to the end of its jobs */
+	udi_boolean_t	fault_again;	/* somebody wants another look after it */
 	udi_boolean_t	overflow;
 	udi_ubit16_t	log_head;	/* AMD */
 	udi_ubit16_t	fault_at, fault_left;	/* VT-d */
