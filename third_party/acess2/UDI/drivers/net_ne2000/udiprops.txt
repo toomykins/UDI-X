@@ -24,6 +24,11 @@ device 101 1  bus_type string pci  pci_vendor_id ubit32 0x10ec  pci_device_id ub
 # this driver would drive NE2000 registers at it.
 #device 102 1  bus_type string pci  pci_vendor_id ubit32 0x10ec  pci_device_id ubit32 0x8129
 
+# [UDI port fix 20] An NE2000 on the ISA bus. It has no PCI function: the host
+# presents it with vendor "PC" (0x5043), the number of its PnP ID, PNP80D6, its
+# 32 ports as register set 0 and its line as interrupt 0.
+device 103 1  bus_type string pci  pci_vendor_id ubit32 0x5043  pci_device_id ubit32 0x80D6
+
 #custom %media_type driver 0 0
 
 # Messages
@@ -33,6 +38,7 @@ message 3	NE2000 LAN Driver
 message	5	Ne2k
 message 101	Realtek 8029
 message 102	Realtek 8129
+message 103	NE2000 on the ISA bus
 
 module ne2000
 region 0

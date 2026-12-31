@@ -116,6 +116,14 @@ b79b97680aee05e22b64e8e9f1f73d99058001da180cabc444b75c625328a512  UDI/drivers/ne
    - Symptom on the QEMU model: none. It ends the transfer at 0 or below, and sends within the write of CMD.TXP. The request without a buffer stopped the minikernel.
    - Change: The count is rounded up. The Tx list waits up to 2 ms while CMD.TXP is set. Label 3 clears IMR. The waiting enable is answered with UDI_STAT_TERMINATED, the request with UDI_STAT_NOT_UNDERSTOOD.
 
+20. **NE2000 on the ISA bus** (udiprops.txt; marked `[UDI port fix 20]`).
+   - The driver matched the PCI card only. UDI 1.01 has no binding for ISA, so the host presents a card at fixed ports as a function with vendor "PC" (0x5043) and the number of its PnP ID, PNP80D6. Register set 0 is its 32 ports and interrupt 0 its line. This is a convention of the hosts in this tree. The driver does not look for cards at other ports, and does not set the ports or line of a card without jumpers.
+
+21. **Interrupts that are edges** (ne2000_pio.h; marked `[UDI port fix 21]`).
+   - Bug: The interrupt list read ISR once and cleared what it had read. A reason that came in between kept the card's line active. The PC's interrupt controller waits for a rising edge on an ISA line, so no further interrupt came.
+   - Symptom on QEMU's `ne2k_isa`: received frames waited up to a second for the timer, and transmissions ended with "transmitter stands still". A test with traffic both ways at once showed it within 150 to 5600 frames. PCI lines are level triggered and not affected.
+   - Change: The list writes IMR = 0 and then the mask again. The line goes low, and rises if there is a reason left.
+
 ## Outside the driver
 
 Bugs in our tree that this driver exposed, fixed there (not in these
@@ -138,6 +146,8 @@ files):
 NE2000 model (`tests/models/ne2k.c`).
 `make check-group GROUP=ne2k` runs it in a guest against QEMU's `ne2k_pci`:
 see `host/minikernel/groups/ne2k/README.md`.
+`make check-group GROUP=ne2k-isa` does the same with `ne2k_isa` on the `pc` and
+`isapc` boards of QEMU 8.2.2: see `host/minikernel/groups/ne2k-isa/README.md`.
 
 Facts about the chip for changes 12 to 19 come from the register section of
 Realtek's RTL8019AS data sheet, the ISA sibling of the RTL8029, and from the
@@ -145,7 +155,7 @@ behaviour of QEMU's `hw/net/ne2000.c`. No code was taken from QEMU or Linux.
 
 ## Known gaps
 
-QEMU's `ne2k_pci` cannot show these:
+QEMU's `ne2k_pci` and `ne2k_isa` cannot show these:
 - The reset after a ring overflow (ISR.OVW). QEMU drops frames silently when
   the ring is full. `UDI_NIC_HW_RESET` and the other faults take the same path.
 - TXE and RXE, the error counters and collisions. The model has no errors.
@@ -157,5 +167,8 @@ QEMU's `ne2k_pci` cannot show these:
 - `UDI_NIC_GET_CURR_MAC` and `UDI_NIC_GET_FACT_MAC` need a data buffer.
 - Suspend and resume, and a client that leaves or disables before its enable
   is answered. The code handles them, but nothing here asks for them.
+
+Cards with an 8-bit data path (NE1000, or an NE2000 in an 8-bit slot) are not
+supported: the driver moves 16-bit words and uses the 16 KiB at 0x4000.
 
 The driver has not run on a real card.
