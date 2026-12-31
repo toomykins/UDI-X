@@ -1,13 +1,13 @@
 # UDI-X driver coverage
 
-This tree has **146 driver packages** and 13 additional property files.
-The public suite runs code from **137 packages**. The scope ranges from
+This tree has **147 driver packages** and 13 additional property files.
+The public suite runs code from **138 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
 | Public suite | Packages |
 |---|---:|
-| QEMU on three architectures | 59 |
+| QEMU on three architectures | 60 |
 | QEMU on x86-64 only | 11 |
 | QEMU on other architectures | 7 |
 | QEMU device model without a guest CPU (qtest) | 50 |
@@ -156,6 +156,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_ehci`](drivers/udi_ehci/udiprops.txt) · [notes](drivers/udi_ehci/PROVENANCE.md)<br>Intel EHCI USB 2.0 host controller driver | **QEMU × 3** | QEMU Orange Pi disk and keyboard | 901 BIOS handoff and AC100 hub, camera and mouse transfers | `udi_usbhc` |
 | [`udi_mxs_usbphy`](drivers/udi_mxs_usbphy/udiprops.txt) · [notes](drivers/udi_mxs_usbphy/PROVENANCE.md)<br>i.MX6 USB PHY driver | **QEMU qtest** | — | — | — |
 | [`udi_ohci`](drivers/udi_ohci/udiprops.txt) · [notes](drivers/udi_ohci/PROVENANCE.md)<br>OpenHCI USB host controller driver | **QEMU × 3** | QEMU Orange Pi interrupts and polling | — | `udi_usbhc` |
+| [`udi_uccid`](drivers/udi_uccid/udiprops.txt) · [notes](drivers/udi_uccid/PROVENANCE.md)<br>USB smart card reader driver | **QEMU × 3** | — | — | `udi_usbdi` |
 | [`udi_uftdi`](drivers/udi_uftdi/udiprops.txt) · [notes](drivers/udi_uftdi/PROVENANCE.md)<br>FTDI FT232BM USB serial driver | **QEMU × 3** | QEMU serial data, line control and unplug | — | `udi_usbdi`, `udi_x_serial` |
 | [`udi_uhci`](drivers/udi_uhci/udiprops.txt) · [notes](drivers/udi_uhci/PROVENANCE.md)<br>UHCI USB host controller driver | **QEMU × 3** | Model hub and replug | 901 USB storage path | `udi_usbhc` |
 | [`udi_uhid`](drivers/udi_uhid/udiprops.txt) · [notes](drivers/udi_uhid/PROVENANCE.md)<br>USB HID keyboard, mouse and tablet | **QEMU × 3** | Model keyboard and mouse | AC100 mouse wheel in both directions | `udi_usbdi`, `udi_x_input` |
@@ -322,6 +323,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`testdevs`](host/minikernel/groups/testdevs/README.md) | x86-64, RV64, AArch64 | `udi_qtestdev` |
 | [`tulip`](host/minikernel/groups/tulip/README.md) | x86-64, RV64, AArch64 | [`shrkudi`](udiref-2001-09-30/driver/shrkudi/udiprops.txt) |
 | [`uart16550-multi`](host/minikernel/groups/uart16550-multi/README.md) | x86-64, RV64, AArch64 | `udi_uart16550` |
+| [`uccid`](host/minikernel/groups/uccid/README.md) | x86-64, RV64, AArch64 | `udi_uccid` |
 | [`ufs`](host/minikernel/groups/ufs/README.md) | x86-64, RV64, AArch64 | `udi_ufs` |
 | [`uftdi`](host/minikernel/groups/uftdi/README.md) | x86-64, RV64, AArch64 | `udi_uftdi` |
 | [`uhci`](host/minikernel/groups/uhci/README.md) | x86-64, RV64, AArch64 | `udi_uhci` |
