@@ -25,6 +25,8 @@ static udi_enumerate_cb_t *new_cb;		/* waits for a new child */
 static udi_usbdi_event_cb_t *event_cb;
 static udi_usbdi_xfer_cb_t *parked[PARKED];	/* IN transfers, in order */
 static unsigned n_parked;
+static udi_usbdi_xfer_cb_t *sent_out[PARKED];	/* OUT transfers that the driver does not yet know the end of */
+static unsigned n_sent_out;
 static bool plugged, reported, refused, busy;
 static uint8_t data[65536 + 512];
 
@@ -111,17 +113,40 @@ static void xfer_req(udi_usbdi_xfer_cb_t *cb)
 		udi_buf_read(cb->data_buf, 0, cb->length, data);
 	pc_trace = trace_of(cb);
 	if (cb->ep_addr) {
-		result = pc_usb_out(cb->ep_addr, data, cb->length);
+		result = pc_usb_out(cb->ep_addr, data, cb->length, cb->timeout_ms);
 		actual = result ? 0 : cb->length;
 	} else {
-		result = pc_usb_control(cb->setup, data, &actual);
+		result = pc_usb_control(cb->setup, data, cb->timeout_ms, &actual);
 	}
 	pc_trace = NULL;
 	cb->actual = actual;
+	if (cb->ep_addr) {		/* it ends when nothing else goes on, so several wait at a time */
+		if (n_sent_out == PARKED)
+			pc_fatal("too many OUT transfers");
+		cb->result = (udi_ubit8_t)result;
+		sent_out[n_sent_out++] = cb;
+		return;
+	}
 	if (!result && cb->flags & UDI_USBDI_XFER_IN)
 		answer_data(cb);
 	else
 		answer(cb, result);
+}
+
+static void out_done(udi_cb_t *gcb)
+{
+	udi_usbdi_xfer_cb_t *cb = UDI_MCB(gcb, udi_usbdi_xfer_cb_t);
+
+	answer(cb, cb->result);
+}
+
+static udi_usbdi_xfer_cb_t *next_sent_out(void)
+{
+	udi_usbdi_xfer_cb_t *cb = sent_out[0];
+
+	n_sent_out--;
+	memmove(&sent_out[0], &sent_out[1], n_sent_out * sizeof sent_out[0]);
+	return cb;
 }
 
 static udi_usbdi_xfer_cb_t *unpark(unsigned i)
@@ -151,9 +176,13 @@ int pc_bus_poll(void)
 	unsigned i, actual;
 	int result;
 
+	if (n_sent_out) {
+		region_callback(UDI_GCB(next_sent_out()), out_done);
+		return 1;
+	}
 	for (i = 0; !busy && i < n_parked; i++) {
 		cb = parked[i];
-		if (!pc_usb_in(cb->ep_addr, data, cb->length, &actual, &result))
+		if (!pc_usb_in(cb->ep_addr, data, cb->length, cb->timeout_ms, &actual, &result))
 			continue;
 		unpark(i);
 		cb->actual = actual;
@@ -170,6 +199,8 @@ static void pipe_req(udi_usbdi_pipe_cb_t *cb)
 	unsigned i, some = 0;
 
 	if (cb->op == UDI_USBDI_PIPE_ABORT) {
+		while (n_sent_out && sent_out[0]->ep_addr == cb->ep_addr)
+			out_done(UDI_GCB(next_sent_out()));
 		for (i = 0; i < n_parked;) {
 			udi_usbdi_xfer_cb_t *x = parked[i];
 
@@ -357,7 +388,7 @@ void pc_bus_unplug(void)
 {
 	pc_usb_gone = 1;
 	/* The transfers that wait end first, from pc_bus_poll. */
-	QT_WAIT(!n_parked && !busy && !qt_poll() && !pc_bus_poll(), 1000);
+	QT_WAIT(!n_parked && !n_sent_out && !busy && !qt_poll() && !pc_bus_poll(), 1000);
 	if (event_cb)
 		region_callback(UDI_GCB(event_cb), send_detached);
 }

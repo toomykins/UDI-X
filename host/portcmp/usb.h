@@ -14,10 +14,11 @@ extern int pc_usb_gone;			/* unplugged */
 extern uint8_t pc_usb_device[18], pc_usb_config[512];
 extern unsigned pc_usb_config_size;
 
-int pc_usb_control(const uint8_t setup[8], uint8_t *data, unsigned *actual);
-int pc_usb_out(unsigned endpoint, const uint8_t *data, unsigned size);
+/* timeout: when the driver gives up on the transfer, in ms, 0: never. Logged when it is new. */
+int pc_usb_control(const uint8_t setup[8], uint8_t *data, unsigned timeout, unsigned *actual);
+int pc_usb_out(unsigned endpoint, const uint8_t *data, unsigned size, unsigned timeout);
 /* For an IN transfer of so many bytes that waits: 0 if nothing has come yet. */
-int pc_usb_in(unsigned endpoint, uint8_t *data, unsigned size, unsigned *actual, int *result);
+int pc_usb_in(unsigned endpoint, uint8_t *data, unsigned size, unsigned timeout, unsigned *actual, int *result);
 void pc_usb_clear_halt(unsigned endpoint);
 
 /* The driver's description. How a vendor request reaches registers: returns 0 if

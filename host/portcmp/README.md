@@ -44,12 +44,14 @@ For each operation of the script, in this order of the log:
 - every read, by its address. Its value comes from the script, and is compared
   where it ends a poll
 - waits: the port waits at least as long as the original, also in a poll that
-  gives up
-- the bytes of each transfer to the device, aborts and CLEAR_HALT
+  gives up, and at most twice as long and 20 ms
+- the bytes of each transfer to the device, its time limit, aborts and
+  CLEAR_HALT
 - frames, link state, addresses and error counters that the user gets to see
 - at the end, every register that was written
 
-Also every `#define` of the register header and the table of device IDs.
+Also every `#define` of the register header and the table of device IDs. Devices
+that only the original drives (`REFUSED`) must be refused without a write.
 
 Repeated reads of one register are one poll, whatever their number. The time at
 which something happens is not compared, only the waits.
@@ -62,7 +64,8 @@ lines of the `original`, the `ported` driver, or both.
 
 - Both patterns: both must be there, or it is a difference.
 - One pattern: what it matches is left out on that side.
-- `to`: compare this instead of what matched.
+- `to`: compare this instead of what matched. Text, or a function of the match.
+- `must`: it is a difference if this one is not there.
 
 An entry that applies nowhere is an error, so the list cannot go stale. Keep the
 patterns narrow. Each one hides something.
@@ -70,8 +73,9 @@ patterns narrow. Each one hides something.
 ## Scripts
 
 `nic.py` writes the scripts, the same for every network driver: bind, link
-changes, receive filter, sending and receiving, stop and start, unbind, unplug,
-failed transfers and registers that are late or never ready. The port says for
+changes, receive filter, sending and receiving one by one and many at once,
+odd transfers, stop and start, unbind, unplug, failed transfers and registers
+that are late or never ready. The port says for
 which chips and speeds. All unknown registers have values from a seed, so a
 write that loses bits shows. Seed 0 is all zeros.
 
@@ -90,10 +94,11 @@ To look at one, see `build/portcmp/NAME/runs/original/SCENARIO/script` and the
 
 1. Run it with an empty `INTENDED`. Look at each difference and at both source
    lines. Correct the port, or add an entry with the reason.
-2. Look at the lines that did not run. Add a scenario, or name the function in
-   `NOT_PORTED`.
-3. Fill `MUTANTS` with mistakes that are typical for this driver and run
-   `--mutants`. It first compares an unchanged copy, which must not differ.
+2. Look at the lines that did not run, of the original and of the port. Add a
+   scenario, or name the function in `NOT_PORTED`. Lines that ran only while
+   nothing was compared (`note uncompared`) count as not run.
+3. Fill `MUTANTS` with mistakes that are typical for this driver, best thought
+   of by somebody else, and run `--mutants`. It first compares an unchanged copy, which must not differ.
 
 What there is and what a port may need besides:
 
@@ -111,6 +116,18 @@ The replay of recordings (usbmon, mmiotrace) is not written.
 - One thread. Races between interrupts and other work are not found, and
   neither are missing locks.
 - The original runs as a 64-bit little-endian process, like the port.
-- A wait in front of something that `INTENDED` leaves out is not compared.
+- Each operation has ended before the next one starts, except for frames sent or
+  received at once. A failure in the middle of a stop, for example, is only
+  followed until the next start.
+- A wait in front of something that `INTENDED` leaves out is not compared, and
+  neither is one before the first or after the last access of an operation.
+- The order of accesses to the device and that of what the user is told are
+  compared one by one, not with each other.
+- The shim is written from what the kernel of the original does. It is not that
+  kernel: where it is wrong, the original behaves as it never does. Features
+  that the kernel's configuration switches on have to be on in the shim too.
+- Frames of more than 1514 bytes (with a VLAN tag) are not sent: the client of
+  the qtest host does not take them. Checksums done by the chip are not asked
+  for.
 - The PHYs of `udi_ure` have the IDs that OpenBSD's drivers look for. They are
   not read from a device.

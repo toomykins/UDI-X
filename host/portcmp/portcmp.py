@@ -116,9 +116,12 @@ def openbsd_lists(originals, out):
 
 def compile_counted(target, source, flags):
     """As compile_object, but gcc names its notes after the output, so that has its real name at once."""
-    command = [qtest.CC, *flags, "-c", source, "-o", target]
+    target.parent.mkdir(parents=True, exist_ok=True)
+    depends = target.with_suffix(".d")
+    command = [qtest.CC, *flags, "-MD", "-MF", depends, "-c", source, "-o", target]
     text = " ".join(map(str, command))
-    if qtest.stale(target, text, [source, *(HERE / "openbsd").glob("*.h")]):
+    inputs = depends.read_text().replace("\\\n", " ").split(":", 1)[1].split() if depends.exists() else [source]
+    if qtest.stale(target, text, inputs):
         qtest.run_tool(command)
         target.with_name(target.name + ".cmd").write_text(text)
     return target
@@ -154,7 +157,8 @@ def build_original(port, originals):
 
 
 def build_ported(port, name="ported", package=None):
-    """The UDI driver in the qtest host. package: a changed copy of it."""
+    """The UDI driver in the qtest host. package: a changed copy of it, whose lines are not counted."""
+    counted, build = ([], qtest.compile_object) if package else (["--coverage"], compile_counted)
     package = package or ROOT / "drivers" / port.NAME
     out, common = OUT / port.NAME / name, OUT / "common"
     metas = qtest.meta_table()
@@ -174,9 +178,9 @@ def build_ported(port, name="ported", package=None):
                                           *props.includes, f"-Dudi_init_info={label}"]) for s in props.sources]
         table.append((props.path, label))
     # The driver keeps its symbols to itself, but for its description and pc_where.
-    part = qtest.compile_object(out / "driver.o", port.DIRECTORY / "ported.c",
-                                ["-std=c90", "-pedantic", *strict, *qtest.STRICT, *qtest.freestanding(), qtest.UDI,
-                                 *qtest.METAS, *driver.options, *driver.includes, "-Dudi_init_info=driver_init_info"])
+    part = build(out / "driver.o", port.DIRECTORY / "ported.c",
+                 [*counted, "-std=c90", "-pedantic", *strict, *qtest.STRICT, *qtest.freestanding(), qtest.UDI,
+                  *qtest.METAS, *driver.options, *driver.includes, "-Dudi_init_info=driver_init_info"])
     module = out / "driver.module.o"
     if qtest.stale(module, "", [part]):
         qtest.replace(module, ["ld", "-r", part, "-o"])
@@ -202,7 +206,7 @@ def build_ported(port, name="ported", package=None):
         objects.append(qtest.compile_object(common / "own" / f"{source.parent.name}_{source.stem}.o", source, own))
     binary = out / "ported"
     if qtest.stale(binary, "", objects):
-        qtest.replace(binary, [qtest.CC, *qtest.SANITIZE, "-Wl,--wrap=udi_usbdi_xfer_req", *objects, "-o"])
+        qtest.replace(binary, [qtest.CC, *qtest.SANITIZE, *counted, "-Wl,--wrap=udi_usbdi_xfer_req", *objects, "-o"])
         binary.with_name(binary.name + ".cmd").write_text("")
     return binary
 
@@ -210,13 +214,15 @@ def build_ported(port, name="ported", package=None):
 # ---- logs ------------------------------------------------------------------------------
 
 class Event:
-    """A line of a log. need: how long the original chose to wait before it, in us."""
-    __slots__ = ("time", "end", "text", "value", "trace", "need", "polls", "first")
+    """A line of a log. need: how long the original chose to wait before it, in us. cut: what was
+    before it is left out."""
+    __slots__ = ("time", "end", "text", "value", "trace", "need", "polls", "first", "cut")
 
     def __init__(self, time, text, trace):
         self.time = self.end = time
         self.text, _, self.value = text.partition(" = ")
         self.first, self.trace, self.need, self.polls = self.value, trace, 0, 1
+        self.cut = False
 
 
 def read_log(path):
@@ -256,7 +262,7 @@ class Rules:
     def __init__(self, port):
         self.rules = []
         for rule in port.INTENDED:
-            unknown = set(rule) - {"name", "why", "where", "original", "ported", "to"}
+            unknown = set(rule) - {"name", "why", "where", "original", "ported", "to", "must"}
             if unknown or not {"name", "why"} <= set(rule) or not ("original" in rule or "ported" in rule):
                 fail(f"cannot read the intended difference {rule}")
             self.rules.append((rule, re.compile(rule.get("where", "")),
@@ -264,7 +270,9 @@ class Rules:
 
     def apply(self, where, original, ported, used):
         """Put a token in place of what a rule describes. With both sides described, both must be
-        there. With one, it is left out. "to" is what to compare instead, a line for each event."""
+        there. With one, it is left out. "to" is what to compare instead, a line for each event.
+        Returns the names of the rules that applied."""
+        names = set()
         for rule, place, *patterns in self.rules:
             if not place.search(where):
                 continue
@@ -284,10 +292,11 @@ class Rules:
                     if match.start() not in starts or match.end() not in starts:
                         fail(f"intended difference {rule['name']}: the pattern has to match whole lines")
                     first, last = starts[match.start()], starts[match.end()]
-                    used.add(rule["name"])
+                    names.add(rule["name"])
                     tokens, replaced = [], events[first:last]
                     if patterns[0] and patterns[1] or "to" in rule:
-                        for line in match.expand(rule.get("to", f"<{rule['name']}>")).splitlines():
+                        to = rule.get("to", f"<{rule['name']}>")
+                        for line in (to(match) if callable(to) else match.expand(to)).splitlines():
                             token = next((e for e in reversed(replaced) if e.text == line), None)
                             if token:
                                 replaced.remove(token)	# it only moves
@@ -296,8 +305,14 @@ class Rules:
                                 token.end, token.need = events[last - 1].end, events[first].need
                             tokens.append(token)
                     if "to" not in rule and last < len(events):
-                        events[last].need = 0		# it waited for what is gone
+                        events[last].need, events[last].cut = 0, True	# it waited for what is gone
                     events[first:last] = tokens
+        used |= names
+        return names
+
+    def required(self, where):
+        """The rules that have to apply here: without the difference something is wrong."""
+        return {rule["name"] for rule, place, *_ in self.rules if rule.get("must") and place.search(where)}
 
 
 def aligned(original, ported):
@@ -319,7 +334,7 @@ class Difference:
 
 def compare_events(where, original, ported):
     """The order of the events, the waits between them and the outcome of polls."""
-    differences, before = [], None
+    differences, before, before_a = [], None, None
     need = more = 0
     for kind, i, i2, j, j2 in aligned(original, ported):
         if kind != "equal":
@@ -331,7 +346,12 @@ def compare_events(where, original, ported):
             if need and before is not None and b.time - before + more + 1 < need:
                 differences.append(Difference(
                     where, "wait", f"the original waits {need / 1000:g} ms before this, the port less", [a], [b]))
-            need, more, before = 0, 0, b.end
+            elif not (before is None or a.cut or b.cut or b.text.startswith("UP ")
+                      or b.time - before <= 2 * (a.time - before_a) + 20000):
+                differences.append(Difference(
+                    where, "wait", f"{(a.time - before_a) / 1000:g} ms pass before this in the original, in the port "
+                                   f"{(b.time - before) / 1000:g} ms", [a], [b]))
+            need, more, before, before_a = 0, 0, b.end, a.end
             if a.polls > 1 or b.polls > 1:
                 gave_up = a.polls > 1 and a.first == a.value
                 if gave_up:		# the last wait of the original may be in the port's poll
@@ -353,11 +373,30 @@ def compare_logs(name, original, ported, rules, used):
         if not wanted:
             continue
         where = f"{name}: {operation[:60]}"
+        applied = set()
         for x, y in ((bus_a, bus_b), (user_a, user_b)):
-            rules.apply(where, x, y, used)
+            applied |= rules.apply(where, x, y, used)
             compared += len(x)
             differences += compare_events(where, x, y)
+        differences += [Difference(where, "rule", f"the intended difference {n!r} is not there")
+                        for n in sorted(rules.required(where) - applied)]
     return differences, compared
+
+
+def refusals(port, side, binary, scenarios, jobs):
+    """Devices that only the original drives. The port has to say so, and to leave them alone."""
+    wanted = {name: (text, answer) for name, text, answer in scenarios}
+    errors = run_all(port, f"{side}-refused", binary, {n: text for n, (text, _) in wanted.items()}, jobs)
+    differences = [Difference(n, "crash", e) for n, e in errors.items()]
+    for name in wanted.keys() - errors.keys():
+        sections = read_log(OUT / port.NAME / "runs" / f"{side}-refused" / name.replace(" ", "_") / "log")
+        said = [e.text for s in sections for e in s[2]]
+        written = [e for s in sections for e in s[1] if e.text.startswith("W ")]
+        if wanted[name][1] not in said:
+            differences.append(Difference(name, "refusal", f"the port does not say {wanted[name][1]!r}"))
+        elif written:
+            differences.append(Difference(name, "refusal", "the port writes to a device that it refuses", [], written))
+    return differences
 
 
 # ---- source lines --------------------------------------------------------------------------------
@@ -440,6 +479,8 @@ def run_one(binary, script, directory, host):
     (directory / "script").write_text(script)
     command = [binary, "script", directory] if host else [binary, directory / "script", directory / "log"]
     environment = dict(os.environ, ASAN_OPTIONS="exitcode=99:detect_leaks=1", UBSAN_OPTIONS="exitcode=99")
+    if "note uncompared" in script:		# what runs here does not count as compared
+        environment["GCOV_PREFIX"] = str(directory / "gcov")
     try:
         done = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                               env=environment, timeout=120)
@@ -495,22 +536,33 @@ def show(difference, lines, count=1):
 
 # ---- coverage, constants, device IDs ----------------------------------------------------------------------
 
-def coverage(port, originals):
-    """The lines of the original that no scenario ran, by function."""
-    out = OUT / port.NAME / "original"
-    source = originals.root / port.ORIGINAL["compile"][0]
-    report = json.loads(qtest.run_tool(["gcov", "--json-format", "--stdout", out / f"{source.stem}.gcda"]))
-    text = source.read_text().splitlines()
+def coverage(counts, sources):
+    """The lines of the sources that no compared scenario ran, by function."""
+    report = json.loads(qtest.run_tool(["gcov", "--json-format", "--stdout", counts]))
     functions = collections.defaultdict(lambda: [0, []])
     for file in report["files"]:
-        if Path(file["file"]).name != source.name:
+        source = next((s for s in sources if s.name == Path(file["file"]).name), None)
+        if not source:
             continue
+        text = source.read_text().splitlines()
         for line in file["lines"]:
             entry = functions[line.get("function_name", "?")]
             entry[0] += 1
             if not line["count"]:
                 entry[1].append((line["line_number"], text[line["line_number"] - 1].strip()))
     return functions
+
+
+def print_port_coverage(functions):
+    """What the scenarios never made the port do, which may be anything."""
+    for function, (count, not_run) in functions.items():
+        if len(not_run) == count:
+            print(f"    not run in the port: {function}, all {count} lines")
+        else:
+            for number, text in not_run:
+                print(f"    not run in the port: {function}:{number}: {text}")
+    lines, missed = sum(c for c, _ in functions.values()), sum(len(n) for _, n in functions.values())
+    print(f"coverage of the port: {lines - missed} of {lines} lines ran in {len(functions)} functions")
 
 
 def print_coverage(port, functions):
@@ -571,7 +623,7 @@ def compare_ids(port, originals, package):
 
 # ---- mutants ------------------------------------------------------------------------------------------------
 
-def mutants(port, originals, scripts, rules, known, jobs):
+def mutants(port, originals, scripts, refused, rules, known, jobs):
     """Put each listed mistake into a copy of the driver and see whether the comparison finds it."""
     found = 0
     # First a copy without a mistake. If that differs, what is found below means nothing.
@@ -590,6 +642,7 @@ def mutants(port, originals, scripts, rules, known, jobs):
         binary = build_ported(port, "mutated", copy / port.NAME)
         errors = run_all(port, "mutated", binary, scripts, jobs)
         differences, _, _ = compare_all(port, "mutated", scripts, rules, errors)
+        differences += refusals(port, "mutated", binary, refused, jobs)
         extra = [d for d in differences if d.key not in known]
         text = io.StringIO()
         with contextlib.redirect_stdout(text):
@@ -634,18 +687,21 @@ def main():
     if not originals.check():
         print(f"SKIP portcmp {port.NAME}: no originals in {originals.root} (--fetch gets them)")
         return SKIPPED
-    scripts = {n: s.text() for n, s in load("scenarios", HERE / f"{port.CLASS}.py").scenarios(port) if options.only in n}
+    scenarios = load("scenarios", HERE / f"{port.CLASS}.py")
+    scripts = {n: s.text() for n, s in scenarios.scenarios(port) if options.only in n}
+    refused = [r for r in scenarios.refusals(port) if options.only in r[0]]
     rules, package = Rules(port), ROOT / "drivers" / port.NAME
     original, ported = build_original(port, originals), build_ported(port)
-    for old in (OUT / port.NAME / "original").glob("*.gcda"):
+    for old in (OUT / port.NAME).glob("[op]*/*.gcda"):
         old.unlink()
     errors = run_all(port, "original", original, scripts, options.j)
     if errors:
         fail("the original: " + "\n".join(f"{n}: {e}" for n, e in errors.items()))
     errors = run_all(port, "ported", ported, scripts, options.j)
     differences, used, compared = compare_all(port, "ported", scripts, rules, errors)
+    differences += refusals(port, "ported", ported, refused, options.j)
     if options.mutants:
-        return mutants(port, originals, scripts, rules, {d.key for d in differences}, options.j) != 0
+        return mutants(port, originals, scripts, refused, rules, {d.key for d in differences}, options.j) != 0
     groups = collections.OrderedDict()
     for difference in differences:
         groups.setdefault(difference.key, []).append(difference)
@@ -658,9 +714,13 @@ def main():
             if rule["name"] not in used:
                 bad += 1
                 print(f"the intended difference {rule['name']!r} applies nowhere any more")
-        print_coverage(port, coverage(port, originals))
+        out = OUT / port.NAME
+        first = originals.root / port.ORIGINAL["compile"][0]
+        print_port_coverage(coverage(out / "ported/driver.gcda", [p for d in (port.NAME, *port.SHARED_CODE)
+                                                                  for p in (ROOT / "drivers" / d).glob("*.[ch]")]))
+        print_coverage(port, coverage(out / f"original/{first.stem}.gcda", [first]))
         bad += compare_constants(port, originals, package) + compare_ids(port, originals, package)
-    print(f"portcmp {port.NAME}: {len(scripts)} scenarios, {compared} events of the original compared, "
+    print(f"portcmp {port.NAME}: {len(scripts)} scenarios and {len(refused)} refused devices, {compared} events of the original compared, "
           f"{len(groups)} differences in {len(differences)} places, {len(port.INTENDED)} intended ones listed")
     return bad != 0
 

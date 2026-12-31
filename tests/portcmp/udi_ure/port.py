@@ -64,6 +64,7 @@ DEVICE_TABLE = "sys/dev/usb/if_ure.c"
 # ---- the device ------------------------------------------------------------------
 
 CHIPS = ["4c00", "4c10", "5c00", "5c10", "5c20", "5c30", "6000", "6010"]
+REFUSED = ["1030", "2020", "7020", "7030", "7410", "7420", "0000", "7cf0"]	# RTL8156 and later, and unknown ones
 LOW, FULL, HIGH, SUPER = range(4)
 
 
@@ -109,7 +110,7 @@ def device(chip, **late):
     if field("reset", 0.2) is not None:
         lines.append(f"on PLA e813 1 10 10 {field('reset', 0.2)} PLA e813 1 10 00")
     for name, there, gone in (("autoload", "PLA e004 2 0002 0002", "PLA e004 2 0002 0000"),
-                              ("phy", "PHY a420 2 0007 0003", "PHY a420 2 0007 0001")):
+                              ("phy", "PHY a420 2 0007 0003", f"PHY a420 2 0007 {field('phy before', 1):04x}")):
         if name in late:
             lines.append(f"set {gone}")
             if late[name] is not None:
@@ -133,15 +134,27 @@ def link(chip, speed, full):
             f"set PHY a40a 2 03e0 {partner:04x}"]
 
 
-def received(frames, short=0):
-    """One bulk IN transfer. A frame is its bytes, or (bytes, other bits of the first word)."""
+def received(frames, rng, bits=0, runt=None, short=0, padded=True, extra=0):
+    """One bulk IN transfer. bits: set in the first word of the first descriptor. runt: the length
+    of the first frame. short, padded, extra: how the transfer ends."""
     data = b""
-    for frame in frames:
-        body, bits = frame if isinstance(frame, tuple) else (frame, 0)
+    for number, body in enumerate(frames):
+        if number == 0 and runt is not None:
+            body = body[:runt]
+        # The other bits say what the chip saw in the frame. Neither driver needs them.
+        words = [rng.getrandbits(32) for _ in range(6)]
+        words[0] = words[0] & 0xFFFF0000 | len(body) + 4 | (0 if number else bits)
+        words[1] &= ~0x10000		# no VLAN tag: the port does not have the chip take them out
         data += b"\0" * (-len(data) % 8)
-        data += struct.pack("<6I", len(body) + 4 | bits, 0, 0, 0, 0, 0) + body + b"\xfc\xfc\xfc\xfc"
-    data += b"\0" * (-len(data) % 8)
-    return data[:len(data) - short]
+        data += struct.pack("<6I", *words) + body + b"\xfc\xfc\xfc\xfc"
+    if padded:
+        data += b"\0" * (-len(data) % 8)
+    return data[:len(data) - short] + rng.randbytes(extra)
+
+
+def interrupt(chip, link):
+    """What the interrupt endpoint says."""
+    return "0400" if link else "0000"
 
 
 # Accesses that fail, by the operation in which they do.
@@ -149,7 +162,20 @@ FAILURES = {
     "attach": ["PLA e612 r", "PLA e004 r", "PHY a420 r", "USB d432 w", "PLA c000 r", "PLA d000 r"],
     "up": ["PLA e813 w", "PLA c010 r", "PLA e84f r", "PLA c016 w", "PLA cd00 w", "PLA c000 w"],
     "promisc 1": ["PLA c010 w"],
+    "multicast 01005e000001": ["PLA cd00 w"],
+    "run 1200": ["PLA e908 r"],
+    "down": ["PLA e813 w", "PLA e810 r"],
 }
+
+def one_by_one(match):
+    """A transfer of several frames as one transfer for each. A single frame stays what it was."""
+    data, at, lines = bytes.fromhex(match[1]), 0, []
+    while at + 8 <= len(data):
+        size = 8 + (struct.unpack_from("<I", data, at)[0] & 0x3FFFF)
+        lines.append(f"OUT 02 {data[at:at + size].hex()}\n")
+        at += (size + 3) & ~3
+    return "".join(lines) if len(lines) > 1 else match[0]
+
 
 # ---- differences that are meant ------------------------------------------------------
 
@@ -160,8 +186,9 @@ INTENDED = [
      "where": ": attach$",
      "original": rf"{PHY_READS}+W PHY a400\.2 8000\n{PHY_READS}+(?=W PLA e813)"},
     {"name": "PHY setup of the RTL8153",
-     "why": "The port restarts the autonegotiation without the PHY resets of rgephy(4), and offers asymmetric pause "
-            "in the copper bit and no 1000BASE-T half duplex.",
+     "why": "The port restarts the autonegotiation without the PHY resets of rgephy(4), and offers no 1000BASE-T half "
+            "duplex. It offers asymmetric pause in the copper bit, as if_ure.c does for the RTL8156: rgephy(4) sets the "
+            "bit of 1000BASE-X, which means something else here.",
      "original": rf"(?:{PHY_READS}|W PHY a400\.2 8000\n)*W PHY a408\.2 05e1\nW PHY a412\.2 0300\nW PHY a400\.2 1200\n",
      "ported": r"W PHY a408\.2 0de1\nW PHY a412\.2 0200\nW PHY a400\.2 1200\n"},
     {"name": "PHY setup of the RTL8152",
@@ -199,7 +226,7 @@ INTENDED = [
     {"name": "old link state",
      "why": "The original does not tell the stack that the link is gone when the interface goes down, so for a second after "
             "the next start the old state is still there. The port starts with no link.",
-     "where": "fail (up|promisc) .*: up$", "original": r"UP link \d+ full\n(?=(?:.*\n)*UP link 0 down\n)"},
+     "where": "fail .*: up$", "original": r"UP link \d+ full\n(?=(?:.*\n)*UP link 0 down\n)"},
     {"name": "first look at the link", "why": "The original looks when mii(4) starts, the port at its first poll a second later.",
      "where": "linked at attach: attach$", "ported": r"UP link 0 down\n(?=UP link 1000 full\n)"},
     {"name": "order of the end", "why": "The port resets the chip before it ends the transfers, the original after.",
@@ -209,23 +236,55 @@ INTENDED = [
      "why": "The original ends its transfer. Those of the port end by themselves, as does a link poll at that time.",
      "where": "unplug idle: unplug$", "original": r"ABORT 81\n", "ported": r"C on a device that is gone\n", "to": ""},
     {"name": "several transfers", "why": "The port has four bulk IN transfers posted, and ends them after a stall.",
-     "where": "bulk stall: in ", "ported": r"ABORT 81\n(?=CLEAR_HALT 81\n)"},
+     "where": "bulk (many )?stall: in ", "ported": r"ABORT 81\n(?=CLEAR_HALT 81\n)"},
     {"name": "error counter", "why": "The original prints failed bulk IN transfers and does not count them.",
-     "where": "bulk (error|timeout): in ", "ported": r"UP errors 1 in 0 out\n"},
+     "where": "bulk (many )?(error|timeout): in ", "ported": r"UP errors 1 in 0 out\n"},
     {"name": "CRC errors", "why": "The original hands frames with the CRC error bit to the stack. The port counts them.",
-     "where": "rx errors: in ", "original": r"UP rx \w{140}\n", "ported": r"UP errors 1 in 0 out\n"},
+     "where": "rx CRC error: in ", "original": r"UP rx \w{140}\n((?:UP rx \w+\n)*)",
+     "ported": r"((?:UP rx \w+\n)*)UP errors 1 in 0 out\n", "to": r"\1<error>\n"},
+    {"name": "runts", "why": "The original leaves it to ether_input() to drop what has no whole header. The port counts it.",
+     "where": "rx runt: in ", "original": r"UP rx \w{16}\n((?:UP rx \w+\n)*)",
+     "ported": r"((?:UP rx \w+\n)*)UP errors 1 in 0 out\n", "to": r"\1<error>\n"},
+    {"name": "short transfers",
+     "why": "An empty transfer, or less than a descriptor after the last frame, counts as an error in the original only.",
+     "where": "rx (empty|not padded|bytes left over): in ", "original": r"UP errors 1 in 0 out\n"},
+    {"name": "VLAN tags", "why": "udi_nic has no place for a VLAN tag, so the port leaves it in the frame: CPCR_RX_VLAN is off.",
+     "original": r"([WF] PLA e854\.[24] \w*)([4-7c-f])(\w)\n",
+     "to": lambda m: f"{m[1]}{int(m[2], 16) & ~4:x}{m[3]}\n"},
+    {"name": "offloads", "why": "udi_nic drivers get and give whole frames. The original can have the chip do IPv4, TCP "
+                                "and UDP checksums and VLAN tags.",
+     "where": ": attach$", "original": r"UP offloads 27\n"},
+    {"name": "several frames in a transfer",
+     "why": "The original puts the frames that wait into one transfer of up to 16 KiB. The port sends one for each.",
+     "where": ": tx ", "original": r"^OUT 02 (\w+)\n(?:OUT 02 \n)?", "to": one_by_one},
+    {"name": "frames that wait for a link: port", "must": True,
+     "why": "The port sends them when the link is there and the MAC set up, the original with the next frame.",
+     "where": "no link: set PLA e908 2 541f (?!0000)",
+     "ported": r"^(?:TIMEOUT 02 10000\n)?OUT 02 \w+\n(?!(?:.*\n)*W )"},
+    {"name": "frames that wait for a link: original", "why": "see above", "where": "no link: tx ",
+     "original": r"^(?:TIMEOUT 02 10000\n)?OUT 02 \w+\n(?=OUT 02)"},
+    {"name": "more groups than the port keeps", "why": "From 33 on the port takes in all multicast frames.",
+     "where": "many groups: multicast \\w", "original": r"W PLA cd00\.8 \w+\n", "ported": r"W PLA cd00\.8 f{16}\n"},
+    {"name": "reset at the end", "why": "The port also resets a chip that is down already when it is unbound.",
+     "where": "detach down: detach$", "ported": r"ABORT 81\nW PLA e813\.1 10\nR PLA e810\.4\n"},
+    {"name": "data of the interrupt endpoint", "why": "Only the port uses it.",
+     "where": "interrupt endpoint: (taken|in 83)", "original": r"(?:! nobody took IN data on 83\n)+",
+     "ported": r"TIMEOUT 83 0\n|CLEAR_HALT 83\n", "to": ""},
+    {"name": "failure of a link poll", "why": "The original does not read PHYSTATUS while an RTL8152 keeps its link.",
+     "where": "fail run .*: taken", "original": r"! no access came to fail at e908\n"},
     {"name": "FC_PATCH_TASK of version 6010",
      "why": "The original tests URE_CHIP_VER_6010 but never sets it, so its code for this version does not run. The port "
             "does what it says.",
      "where": "^6010 ",
-     "ported": r"R USB d4e8\.4\nW USB d4e8\.2 \w+\nR USB d4e8\.4\nW USB d4e8\.2 \w+\n|F USB d4e8\.2 \w+\n"},
+     "ported": r"R USB d4e8\.4\nW USB d4e8\.2 (\w{3})([014589cd])\nR USB d4e8\.4\nW USB d4e8\.2 \1[2367abef]\n"
+               r"|F USB d4e8\.2 \w{3}[2367abef]\n"},
     {"name": "BMU reset", "why": "The port reads BMU_RESET again before it sets the bits.",
      "ported": r"(W USB d4b0\.1 \w+\n)R USB d4b0\.4\n", "to": r"\1"},
 ]
 
 # ---- mistakes that the comparison has to find -------------------------------------------
 
-URE, CORE = "udi_ure/ure.c", "usbnet/usbnet_core.h"
+URE, CORE, PROPS = "udi_ure/ure.c", "usbnet/usbnet_core.h", "udi_ure/udiprops.txt"
 MUTANTS = [
     ("wrong constant in a table", URE, "URE_USB_CONNECT_TIMER, 0x0001", "URE_USB_CONNECT_TIMER, 0x0002"),
     ("wrong constant in the header", "udi_ure/urereg.h", "URE_LANWAKE_CLR_EN	0x01", "URE_LANWAKE_CLR_EN	0x02"),
@@ -273,6 +332,103 @@ MUTANTS = [
     ("link speed from the wrong bit", URE, "(st & URE_PHYSTATUS_100MBPS) ? 100 : 10", "(st & URE_PHYSTATUS_10MBPS) ? 100 : 10"),
     ("chip not stopped when the interface goes down", URE,
      "			ure_start_tabs(rd, ure_stop_ops, NULL, NULL, NULL);\n", "			un_seq_end(rd, UDI_OK);\n"),
+    # The first version of this comparison did not see these.
+    ("delay of 70 ms and not 20 ms", URE, "OP(O_SLEEP, 0, 0, 20, 0, 0, 0),\n	OP(O_CLR2, P, URE_PLA_LED_FEATURE",
+     "OP(O_SLEEP, 0, 0, 70, 0, 0, 0),\n	OP(O_CLR2, P, URE_PLA_LED_FEATURE"),
+    ("window of the PHY not set before the last ALDPS write", URE,
+     "	case O_OCPRMW:		/* read, clear a, set b, write */\n"
+     "		if (s == 0) {",
+     "	case O_OCPRMW:		/* read, clear a, set b, write */\n"
+     "		if (s == 0 && o->b != 0)\n"
+     "			s = c->sub++;\n"
+     "		if (s == 0) {"),
+    ("multicast list forgotten at the next start", URE,
+     "			rd->s_pc = 1;\n"
+     "			c->link = 0;\n"
+     "			ure_start_tabs(rd, ure_stop_ops, (c->w & W_8152) ?",
+     "			rd->s_pc = 1;\n"
+     "			c->link = 0;\n"
+     "			rd->n_mc = 0;\n"
+     "			ure_start_tabs(rd, ure_stop_ops, (c->w & W_8152) ?"),
+    ("filter request ignored while down", CORE,
+     "	case UDI_NIC_PROMISC_ON:	rd->promisc = TRUE; break;",
+     "	case UDI_NIC_PROMISC_ON:	rd->promisc = rd->enabled; break;"),
+    ("interrupt status is read wrongly and stops the endpoint", CORE,
+     "			chip_intr(rd, d, n);\n"
+     "		un_in_arm(rd);",
+     "			chip_intr(rd, d, n);"),
+    ("a flag of the receive descriptor taken for an error", URE,
+     "if (w & URE_RD_CRC)",
+     "if (w & (URE_RD_CRC | 0x00010000UL))"),
+    ("short frames are padded", URE,
+     "	udi_ubit8_t *h = rd->txmem + UN_TXHDR - URE_TXPKT_SIZE;\n",
+     "	udi_ubit8_t *h = rd->txmem + UN_TXHDR - URE_TXPKT_SIZE;\n"
+     "\n"
+     "	if (n < 60)\n"
+     "		n = 60;"),
+    ("short frames are dropped", CORE,
+     "if (len < 14 || len > UN_TXSZ) {",
+     "if (len < 60 || len > UN_TXSZ) {"),
+    ("received transfers out of order", CORE,
+     "	i = rd->rx_done[rd->rx_dh];\n"
+     "	rd->rx_dh = (rd->rx_dh + 1) % UN_NRX;\n",
+     "	i = rd->rx_done[(rd->rx_dh + rd->rx_dn - 1) % UN_NRX];\n"),
+    ("frames are sent without a link", CORE,
+     "if (!rd->link_up || rd->tx_halted || rd->tx_hold ||",
+     "if (rd->tx_halted || rd->tx_hold ||"),
+    ("transmit transfer never times out", CORE,
+     "	x->timeout_ms = UN_TX_TIMEOUT;",
+     "	x->timeout_ms = 0;"),
+    ("control transfer times out after 1 ms", URE,
+     "#define UN_CTL_TIMEOUT	5000",
+     "#define UN_CTL_TIMEOUT	1"),
+    ("every device of the vendor matches", PROPS,
+     "message 111 ",
+     "device 199 1 usb_vendor_id ubit32 0x0bda usb_intfc_class ubit32 255\n"
+     "message 199 any\n"
+     "message 111 "),
+    ("wrong class in one device line", PROPS,
+     "usb_product_id ubit32 0x9819 usb_intfc_class ubit32 255",
+     "usb_product_id ubit32 0x9819 usb_intfc_class ubit32 2"),
+    ("received packets not counted", CORE,
+     "		rd->rx_packets++;\n",
+     ""),
+    ("PHY that is powered down is not accepted", URE,
+     "v == URE_PHY_STAT_LAN_ON || v == URE_PHY_STAT_PWRDN ||",
+     "v == URE_PHY_STAT_LAN_ON ||"),
+    ("unknown chip driven as an RTL8153B", URE,
+     "		case 0x6000: c->w = W_8153B; break;",
+     "		case 0x7410: case 0x6000: c->w = W_8153B; break;"),
+    ("an empty transfer is not posted again", CORE,
+     "	un_xfer_free_buf(x);\n"
+     "	rd->rx_cur = i;\n",
+     "	un_xfer_free_buf(x);\n"
+     "	if (n == 0)\n"
+     "		return;\n"
+     "	rd->rx_cur = i;\n"),
+    ("receiver dead after 8 errors", CORE,
+     "	rd->rx_err_run = 0;\n"
+     "	un_rx_arm_all(rd);\n",
+     "	rd->rx_err_run = 0;\n"),
+    ("queued frames lost when several are sent at once", CORE,
+     "		if (s < 0 || (rd->tx_zlp && s2 < 0))\n"
+     "			return;",
+     "		if (s < 0 || (rd->tx_zlp && s2 < 0)) {\n"
+     "			if (rd->txq_head->chain)\n"
+     "				rd->txq_head->chain = rd->txq_head->chain->chain;\n"
+     "			return;\n"
+     "		}"),
+    ("half of a large transfer: buffer of 8 KiB", URE,
+     "	rd->rx_len = UN_RXSZ;\n"
+     "	rd->intr_len",
+     "	rd->rx_len = 8192;\n"
+     "	rd->intr_len"),
+    ("frames sent before the MAC is set up", URE,
+     "				rd->tx_hold = TRUE;\n",
+     "				ure_link(rd, st);\n"),
+    ("a runt ends the transfer", URE,
+     "if (len <= ETHER_CRC_LEN || o",
+     "if (len < ETHER_CRC_LEN + 14 || o"),
 ]
 # Functions of the original that the port leaves out, with the reason.
 NOT_PORTED = {
@@ -289,18 +445,32 @@ LATE = {
     "registers": {"autoload": 90, "phy": 130, "reset": 40, "list": 30, "aldps": 7},
     "no autoload": {"autoload": None},
     "no phy": {"phy": None},
+    "phy off": {"phy": 130, "phy before": 5},	# one of the states that end the first wait
+    "phy external": {"phy": 130, "phy before": 2},
     "no list": {"list": None},
     "no aldps": {"aldps": None},
     "no reset": {"reset": None},
 }
 STAYS_DOWN = ["no autoload", "no list"]
-RX_ERRORS = [0x8000]		# the CRC bit of the descriptor
-RX_SHORT = [8, 80]		# bytes missing at the end of a transfer
+# Transfers other than whole frames, each padded to 8 bytes. See received().
+RX_ODD = [
+    {"name": "CRC error", "sizes": (70, 80), "bits": 0x8000},
+    {"name": "cut", "short": 8},
+    {"name": "cut in the first", "short": 80},
+    {"name": "empty", "sizes": ()},
+    {"name": "not padded", "sizes": (60, 61), "padded": False},
+    {"name": "bytes left over", "extra": 8},
+    {"name": "no contents", "runt": 0},
+    {"name": "runt", "runt": 8},
+    {"name": "full", "sizes": (*[1514] * 10, 916)},		# 16 KiB
+]
 
 
 def applies(late, chip):
     """An RTL8152 has no such steps."""
-    return chip >= "5" or late not in ("no autoload", "no phy", "no aldps")
+    return chip >= "5" or late not in ("no autoload", "no phy", "phy off", "phy external", "no aldps")
+
+
 SHARED_CODE = ["usbnet"]
 ACCESSORS = r"ure_(ctl|(read|write)_\w+|ocp_reg_\w+|phy_read|phy_write|miibus_(read|write)reg)"
 CONSTANTS_LEFT_OUT = set()

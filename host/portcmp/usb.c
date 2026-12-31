@@ -62,7 +62,17 @@ static const char *ending(int result)
 	return text;
 }
 
-int pc_usb_control(const uint8_t setup[8], uint8_t *data, unsigned *actual)
+/* The driver's own time limits, when they are new for the endpoint. */
+static void limit(unsigned endpoint, unsigned ms)
+{
+	static unsigned known[256];		/* plus one */
+
+	if (known[endpoint] != ms + 1)
+		pc_log("TIMEOUT %02x %u", endpoint, ms);
+	known[endpoint] = ms + 1;
+}
+
+int pc_usb_control(const uint8_t setup[8], uint8_t *data, unsigned timeout, unsigned *actual)
 {
 	unsigned length = setup[6] | setup[7] << 8;
 	int in = setup[0] & 0x80, result;
@@ -74,6 +84,7 @@ int pc_usb_control(const uint8_t setup[8], uint8_t *data, unsigned *actual)
 		pc_log("C on a device that is gone");
 		return PC_USB_GONE;
 	}
+	limit(0, timeout);
 	result = fails(0);
 	if (!result && pc_usb_decode(setup, data, &r)) {
 		result = register_fails(&r, length, !in);
@@ -96,11 +107,12 @@ int pc_usb_control(const uint8_t setup[8], uint8_t *data, unsigned *actual)
 	return result;
 }
 
-int pc_usb_out(unsigned endpoint, const uint8_t *data, unsigned size)
+int pc_usb_out(unsigned endpoint, const uint8_t *data, unsigned size, unsigned timeout)
 {
 	int result = pc_usb_gone ? PC_USB_GONE : halted[endpoint] ? PC_USB_STALL : fails(endpoint);
 	char what[16];
 
+	limit(endpoint, timeout);
 	if (result == PC_USB_STALL)
 		halted[endpoint] = 1;
 	snprintf(what, sizeof what, "OUT %02x", endpoint);
@@ -115,7 +127,7 @@ static void drop(unsigned i)
 	memmove(&items[i], &items[i + 1], (n_items - i) * sizeof items[0]);
 }
 
-int pc_usb_in(unsigned endpoint, uint8_t *data, unsigned size, unsigned *actual, int *result)
+int pc_usb_in(unsigned endpoint, uint8_t *data, unsigned size, unsigned timeout, unsigned *actual, int *result)
 {
 	unsigned i;
 
@@ -127,6 +139,7 @@ int pc_usb_in(unsigned endpoint, uint8_t *data, unsigned size, unsigned *actual,
 		;
 	if (i == n_items)
 		return 0;
+	limit(endpoint, timeout);
 	if (items[i].size > size)
 		pc_log("! %u bytes for an IN transfer of %u", items[i].size, size);
 	*result = items[i].result;

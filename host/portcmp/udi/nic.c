@@ -13,6 +13,7 @@
 #include "bus.h"
 
 static bool attached, up;
+static unsigned n_in, n_out;		/* frames since the last look at the counters */
 
 static void run(uint64_t ns)
 {
@@ -23,8 +24,10 @@ static void run(uint64_t ns)
 	do {
 		while (qt_poll() || pc_bus_poll())
 			;
-		while ((n = mk_nic_rx(0, frame, sizeof frame)) > 0)
+		while ((n = mk_nic_rx(0, frame, sizeof frame)) > 0) {
 			pc_log_bytes("UP rx", frame, (size_t)n, "");
+			n_in++;
+		}
 		if (pc_clock < end)
 			qt_idle(end);
 	} while (pc_clock < end || qt_poll() || pc_bus_poll());
@@ -83,6 +86,8 @@ static int operation(int n, char **word)
 			r = mk_nic_tx(0, frame, pc_hex(word[i], frame, sizeof frame));
 			if (r)
 				pc_log("UP tx refused (%d)", r);
+			else
+				n_out++;
 		}
 	} else if (!strcmp(word[0], "promisc") && n == 2) {
 		answer(qt_nic_ctrl(0, atoi(word[1]) ? UDI_NIC_PROMISC_ON : UDI_NIC_PROMISC_OFF, NULL, 0, 0));
@@ -115,6 +120,12 @@ static void state(void)
 	else if (now != link)
 		pc_log("UP link %d %s", now / 2, !now ? "down" : now & 1 ? "full" : "half");
 	link = now;
+	/* The original leaves this to its kernel. Frames may wait for a link, or be lost with errors. */
+	if (i.rx_packets != n_in || i.tx_packets > n_out)
+		pc_log("UP packets %u in %u out, counted %u and %u", n_in, n_out, (unsigned)i.rx_packets,
+		       (unsigned)i.tx_packets);
+	n_in = 0;
+	n_out -= i.tx_packets;
 	if (i.rx_errors || i.tx_errors)
 		pc_log("UP errors %u in %u out", (unsigned)i.rx_errors, (unsigned)i.tx_errors);
 }

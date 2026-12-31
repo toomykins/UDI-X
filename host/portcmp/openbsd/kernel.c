@@ -205,7 +205,7 @@ usbd_status usbd_do_request(struct usbd_device *d, usb_device_request_t *request
 	unsigned actual;
 
 	(void)d;
-	return status_of(pc_usb_control((uint8_t *)request, data, &actual));
+	return status_of(pc_usb_control((uint8_t *)request, data, USBD_DEFAULT_TIMEOUT, &actual));
 }
 
 usbd_status usbd_open_pipe(struct usbd_interface *i, u_int8_t address, u_int8_t flags, struct usbd_pipe **pipe)
@@ -306,12 +306,12 @@ usbd_status usbd_transfer(struct usbd_xfer *x)
 	SIMPLEQ_INSERT_TAIL(&x->pipe->queue, x, next);
 	x->status = USBD_IN_PROGRESS;
 	if (!(a & UE_DIR_IN)) {
-		int result = pc_usb_out(a, (uint8_t *)x->buffer, x->length);
+		int result = pc_usb_out(a, (uint8_t *)x->buffer, x->length, x->timeout);
 
 		x->actlen = result ? 0 : x->length;
 		x->status = status_of(result);
 		if (!result && x->flags & USBD_FORCE_SHORT_XFER && x->length % mps == 0)
-			pc_usb_out(a, NULL, 0);
+			pc_usb_out(a, NULL, 0, x->timeout);
 	}
 	return USBD_IN_PROGRESS;
 }
@@ -346,7 +346,7 @@ static int transfers(void)
 		if (!x)
 			continue;
 		if (address_of(p) & UE_DIR_IN) {
-			if (!pc_usb_in(address_of(p), (uint8_t *)x->buffer, x->length, &actual, &result))
+			if (!pc_usb_in(address_of(p), (uint8_t *)x->buffer, x->length, x->timeout, &actual, &result))
 				continue;
 			x->actlen = actual;
 			x->status = status_of(result);

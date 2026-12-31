@@ -34,8 +34,9 @@ struct task { int unused; };
 #define nitems(a)		(sizeof(a) / sizeof((a)[0]))
 #define roundup(x, y)		((((x) + ((y) - 1)) / (y)) * (y))
 #define KASSERT(x)		((x) ? (void)0 : panic("KASSERT %s", #x))
+/* As in the GENERIC kernel, but bpf(4) only copies frames. */
 #define NBPFILTER		0
-#define NVLAN			0
+#define NVLAN			1
 #define _KERNEL			1
 
 /* libkern, printf */

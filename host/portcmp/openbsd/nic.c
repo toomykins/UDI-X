@@ -12,6 +12,7 @@
 #include "shim.h"
 
 int atoi(const char *);
+int snprintf(char *, size_t, const char *, ...);
 
 /* ---- mbufs, queues ---------------------------------------------------------------- */
 
@@ -19,11 +20,8 @@ struct mbuf *m_devget(char *data, int n, int align)
 {
 	struct mbuf *m;
 
-	/* The kernel would panic or return what no caller can use. */
-	if (n < 0 || n > 65536) {
-		pc_log("! m_devget of %d bytes", n);
+	if (n <= 0)			/* as m_devget(9) does it */
 		return NULL;
-	}
 	m = k_malloc(sizeof *m + (size_t)n);
 	(void)align;
 	m->m_data = (char *)(m + 1);
@@ -69,10 +67,14 @@ void if_link_state_change(struct ifnet *ifp) { (void)ifp; }
 void if_input(struct ifnet *ifp, struct mbuf_list *l)
 {
 	struct mbuf *m;
+	char tag[16];
 
 	while ((m = l->head)) {
 		l->head = m->m_nextpkt;
-		pc_log_bytes("UP rx", (uint8_t *)m->m_data, (size_t)m->m_len, "");
+		tag[0] = 0;
+		if (m->m_flags & M_VLANTAG)
+			snprintf(tag, sizeof tag, " vlan %04x", m->m_pkthdr.ether_vtag);
+		pc_log_bytes("UP rx", (uint8_t *)m->m_data, (size_t)m->m_len, tag);
 		ifp->if_ipackets++;
 		m_freem(m);
 	}
@@ -108,8 +110,14 @@ static struct ifnet *ifp;
 
 static void set_flags(int set, int clear)
 {
+	struct mbuf *m;
+
 	ifp->if_flags = (ifp->if_flags | set) & ~clear;
 	ifp->if_ioctl(ifp, SIOCSIFFLAGS, NULL);
+	while (clear & IFF_UP && (m = ifq_deq_begin(&ifp->if_snd))) {	/* if_down() */
+		ifq_deq_commit(&ifp->if_snd, m);
+		m_freem(m);
+	}
 }
 
 /* if_slowtimo(): the watchdog of an interface counts seconds. */
@@ -227,8 +235,12 @@ static void state(void)
 	if (!ifp)
 		return;
 	mac = ((struct arpcom *)ifp)->ac_enaddr;
-	if (!known++)
+	if (!known++) {
 		pc_log("UP mac %02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+		/* What the stack may leave to the chip. The script's frames never ask for it. */
+		if (ifp->if_capabilities & ~IFCAP_VLAN_MTU)
+			pc_log("UP offloads %x", ifp->if_capabilities & ~IFCAP_VLAN_MTU);
+	}
 	now = ifp->if_link_state >= LINK_STATE_UP ? (int)(ifp->if_baudrate / 1000000) * 2 +
 	      (ifp->if_link_state == LINK_STATE_FULL_DUPLEX) : 0;
 	if (!(ifp->if_flags & IFF_UP))

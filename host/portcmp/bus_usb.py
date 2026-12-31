@@ -35,9 +35,12 @@ def original_ids(originals, name):
 
 
 def ported_ids(udiprops):
+    """The device lines. One that also matches other devices or no such device is returned as it is."""
     found = set()
     for line in udiprops.read_text().splitlines():
         ids = [re.search(rf"usb_{part}_id\s+ubit32\s+(\w+)", line) for part in ("vendor", "product")]
-        if line.startswith("device") and all(ids):
-            found.add("{:04x}:{:04x}".format(*(int(i.group(1), 0) for i in ids)))
+        if line.startswith("device"):
+            exact = all(ids) and re.fullmatch(r"device \d+ \d+ usb_vendor_id ubit32 \w+ usb_product_id ubit32 \w+ "
+                                              r"usb_intfc_class ubit32 (255|0xff)", line.strip())
+            found.add("{:04x}:{:04x}".format(*(int(i.group(1), 0) for i in ids)) if exact else line.strip())
     return found

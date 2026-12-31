@@ -10,6 +10,7 @@ int pc_usb_decode(const uint8_t setup[8], const uint8_t *data, struct pc_usb_reg
 	unsigned value = setup[2] | setup[3] << 8, size = setup[6] | setup[7] << 8, i;
 	unsigned first = setup[4] & 15, last = setup[4] >> 4;
 	static uint32_t window;			/* PLA_OCP_GPHY_BASE */
+	static int fresh;			/* nothing else since it was written */
 	uint64_t run;
 
 	if (setup[1] != 5 || (setup[0] != 0x40 && setup[0] != 0xc0) || setup[5] > 1 || (value & 3) ||
@@ -35,10 +36,18 @@ int pc_usb_decode(const uint8_t setup[8], const uint8_t *data, struct pc_usb_reg
 		if (first != 3)
 			return 0;
 		window = (uint32_t)(data[0] | data[1] << 8);
+		fresh = 1;
 		r->quiet = 1;			/* part of the PHY access that follows */
 	} else if (setup[5] && value >= 0xb000 && value < 0xc000) {
 		r->space = pc_space("PHY");
 		r->address = (window & 0xf000) | (value & 0xfff);
+		/* The original writes the window before each access. The port does
+		 * so once for a row of accesses to one register, but never relies
+		 * on what an earlier step has left there. */
+		if (!fresh)
+			pc_log("! a PHY access through a window from before");
+	} else {
+		fresh = 0;
 	}
 	return 1;
 }
