@@ -55,8 +55,10 @@ Open questions, left for review:
 * If the unit does not stop at unbind, its memory is not freed: it may still
   read it.
 * The first faults are kept and later ones counted. VT-d reports only the page
-  of an address.
-* An error of the command queue also ends the service until the next bind.
+  of an address. Faults from before the bind are dropped.
+* An error of the command queue also ends the service until the next bind. A
+  VT-d queue with an error cannot be switched off, so unbind first replaces its
+  commands and clears the error.
 
 ## Tests
 
@@ -81,5 +83,8 @@ the options. There is no minikernel group.
   log was tested only with events that the test wrote.
 * A unit whose queue is stuck when the driver binds cannot be stopped, and is
   refused.
-* Untested: several units, VT-d fault overflow, units without large pages, and
-  a unit that does not stop.
+* QEMU's VT-d unit has one fault register. A second one was played by the test,
+  as were units without large pages or without `INVALIDATE_ALL`.
+* QEMU's units ignore the domain in the command for a context entry. The test
+  reads the commands in the ring instead.
+* Untested: several units, and a unit that does not stop.
