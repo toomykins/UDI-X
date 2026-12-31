@@ -26,4 +26,9 @@ extern const struct qt_device rng_cut, rng_deaf;
 void twi_board(void), twi_bus(void), twi_errors(void), twi_choice(void);
 extern const struct qt_device twi_soft, twi_cut, twi_one_pin, twi_same_pin, twi_no_pin, twi_firmware;
 extern const struct qt_board twi_reset_board;
+
+/* nvm.c */
+void nvm_image(void);
+void nvm_run(void), nvm_errors(void), nvm_choice(void);
+extern const struct qt_device nvm_bare, nvm_half, nvm_short;
 #endif

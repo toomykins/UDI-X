@@ -8,6 +8,7 @@ of the shared [`timer_core.c`](../common/timer/timer_core.h). It offers the oper
 
 - Nordic, "nRF51 Series Reference Manual" v3.0, chapter 18: registers, tasks and events,
   the prescaler, and that the counter is only seen through a capture.
+- Nordic, "nRF51822 Product Specification" v3.1, table 12: the width of each timer.
 - Zephyr's `nrf51822.dtsi` and its binding `nordic,nrf-timer`: the name. No code was taken
   from Zephyr.
 - QEMU's `hw/timer/nrf51_timer.c`, read for what the model leaves out. No code was taken

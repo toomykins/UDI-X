@@ -8,3 +8,5 @@ package   udi_nrf51_rng
 category  Platform, serial and time
 package   udi_nrf51_twi
 category  Platform, serial and time
+package   udi_nrf51_nvmc
+category  Platform, serial and time
