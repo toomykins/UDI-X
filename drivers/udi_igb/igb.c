@@ -835,7 +835,7 @@ rx_copied(udi_cb_t *gcb, udi_buf_t *buf)
 	if (rd->up)
 		rx_recycle(rd);
 	/* (Otherwise start() makes a new ring. It waits for this copy.) */
-	if (rd->enabled) {
+	if (rd->enabled && rd->enable_cb == NULL) {
 		rd->rx_packets++;
 		udi_nsr_rx_ind(cb);
 	} else {
