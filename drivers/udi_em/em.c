@@ -1350,7 +1350,7 @@ s_bringup(em_rdata_t *rd, em_eng_t *e)
 	R32(e, EM_STATUS);		/* flush */
 }
 
-static void tx_release_all(em_rdata_t *rd);
+static void tx_release(em_rdata_t *rd, udi_boolean_t queued);
 
 static void
 enable_step(em_rdata_t *rd, udi_status_t st)
@@ -1412,7 +1412,7 @@ reset_step(em_rdata_t *rd, udi_status_t st)
 		return;
 	}
 	/* an RX copy still in flight finishes on its own (rx_gen) */
-	tx_release_all(rd);
+	tx_release(rd, FALSE);
 	if (!rd->enabled || rd->want_disable || rd->unbind_cb != NULL) {
 		rd->cop = C_NONE;	/* a disable/unbind came in */
 		ctrl_sched(rd);
@@ -1513,7 +1513,7 @@ disable_step(em_rdata_t *rd, udi_status_t st)
 	}
 	rd->link_up = FALSE;
 	rd->up = FALSE;
-	tx_release_all(rd);
+	tx_release(rd, TRUE);
 	rd->cop = C_NONE;
 	ctrl_sched(rd);
 }
@@ -1772,9 +1772,10 @@ tx_start_queued(em_rdata_t *rd)
 		tx_kick(rd);
 }
 
-/* Release every TX cb (reset/disable/unbind): on the ring and queued. */
+/* Release the TX cbs on the ring, and with `queued' (disable, unbind) those
+ * that wait for the link too. */
 static void
-tx_release_all(em_rdata_t *rd)
+tx_release(em_rdata_t *rd, udi_boolean_t queued)
 {
 	udi_nic_tx_cb_t *cb, *head = NULL;
 	int i;
@@ -1786,13 +1787,14 @@ tx_release_all(em_rdata_t *rd)
 			head = cb;
 			rd->tx_discards++;
 		}
-	while ((cb = rd->txq_head) != NULL) {
+	while (queued && (cb = rd->txq_head) != NULL) {
 		rd->txq_head = cb->chain;
 		cb->chain = head;
 		head = cb;
 		rd->tx_discards++;
 	}
-	rd->txq_tail = NULL;
+	if (rd->txq_head == NULL)
+		rd->txq_tail = NULL;
 	rd->tx_cons = rd->tx_prod = rd->tx_tdt = 0;
 	if (head != NULL) {
 		if (rd->enabled && rd->unbind_cb == NULL)
