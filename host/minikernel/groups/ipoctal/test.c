@@ -25,7 +25,7 @@
 #define PAUSED	500UL	/* held back by XOFF */
 #define BURST	3UL	/* fills the receiver */
 
-#define TIMEOUT	10000	/* ms, per step */
+#define TIMEOUT	10000	/* ms, per step or without any progress */
 
 #define NCARDS	3
 #define NPORTS	32
@@ -111,7 +111,8 @@ get(unsigned p, unsigned long len)
 }
 
 /* Send and receive this much on each port in the mask, all at once. Nothing may
- * arrive on the others. */
+ * arrive on the others. The time limit is for a standstill: how long the whole
+ * takes depends on the load of the host. */
 static int
 transfer(mk_u32 mask, unsigned long out, unsigned long in)
 {
@@ -140,7 +141,9 @@ transfer(mk_u32 mask, unsigned long out, unsigned long in)
 			if (to_send[p] || to_get[p] || totals(p)->waiting)
 				left |= 1U << p;
 		}
-		if (left && mk_ticks >= until)
+		if (moved)
+			until = mk_ticks + TIMEOUT;
+		else if (left && mk_ticks >= until)
 			return mk_fail("transfer: timeout on ports %x", left);
 		if (left && !moved)
 			mk_udi_run(1);
