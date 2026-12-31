@@ -737,7 +737,7 @@ rx_copied(udi_cb_t *gcb, udi_buf_t *buf)
 	rd->rx_busy = FALSE;
 	if (rd->hw == HW_UP)
 		rx_recycle(rd);		/* else rx_init() will see to it */
-	if (rd->enabled) {
+	if (rd->enabled && rd->enable_cb == NULL) {
 		rd->rx_packets++;
 		udi_nsr_rx_ind(cb);
 	} else {			/* disabled meanwhile: keep it */
@@ -833,8 +833,8 @@ status_cb_got(udi_cb_t *gcb, udi_cb_t *new_cb)
 	udi_nic_status_cb_t *s = UDI_MCB(new_cb, udi_nic_status_cb_t);
 
 	rd->status_busy = FALSE;
-	if (!rd->enabled) {
-		udi_cb_free(new_cb);
+	if (!rd->enabled || rd->enable_cb != NULL) {
+		udi_cb_free(new_cb);	/* enable_done() reports */
 		pump(rd);
 		return;
 	}
@@ -1153,6 +1153,8 @@ io_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 			chip_fault(rd, "the counters were not accepted");
 		break;
 	default:				/* IO_LINK */
+		if (!rd->enabled || rd->fault)
+			break;			/* what it says is out of date */
 		if (result == RES_OK)
 			link_next(rd, rd->mem[M_RESULT]);
 		else			/* some buses read 0 for no device */
