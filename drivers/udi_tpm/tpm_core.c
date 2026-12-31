@@ -969,7 +969,7 @@ check(tpm_core_t *t, udi_gio_xfer_cb_t *cb)
 		return t->child_bound ? UDI_OK : UDI_STAT_TERMINATED;
 	if (cb->op != TPM_GIO_OP_TRANSMIT)
 		return UDI_STAT_NOT_SUPPORTED;
-	if (params->offset_hi != 0 || cb->data_buf == NULL ||
+	if (params == NULL || params->offset_hi != 0 || cb->data_buf == NULL ||
 	    cb->data_buf->buf_size < TPM_GIO_HEADER)
 		return UDI_STAT_NOT_UNDERSTOOD;
 	udi_buf_read(cb->data_buf, 0, TPM_GIO_HEADER, header);
