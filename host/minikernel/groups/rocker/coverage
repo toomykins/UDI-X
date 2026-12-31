@@ -1,0 +1,6 @@
+# The format is in groups/README.md.
+archs     x86_64 rv64 arm64
+variants  corrupt wide
+package   udi_rocker
+category  Networking and radio
+history   QEMU frames on several ports, filters, link, resets
