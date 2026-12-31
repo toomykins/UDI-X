@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# The DMA controller of the BCM2835, BCM2836 and BCM2837, a child of the platform
+# bus (meta/platform/udi_x_platform.h: register set 0, interrupt N for channel N).
+# See dma_gio.h, and PROVENANCE.md for the bcm2835_dma_ attributes.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 BCM2835 DMA driver
+supplier 1
+contact 2
+name 3
+shortname bcm2835_dma
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_gio 0x101
+
+meta 1 udi_bridge
+meta 2 udi_gio
+
+parent_bind_ops 1 0 1 1	# platform bus: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_gio provider: one child per channel
+
+message 101 BCM2835 DMA controller
+device 101 1 bus_type string platform compatible string brcm,bcm2835-dma
+
+module udi_bcm2835_dma
+region 0
+
+source_files dma.c dma_gio.h
