@@ -137,17 +137,23 @@ send(const end_t *e, const mk_u8 *f, unsigned len)
 }
 
 static int
-send_numbered(const end_t *e, unsigned number, const mk_u8 *src)
+send_to(const end_t *e, unsigned number, const mk_u8 *dst, const mk_u8 *src)
 {
 	unsigned i, len = size(number);
 
-	memcpy(frame, host_mac, 6);
+	memcpy(frame, dst, 6);
 	memcpy(frame + 6, src, 6);
 	frame[12] = 0x88; frame[13] = 0xB5;
 	frame[14] = (mk_u8)(number >> 8); frame[15] = (mk_u8)number;
 	for (i = HEADER; i < len; i++)
 		frame[i] = mk_pattern(number, i - HEADER);
 	return send(e, frame, len);
+}
+
+static int
+send_numbered(const end_t *e, unsigned number, const mk_u8 *src)
+{
+	return send_to(e, number, host_mac, src);
 }
 
 /* The next frame's length, or 0 after ms. */
@@ -171,10 +177,10 @@ silent(const char *what, const end_t *e)
 				 r, frame[14] << 8 | frame[15]);
 }
 
-/* The next frame has to be this one, with the length that drive.py sent. */
+/* The next frame has to be this one, with the length that was sent. */
 static int
-expect_sized(const char *what, const end_t *e, unsigned number, unsigned len,
-	     const mk_u8 *dst)
+expect_from(const char *what, const end_t *e, unsigned number, unsigned len,
+	    const mk_u8 *dst, const mk_u8 *src)
 {
 	unsigned i, at = 0;
 	int r = receive(e, MS);
@@ -183,7 +189,7 @@ expect_sized(const char *what, const end_t *e, unsigned number, unsigned len,
 	if (r != (int)len)
 		return mk_fail("rocker %s %s: frame %u: %d bytes instead of %u (number %u)",
 			       what, e->name, number, r, len, frame[14] << 8 | frame[15]);
-	if (memcmp(frame, dst, 6) || memcmp(frame + 6, host_mac, 6))
+	if (memcmp(frame, dst, 6) || memcmp(frame + 6, src, 6))
 		return mk_fail("rocker %s %s: frame %u: wrong addresses", what, e->name, number);
 	if (frame[12] == 0x81)
 		at = 4;
@@ -195,6 +201,13 @@ expect_sized(const char *what, const end_t *e, unsigned number, unsigned len,
 			return mk_fail("rocker %s %s: frame %u, %u bytes: byte %u is %02x, not %02x",
 				       what, e->name, number, len, i, frame[at + i], want);
 	return 1;
+}
+
+static int
+expect_sized(const char *what, const end_t *e, unsigned number, unsigned len,
+	     const mk_u8 *dst)
+{
+	return expect_from(what, e, number, len, dst, host_mac);
 }
 
 static int
@@ -745,18 +758,30 @@ unbind(void)
 	return mk_pass("rocker unbound with 5 frames waiting, the other switch works");
 }
 
+/* The registers of the other switch are out of reach during its unbind. So it
+ * goes on, and it still writes to the driver's memory: that must not be freed. */
 static int
-unbind_other(void)
+unbind_deaf(void)
 {
-	unsigned long heap = mk_udi_heap_used();
+	const mk_pci_dev_t *other = mk_pci_by_id(0x1B36, 0x0006, 1);
+	volatile mk_u32 *r = mk_mmio_map(other->bar[0].base, REG_SIZE);
+	mk_u32 cmd = mk_pci_read(other->bdf, 4, 2);
+	unsigned long heap = mk_udi_heap_used(), now;
+	int ok;
 
-	if (!mk_unbind("udi_rocker", MS))
-		return mk_fail("rocker second unbind did not finish");
-	if (mk_bound("udi_rocker") || mk_bound("netmap") ||
-	    mk_udi_heap_used() + PORT_MEMORY > heap)
-		return mk_fail("rocker second unbind: %d bound, heap %lu -> %lu",
-			       mk_bound("udi_rocker"), heap, mk_udi_heap_used());
-	return host_does("ports sw2 -") && host_does("bye") && mk_pass("rocker unbound twice");
+	mk_pci_write(other->bdf, 4, 2, cmd & ~2U);
+	ok = mk_unbind("udi_rocker", MS);
+	mk_pci_write(other->bdf, 4, 2, cmd);
+	now = mk_udi_heap_used();
+	if (!ok || mk_bound("udi_rocker") || mk_bound("netmap") || now + PORT_MEMORY < heap)
+		return mk_fail("rocker unbind without registers: %d, %d bound, heap %lu -> %lu",
+			       ok, mk_bound("udi_rocker"), heap, now);
+	/* It does go on. */
+	if (!host_does("ports sw2 u") || !host_frames("send", &c, 730, 3, c.mac))
+		return 0;
+	r[R_CONTROL / 4] = CONTROL_RESET;
+	return host_does("ports sw2 -") && host_does("bye") &&
+	       mk_pass("rocker unbound without registers, memory kept");
 }
 
 /* Load the driver while the registers of the first switch are elsewhere. The
@@ -808,9 +833,37 @@ port_states(unsigned off)		/* all up but this one, from 1 on */
 	return host_does(states);
 }
 
+/* run.sh puts ports 2 and 3 on a hub, 4 and 5 on the next, and so on, but not
+ * 32 and 33. Each one sends a frame to its neighbour and gets one. None of the
+ * numbers gives a frame that would be padded. */
+static int
+hubs(const end_t *port)
+{
+	const end_t *to;
+	int p;
+
+	for (p = 2; p < MAX_PORTS; p++)
+		if (p / 2 != 16 &&
+		    !send_to(&port[p], 2000 + 2 * p, port[p ^ 1].mac, port[p].mac))
+			return 0;
+	for (p = 2; p < MAX_PORTS; p++) {
+		to = &port[p ^ 1];
+		if (p / 2 != 16 &&
+		    !expect_from("hubs", to, 2000 + 2 * p, size(2000 + 2 * p), to->mac,
+				 port[p].mac))
+			return 0;
+	}
+	mk_udi_run(50);
+	for (p = 1; p <= MAX_PORTS; p++)
+		if (receive(&port[p], 0) != 0)
+			return mk_fail("rocker hubs: port %d: another frame", p);
+	return host_does("quiet") && mk_pass("rocker 58 other ports: a frame each way");
+}
+
 static int
 wide(void)
 {
+	static end_t port[MAX_PORTS + 1];
 	unsigned long heap;
 	unsigned seen[2] = { 0, 0 };
 	mk_u8 mac[6];
@@ -825,6 +878,9 @@ wide(void)
 		if (mk_nic_mac(i, mac) != 0 || mac[3] != 0x3E || mac[5] < 1 || mac[5] > 62)
 			return mk_fail("rocker wide: NIC %d: address ..%02x", i, mac[5]);
 		seen[mac[5] / 32] |= 1U << mac[5] % 32;
+		port[mac[5]].name = "port";
+		port[mac[5]].nic = i;
+		memcpy(port[mac[5]].mac, mac, 6);
 	}
 	if (seen[0] != 0xFFFFFFFEU || seen[1] != 0x7FFFFFFFU)
 		return mk_fail("rocker wide: ports %x %x", seen[0], seen[1]);
@@ -836,6 +892,9 @@ wide(void)
 	    !ping("wide", &b, 20) || !ping("wide", &c, 30) || !host_does("quiet"))
 		return 0;
 	mk_pass("rocker ports 1, 32 and 62 of 62: frames both ways");
+	gw = port[33];
+	if (!hubs(port) || !gateway())
+		return 0;
 
 	if (netctl_enable(b.nic, 0) != UDI_OK)
 		return mk_fail("rocker wide: port 32 not disabled");
@@ -875,7 +934,7 @@ test(void)
 	       gateway() && transmit() && receives() && separate() && filters() && tags() &&
 	       address() && large_frames() && overrun() && link() && disabled() &&
 	       reset_request() && ring_lost() && switch_reset() && switch_absent() &&
-	       load_again() && unbind() && unbind_other());
+	       load_again() && unbind() && unbind_deaf());
 }
 
 MK_GROUP = { .name = "rocker", .test = test };

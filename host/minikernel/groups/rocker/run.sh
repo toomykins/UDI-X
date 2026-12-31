@@ -4,7 +4,7 @@
 # Each wire a, b, c is a Unix socket that drive.py holds. In the plain boot
 # there are two switches: one with the wires a and b and QEMU's user network,
 # and one with the wire c. The wide boot has one switch with 62 ports, of which
-# 1, 32 and 62 have a wire.
+# 1, 32 and 62 have a wire, 33 has QEMU's user network and the others are in pairs.
 case $MACHINE in
   virt*) BUS=pcie.0 ;;
   *) # x86_64 has two machines: the plain boots use pc.
@@ -24,8 +24,11 @@ if [ "$VARIANT" = wide ]; then
     case $port in
       32) ports="$ports,\"b\"" ;;
       62) ports="$ports,\"c\"" ;;
-      *)  # a hub with nothing else on it
-        DEV="$DEV -netdev hubport,id=h$port,hubid=$port"
+      33) DEV="$DEV -netdev user,id=h33,restrict=on"
+        ports="$ports,\"h33\"" ;;
+      *)  # A hub for each two: 2 and 3, 4 and 5. Not for three: QEMU adds the
+        # switch's VLAN tag to a frame in place, and the third port gets that.
+        DEV="$DEV -netdev hubport,id=h$port,hubid=$((port / 2))"
         ports="$ports,\"h$port\"" ;;
     esac
   done
@@ -43,7 +46,7 @@ verify() {
     wide)
       bindings udi_rocker 1
       bindings netmap 62
-      result 4
+      result 6
       reject "^udi_rocker: .*(reset|timeout|error)\$" "complaint of the driver"
       return ;;
     corrupt) result 2 ;;
@@ -62,7 +65,11 @@ verify() {
   fi
   count "^udi_rocker: port 1: transmit timeout\$" 2 "transmit timeouts"
   count "^udi_rocker: the switch lost its settings\$" 1 "report of the reset switch"
-  count "^udi_rocker: the switch does not answer\$" 1 "report of the absent switch"
+  # The second time is the unbind without registers. They read as 0 on a PC, which
+  # is what the disabled port has to have. The other machines give all ones.
+  case $MACHINE in virt*) absent=2 ;; *) absent=1 ;; esac
+  count "^udi_rocker: the switch does not answer\$" $absent "report of the absent switch"
   count "^udi_rocker: reset\$" 4 "resets"
+  count "^udi_rocker: no reset, DMA memory lost\$" 1 "unbind without a reset"
   count "^udi_rocker: bind failed: not a Rocker switch\$" 6 "refusals of an absent switch"
 }

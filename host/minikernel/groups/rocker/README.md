@@ -29,6 +29,7 @@ them, and asks QEMU for the state of the ports and the number of table entries.
 | Faults | A transmit ring taken away, the switch reset behind the driver's back, registers out of reach for some seconds. All ports work again each time |
 | Load | The driver refuses a switch whose registers are elsewhere, then loads and works |
 | Unbind | With five frames waiting. The rings and tables are empty, the memory is free, and the other switch works |
+| Unbind without registers | The switch goes on, so the driver keeps the memory that it writes to |
 
 There are two more boots:
 
@@ -36,7 +37,8 @@ There are two more boots:
   fail with the number of the frame and the byte.
 * `wide`: 62 ports, the most that the switch can have, on q35 for x86_64. All
   get a link. Frames go through ports 1, 32 and 62, which use both halves of
-  the 64-bit port registers. The others are bound, but carry no frames.
+  the 64-bit port registers. Port 33 has QEMU's user network. The others are in
+  pairs on QEMU hubs: each one sends a frame to its neighbour and gets one.
 
 The switch has no INTx interrupt, so there is none to count.
 
