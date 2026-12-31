@@ -119,8 +119,6 @@ class Bmc(threading.Thread):
 
 
 def drive(guest):
-    if guest.variant == "badfru":
-        return
     # The interface comes up before its BMC does.
     guest.wait_for(r"udi_ipmi: (kcs|bt): the BMC is not ready, code d2")
     polled = guest.variant == "polled"

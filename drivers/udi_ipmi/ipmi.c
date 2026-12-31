@@ -75,8 +75,6 @@ struct rdata {
 	udi_channel_event_cb_t *bound_cb;	/* until the bind completes */
 	udi_cb_t	*bus_gcb;		/* NULL: not bound to the bus */
 	udi_cb_t	*io_gcb, *timer_gcb;
-	udi_dma_constraints_t constraints;
-	udi_boolean_t	have_constraints;
 	udi_pio_handle_t regs;
 	udi_pio_handle_t intr_regs;	/* until the bridge takes it over */
 	udi_buf_path_t	path;
@@ -641,6 +639,7 @@ got_interface(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t len)
 	if (type == UDI_ATTR_UBIT32 && len == 4)
 		v = UDI_ATTR32_GET(rd->attr);
 	if (v != 1 && v != 2) {
+		udi_cb_free(cb->params.parent_bound.bind_cb);
 		bind_fail(rd, "neither KCS nor BT", UDI_STAT_CANNOT_BIND);
 		return;
 	}
@@ -718,13 +717,13 @@ bus_bind_ack(udi_bus_bind_cb_t *cb, udi_dma_constraints_t constraints,
 	rdata_t *rd = UDI_GCB(cb)->context;
 
 	(void)endianness;
+	udi_dma_constraints_free(constraints);		/* no DMA */
 	if (st != UDI_OK) {
+		udi_cb_free(UDI_GCB(cb));	/* the unbind will not see it */
 		bind_fail(rd, "no bus", st);
 		return;
 	}
 	rd->bus_gcb = UDI_GCB(cb);
-	rd->constraints = constraints;
-	rd->have_constraints = TRUE;
 	udi_cb_alloc(got_gcb, rd->bus_gcb, CB_GCB, UDI_NULL_CHANNEL);
 }
 
@@ -943,8 +942,6 @@ bus_unbind_ack(udi_bus_bind_cb_t *cb)
 	udi_pio_unmap(rd->intr_regs);
 	if (rd->s.mem != NULL)
 		udi_mem_free(rd->s.mem);
-	if (rd->have_constraints)
-		udi_dma_constraints_free(rd->constraints);
 	if (rd->io_gcb != NULL)
 		udi_cb_free(rd->io_gcb);
 	if (rd->timer_gcb != NULL)

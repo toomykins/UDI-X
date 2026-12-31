@@ -55,7 +55,7 @@ Open questions:
   After a second without success it fails the waiting requests and refuses new
   ones, but keeps trying.
 * At bind it asks for the device ID. A BMC that is still starting gets ten
-  attempts in five seconds.
+  attempts in five seconds. If none succeeds, the driver refuses the device.
 * Unbind returns all requests with `UDI_STAT_TERMINATED`. It waits two seconds
   at most for a silent BMC, and cannot restore the BMC's setting then.
 
@@ -81,8 +81,5 @@ programs do not have these devices. See the
   hardware.
 * SMIC (programming interface 0) and SSIF are not supported, nor IDs other
   than QEMU's. Other boards may space their registers differently.
-* Untested: a KCS response that never ends, an interface that is still not idle after two restarts, and a failing
-  register access.
-* If no BMC answers at bind, the driver refuses the device. This was seen in
-  a manual run, but it is no permanent test, as the minikernel stops when a
-  bind fails.
+* Untested: a KCS response that never ends, an interface that is still not
+  idle after two restarts, and a failing register access.

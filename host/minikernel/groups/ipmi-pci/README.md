@@ -4,7 +4,7 @@ QEMU's `pci-ipmi-kcs` and `pci-ipmi-bt` through
 [`udi_ipmi`](../../../../drivers/udi_ipmi/PROVENANCE.md). QEMU has them only
 in its x86 programs, so the group runs on x86-64 alone.
 
-`make check-ipmi-pci` boots four times. The two interfaces are functions of
+`make check-ipmi-pci` boots five times. The two interfaces are functions of
 one slot and share an interrupt line. One has QEMU's simulated BMC. The BMC of
 the other is [`drive.py`](drive.py), through `ipmi-bmc-extern`. QEMU 8.2 does
 not start with two BMCs of the same kind.
@@ -15,6 +15,7 @@ not start with two BMCs of the same kind.
 | `swapped` | BT | KCS | q35 |
 | `polled` | KCS without an interrupt line | BT, refuses interrupts | pc |
 | `badfru` | KCS, with one bit of the FRU image changed | none | q35 |
+| `nobmc` | KCS | BT, but `drive.py` does not run | q35 |
 
 With the simulator, twelve checks:
 
@@ -58,6 +59,11 @@ With `drive.py`, six checks:
 
 `drive.py` connects late, so the driver first finds a BMC that is not ready.
 It also checks which interrupt enables the driver has set.
+
+In the `nobmc` boot QEMU answers for the BMC that it is not there. The driver
+must refuse the BT interface after ten attempts, leave its interrupts off and
+keep the KCS interface. The test then unloads and loads the driver twice and
+checks that the same heap is in use after both.
 
 `polled` runs five of the simulator's checks and the first two with
 `drive.py`, and both unbinds. No interrupt may arrive. The `badfru` boot shows

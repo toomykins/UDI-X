@@ -4,10 +4,11 @@
 /* QEMU's PCI IPMI interfaces through udi_ipmi and the shared GIO client. Unit 0
  * is the KCS interface and unit 1 the BT interface. The BMC behind one is QEMU's
  * simulator and behind the other drive.py. */
-#define UDI_VERSION	0x101
 #define UDI_GIO_VERSION	0x101
-#include <udi.h>
+#include <udi_env.h>
+#include <udi_std_sprops.h>
 #include "group.h"
+#include "mk_modules.h"
 #include "mk_udi.h"
 #include "mk_gio.h"
 #include "ipmi_gio.h"
@@ -675,6 +676,55 @@ outside(int u)
 	       (polled || (silent(u) && malformed(u) && attention(u))));
 }
 
+/* ---- a controller without a BMC ---------------------------------------------------------- */
+
+/* Unbind and unload the driver, then load it and offer it the devices again. */
+static unsigned
+reload(void)
+{
+	const mk_module_t *m = mk_modules;
+	_OSDEP_DRIVER_T props;
+
+	_udi_MA_destroy_driver_by_name("udi_ipmi");
+	while (udi_strcmp(m->name, "udi_ipmi") != 0)
+		m++;
+	props.sprops = udi_std_sprops_parse((char *)m->sprops, (int)m->sprops_len, NULL);
+	return _udi_MA_install_driver(_udi_MA_driver_load(m->name, (udi_init_t *)m->info,
+							  props));
+}
+
+/* Nothing is connected to the BT interface. The driver refuses it each time and
+ * keeps the KCS interface. Neither the refusal nor the unbind may leak. */
+static void
+refused(void)
+{
+	unsigned long heap[3];
+	unsigned st = UDI_OK;
+	int k;
+
+	for (k = 0; k < 3; k++) {
+		if (k > 0)
+			st = reload();
+		if (st != UDI_OK || mk_bound("udi_ipmi") != 1 || mk_bound("giomap") != 1) {
+			mk_fail("ipmi: status %x, %d bound without a BMC for BT", st,
+				mk_bound("udi_ipmi"));
+			return;
+		}
+		if (!guid(0))
+			return;
+		/* A refused device is quiet, its interrupts are off. */
+		if ((mk_inb(port(1, 2)) & 3) != 0) {
+			mk_fail("bt interrupt mask %02x after the refusal", mk_inb(port(1, 2)));
+			return;
+		}
+		heap[k] = mk_udi_heap_used();
+	}
+	if (heap[1] != heap[2])
+		mk_fail("ipmi bound again: heap %lu -> %lu", heap[1], heap[2]);
+	else
+		mk_pass("bt refused without a BMC, kcs bound again, the same heap in use");
+}
+
 /* ---- start ------------------------------------------------------------------------------- */
 
 static void
@@ -691,14 +741,19 @@ test(void)
 {
 	int alone = !udi_strcmp(mk_variant(), "badfru");
 	int sim = !udi_strcmp(mk_variant(), "swapped");
+	int no_bmc = !udi_strcmp(mk_variant(), "nobmc");
 	int u;
 
 	mk_udi_report();
 	for (u = 0; u < 2; u++)
 		dev[u] = mk_pci_by_id(0x1234, 0x1112, u);
-	if (mk_gio_units() != (alone ? 1 : 2) || !dev[0] || dev[0]->progif != 1 ||
+	if (mk_gio_units() != (alone || no_bmc ? 1 : 2) || !dev[0] || dev[0]->progif != 1 ||
 	    (!alone && (!dev[1] || dev[1]->progif != 2))) {
 		mk_fail("ipmi: %d units", mk_gio_units());
+		return;
+	}
+	if (no_bmc) {
+		refused();
 		return;
 	}
 	simulator(sim);

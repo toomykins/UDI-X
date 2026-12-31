@@ -7,7 +7,7 @@
 # share an interrupt line. "polled" runs on the older PC board.
 [ "$VARIANT" = polled ] || MACHINE=${MK_MACHINE:-q35}
 case $MACHINE in q35*) BUS=pcie.0 ;; *) BUS=pci.0 ;; esac
-DRIVE=drive.py
+case $VARIANT in badfru|nobmc) ;; *) DRIVE=drive.py ;; esac
 FRU=2048
 
 SIM=kcs OUTSIDE=bt
@@ -42,7 +42,7 @@ EOF
 
 verify() {
   units=2
-  [ "$VARIANT" != badfru ] || units=1
+  case $VARIANT in badfru|nobmc) units=1 ;; esac
   bindings udi_ipmi $units
   bindings giomap $units
   want "^udi_ipmi: $SIM: device 20, IPMI 2\.0, maker 1a2b3c, product 4d5e\$" "device ID"
@@ -51,6 +51,13 @@ verify() {
   badfru)
     result 1
     want "^FAIL: kcs FRU byte 2047 " "report of the changed byte"
+    ;;
+  nobmc)
+    # three times: ten attempts, of which the last ends the bind
+    result 1
+    count "^udi_ipmi: bt: the BMC is not ready, code d2\$" 27 "attempts at BT"
+    count "^udi_ipmi: bind failed: no BMC\$" 3 "refusals of BT"
+    count "^udi_ipmi: kcs: ready, with interrupts\$" 3 "bindings of KCS"
     ;;
   polled)
     result 9
