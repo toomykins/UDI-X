@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# SCIF of the SH7750 and SH7751 (SH-4): a child of the platform bus
+# (meta/platform/udi_x_platform.h: register set 0, up to four interrupts in any
+# order, and plat_clock_frequency, the peripheral clock) and a udi_x_serial
+# provider.
+#
+# Messages 200-299 are the driver's log strings. Every argument is a
+# udi_ubit32_t.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 SuperH SCIF
+supplier 1
+contact 2
+name 3
+shortname shsci
+release 4 0.1
+message 4 0.1
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_serial 0x091
+meta 1 udi_bridge
+meta 2 udi_x_serial
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_serial provider: one child
+message 101 SuperH SCIF (device tree renesas,scif)
+device 101 1 bus_type string platform compatible string renesas,scif
+message 200 shsci: clock %u Hz, %u interrupts
+message 201 shsci: no SCIF answers (SCFCR2 and SCSMR2 read back 0x%X 0x%X)
+message 202 shsci: register window of %u bytes is too small (%u needed)
+message 203 shsci: a clock of %u Hz (plat_clock_frequency) cannot give 9600 baud
+message 204 shsci: register access width %u, shift %u is not supported
+message 205 shsci: %u baud asked, divisor %u gives %u
+message 206 shsci: the registers read as all ones or fail; the device has gone away
+message 207 shsci: attaching interrupt %u failed (status %u); polling every %u ms
+module udi_sh_sci
+region 0
+source_files sh_sci.c
