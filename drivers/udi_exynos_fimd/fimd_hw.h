@@ -73,6 +73,7 @@
 #define MAX_PORCH	256		/* also sync */
 #define MAX_DIVISOR	256
 #define MAX_LINE	8191		/* bytes, to show or to skip */
+#define MIN_WIDTH	128		/* for bursts of 16 words */
 #define MAX_WIDTH	2044		/* so MAX_LINE holds it in 32 bits */
 #define MAX_HEIGHT	2048
 

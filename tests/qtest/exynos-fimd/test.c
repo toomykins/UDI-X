@@ -433,13 +433,13 @@ static void refusals(const struct mode *m)
 	unsigned long interrupts = qt_interrupts(NULL);
 	static const uint32_t black[16 * 16];
 	union qt_display_request r;
-	udi_x_display_mode_t bad[14];
+	udi_x_display_mode_t bad[15];
 	uint32_t pitch;
 	unsigned i, st;
 
 #define REFUSED(status, call, what) \
 	do { st = (call); qt_check(st == (status), "%s is refused (0x%x)", what, st); } while (0)
-	for (i = 0; i < 14; i++)
+	for (i = 0; i < 15; i++)
 		bad[i] = good;
 	bad[0].hdisplay -= 1;				/* the DMA takes two pixels at a time */
 	bad[1].clock_khz = good.clock_khz * 9 / 10;	/* the divider cannot do it */
@@ -460,7 +460,8 @@ static void refusals(const struct mode *m)
 	bad[11].vsync_start = bad[11].vdisplay;		/* the porches cannot be empty */
 	bad[12].vtotal = bad[12].vsync_end;
 	bad[13].clock_khz = 100;			/* below what the divider can do */
-	for (i = 0; i < 14; i++) {
+	bad[14].hdisplay = 126;				/* too narrow for the bursts */
+	for (i = 0; i < 15; i++) {
 		pitch = 0;
 		REFUSED(UDI_STAT_NOT_SUPPORTED, modeset_as(&bad[i], XRGB, 0, &pitch), "an impossible mode");
 	}

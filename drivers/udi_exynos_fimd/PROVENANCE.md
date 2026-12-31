@@ -39,6 +39,9 @@ a value in its interrupt control register.
 - It offers those of its five modes whose pixel clock SCLK_FIMD divided by a whole number
   meets within 1/16, and reports the clock that results. It accepts other timings that fit
   the registers and the clock, and lines with a gap between them.
+- A display is at least 128 pixels wide. Linux gives narrower pictures shorter DMA bursts.
+- Each wait for a frame has a number, by which an interrupt from before it is told apart. It is in
+  the FIFO level field of `VIDINTCON0`, which has no use while the FIFO interrupt is off.
 - Modesets and flips end with the interrupt at the end of a frame, after 200 ms without
   one with `UDI_STAT_HW_PROBLEM`. A failed flip restores the old address, and a failed
   modeset leaves the display off.
@@ -65,6 +68,10 @@ checks. The driver compiles without warnings for the targets of `tests/freestand
   The test makes the model draw 60 frames a second.
 - QEMU ignores the clock, porches, polarities, channel enable bits and the picture's end address,
   so for these only the register values were checked. It never reports a FIFO underrun.
+- The clock select bit of `VIDCON0` is set, for SCLK_FIMD. Linux sets it only for the older
+  S5PV210 and S3C64xx, so it may be without effect here.
+- The failure of the memory allocation at bind. The test host cannot make one fail. It was forced
+  in the driver once, and the unbind left nothing behind.
 - A FIFO underrun goes unnoticed. The driver does not enable that interrupt.
 - A parallel RGB panel only. An I80 (command mode) panel, blending, the other windows,
   palettes and colour keys are not supported.

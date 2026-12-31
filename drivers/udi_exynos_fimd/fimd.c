@@ -561,7 +561,7 @@ timing_for(rdata_t *rd, const udi_x_display_mode_t *m, udi_ubit32_t *t)
 	udi_ubit32_t d, hsync, hfront, hback, vsync, vfront, vback;
 
 	/* in this order, or the differences below are not what they seem */
-	if (m->hdisplay == 0 || m->hdisplay >= m->hsync_start ||
+	if (m->hdisplay < MIN_WIDTH || m->hdisplay >= m->hsync_start ||
 	    m->hsync_start >= m->hsync_end || m->hsync_end >= m->htotal ||
 	    m->vdisplay == 0 || m->vdisplay >= m->vsync_start ||
 	    m->vsync_start >= m->vsync_end || m->vsync_end >= m->vtotal ||
