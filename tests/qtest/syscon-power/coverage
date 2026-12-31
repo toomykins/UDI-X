@@ -1,0 +1,5 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    virt
+package   udi_syscon_power
+category  Platform, serial and time
+history   QEMU power-off and reset registers
