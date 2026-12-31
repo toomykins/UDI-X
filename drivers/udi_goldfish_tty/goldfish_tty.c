@@ -142,6 +142,7 @@ static udi_pio_trans_t intr[] = {
 	LABEL(1), LABEL(2), LABEL(3),
 	IN(R0, BYTES_READY),
 	SKIPNZ(R0), BR(9),
+	SKIPNNEG(R0), BR(9),		/* no device: another's interrupt */
 	IMM(R3, CMD_INT_DISABLE), OUT(R3, CMD),
 	ENDI(0),
 	LABEL(9),
@@ -180,7 +181,8 @@ typedef struct {
 	udi_boolean_t	running;		/* the bind is complete */
 	udi_boolean_t	busy, probing;
 	udi_boolean_t	gone;
-	udi_boolean_t	int_on;			/* as the last service left it */
+	udi_boolean_t	int_on;			/* it is certainly on */
+	udi_boolean_t	int_maybe;		/* the last service turned it on */
 	udi_boolean_t	int_came;		/* during this one */
 	udi_boolean_t	look;			/* bytes may wait */
 	udi_boolean_t	discard;		/* this one is a FLUSH's */
@@ -359,7 +361,8 @@ serviced(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 	}
 	got = t->mem[M_GOT];			/* not more than M_RX_MAX */
 	left = t->mem[M_LEFT];
-	t->int_on = t->mem[M_INT] == CMD_INT_ENABLE && !t->int_came;
+	t->int_maybe = t->mem[M_INT] == CMD_INT_ENABLE;
+	t->int_on = t->int_maybe && !t->int_came;
 	t->look = left > 0 || t->int_came;
 	if (t->discard) {
 		if (flush_of(t) < t->n_ctrl) {	/* its client may have gone */
@@ -410,6 +413,8 @@ kick(tty_t *t)
 
 	if (t->busy || !t->running)
 		return;
+	if (!t->suspended)		/* also while more requests come */
+		drains(t, FALSE, UDI_OK);
 	if (flush) {
 		t->rx_n = 0;
 		max = t->flushing && t->flush_left < RX_SIZE ? t->flush_left : RX_SIZE;
@@ -417,7 +422,9 @@ kick(tty_t *t)
 		max = (udi_ubit32_t)t->n_rx_cb * UDI_X_SERIAL_DATA_MAX;
 	}
 	want = open && t->attached && max > 0;
-	if (!t->gone && (flush || want != t->int_on ||
+	/* An interrupt turns it off, maybe before the last service turned it on.
+	 * So only a service can make sure that it is off. */
+	if (!t->gone && (flush || (want ? !t->int_on : t->int_maybe) ||
 			 (active && t->tx_n > 0) || (t->look && max > 0))) {
 		t->discard = flush;
 		t->int_came = FALSE;
@@ -435,8 +442,6 @@ kick(tty_t *t)
 		t->suspending = NULL;
 		udi_devmgmt_ack(m, 0, UDI_OK);
 	}
-	if (!t->suspended)
-		drains(t, FALSE, UDI_OK);
 	if (t->child == C_UNBINDING && t->n_rx_cb == t->n_rx) {
 		udi_x_serial_bind_cb_t *cb = t->client;
 
@@ -811,6 +816,10 @@ intr_mapped(udi_cb_t *gcb, udi_pio_handle_t handle)
 {
 	tty_t *t = gcb->context;
 
+	if (handle == UDI_NULL_PIO_HANDLE) {
+		bind_end(t, UDI_STAT_CANNOT_BIND);
+		return;
+	}
 	t->intr = handle;
 	udi_mem_alloc(mem_got, gcb, M_WORDS * sizeof (udi_ubit32_t), UDI_MEM_MOVABLE);
 }
@@ -820,6 +829,10 @@ regs_mapped(udi_cb_t *gcb, udi_pio_handle_t handle)
 {
 	tty_t *t = gcb->context;
 
+	if (handle == UDI_NULL_PIO_HANDLE) {
+		bind_end(t, UDI_STAT_CANNOT_BIND);
+		return;
+	}
 	t->regs = handle;
 	udi_pio_map(intr_mapped, gcb, 0, 0, WINDOW, intr, NELEM(intr), order(t), 0, 0);
 }

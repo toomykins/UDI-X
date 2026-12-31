@@ -11,7 +11,8 @@ a socket.
   interrupt off, and all bytes arrive later. FLUSH discards what is in the device.
 * During a suspend requests wait and nothing interrupts. After it they are done.
   FLUSH ends requests that wait, and a DRAIN with them.
-* An interrupt while no byte is ready (injected) is refused.
+* An interrupt while no byte is ready, or while the device does not answer (both
+  injected), is refused.
 * Bytes that arrive while no client is bound go to the next one.
 * Unbinding returns 16 requests, a DRAIN and a FLUSH that wait, and nothing is sent.
 * A device that is lost (injected) ends all requests with an error.

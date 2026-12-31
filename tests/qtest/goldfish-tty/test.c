@@ -213,6 +213,10 @@ static void shared(void)
 	qt_send("line", "s", 1);
 	qt_check(read_all(got, 8) == 1 && got[0] == 's' && qt_unclaimed() == 1 && qt_interrupts(NULL) > interrupts,
 		 "an interrupt while no byte is ready is refused");
+	qt_inject("tty", 0, BYTES_READY, 0xffffffff, 1);
+	qt_send("line", "t", 1);
+	qt_check(read_all(got, 8) == 1 && got[0] == 't' && qt_unclaimed() == 1,
+		 "so is one while the device does not answer");
 }
 
 static void unbind(void)

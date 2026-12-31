@@ -40,8 +40,10 @@ Google's own was not tried.
 
 * No register shows whether the interrupt is on. On a shared line the driver may
   claim another device's interrupt while bytes wait here with the interrupt off.
-* An abort of a request is not acted on. The request ends normally, soon or
-  after RESUME.
+* An abort of a request is not acted on, and neither is the timeout of a DRAIN.
+  The request ends normally, soon or after RESUME.
+* `udi_pio_trans` calls back at once in the environments here. What the driver does
+  about interrupts and requests that come before that is not tested.
 * After RESUME the first bytes have the STATE_LOST flag, although the device
   normally loses nothing.
 * A device with little-endian registers was not tried. No QEMU 8.2.2 board has one.
