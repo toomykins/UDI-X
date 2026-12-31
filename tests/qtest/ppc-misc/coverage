@@ -1,0 +1,5 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    mpc8544ds ppce500 ref405ep sam460ex
+package   udi_ppc_soc
+category  Platform, serial and time
+package   udi_syscon_power

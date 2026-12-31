@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# Small devices of embedded PowerPC chips and boards, children of the platform
+# bus (meta/platform/udi_x_platform.h: register set 0 and the interrupts). Each
+# instance is a udi_gio provider with one child:
+#   fsl,qoriq-gpio	the pins, with the operations in
+#			../common/gpio/gpio_gio.h and qoriq_gpio_gio.h
+#   ibm,iic		an I2C bus, with the operation in
+#			../common/i2c/i2c_gio.h. Needs plat_clock_frequency, the
+#			OPB clock.
+#   udi,ppc405ep-gpt	five timers, with the operations in
+#			../common/timer/timer_gio.h. Needs plat_clock_frequency,
+#			the OPB clock, and five interrupts.
+#   udi,bubinga-fpga	two board registers, with the operations in
+#			bubinga_fpga_gio.h
+# The names that begin with "udi," are this driver's own (PROVENANCE.md).
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 PowerPC on-chip GPIO, I2C and timer driver
+supplier 1
+contact 2
+name 3
+shortname ppc_soc
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_gio 0x101
+
+meta 1 udi_bridge
+meta 2 udi_gio
+
+parent_bind_ops 1 0 1 1	# platform bus: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_gio provider: one child
+
+message 101 Freescale QorIQ GPIO controller
+device 101 1 bus_type string platform compatible string fsl,qoriq-gpio
+message 102 PowerPC 4xx I2C controller
+device 102 1 bus_type string platform compatible string ibm,iic
+message 103 PowerPC 405EP general-purpose timers
+device 103 1 bus_type string platform compatible string udi,ppc405ep-gpt
+message 104 PowerPC 405EP evaluation board FPGA
+device 104 1 bus_type string platform compatible string udi,bubinga-fpga
+
+module udi_ppc_soc
+region 0
+
+source_files module.c gpio.c iic.c gpt.c fpga.c ../common/gio/gio_platform.c ../common/gio/gio_children.c ppc_soc.h qoriq_gpio_gio.h bubinga_fpga_gio.h ../common/gio/gio_platform.h ../common/gio/gio_platform_pio.h ../common/gio/gio_children.h ../common/gpio/gpio_gio.h ../common/i2c/i2c_gio.h ../common/timer/timer_gio.h
