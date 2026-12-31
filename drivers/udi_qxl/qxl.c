@@ -473,10 +473,10 @@ command(rdata_t *rd, udi_ubit32_t port, udi_ubit32_t value, step_t *then)
 }
 
 /*
- * An interrupt, or the timer: look at the pending bits. The device
- * sets them at any time and there is no atomic way to clear them. So they are
- * only cleared when no command is running. A new window size can still come
- * just then, so the driver compares ROM_MONITORS after each time.
+ * An interrupt, or the timer: look at the pending bits. The device sets them at
+ * any time and there is no atomic way to clear them. So they are only cleared
+ * when no command is running. A new window size can still come just then, so
+ * the driver compares ROM_MONITORS after each time.
  *
  * An event that nobody waits for now stays pending. It is masked while the
  * device computes the interrupt line, and then unmasked: the line only changes
@@ -1425,7 +1425,8 @@ next(rdata_t *rd)
 {
 	if (rd->quiet)
 		return FALSE;
-	if (rd->event || rd->expired) {
+	/* An interrupt during the bind has to wait until the script is free. */
+	if ((rd->event || rd->expired) && rd->n_event_cbs == EVENT_CBS) {
 		look(rd);
 		return TRUE;
 	}
