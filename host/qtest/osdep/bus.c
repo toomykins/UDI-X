@@ -346,11 +346,15 @@ void qt_mapped_access(const struct qt_mapping *m, uint32_t offset, uint8_t *byte
 			bytes[i] = (uint8_t)(v >> 8 * i);
 		return;
 	}
+	if (m->range.extra && write)
+		m->range.extra(offset, bytes, width, true);
 	if (m->range.swapped && write)
 		reverse(bytes, width);
 	qt_bus_access(m->range.base + offset, m->port, bytes, width, write);
 	if (m->range.swapped && !write)
 		reverse(bytes, width);
+	if (m->range.extra && !write)
+		m->range.extra(offset, bytes, width, false);
 }
 
 /* ---- injected reads ---------------------------------------------------------------- */

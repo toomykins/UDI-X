@@ -251,6 +251,11 @@ the access sizes the device takes: some models abort QEMU on others, and a
 driver's mistake becomes a clear failure. An access outside a range or a
 mapping also fails.
 
+If the model leaves out a part that the driver needs, such as a PHY, `.extra`
+names a function that sees the accesses of the drivers to this register set and
+may change what they read. [`smc91c111`](../../tests/qtest/smc91c111/phy.h) adds a
+PHY like this. The README of the test must say what is not QEMU's.
+
 ### Byte order
 
 * A driver declares the byte order of its device with `UDI_PIO_LITTLE_ENDIAN`

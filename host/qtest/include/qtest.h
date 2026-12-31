@@ -29,6 +29,10 @@ struct qt_range {
 	uint32_t size;
 	unsigned widths;	/* sum of the access sizes the device takes (1, 2, 4, 8); 0: 1, 2 or 4 */
 	bool swapped;		/* the bus reverses the bytes within each access */
+	/* For a part of the hardware that the model lacks: called for each
+	 * access of the drivers, with the bytes at increasing addresses. A
+	 * write still has to reach the device, a read has and may be changed. */
+	void (*extra)(uint32_t offset, uint8_t *bytes, unsigned width, bool write);
 };
 
 /* An interrupt: how the host learns that the device asserts it. */
