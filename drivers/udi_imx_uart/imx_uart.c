@@ -1699,6 +1699,11 @@ child_closed(p_rdata_t *rd)
 		rd->cur = NULL;
 	}
 	rd->k = K_NONE;
+	if (rd->brk_timer_on) {
+		/* or it would end the next client's break */
+		rd->brk_timer_on = FALSE;
+		udi_timer_cancel(rd->brk_gcb);
+	}
 	if (rd->breaking) {
 		rd->breaking = FALSE;
 		if (!rd->gone)
