@@ -904,9 +904,12 @@ request(rdata_t *rd)
 		rd->len = (udi_ubit32_t)(cb->data_buf->buf_size - UMTP_HEADER);
 	else
 		rd->room = (udi_ubit32_t)(cb->data_buf->buf_size - UMTP_HEADER);
-	rd->timeout = params->timeout_ms == 0 ? UMTP_DEFAULT_MS :
-		      params->timeout_ms < UMTP_MAX_MS ? params->timeout_ms :
-							 UMTP_MAX_MS;
+	/* A client whose control blocks have no room for it gets the default. */
+	rd->timeout = params != NULL ? params->timeout_ms : 0;
+	if (rd->timeout == 0)
+		rd->timeout = UMTP_DEFAULT_MS;
+	else if (rd->timeout > UMTP_MAX_MS)
+		rd->timeout = UMTP_MAX_MS;
 
 	if (get32(h) > 0xFFFF || cb->data_buf->buf_size > 0x7FFFFFFFUL)
 		st = UDI_STAT_NOT_UNDERSTOOD;
