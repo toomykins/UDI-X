@@ -1,0 +1,5 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    palmetto-bmc ast2500-evb ast2600-evb ast1030-evb
+package   udi_aspeed_smc
+category  Platform, serial and time
+history   QEMU AST2400, AST2500, AST2600 and AST1030 flash controllers
