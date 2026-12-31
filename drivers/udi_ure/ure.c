@@ -20,7 +20,8 @@
  * Not ported: RTL8156/8156B/8157/8159 and RTL8153D (different init,
  * firmware loading); VLAN tag stripping and checksum offload (off: the
  * NSR gets plain frames); jumbo frames (RMS stays 1522); TX aggregation
- * (one frame per bulk OUT, as OpenBSD with URE_TX_LIST_CNT 1).
+ * (one frame per bulk OUT; OpenBSD puts what waits, up to 16 KiB,
+ * into one).
  * Changes:
  *  - the PHY is set up directly instead of through mii(4)/rgephy(4):
  *    advertise 10/100 (+pause on RTL8153) and 1000 full on RTL8153,
@@ -68,6 +69,8 @@
 #define UN_NTX		4
 #define UN_TXSZ		1536
 #define UN_TXHDR	64
+#define UN_CTL_TIMEOUT	5000	/* USBD_DEFAULT_TIMEOUT */
+#define UN_TX_TIMEOUT	10000	/* as if_ure.c */
 
 #include "usbnet.h"
 
@@ -765,6 +768,17 @@ op_step(un_rdata_t *rd, const ure_op_t *o)
 	}
 }
 
+/* tell the core about the link in the PHYSTATUS value st */
+static void
+ure_link(un_rdata_t *rd, udi_ubit32_t st)
+{
+	udi_boolean_t up = (st & URE_PHYSTATUS_LINK) != 0;
+
+	un_link(rd, up, up ? ((st & URE_PHYSTATUS_1000MBPS) ? 1000 :
+		(st & URE_PHYSTATUS_100MBPS) ? 100 : 10) : 0,
+		(st & URE_PHYSTATUS_FDX) != 0);
+}
+
 /* run rd->c.tab[] to the end, then end the sequence */
 static void
 ure_run(un_rdata_t *rd)
@@ -777,6 +791,11 @@ ure_run(un_rdata_t *rd)
 			if (rd->seq == UN_SEQ_ATTACH && rd->s_pc == 2) {
 				ure_attach_mac(rd);
 				return;
+			}
+			if (rd->seq == UN_SEQ_LINK) {
+				/* frames only go to a MAC that is set up */
+				rd->tx_hold = FALSE;
+				ure_link(rd, c->link);
 			}
 			un_seq_end(rd, UDI_OK);
 			return;
@@ -933,20 +952,18 @@ chip_seq(un_rdata_t *rd)
 		}
 		if (rd->s_pc == 1) {
 			udi_ubit32_t st = rd->s_val;
-			udi_boolean_t up = (st & URE_PHYSTATUS_LINK) != 0;
 
-			un_link(rd, up, up ? ((st & URE_PHYSTATUS_1000MBPS) ?
-				1000 : (st & URE_PHYSTATUS_100MBPS) ? 100 : 10) :
-				0, (st & URE_PHYSTATUS_FDX) != 0);
-			st = up ? st & URE_LINK_BITS : 0;
+			st = (st & URE_PHYSTATUS_LINK) ? st & URE_LINK_BITS : 0;
 			if (st != 0 && st != c->link) {
 				c->link = (udi_ubit16_t)st;
 				rd->s_pc = 2;
+				rd->tx_hold = TRUE;
 				ure_start_tabs(rd, ure_media_init, NULL, NULL,
 					       NULL);
 				return;
 			}
 			c->link = (udi_ubit16_t)st;
+			ure_link(rd, st);
 			un_seq_end(rd, UDI_OK);
 			return;
 		}
@@ -978,8 +995,7 @@ chip_rx(un_rdata_t *rd, udi_ubit8_t *p, udi_size_t n)
 	while (o + URE_RXPKT_SIZE <= n) {
 		w = un_le32(p + o);
 		len = w & URE_RXPKT_LEN_MASK;
-		if (len < ETHER_CRC_LEN + 14 ||
-		    o + URE_RXPKT_SIZE + len > n) {
+		if (len <= ETHER_CRC_LEN || o + URE_RXPKT_SIZE + len > n) {
 			rd->rx_errors++;
 			return;
 		}

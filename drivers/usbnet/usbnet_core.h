@@ -32,7 +32,13 @@
  */
 
 #define UN_POLL_IVL	5	/* ms between poll reads */
+/* A driver may define its own before it includes this file. */
+#ifndef UN_CTL_TIMEOUT
 #define UN_CTL_TIMEOUT	1000	/* ms, control requests */
+#endif
+#ifndef UN_TX_TIMEOUT
+#define UN_TX_TIMEOUT	5000	/* ms, bulk OUT */
+#endif
 #define UN_BACKOFF_NS	100000000UL
 #define UN_ERR_RUN	8	/* errors in a row before backing off */
 
@@ -196,6 +202,7 @@ un_seq_end(un_rdata_t *rd, udi_status_t st)
 
 	rd->seq = 0;
 	rd->c_op = UN_C_IDLE;
+	rd->tx_hold = FALSE;
 	un_seq_done(rd, seq, st);
 	if (rd->teardown != UN_T_RUN)
 		un_teardown_step(rd);
@@ -838,7 +845,8 @@ un_tx_kick(un_rdata_t *rd)
 			un_tx_give_back(rd, cb);
 			continue;
 		}
-		if (!rd->link_up || rd->tx_halted || rd->ep_out == 0)
+		if (!rd->link_up || rd->tx_halted || rd->tx_hold ||
+		    rd->ep_out == 0)
 			return;		/* held until the link is up */
 		s = un_tx_free_slot(rd, -1);
 		s2 = s < 0 ? -1 : un_tx_free_slot(rd, s);
@@ -887,7 +895,7 @@ un_tx_send(un_rdata_t *rd, int s, udi_buf_t *buf, udi_ubit32_t len)
 	x->data_buf = buf;
 	x->length = len;
 	x->actual = 0;
-	x->timeout_ms = 5000;
+	x->timeout_ms = UN_TX_TIMEOUT;
 	rd->tx_busy[s] = TRUE;
 	udi_usbdi_xfer_req(x);
 }

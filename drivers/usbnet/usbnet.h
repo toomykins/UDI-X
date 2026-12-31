@@ -206,6 +206,7 @@ typedef struct un_rdata {
 	int		tx_slot;	/* the slot being written */
 	udi_boolean_t	tx_slot_zlp;	/* ... and a ZLP after it */
 	udi_boolean_t	tx_halted;
+	udi_boolean_t	tx_hold;	/* no new frame until the sequence ends */
 	udi_nic_tx_cb_t	*txq_head, *txq_tail;	/* frames from the NSR */
 	udi_nic_tx_cb_t	*tx_free;	/* ours, not with the NSR */
 	int		n_tx_cbs;
