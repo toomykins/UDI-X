@@ -2494,6 +2494,7 @@ _udi_MA_match_drivers(_udi_driver_t *driver)
 	_udi_dev_node_t *node;
 	MA_unbound_node_elem_t place, end;
 	_OSDEP_EVENT_T done;
+	udi_boolean_t bound = FALSE;
 
 	status = UDI_OK;
 
@@ -2551,12 +2552,19 @@ _udi_MA_match_drivers(_udi_driver_t *driver)
 		_OSDEP_EVENT_DEINIT(&done);
 		tmp = place.link.next;
 		UDI_QUEUE_REMOVE(&place.link);
-		if (status == UDI_OK) {
+		if (driver->MA_status == UDI_OK) {
+			bound = TRUE;
+		} else if (status == UDI_OK) {
 			status = driver->MA_status;
 		}
 	}
 	UDI_QUEUE_REMOVE(&end.link);
-	return status;
+
+	/*
+	 * The caller unloads a driver that failed.  One that refused a
+	 * device must not lose the others for that.
+	 */
+	return bound ? UDI_OK : status;
 }
 
 
