@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# The SMBus system interface (SSIF) of an IPMI management controller. The
+# parent is udi_i2cbus, with the operation in ../common/i2c/i2c_slave.h. The
+# driver offers the same udi_gio operation as udi_ipmi
+# (../udi_ipmi/ipmi_gio.h).
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 IPMI SMBus system interface driver
+supplier 1
+contact 2
+name 3
+shortname udi_ssif
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_gio 0x101
+
+meta 1 udi_gio
+
+parent_bind_ops 1 0 1 1	# the slave: region 0, ops 1, bind cb 1
+child_bind_ops 1 0 2	# udi_gio provider: one child
+
+message 101 IPMI SMBus system interface
+device 101 1 gio_type string i2c_slave compatible string ipmi-ssif
+
+module udi_ssif
+region 0
+
+source_files ssif.c ../common/i2c/i2c_client.c ../common/gio/gio_children.c ../common/i2c/i2c_gio.h ../common/i2c/i2c_slave.h ../common/i2c/i2c_client.h ../common/gio/gio_children.h ../udi_ipmi/ipmi_gio.h

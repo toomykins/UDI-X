@@ -2,8 +2,9 @@
 /* Copyright (c) 2026 the UDI-X port authors. */
 
 /*
- * The GIO operation of drivers/udi_ipmi, for its clients. Version 0.9, DRAFT.
- * It is the same for every system interface (KCS, BT).
+ * The GIO operation of drivers/udi_ipmi and drivers/udi_ssif, for their
+ * clients. Version 0.9, DRAFT. It is the same for every system interface (KCS,
+ * BT, SSIF).
  *
  * IPMI_OP_COMMAND sends one request to the BMC, the board's management
  * controller, and returns its response:
@@ -27,10 +28,13 @@
  *                            the request
  *   UDI_STAT_DATA_OVERRUN    the response did not fit into data_buf or was
  *                            longer than IPMI_MAX_RESPONSE
+ *   UDI_STAT_NOT_RESPONDING  udi_ssif: the BMC refused the request several
+ *                            times and has not acted on it
  *   UDI_STAT_HW_PROBLEM      the interface broke the protocol, or it has not
  *                            recovered from an earlier failure yet
  *   UDI_STAT_TERMINATED      the client or the driver was unbound
- * The driver never repeats a request that the BMC may have seen.
+ * The driver never repeats a request that the BMC may have seen. An SSIF can
+ * have a lower limit for requests than IPMI_MAX_REQUEST, down to 32 bytes.
  *
  * bind_ack reports size 0.
  *
@@ -38,6 +42,10 @@
  * message or an event, or a watchdog pre-timeout has passed. The client then
  * sends Get Message Flags and fetches or clears what these name, until none is
  * left. No second event is promised while flags are set.
+ *
+ * SSIF has no SMS_ATN. There the driver reads the message flags itself, when it
+ * has been idle for a second, and the event says that some are set. It does not
+ * need the interrupts of the next paragraph and leaves the byte alone.
  *
  * Interrupts depend on bits 0 and 1 of the BMC Global Enables. The driver sets
  * them when it binds and restores the byte when it unbinds. A client that
