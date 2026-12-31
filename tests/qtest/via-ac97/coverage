@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    amigaone pegasos2 fuloong2e
+package   udi_via82xx
+category  Display, sound and input
