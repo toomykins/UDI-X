@@ -53,6 +53,22 @@ static bool flash_is(unsigned first, unsigned pages)
 	return REG(CONFIG) == 0;
 }
 
+/* How often the driver has written to the flash */
+static unsigned writes;
+static void watch(uint32_t offset, uint8_t *bytes, unsigned width, bool write)
+{
+	(void)offset, (void)bytes, (void)width;
+	writes += write;
+}
+const struct qt_device nvm_watched = {
+	.name = "flash", .compatible = { "nordic,nrf51-flash-controller" },
+	.regs = {
+		{ .base = NRF51_NVMC, .size = 0x1000, .widths = 4 }, { .base = NRF51_FICR, .size = 0x100, .widths = 4 },
+		{ .base = NRF51_UICR, .size = 0x100, .widths = 4 },
+		{ .base = NRF51_FLASH, .size = SIZE, .widths = 4, .extra = watch },
+	},
+};
+
 static bool bound(void)
 {
 	return qt_check(qt_bound("nrf51nvmc") == 1 && mk_gio_units() == 1, "driver and client are bound");
@@ -110,6 +126,15 @@ void nvm_run(void)
 	qt_check(good == ROUNDS, "%u of %u random writes, some over others", good, ROUNDS);
 	qt_check(get(NVM_GIO_CODE, (FIRST - 1) * PAGE, (PAGES + 2) * PAGE) == UDI_OK &&
 		 !memcmp(data, want + (FIRST - 1) * PAGE, (PAGES + 2) * PAGE), "they read back");
+	/* The chip allows few writes to a word between two erases. */
+	at = (FIRST + 1) * PAGE;
+	good = erase(at) == UDI_OK;
+	memset(want + at, 0xff, PAGE);
+	memset(want + at + 0x40, 0x35, 8);
+	writes = 0;
+	good += put(NVM_GIO_CODE, at, want + at, PAGE) == UDI_OK && writes == 2;
+	good += put(NVM_GIO_CODE, at, want + at, PAGE) == UDI_OK && writes == 2;
+	qt_check(good == 3 && flash_is(FIRST - 1, PAGES + 2), "only words that differ are written, %u here", writes);
 	good = erase(0) == UDI_OK && erase(SIZE - PAGE) == UDI_OK;
 	memset(want, 0xff, PAGE);
 	memset(want + SIZE - PAGE, 0xff, PAGE);

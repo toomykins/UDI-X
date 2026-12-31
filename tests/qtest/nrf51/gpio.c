@@ -19,9 +19,29 @@ static unsigned request(unsigned op, uint32_t lo, uint32_t hi, void *data, unsig
 	return mk_gio(0, op, (uint64_t)hi << 32 | lo, data, size, 10);
 }
 
+/* Which pin became an output, and the level that it had at that moment */
+static unsigned opened = PINS, first_level, glitches;
+static void watch(uint32_t offset, uint8_t *bytes, unsigned width, bool write)
+{
+	(void)width;
+	if (write && offset >= CNF(0) && offset < CNF(PINS) && bytes[0] & 1) {
+		opened = (offset - CNF(0)) / 4;
+		first_level = REG(OUT) >> opened & 1;
+	}
+}
+const struct qt_device gpio_watched = {
+	.name = "gpio", .compatible = { "nordic,nrf-gpio" }, .attrs = { QT_U32("plat_ngpios", 32) },
+	.regs = { { .base = NRF51_GPIO, .size = 0x1000, .widths = 4, .extra = watch } },
+};
+
 static unsigned set_function(unsigned pin, unsigned function)
 {
-	return request(GPIO_GIO_OP_SET_FUNCTION, pin, function, NULL, 0);
+	unsigned status;
+
+	opened = PINS;
+	status = request(GPIO_GIO_OP_SET_FUNCTION, pin, function, NULL, 0);
+	glitches += opened == pin && first_level != (REG(OUT) >> pin & 1);
+	return status;
 }
 
 static unsigned set_pull(unsigned pin, unsigned pull)
@@ -184,6 +204,7 @@ void gpio_pins(void)
 	for (p = n = 0; p < PINS; p++)
 		n += function_of(p) == (pin[p].out ? GPIO_GIO_OUTPUT : GPIO_GIO_INPUT);
 	qt_check(good == STEPS && n == PINS, "after %u of %u random steps all pins are right", good, STEPS);
+	qt_check(!glitches, "%u pins became outputs with another level first", glitches);
 
 	/* Firmware's output with a disconnected input, strong drive and SENSE */
 	n = write_pins(1 << 7, 1 << 7) == UDI_OK;
@@ -304,6 +325,7 @@ static bool unbind_after(unsigned passes, unsigned *served)
 void gpio_inflight(void)
 {
 	unsigned status, served = 0, i, n = 0;
+	uint8_t b[4] = { 0 };
 
 	if (!qt_check(qt_bound("nrf51gpio") == 2 && mk_gio_units() == 2 && mk_gio_size(1) == 8,
 		      "two good descriptions of four are bound, one with %lu pins", mk_gio_size(1)))
@@ -317,6 +339,8 @@ void gpio_inflight(void)
 	for (i = 0; i < MK_GIO_SLOTS; i++)
 		served += QT_WAIT(mk_gio_done(0, (int)i, &status, NULL), 10) && status == UDI_OK;
 	qt_check(n == MK_GIO_SLOTS && served == n && REG(DIR) == 0xfff, "%u requests at once make %u outputs", n, served);
+	n = write_pins(0xfff, 0xfff) == UDI_OK && levels() == 0xfff && mk_gio(1, GPIO_GIO_OP_LEVELS, 0, b, 4, 10) == UDI_OK;
+	qt_check(n && b[0] == 0xff && !b[1] && !b[2] && !b[3], "the port with 8 pins does not show the others");
 	for (i = 0; i < 2; i++) {
 		if (i)
 			qt_rescan();

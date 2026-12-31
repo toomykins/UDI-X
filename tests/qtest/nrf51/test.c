@@ -11,7 +11,7 @@
 #define LINE	"-chardev", "socket,id=line,fd={link:line}", "-serial", "chardev:line"
 
 const struct qt_case qt_cases[] = {
-	{ .name = "gpio", .board = &microbit, .devices = QT_DEVICES(&microbit_gpio), .intercept = PINS, .run = gpio_pins },
+	{ .name = "gpio", .board = &microbit, .devices = QT_DEVICES(&gpio_watched), .intercept = PINS, .run = gpio_pins },
 	{ .name = "gpio-inputs", .board = &microbit, .devices = QT_DEVICES(&microbit_gpio), .run = gpio_inputs },
 	{ .name = "gpio-inflight", .board = &microbit, .intercept = PINS, .run = gpio_inflight,
 	  .devices = QT_DEVICES(&microbit_gpio, &gpio_cut, &gpio_wide, &gpio_small) },
@@ -37,7 +37,7 @@ const struct qt_case qt_cases[] = {
 	{ .name = "twi-errors", .board = &microbit, .devices = QT_DEVICES(&twi_soft), .run = twi_errors },
 	{ .name = "twi-choice", .board = &twi_reset_board, .run = twi_choice,
 	  .devices = QT_DEVICES(&twi_cut, &twi_one_pin, &twi_same_pin, &twi_no_pin, &twi_firmware) },
-	{ .name = "nvm", .board = &microbit, .devices = QT_DEVICES(&microbit_flash), .prepare = nvm_image, .run = nvm_run,
+	{ .name = "nvm", .board = &microbit, .devices = QT_DEVICES(&nvm_watched), .prepare = nvm_image, .run = nvm_run,
 	  .args = QT_LIST(FLASH) },
 	{ .name = "nvm-errors", .board = &microbit, .devices = QT_DEVICES(&microbit_flash), .prepare = nvm_image,
 	  .run = nvm_errors, .args = QT_LIST(FLASH) },

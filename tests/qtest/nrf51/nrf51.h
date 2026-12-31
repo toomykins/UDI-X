@@ -11,7 +11,7 @@
 
 /* gpio.c */
 void gpio_pins(void), gpio_inputs(void), gpio_inflight(void);
-extern const struct qt_device gpio_cut, gpio_wide, gpio_small;
+extern const struct qt_device gpio_watched, gpio_cut, gpio_wide, gpio_small;
 
 /* timer.c */
 void timer_run(void), timer_days(void), timer_pair(void), timer_choice(void), timer_line(void);
@@ -30,7 +30,7 @@ extern const struct qt_board twi_reset_board;
 /* nvm.c */
 void nvm_image(void);
 void nvm_run(void), nvm_errors(void), nvm_choice(void);
-extern const struct qt_device nvm_bare, nvm_half, nvm_short;
+extern const struct qt_device nvm_watched, nvm_bare, nvm_half, nvm_short;
 
 /* uart.c */
 void uart_run(void), uart_polled(void), uart_choice(void), uart_line(void);

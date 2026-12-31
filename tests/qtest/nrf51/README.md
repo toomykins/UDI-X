@@ -16,7 +16,7 @@ Six drivers for Nordic's nRF51 on QEMU's `microbit`:
 **GPIO.** The test sees all 32 pins from outside, as qtest's interrupt lines, and drives
 them. Outputs follow single and random writes. Inputs follow pulls and 40 patterns.
 Binding and unbinding change no pin. Impossible requests are refused, and twelve
-requests at once are served in order.
+requests at once are served in order. A pin that becomes an output has its level first.
 
 **Timer.** Repeating and single periods from 100 us on, the registers and the time of each
 expiry, READ, STOP, late interrupts, unbinding with requests outstanding, a period
@@ -24,11 +24,13 @@ of days, two timers at once, and two timers on one interrupt line.
 
 **Random numbers.** QEMU gets a seed, so the bytes are the generator's sequence and none may
 be missing or appear twice. The generator only runs for a request. A stuck source, a
-value that is no byte, silence and unbinding during a request.
+value that is no byte, silence, twelve requests at once, silence while others wait, and
+unbinding during a request. The driver reads each value before it clears its flag.
 
 **Flash.** The content comes from a file. All 256 KiB are read, pages are erased, 100 random
 writes go in, some over others, and after each one the test reads the pages past the driver.
-A write that needs an erase changes nothing, and neither do 17 impossible requests. A slow
+A write that needs an erase changes nothing, and neither do 17 impossible requests. Words that
+are right already are not written. A slow
 and a stuck controller, memory that does not take a write or an erase, unbinding in
 the middle of a write, and wrong descriptions.
 
@@ -50,7 +52,8 @@ RTS and CTS, overruns, parity errors, framing errors and breaks, and that neithe
 rate nor a new client nor the driver's start cuts off a byte.
 
 Both were written from the reference manual by the author of the drivers, and count what the manual
-forbids. They show that the drivers do what the author read, not what the chip does.
+forbids. That the I2C interface needs a RESUME before the STOP after an error is not in the manual,
+but in Nordic's driver. They show that the drivers do what the author read, not what the chip does.
 
 ## Faults
 

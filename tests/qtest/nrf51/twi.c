@@ -41,6 +41,8 @@
 
 static struct {
 	bool on, sending, receiving, suspended;
+	bool held;			/* by an error, until RESUME: there is no STOP
+					 * before. From Nordic's driver, not the manual */
 	bool full;			/* RXD has a byte that nobody has read */
 	bool answered;			/* the address was acknowledged */
 	bool first;			/* the next byte written is the pointer */
@@ -94,6 +96,7 @@ static void start(bool receive)
 	if (!chip.answered) {
 		chip.error = qt_now() + 100000;
 		chip.source |= 2;
+		chip.held = true;
 	} else if (receive) {
 		next_byte(190);
 	}
@@ -108,6 +111,7 @@ static void send_byte(uint8_t byte)
 	if (chip.refuse && !--chip.refuse) {
 		chip.error = chip.sent;
 		chip.source |= 4;
+		chip.held = true;
 	} else if (chip.first) {
 		chip.pointer = byte;
 	} else {
@@ -127,10 +131,13 @@ static void written(uint32_t offset, uint32_t v)
 		send_byte((uint8_t)v);
 		break;
 	case RESUME:
+		chip.held &= v != 1;
 		if (v == 1 && chip.receiving && chip.suspended)
 			next_byte(90);
 		break;
 	case STOP:
+		if (chip.held)
+			break;
 		chip.stops++;
 		if (chip.full && !happened(chip.received)) {	/* it never comes */
 			chip.full = false;
@@ -142,7 +149,7 @@ static void written(uint32_t offset, uint32_t v)
 	case ENABLE:
 		chip.on = v == 5;
 		if (!chip.on) {
-			chip.sending = chip.receiving = chip.full = false;
+			chip.sending = chip.receiving = chip.full = chip.held = false;
 			chip.busy = 0;
 		}
 		break;
@@ -400,6 +407,12 @@ void twi_errors(void)
 			busy += status == UDI_STAT_BUSY;
 		}
 	qt_check(terminated == 9 && busy == 3 && !chip.on, "%u requests came back as terminated, %u as busy", terminated, busy);
+
+	/* The firmware, or SPI, has left it on. */
+	chip.hold_at = chip.wrong = chip.starts = chip.stops = 0;
+	chip.on = true;
+	qt_rescan();
+	qt_check(bound() && proper(0, 0), "it is switched off before it gets its pins");
 }
 
 /* The good one is last. The pins of the firmware count if the platform names
