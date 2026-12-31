@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# udi_fdc: floppy disk controllers of the 82077AA kind. A udi_bridge child and
+# a udi_x_blk provider (0.91 draft) with one child for each drive.
+#
+# On a PC, register set 0 is the ports 0x3F0 to 0x3F5 and set 1 is 0x3F7. The
+# port between them belongs to the IDE controller. On the platform bus, set 0
+# has all eight registers.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Floppy disk controller
+supplier 1
+contact 2
+name 3
+shortname udi_fdc
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_blk 0x091
+
+meta 1 udi_bridge
+meta 2 udi_x_blk
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_blk provider: one child per drive
+
+message 101 PC floppy disk controller (PNP0700)
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x5043 pci_device_id ubit32 0x0700
+message 102 Sun floppy disk controller (SUNW,fdtwo)
+device 102 1 bus_type string platform compatible string SUNW,fdtwo
+message 103 Memory-mapped 82077AA floppy disk controller
+device 103 1 bus_type string platform compatible string intel,82077aa
+
+# From the bus, on a PC only. Without it the driver moves the data itself.
+message 200 ISA resources
+message 201 DMA channel
+message 202 The 8237 DMA channel of the floppy disk controller.
+custom %isa_dma0 device_optional 201 202 200 ubit32 2 mutex 0 1 2 3 end 0
+
+module udi_fdc
+region 0
+
+source_files fdc.c fdc_reg.h ../common/isadma/isadma.c ../common/isadma/isadma.h
