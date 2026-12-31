@@ -775,7 +775,9 @@ vi_in_bind_req(udi_x_input_bind_cb_t *cb)
 	rd->seen_abs_valid = FALSE;
 	for (i = 0; i < VI_MAX_SLOTS; i++)
 		rd->contact[i].seen_id = -1;
-	rd->behind = rd->frame_open = FALSE;
+	rd->behind = rd->frame_open = rd->dropped = FALSE;
+	for (i = 0; i < 4; i++)
+		rd->rel[i] = 0;		/* motion before its time */
 	rd->n_ev = rd->n_ev_free = 0;
 	ev_got(rd->v.d_gcb, NULL);	/* (its context is the region's) */
 }
