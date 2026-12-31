@@ -1,0 +1,3 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    raspi2b sabrelite mcimx6ul-evk mcimx7d-sabre smdkc210 npcm750-evb palmetto-bmc ast2500-evb ast2600-evb microchip-icicle-kit
+package   udi_sdhci
