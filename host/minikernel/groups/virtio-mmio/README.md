@@ -2,10 +2,10 @@
 
 Virtio devices in the `virtio,mmio` slots of the RV64 and AArch64 `virt`
 boards, on the platform bus: three disks through
-[`udi_vioblk`](../../../../drivers/udi_vioblk/PROVENANCE.md), a network card
-through [`udi_vionet`](../../../../drivers/udi_vionet/PROVENANCE.md) and an
+[`udi_vioblk`](../../../../drivers/udi_vioblk/udiprops.txt), a network card
+through [`udi_vionet`](../../../../drivers/udi_vionet/udiprops.txt) and an
 entropy source through
-[`udi_viorng`](../../../../drivers/udi_viorng/PROVENANCE.md).
+[`udi_viorng`](../../../../drivers/udi_viorng/udiprops.txt).
 
 `make check-virtio-mmio-rv64` and `-arm64` boot twice. The first boot has
 the legacy register layout, QEMU's default, the `modern` boot has version 2.
