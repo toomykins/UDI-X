@@ -3698,7 +3698,6 @@ static void
 stream_xrun(hda_rdata_t *rd, hda_stream_t *st)
 {
 	st->xruns++;
-	st->discont = TRUE;
 	ev_post(rd->func[st->func], UDI_X_AUDIO_EV_XRUN, ST_ID(rd, st),
 		(udi_sbit32_t)st->period_frames, 0);
 }
@@ -3731,6 +3730,11 @@ stream_advance(hda_rdata_t *rd, hda_stream_t *st)
 				st->cap_head = (udi_ubit8_t)((st->cap_head + 1) %
 							     st->periods);
 				st->cap_n--;
+				/* the gap is before the next one, not before
+				 * one that is being copied out */
+				st->slot_state[st->cap_n > 0 ?
+					       st->cap_q[st->cap_head] : s] =
+					SL_GAP;
 				stream_xrun(rd, st);
 			}
 			st->cap_q[(st->cap_head + st->cap_n) % st->periods] =
@@ -3747,8 +3751,10 @@ stream_advance(hda_rdata_t *rd, hda_stream_t *st)
 				slot_fill(st, next);
 			else {
 				st->slot_state[next] = SL_COMMIT;
-				if (!st->draining && !st->last_seen)
+				if (!st->draining && !st->last_seen) {
+					st->discont = TRUE;
 					stream_xrun(rd, st);
+				}
 			}
 		}
 		play_fill(st, 2);
@@ -4154,8 +4160,12 @@ stream_job_go(hda_rdata_t *rd, udi_status_t status)
 			/* no handle for the client: nothing may stay held */
 			stream_free(rd, st);
 			stream_ack(rd, cb, NULL, UDI_STAT_HW_PROBLEM);
-		} else
+		} else {
+			/* a START that follows has to set it up again */
+			if (st->state == S_OPEN)
+				st->halted = TRUE;
 			stream_ack(rd, cb, st, UDI_STAT_HW_PROBLEM);
+		}
 		job_done(rd);
 		return;
 	}
