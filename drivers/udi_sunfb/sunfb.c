@@ -1105,7 +1105,9 @@ intr_event_ind(udi_intr_event_cb_t *cb, udi_ubit8_t flags)
 		return;
 	if (++rd->frame_lo == 0)
 		rd->frame_hi++;
-	if (rd->n_events > 0)			/* else the next one shows the gap */
+	/* Without an event cb the next one shows the gap. After a resume the client
+	 * has to hear of a lost picture first. */
+	if (rd->n_events > 0 && !rd->state_lost)
 		send_event(rd, UDI_X_DISPLAY_EV_VBLANK, 0, 0);
 }
 
