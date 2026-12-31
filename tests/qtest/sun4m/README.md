@@ -9,7 +9,7 @@ machines.
   behind them, through pages that the driver has mapped far apart. Data must
   arrive in these pages and in the disk image, and nowhere else. A write to a read-only
   page and accesses to unmapped ones are stopped and reported with their address.
-  17 bad requests change nothing. After an unbind the PROM's table is back.
+  17 bad requests change nothing, and each change flushes the TLB. After an unbind the PROM's table is back.
 * `lance`: the same with a LANCE and `sparc32-ledma`. A frame goes out and one comes in on a
   socket, with the rings and buffers behind the IOMMU.
 * `counters-ss5` and `counters-ss20`, with one and four CPUs: periods are compared with

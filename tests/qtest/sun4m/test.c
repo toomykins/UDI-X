@@ -175,6 +175,14 @@ static uint32_t entry(uint32_t bus)
 	return (uint32_t)qt_read(((uint64_t)iommu_reg(4) << 4) + (bus - WINDOW) / PAGE * 4, 4, QT_BIG);
 }
 
+/* The model has no TLB, but its register for flushes keeps the last write. The driver writes 0. */
+#define FLUSH		0x14
+#define NO_FLUSH	0x5a5a5a5au
+static void mark_flush(void)
+{
+	qt_write(chips()->iommu + FLUSH, 4, QT_BIG, NO_FLUSH);
+}
+
 static void *page(uint32_t frame)
 {
 	return qt_ram((uint64_t)frame * PAGE, PAGE);
@@ -241,8 +249,9 @@ static void iommu(void)
 	memset(untouched, 0x3c, sizeof untouched);
 	for (i = 0; i < 4; i++)
 		memcpy(page(frame[i]), untouched, PAGE);
-	qt_check(map(bus, frame, 4, SUN4M_IOMMU_WRITE) == UDI_OK && entry(bus) == (frame[0] << 8 | 6) &&
-		 entry(bus + 3 * PAGE) == (frame[3] << 8 | 6), "four pages are mapped");
+	mark_flush();
+	qt_check(map(bus, frame, 4, SUN4M_IOMMU_WRITE) == UDI_OK && !iommu_reg(FLUSH) && entry(bus) == (frame[0] << 8 | 6) &&
+		 entry(bus + 3 * PAGE) == (frame[3] << 8 | 6), "four pages are mapped, and the TLB is flushed");
 	if (qt_fault("other-page")) {
 		qt_write(((uint64_t)iommu_reg(4) << 4) + 6 * 4, 4, QT_BIG, frame[2] << 8 | 6);
 		qt_write(((uint64_t)iommu_reg(4) << 4) + 7 * 4, 4, QT_BIG, frame[1] << 8 | 6);
@@ -263,13 +272,14 @@ static void iommu(void)
 	qt_pattern(untouched, PAGE, 77);
 	qt_check(!memcmp(page(0x0b00), untouched, PAGE), "it has not changed");
 
+	mark_flush();
 	REFUSES(0, bad);
 	qt_check(map(WINDOW + 0x200000, beyond, 2, 0) == UDI_STAT_NOT_UNDERSTOOD, "nor is an address of more than 36 bits taken");
 	for (i = n = 0; i < 1024; i++)
 		n += entry(WINDOW + i * PAGE) != 0;
-	qt_check(n == 4 && !entry(WINDOW + 0x200000), "and nothing has changed");
+	qt_check(n == 4 && !entry(WINDOW + 0x200000) && iommu_reg(FLUSH) == NO_FLUSH, "and nothing has changed");
 
-	qt_check(unmap(bus + PAGE, 2) == UDI_OK && entry(bus) && !entry(bus + PAGE) && !entry(bus + 2 * PAGE) &&
+	qt_check(unmap(bus + PAGE, 2) == UDI_OK && !iommu_reg(FLUSH) && entry(bus) && !entry(bus + PAGE) && !entry(bus + 2 * PAGE) &&
 		 entry(bus + 3 * PAGE), "two pages are taken away");
 	faults(true, bus + PAGE, bus + PAGE, "a read from there");
 	faults(false, WINDOW + 0x3000000, WINDOW + 0x3000000, "a write to a page that never was mapped");
@@ -292,6 +302,7 @@ static void iommu(void)
 	before = events(0);
 	for (i = 0; i < 6; i++)
 		mk_gio_start(0, (int)i, SUN4M_IOMMU_MAP, WINDOW + 0x800000 + i * PAGE, many, 4);
+	mark_flush();
 	qt_unbind("sun4m");
 	for (i = ok = terminated = 0; i < 6; i++)
 		if (mk_gio_done(0, (int)i, &status, NULL)) {
@@ -299,14 +310,15 @@ static void iommu(void)
 			terminated += status == UDI_STAT_TERMINATED;
 		}
 	qt_check(ok + terminated == 6 && before == events(0), "unbinding answered 6 requests, %u of them as terminated", terminated);
-	qt_check(prom_values(), "the IOMMU has the table of the PROM again");
+	qt_check(prom_values() && !iommu_reg(FLUSH), "the IOMMU has the table of the PROM again, and is flushed");
 	qt_rescan();
 	if (bound(1, "again"))
 		qt_check(!entry(bus) && map(bus, frame, 1, SUN4M_IOMMU_WRITE) == UDI_OK && transfer(false, 40, bus, PAGE) &&
 			 !memcmp(page(frame[0]), disk + 40 * BLOCK, PAGE), "nothing was mapped, and it works");
 	/* The client goes alone. */
+	mark_flush();
 	qt_unbind("giomap");
-	qt_check(!entry(bus), "a client that goes leaves nothing mapped");
+	qt_check(!entry(bus) && !iommu_reg(FLUSH), "a client that goes leaves nothing mapped");
 
 	qt_qemu_finish();
 	qt_load("disk.img", 0, after, sizeof after);
