@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **175 driver packages** and 16 additional property files.
-The public suite runs code from **166 packages**. The scope ranges from
+This tree has **177 driver packages** and 16 additional property files.
+The public suite runs code from **168 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 61 |
 | QEMU on x86-64 only | 15 |
 | QEMU on other architectures | 9 |
-| QEMU device model without a guest CPU (qtest) | 71 |
+| QEMU device model without a guest CPU (qtest) | 73 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -227,6 +227,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_imx_gpio`](drivers/udi_imx_gpio/udiprops.txt) · [notes](drivers/udi_imx_gpio/PROVENANCE.md)<br>i.MX GPIO driver | **QEMU qtest** | — | — | — |
 | [`udi_imx_i2c`](drivers/udi_imx_i2c/udiprops.txt) · [notes](drivers/udi_imx_i2c/PROVENANCE.md)<br>Freescale I2C controller driver | **QEMU qtest** | — | — | — |
 | [`udi_imx_spi`](drivers/udi_imx_spi/udiprops.txt) · [notes](drivers/udi_imx_spi/PROVENANCE.md)<br>Freescale/NXP i.MX ECSPI controller driver | **QEMU qtest** | — | — | — |
+| [`udi_imx_timer`](drivers/udi_imx_timer/udiprops.txt) · [notes](drivers/udi_imx_timer/PROVENANCE.md)<br>i.MX timer driver | **QEMU qtest** | — | — | — |
 | [`udi_imx_uart`](drivers/udi_imx_uart/udiprops.txt) · [notes](drivers/udi_imx_uart/PROVENANCE.md)<br>Freescale/NXP i.MX UART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_integrator_timer`](drivers/udi_integrator_timer/udiprops.txt) · [notes](drivers/udi_integrator_timer/PROVENANCE.md)<br>Arm Integrator/CP timer driver | **QEMU qtest** | — | — | — |
 | [`udi_ipmi`](drivers/udi_ipmi/udiprops.txt) · [notes](drivers/udi_ipmi/PROVENANCE.md)<br>IPMI system interface driver | **QEMU x86-64** | — | — | — |
@@ -258,6 +259,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_sifive_spi`](drivers/udi_sifive_spi/udiprops.txt) · [notes](drivers/udi_sifive_spi/PROVENANCE.md)<br>SiFive SPI controller driver | **QEMU qtest** | — | — | — |
 | [`udi_sifive_uart`](drivers/udi_sifive_uart/udiprops.txt) · [notes](drivers/udi_sifive_uart/PROVENANCE.md)<br>SiFive UART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_sifive_wdt`](drivers/udi_sifive_wdt/udiprops.txt) · [notes](drivers/udi_sifive_wdt/PROVENANCE.md)<br>SiFive watchdog driver | **QEMU qtest** | — | — | `udi_x_wdt` |
+| [`udi_sp804`](drivers/udi_sp804/udiprops.txt) · [notes](drivers/udi_sp804/PROVENANCE.md)<br>Arm SP804 timer driver | **QEMU qtest** | — | — | — |
 | [`udi_stm32_usart`](drivers/udi_stm32_usart/udiprops.txt) · [notes](drivers/udi_stm32_usart/PROVENANCE.md)<br>STM32 USART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_sun8i_ccu`](drivers/udi_sun8i_ccu/udiprops.txt) · [notes](drivers/udi_sun8i_ccu/PROVENANCE.md)<br>Allwinner H3/R40/A10 clock control unit (clocks and resets) | **QEMU qtest** | QEMU Orange Pi clocks and resets | — | `udi_x_clk`, `udi_x_reset` |
 | [`udi_sunxi_rtc`](drivers/udi_sunxi_rtc/udiprops.txt) · [notes](drivers/udi_sunxi_rtc/PROVENANCE.md)<br>Allwinner A10/A31/H3 real-time clock | **QEMU qtest** | QEMU H3 clock reads | — | `udi_x_rtc` |
@@ -429,6 +431,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`imx-gpio`](tests/qtest/imx-gpio/README.md) | sabrelite, mcimx6ul-evk, mcimx7d-sabre, imx25-pdk, kzm | `udi_imx_gpio` |
 | [`imx-i2c`](tests/qtest/imx-i2c/README.md) | sabrelite, mcimx6ul-evk, mcimx7d-sabre, kzm, imx25-pdk, mpc8544ds, ppce500 | `udi_imx_i2c` |
 | [`imx-spi`](tests/qtest/imx-spi/README.md) | sabrelite, mcimx6ul-evk, mcimx7d-sabre | `udi_imx_spi` |
+| [`imx-timers`](tests/qtest/imx-timers/README.md) | imx25-pdk, kzm, sabrelite, mcimx6ul-evk, mcimx7d-sabre | `udi_imx_timer` |
 | [`imx-uart`](tests/qtest/imx-uart/README.md) | sabrelite, mcimx7d-sabre, mcimx6ul-evk, kzm, imx25-pdk | `udi_imx_uart` |
 | [`imx-wdt`](tests/qtest/imx-wdt/README.md) | imx25-pdk, kzm, sabrelite, mcimx6ul-evk, mcimx7d-sabre | `udi_imx2_wdt` |
 | [`integrator-timer`](tests/qtest/integrator-timer/README.md) | integratorcp | `udi_integrator_timer` |
@@ -456,6 +459,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`sifive`](tests/qtest/sifive/README.md) | sifive_u, sifive_e, microchip-icicle-kit | `udi_sifive_gpio`, `udi_sifive_otp`, `udi_sifive_pdma`, `udi_sifive_prci`, `udi_sifive_pwm`, `udi_sifive_spi`, `udi_sifive_uart`, `udi_sifive_wdt` |
 | [`sii9022`](tests/qtest/sii9022/README.md) | vexpress-a9, versatilepb | `udi_sii9022` |
 | [`smc91c111`](tests/qtest/smc91c111/README.md) | versatilepb, versatileab, integratorcp, mainstone, realview-eb, realview-eb-mpcore, verdex | `udi_smc91x` |
+| [`sp804`](tests/qtest/sp804/README.md) | versatilepb, vexpress-a9, highbank | `udi_sp804` |
 | [`spi-nor`](tests/qtest/spi-nor/README.md) | ast2600-evb, sabrelite | `udi_spinor` |
 | [`stm32-usart`](tests/qtest/stm32-usart/README.md) | netduinoplus2, netduino2, stm32vldiscovery | `udi_stm32_usart` |
 | [`sun4i-emac`](tests/qtest/sun4i-emac/README.md) | cubieboard, bpim2u | `udi_sun4i_emac` |
