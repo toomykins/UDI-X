@@ -1531,6 +1531,7 @@ static void free_all(ehci_rdata_t *rd);
 static void attach_continue(ehci_rdata_t *rd, udi_status_t st);
 static void bind_finish(ehci_rdata_t *rd, udi_status_t st);
 static void ul_finish(ehci_rdata_t *rd, udi_ubit8_t ei);
+static void ep_cb_maybe_done(ehci_rdata_t *rd, udi_ubit8_t ei);
 static udi_boolean_t iso_abort_all(ehci_rdata_t *rd, udi_ubit8_t ei,
 				   udi_ubit8_t res);
 static void iso_xfer_abort(ehci_rdata_t *rd, struct ehci_xfer_s *x,
@@ -2128,6 +2129,7 @@ ul_finish(ehci_rdata_t *rd, udi_ubit8_t ei)
 	ehci_ep_t *ep = &rd->ep[ei];
 
 	ep->ul = UL_NONE;
+	ep_cb_maybe_done(rd, ei);		/* an ABORT waits for this */
 	if (ep->qh == 0)
 		return;
 	/* An aborted qTD may have moved packets: the overlay has the toggle
@@ -2542,7 +2544,7 @@ ep_copying(ehci_rdata_t *rd, ehci_ep_t *ep)
 	return FALSE;
 }
 
-/* an ABORT or CLOSE that waited for a copy: finish it */
+/* an ABORT or CLOSE that waited for a copy, or an ABORT for the unlink */
 static void
 ep_cb_maybe_done(ehci_rdata_t *rd, udi_ubit8_t ei)
 {
@@ -2550,6 +2552,9 @@ ep_cb_maybe_done(ehci_rdata_t *rd, udi_ubit8_t ei)
 	udi_usbhc_ep_cb_t *cb = ep->ep_cb;
 
 	if (cb == NULL || ep_copying(rd, ep))
+		return;
+	if (cb->op == UDI_USBHC_EP_ABORT && ep->type != UDI_USB_EP_ISOC &&
+	    ep->ul != UL_NONE)
 		return;
 	if (ep->type == UDI_USB_EP_ISOC && ep->state == EP_CLOSING) {
 		iso_close_maybe(rd, ei);	/* once the ring drained */
@@ -4716,6 +4721,13 @@ ehci_hc_ep_req(udi_usbhc_ep_cb_t *cb)
 	/* every transfer is acked before the ep_cb */
 	if (ep_abort_all(rd, ei, UDI_USB_ABORTED)) {
 		ep->ep_cb = cb;			/* acked after the copy */
+		return;
+	}
+	if (cb->op == UDI_USBHC_EP_ABORT && ep->ul != UL_NONE) {
+		/* The controller may still send tokens to the device. The
+		 * client may tell the device next that it dropped the
+		 * transfer, so this has to be over. */
+		ep->ep_cb = cb;
 		return;
 	}
 	if (ep->state == EP_CLOSING && ep->ul == UL_NONE && ep->qh == 0)
