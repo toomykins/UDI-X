@@ -69,6 +69,8 @@ def drive(guest):
     cables = {n: Cable(guest, n) for n in (1, 2)}
     for _ in cables:
         guest.event("NETDEV_STREAM_CONNECTED")
+    # On a loaded host this alone can take longer than a request may.
+    guest.wait_for("mk: UDI started in .*", 90)
     sent = 0
     while True:
         what, *args = guest.request(".*")[0].split()[1:]
