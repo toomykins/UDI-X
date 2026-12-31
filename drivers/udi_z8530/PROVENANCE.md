@@ -30,6 +30,9 @@ handling and `sun_input.c` are new.
   the property `keyboard` and the zero character after a break.
   `suncore.c` for the rates of a Sun mouse, `drivers/input/keyboard/sunkbd.c` for the
   commands and key codes, and `drivers/input/mouse/sermouse.c` for the packets.
+* NetBSD's `zs.c` for `macppc`, `mac68k` and `next68k` (BSD, read for facts):
+  the rate generator runs from the RTxC pin on a Macintosh, where PCLK has another
+  frequency, and from PCLK on NeXT. On NeXT CTS is not inverted.
 * The usages of the keys are those of this project's other keyboard drivers and,
   for the keys only a Sun has, those that Linux maps to the same keys.
 * Zilog's manual could not be downloaded and was not consulted. What the
@@ -49,7 +52,7 @@ handling and `sun_input.c` are new.
 * A break does not show in the model's RR3, and is found in RR0. Its interrupt
   is off until a 20 ms timer sees the end.
 * That timer also covers lost interrupts and a node without one.
-* The clock is `plat_clock_frequency`, or 4.9152 MHz on a Sun and 3.6864 MHz
+* The clock of the rate generator is `plat_clock_frequency`, or 4.9152 MHz on a Sun and 3.6864 MHz
   elsewhere. A rate that would be more than 3 % off is refused.
 * The keyboard is reset at bind and asked three times. One that is plugged in
   later announces itself and gets its LEDs back.
@@ -65,14 +68,15 @@ checks and what the model leaves out. No real board has run this driver.
 ## Limits
 
 * The highest rate is the clock / 64: 76800 baud on a Sun, 57600 on the others.
-  115200 and 230400 baud on a Power Macintosh need its other clock input, which
-  is not used.
+  115200 and 230400 baud on a Power Macintosh need the clock without the
+  generator, which is not done.
 * 5 to 8 bits, no mark or space parity. No synchronous modes, no DMA, no
   infrared or modem features of the mac-io chip.
 * The deeper FIFOs of the Z85230 work with their defaults. They are not detected.
 * RTS/CTS flow control is done by the driver, not the chip. After CTS goes off,
   the characters in the chip are still sent.
-* On NeXT, CTS and DCD are reported as the chip has them. Whether the board
-  inverts them was not found out.
+* On NeXT, DCD is reported as the chip has it. Whether the board inverts it was
+  not found out. The SYNC input of a Macintosh, which Linux reports as DSR, is
+  not used.
 * The clocks and power of the mac-io chip must be on.
 * The keyboard's layout number, bell and click are not used.

@@ -90,19 +90,23 @@ typedef struct {
 	udi_ubit8_t	ctl[N_PORT], dat[N_PORT]; /* offsets of A and B */
 	udi_ubit8_t	len;		/* of the register set */
 	udi_ubit8_t	flags;		/* V_* */
-	udi_ubit32_t	clock;		/* PCLK, unless the node says */
+	udi_ubit32_t	clock;		/* the generator's, unless the node
+					 * says */
 } variant_t;
 
 #define V_DSR		0x01	/* SYNC is wired to DSR */
 #define V_CTS_LOW	0x02	/* the CTS bit is 0 while CTS is asserted */
+#define V_RTXC		0x04	/* the clock is at RTxC, and PCLK has another */
 
 static const variant_t variants[] = {
 	/* Sun: the PROM's name, as its nodes have no "compatible" */
 	{ "zs", { 4, 0 }, { 6, 2 }, 8, V_DSR, 4915200UL },
 	/* Power Macintosh, in the mac-io chip */
-	{ "escc", { 0x20, 0 }, { 0x30, 0x10 }, 0x40, V_CTS_LOW, 3686400UL },
+	{ "escc", { 0x20, 0 }, { 0x30, 0x10 }, 0x40, V_CTS_LOW | V_RTXC,
+	  3686400UL },
 	/* These have no firmware tables. The names are ours. */
-	{ "apple,quadra-scc", { 2, 0 }, { 6, 4 }, 8, V_CTS_LOW, 3686400UL },
+	{ "apple,quadra-scc", { 2, 0 }, { 6, 4 }, 8, V_CTS_LOW | V_RTXC,
+	  3686400UL },
 	{ "next,scc", { 1, 0 }, { 3, 2 }, 4, 0, 3686400UL }
 };
 
@@ -134,7 +138,7 @@ static const variant_t variants[] = {
 #define WR9_MIE		0x08
 #define WR9_RESET	0xC0
 #define WR11_BRG	0x50	/* both clocks from the generator */
-#define WR14_BRG_PCLK	0x02
+#define WR14_BRG_PCLK	0x02	/* else from RTxC */
 #define WR14_BRG_ON	0x01
 
 /* RR0. DCD, SYNC, CTS and BREAK are the enables in WR15 as well. */
@@ -1063,6 +1067,7 @@ static void
 line_run(port_t *p)
 {
 	udi_boolean_t on = port_on(p);
+	unsigned brg = p->chip->variant->flags & V_RTXC ? 0 : WR14_BRG_PCLK;
 
 	mset(p->mem, M_NW, 0);
 	put(p, 1, 0);
@@ -1072,10 +1077,10 @@ line_run(port_t *p)
 	put(p, 5, wr5(p) & ~WR5_TX_ON);
 	put(p, 10, 0);
 	put(p, 11, WR11_BRG);
-	put(p, 14, WR14_BRG_PCLK);
+	put(p, 14, brg);
 	put(p, 12, p->tc & 0xFF);
 	put(p, 13, p->tc >> 8);
-	put(p, 14, WR14_BRG_PCLK | WR14_BRG_ON);
+	put(p, 14, brg | WR14_BRG_ON);
 	put(p, 3, wr3(p));
 	put(p, 5, wr5(p));
 	put(p, 0, CMD_RES_EXT);		/* it latches twice */

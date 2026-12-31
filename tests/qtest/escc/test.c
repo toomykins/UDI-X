@@ -100,10 +100,11 @@ static const struct qt_board q800 = {
 static const struct chip {
 	const char *compatible;
 	unsigned control[2], clock;
-	bool cts_low, dsr;
+	bool cts_low, dsr, rtxc;	/* rtxc: the clock is at RTxC, not PCLK */
 } chips[] = {
-	{ "zs", { 4, 0 }, 4915200, false, true }, { "escc", { 0x20, 0 }, 3686400, true, false },
-	{ "apple,quadra-scc", { 2, 0 }, 3686400, true, false }, { "next,scc", { 1, 0 }, 3686400, false, false },
+	{ "zs", { 4, 0 }, 4915200, false, true, false }, { "escc", { 0x20, 0 }, 3686400, true, false, true },
+	{ "apple,quadra-scc", { 2, 0 }, 3686400, true, false, true },
+	{ "next,scc", { 1, 0 }, 3686400, false, false, false },
 };
 static const struct chip *chip;
 static int port[2];
@@ -306,7 +307,7 @@ static void lines(void)
 	set_line(0, &good[4].line);
 	set_line(1, &good[3].line);
 	qt_check(wr(0, 4) == 0x4b && wr(1, 4) == 0x4c && wr(0, 3) == 0x01 && wr(1, 3) == 0x81 && wr(0, 5) == 0x8a &&
-		 wr(1, 5) == 0xca && wr(0, 11) == 0x50 && wr(0, 14) == 3 && wr(0, 1) == 0x11 && wr(1, 1) == 0x11,
+		 wr(1, 5) == 0xca && wr(0, 11) == 0x50 && wr(0, 14) == (chip->rtxc ? 1 : 3) && wr(0, 1) == 0x11 && wr(1, 1) == 0x11,
 		 "5 and 6 bits in and out, 1.5 and 2 stop bits, DTR and RTS, the clocks and the interrupts");
 	line = plain;
 	line.baud = chip->clock / 64;
