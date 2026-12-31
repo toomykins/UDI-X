@@ -305,11 +305,12 @@ settle(clock_t *c)
 	}
 }
 
-/* A register list failed while it had to do with the alarm. */
+/* A register list failed while it had to do with the alarm. SET_ALARM says so
+ * in its answer. Otherwise the client does not know. */
 static void
 lose_alarm(clock_t *c)
 {
-	if (c->alarm_on && c->cur == NULL) {
+	if (c->alarm_on && (c->cur == NULL || c->cur->op != UDI_X_RTC_SET_ALARM)) {
 		c->event_kind = UDI_X_RTC_EV_STATE_LOST;
 		c->event_flags = UDI_X_RTC_F_INVALID;
 		udi_memset(&c->event_time, 0, sizeof c->event_time);
