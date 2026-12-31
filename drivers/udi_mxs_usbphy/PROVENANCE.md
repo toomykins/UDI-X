@@ -37,5 +37,6 @@ nothing depends on them: a USB controller works there without its PHY.
 - The calibration of the transmitter (`TX`, from the fuses or the board) stays as it
   was found, and so do the workarounds of `USBPHY_IP` (0x90), which QEMU's model does
   not have.
-- No charger detection, no suspend, no wakeup.
+- No charger detection, no suspend, no wakeup. The SoC's charger detector is outside
+  these registers and must be off, or it disturbs the data line.
 - Never run on hardware.
