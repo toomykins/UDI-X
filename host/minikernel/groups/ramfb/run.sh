@@ -30,8 +30,8 @@ verify() {
       bindings screenmap 1 ;;
   esac
   case $VARIANT in
-    "") result 15
-        count "^udi_ramfb: unbound after [1-9][0-9]* writes and [1-9][0-9]* flushes\$" 3 "reports at the end"
+    "") result 19
+        count "^udi_ramfb: unbound after [1-9][0-9]* writes and [1-9][0-9]* flushes\$" 5 "reports at the end"
         reject "^udi_ramfb: (fw_cfg refused|the screen may show)" "failed write" ;;
     absent) want "^udi_ramfb: bind failed: there is no etc/ramfb\$" "reason for the refusal" ;;
     size) want "^udi_ramfb: bind failed: etc/ramfb has the wrong size\$" "reason for the refusal" ;;

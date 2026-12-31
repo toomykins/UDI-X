@@ -614,14 +614,16 @@ pm_done(rdata_t *rd, udi_status_t st)
 }
 
 /* The memory keeps the picture. The firmware may have used the device while the
- * machine slept. */
+ * machine slept, so a resume also restores the dark. */
 static void
 pm_start(rdata_t *rd)
 {
+	udi_boolean_t visible = rd->lit && !rd->dpms_off;
+
 	rd->busy = TRUE;
-	if (!rd->lit || rd->dpms_off)
+	if (rd->pm_op == UDI_DMGMT_SUSPEND ? !visible : !rd->ours)
 		pm_done(rd, UDI_OK);
-	else if (rd->pm_op == UDI_DMGMT_SUSPEND)
+	else if (rd->pm_op == UDI_DMGMT_SUSPEND || !visible)
 		show_black(rd, pm_done);
 	else
 		show(rd, &rd->now, pm_done);
@@ -989,22 +991,32 @@ left(rdata_t *rd, udi_status_t st)
 	udi_gio_unbind_req(rd->parent);
 }
 
+/* If this fails, the picture before it may be on the screen still, black or not. */
+static void
+restore(rdata_t *rd, udi_status_t st)
+{
+	if (!rd->have_found) {
+		left(rd, st);
+		return;
+	}
+	udi_memcpy(rd->io, rd->found, PIC_SIZE);
+	io(rd, UDI_GIO_OP_WRITE, PIC_SIZE, left);
+}
+
 /*
  * The memory goes, but the device will show something. If there was a picture by
  * the firmware, that is still in memory which the firmware has reserved for it.
  * Otherwise the screen gets the black one, of which 1 KiB is free memory from
- * now on. The device only reads it.
+ * now on. The device only reads it. The black one comes first in any case, as the
+ * device may have refused what was in the file, and will then refuse it again.
  */
 static void
 leave(rdata_t *rd)
 {
-	if (!rd->ours)
+	if (rd->ours)
+		show_black(rd, restore);
+	else
 		left(rd, UDI_OK);
-	else if (rd->have_found) {
-		udi_memcpy(rd->io, rd->found, PIC_SIZE);
-		io(rd, UDI_GIO_OP_WRITE, PIC_SIZE, left);
-	} else
-		show_black(rd, left);
 }
 
 static void

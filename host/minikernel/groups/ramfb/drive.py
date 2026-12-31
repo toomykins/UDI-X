@@ -56,6 +56,12 @@ def off(screen):
     until(screen, lambda dump: dump[:2] == (16, 16) and not any(dump[2]), "16x16, black")
 
 
+def firmware(screen):
+    """The picture of firmware_shows(320, 200)."""
+    until(screen, lambda dump: dump[:2] == (320, 200) and set(dump[2]) == {0x55},
+          "320x200, all of the firmware's gray")
+
+
 def small(screen):
     """The size of the black picture. Its memory is free, so any content is right."""
     until(screen, lambda dump: dump[:2] == (16, 16), "16x16")
@@ -63,4 +69,5 @@ def small(screen):
 
 def drive(guest):
     guest.screendump = lambda device: screendump(guest, device)
-    draw_along(guest, {"first": first, "again": again, "off": off, "small": small})
+    draw_along(guest, {"first": first, "again": again, "off": off, "small": small,
+                       "firmware": firmware})

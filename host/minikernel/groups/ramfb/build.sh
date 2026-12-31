@@ -12,4 +12,4 @@ module "$D/udi_ramfb/udiprops.txt:ramfb_init_info"
 cc1 map_screen "$HERE/groups/bochs-vga/screenmap.c" -std=c90 -Wextra "-I$HERE/mapper" \
   "-I$T/meta/display" -Dudi_init_info=screenmap_init_info
 module "$HERE/groups/bochs-vga/screenmap.txt:screenmap_init_info"
-guest "test.c agent.c" "-I$T/meta/display" "-I$HERE/groups/bochs-vga"
+guest "test.c agent.c firmware.c" "-I$T/meta/display" "-I$HERE/groups/bochs-vga"

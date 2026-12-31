@@ -39,13 +39,18 @@ agent_power(const char *driver, int resume)
 	return status;
 }
 
+void
+agent_unload(const char *driver)
+{
+	_udi_MA_destroy_driver_by_name(driver);
+}
+
 unsigned
-agent_reload(const char *driver)
+agent_load(const char *driver)
 {
 	const mk_module_t *m = mk_modules;
 	_OSDEP_DRIVER_T props;
 
-	_udi_MA_destroy_driver_by_name(driver);
 	while (udi_strcmp(m->name, driver) != 0)
 		m++;
 	props.sprops = udi_std_sprops_parse((char *)m->sprops, (int)m->sprops_len, NULL);

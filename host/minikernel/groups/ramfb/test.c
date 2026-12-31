@@ -5,6 +5,7 @@
  * compares every pixel with a screendump. */
 #include "scene.h"
 #include "agent.h"
+#include "firmware.h"
 
 #define DRIVER		"udi_ramfb"
 #define QUEUE		8		/* the driver's max_req */
@@ -182,6 +183,43 @@ power(void)
 	       mk_pass("ramfb: DPMS off and on");
 }
 
+/* The firmware takes the screen while the driver sleeps, as it may while the
+ * machine does. The resume takes it back. */
+static int
+interrupted(void)
+{
+	unsigned st = agent_power(DRIVER, 0);
+
+	if (st != UDI_OK)
+		return mk_fail("ramfb: suspend: status %x", st);
+	if (!firmware_shows(320, 200))
+		return mk_fail("ramfb: the firmware cannot write");
+	if (!screen_is(&s, "firmware"))
+		return 0;
+	st = agent_power(DRIVER, 1);
+	return st == UDI_OK ? 1 : mk_fail("ramfb: resume: status %x", st);
+}
+
+/* The state after a resume is the one before, whether lit or dark. */
+static int
+firmware(void)
+{
+	unsigned st;
+
+	if (!interrupted() || !connector(&s, 1, 0, 0, 0) || !screen_is(&s, "shows"))
+		return 0;
+	st = control(&s, UDI_X_DISPLAY_CTRL_DPMS, 1);
+	if (st != UDI_OK)
+		return mk_fail("ramfb: DPMS standby: status %x", st);
+	if (!interrupted() || !connector(&s, 0, 0, 0, 0) || !screen_is(&s, "off"))
+		return 0;
+	st = control(&s, UDI_X_DISPLAY_CTRL_DPMS, 0);
+	if (st != UDI_OK)
+		return mk_fail("ramfb: DPMS on after a resume: status %x", st);
+	return screen_is(&s, "shows") &&
+	       mk_pass("ramfb: resume after the firmware has used the screen, lit and dark");
+}
+
 /* Requests wait while the driver is suspended. */
 static int
 sleep(void)
@@ -212,8 +250,9 @@ off(void)
 
 	if (st != UDI_OK || flip(&s, 0) != UDI_STAT_INVALID_STATE)
 		return mk_fail("ramfb: mode off: status %x, or a flip afterwards", st);
-	return connector(&s, 0, 0, 0, 0) && screen_is(&s, "off") &&
-	       mk_pass("ramfb: the screen is off");
+	return connector(&s, 0, 0, 0, 0) && screen_is(&s, "off") && interrupted() &&
+	       connector(&s, 0, 0, 0, 0) && screen_is(&s, "off") &&
+	       mk_pass("ramfb: the screen is off, also after a resume");
 }
 
 static const udi_x_display_rect_t one[1] = { { 8, 9, 90, 60 } };
@@ -288,7 +327,8 @@ rebind(void)
 	unsigned k, st;
 
 	for (k = 0; k < 2; k++) {
-		st = agent_reload(DRIVER);
+		agent_unload(DRIVER);
+		st = agent_load(DRIVER);
 		if (st != UDI_OK || mk_bound(DRIVER) != 1)
 			return mk_fail("ramfb bound again: status %x", st);
 		if (!given_back() || !open_display() || !picture(&s, 640, 480, XRGB, 60 + k))
@@ -297,6 +337,32 @@ rebind(void)
 	}
 	return heap[0] == heap[1] ? mk_pass("ramfb bound again, twice, with the same heap in use") :
 	       mk_fail("ramfb bound again: heap %lu -> %lu", heap[0], heap[1]);
+}
+
+/* The file has a picture that the device refuses. The driver cannot know that,
+ * but it must not leave its own on the screen when it goes. */
+static int
+useless(void)
+{
+	mk_u8 before[28];
+	unsigned st;
+
+	agent_unload(DRIVER);
+	if (!firmware_get(before) || !firmware_shows(20000, 100))
+		return mk_fail("ramfb: the firmware cannot write");
+	st = agent_load(DRIVER);
+	if (st != UDI_OK || mk_bound(DRIVER) != 1)
+		return mk_fail("ramfb bound after a useless picture: status %x", st);
+	if (!open_display() || !picture(&s, 640, 480, XRGB, 70))
+		return 0;
+	agent_unload(DRIVER);
+	if (!screen_is(&s, "small"))
+		return 0;
+	/* for the checks that follow */
+	if (!firmware_put(before) || (st = agent_load(DRIVER)) != UDI_OK)
+		return mk_fail("ramfb bound again: status %x", st);
+	return given_back() && open_display() &&
+	       mk_pass("ramfb unbound after a picture that the device refuses");
 }
 
 /* Unbind udi_fwcfg, which takes ramfb along, while the queue is full. */
@@ -366,7 +432,7 @@ test(void)
 		return;
 	}
 	(void)(without_mode() && drawing() && sizes() && refusals() && buffers() && power() &&
-	       sleep() && off() && rebind() && queue() && unbind());
+	       sleep() && firmware() && off() && rebind() && useless() && queue() && unbind());
 }
 
 #ifdef __x86_64__
