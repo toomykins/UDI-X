@@ -276,7 +276,9 @@ def generate(board, output):
             user, timer = domains[entry["name"]], domains["timer"]
             if user.priority >= timer.priority:
                 raise BoardError(f"{user.name}: its priority must be below the timer's")
-            connect((user, {"pp": "true", "setvar_id": "pd_ch_timer"}), (timer, {}))
+            # It calls the timer, and only the timer notifies.
+            connect((user, {"pp": "true", "notify": "false", "setvar_id": "pd_ch_timer"}),
+                    (timer, {}))
     for entry in board.get("shared", []):
         name, size = entry["name"], entry["size"]
         whole_pages(name, size)
