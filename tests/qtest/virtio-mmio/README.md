@@ -14,7 +14,7 @@ run on.
 
     make check-qtest GROUP=virtio-mmio
 
-Every board has three cases:
+Every board has these three cases:
 
 * `storage`: `virtio-blk-device` and `virtio-scsi-device` read their whole images in
   pieces of 1 to 128 sectors. A sector that QEMU cannot read and one past the end
@@ -33,10 +33,18 @@ Every board has three cases:
 takes 60 pages, `virtio-crypto-device` encrypts a vector of NIST SP 800-38A, and
 a file is read from `virtio-9p-device`. Each refuses a bad request.
 
+`microvm` and `microvm-legacy` have `refused`, about slots that a driver must leave
+alone: an empty one, one with another device than the bus announced, and one where
+the magic number, the version or the device type is wrong or the registers are too
+few. The driver does not write to its status register. If the reset does not end,
+if a queue, an interrupt or `VIRTIO_F_VERSION_1` is missing, or if the device does
+not accept the features, the driver sets FAILED, resets it and keeps nothing. Then
+the same slot binds and works. A device that disappears ends the request.
+
 In all cases the interrupts are counted, and the status registers are 0 after the
 unbind. `make check-qtest-faults GROUP=virtio-mmio` changes a bit on a disk, on the
-wire, in a file, in the picture or in the expected motion, and withholds the
-interrupts. Each run must fail. Without interrupts `storage` does not get that
+wire, in a file, in the picture or in the expected motion, withholds the
+interrupts, or leaves out what `refused` breaks. Each run must fail. Without interrupts `storage` does not get that
 far: the block driver has no timer to fall back to and waits in its bind.
 
 What this does not show:

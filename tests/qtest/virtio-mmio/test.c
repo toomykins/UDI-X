@@ -537,6 +537,90 @@ static void more(void)
 	stopped();
 }
 
+/* ---- slots that a driver must not take --------------------------------------------------- */
+
+#define FEATURES	0x10
+#define QUEUE_MAX	0x34
+#define FAILED		0x80
+
+static struct qt_device subject;	/* the last slot. It has a random number generator. */
+static uint8_t writes[64];		/* to its status register */
+
+/* Enumerate again: does a driver take the subject? */
+static bool taken(void)
+{
+	qt_record("slot2", 0, STATUS, writes, sizeof writes);
+	qt_rescan();
+	qt_run(1500000);
+	return qt_bound("viorng") != 0;
+}
+
+/* With this value in a register, no driver takes it. One that has begun to use the
+ * device says so and resets it, any other has not written to it. */
+static void refuse(const char *what, unsigned offset, uint32_t value, unsigned skip, unsigned count, bool begun)
+{
+	bool bound;
+	size_t n;
+
+	if (!qt_fault("nothing-wrong")) {
+		qt_inject("slot2", 0, offset, value, count);
+		qt_inject_skip(skip);
+	}
+	bound = taken();
+	n = qt_recorded();
+	qt_check(!bound && (count == ~0u || !qt_injections_left()) &&
+		 (begun ? n >= 2 && n <= sizeof writes && writes[n - 2] == FAILED && !writes[n - 1] : !n),
+		 "%s: refused, %zu writes to the status", what, n);
+	qt_inject("slot2", 0, offset, 0, 0);
+}
+
+static void refused(void)
+{
+	static uint8_t in[16], out[16];
+	struct mk_rng_result r = { 0 };
+	size_t n;
+
+	qt_check(qt_bound("viorng") == 1 && !qt_bound("vioblk") && !qt_bound("vioscsi"),
+		 "a driver for the last slot, none for an empty one and for one with another device than announced");
+	qt_record("slot1", 0, STATUS, writes, sizeof writes);
+	qt_rescan();
+	qt_run(10000);
+	n = qt_recorded();
+	qt_check(!n && !reg(qt_case->devices[1], STATUS), "%zu writes to the status of that other device", n);
+	qt_unbind("viorng");
+
+	refuse("no magic number", 0, 0x12345678, 0, ~0u, false);
+	refuse("version 3", VERSION, 3, 0, ~0u, false);
+	refuse("no device", DEVICE_ID, 0, 0, ~0u, false);
+	refuse("a reset that does not end", STATUS, 1, 0, ~0u, true);
+	refuse("no queue", QUEUE_MAX, 0, 0, 1, true);
+	if (!strstr(qt_case->name, "legacy")) {
+		/* The second word of the features, and the status after they are chosen */
+		refuse("no VIRTIO_F_VERSION_1", FEATURES, 0, 1, 1, true);
+		refuse("features not accepted", STATUS, 3, 1, 1, true);
+	}
+	subject.regs[0].size = 0xfc;
+	qt_check(!taken() && !qt_recorded(), "too few registers: refused");
+	subject.regs[0].size = 0x200;
+	subject.irqs[0].kind = QT_IRQ_NONE;
+	qt_check(!taken() && qt_recorded() && !reg(&subject, STATUS), "no interrupt: refused");
+	subject.irqs[0].kind = QT_IRQ_LINE;
+
+	/* Nothing of that has harmed it. */
+	if (!qt_check(taken() && qt_recorded() && QT_WAIT(mk_rng_ready(), MS), "the driver binds again"))
+		return;
+	if (mk_rng_start(0, in, out, sizeof out, 0) || !QT_WAIT(mk_rng_done(&r), MS))
+		qt_fatal("rng: no answer");
+	qt_check(r.ok && r.size == sizeof out && memcmp(in, out, sizeof out), "and delivers");
+	/* InterruptStatus reads as all ones when the device has disappeared. */
+	qt_inject("slot2", 0, ISR, 0xffffffff, 1);
+	if (mk_rng_start(0, in, out, sizeof out, 0) || !QT_WAIT(mk_rng_done(&r), MS))
+		qt_fatal("rng: no answer");
+	qt_check(!r.ok && !qt_injections_left(), "a device that is gone: the request fails (status %u)", r.status);
+	qt_unbind("viorng");
+	stopped();
+}
+
 /* ---- the boards --------------------------------------------------------------------- */
 
 /* Slots of one board: the first four. QEMU's -device picks them by bus number. */
@@ -568,6 +652,12 @@ SLOTS(or1k, 0x97000000, 0x1000, OR1K_IRQ);
 SLOTS(a9, 0x10013000, 0x200, FROM_40);
 SLOTS(a15, 0x1c130000, 0x200, FROM_40);
 SLOTS(versal, 0xa0000000, 0x200, FROM_111);
+
+/* An empty slot that is announced as a disk, one with a random number generator
+ * announced as a SCSI adapter, and one that is what it says */
+static const struct qt_device empty = SLOT(0, 0xfeb00000, 0x200, FROM_0, BLK);
+static const struct qt_device other = SLOT(1, 0xfeb00000, 0x200, FROM_0, SCSI);
+static struct qt_device subject = SLOT(2, 0xfeb00000, 0x200, FROM_0, RNG);
 
 static const struct qt_board microvm_board = {
 	.name = "microvm", .qemu = "x86_64", .machine = "microvm", .ram_size = 64 << 20,
@@ -615,6 +705,10 @@ static const struct qt_board versal_board = {
 #define PREPARE_input	NULL
 #define PREPARE_more	NULL
 
+#define REFUSED(case_name, legacy) { \
+	.name = case_name, .board = &microvm_board, .run = refused, .devices = QT_DEVICES(&empty, &other, &subject), \
+	.args = QT_LIST(LAYOUT(legacy), "-device", "virtio-rng-device," BUS(1), "-device", "virtio-rng-device," BUS(2)) }
+
 #define BASIC(name, on, prefix, legacy) \
 	CASE(storage, name "-storage", on, prefix, legacy, DISK("blk"), "-device", "virtio-blk-device,drive=blk," BUS(0), \
 	     DISK("scsi"), "-device", "virtio-scsi-device," BUS(1), "-device", "scsi-hd,drive=scsi", \
@@ -635,8 +729,10 @@ static const struct qt_board versal_board = {
 const struct qt_case qt_cases[] = {
 	BASIC("microvm", microvm_board, microvm, "off"),
 	MORE("microvm", microvm_board, microvm, "off"),
+	REFUSED("microvm-refused", "off"),
 	BASIC("microvm-legacy", microvm_board, microvm, "on"),
 	MORE("microvm-legacy", microvm_board, microvm, "on"),
+	REFUSED("microvm-legacy-refused", "on"),
 	/* These two boards have the modern layout whatever is asked for. */
 	BASIC("m68k", m68k_board, m68k, "on"),
 	MORE("m68k", m68k_board, m68k, "on"),

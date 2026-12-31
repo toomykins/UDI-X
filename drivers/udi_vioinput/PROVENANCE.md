@@ -44,8 +44,9 @@ With QEMU 8.2.2, in guests on x86-64, RV64 and AArch64, except where the table s
   sent `SYN_DROPPED`, which QEMU does not.
 - The LED test on virtio-MMIO does not see whether QEMU's keyboard changed its
   LEDs, only that it took the request.
-- No test covers a virtio-MMIO slot that is empty or has another device, which
-  the first MMIO match line also finds.
+- The first MMIO match line also finds slots that are empty or have another
+  device. The library refuses them. `make check-qtest GROUP=virtio-mmio` tests
+  that with other drivers, not with this one.
 - Suspend and resume are acknowledged but do nothing.
 
 ## Open question
