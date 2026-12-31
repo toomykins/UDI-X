@@ -1,0 +1,7 @@
+# Read by the Makefile, build.sh, run-group.sh, tools/driver_matrix.py and
+# tools/export_source.py. The format is in groups/README.md.
+archs     x86_64
+variants  exit absent
+package   udi_pcmisc
+category  Platform, serial and time
+history   QEMU debug, exit and reset ports
