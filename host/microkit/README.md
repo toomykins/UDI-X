@@ -1,10 +1,10 @@
 # Drivers on seL4 with Microkit
 
 `host/microkit` runs unmodified UDI drivers on [seL4](https://sel4.systems), each in a
-protection domain (PD), which is seL4's isolated process.
-[Microkit](https://docs.sel4.systems/projects/microkit/) builds such systems. This is
-an experiment on QEMU's Arm `virt` board, with two drivers. It has not run on real
-hardware.
+protection domain (PD). A PD is an isolated process of
+[Microkit](https://docs.sel4.systems/projects/microkit/), which builds such systems on
+seL4. This is an experiment on QEMU's Arm `virt` board, with two drivers. It has not run
+on real hardware.
 
 | Group | Driver | What the client PD does |
 |---|---|---|
@@ -45,7 +45,7 @@ give an image to others.
 
 | PD | Priority | What it has |
 |---|---|---|
-| `timer` | 200 | The CPU's physical timer |
+| `timer` | 200 | The interrupt of the CPU's physical timer. Every PD can program that timer, see below |
 | `supervisor`, only in `restart` | 180 | The right to start `disk` again, and a copy of its variables |
 | `uart`, or `disk` and `rodisk` | 150, in `restart` 160 for `uart` | The device's registers and interrupt, a heap, memory for DMA if the driver needs it, and the UDI environment with its platform bus, the driver and a client for it |
 | `client` | 100 | Memory that it shares with the drivers' PDs, and no device |
@@ -149,8 +149,9 @@ happens, because the timing differs.
   reports this number and does not demand one.
 
 The supervisor also measures the time from a fault until the next request is done. With
-the fast disk the median of a run was 2 to 3 ms, and the longest time 20 ms. With the slow
-one the median was 20 to 38 ms, and the longest time 82 ms. One request takes 20 ms there.
+the fast disk the median of a run was 2 to 3 ms, and the longest time in 28 runs 20 ms.
+With the slow one the median was 20 to 38 ms, and the longest time 82 ms. These are no
+limits: a later run had 119 ms. One request takes 20 ms with the slow disk.
 If a second stop comes first, the time counts from the first. **These are times of QEMU,
 which translates the code, on a busy PC. They say nothing about a board.**
 
@@ -174,7 +175,13 @@ For `restart` these are:
   from a driver is not contained: the device can overwrite any memory, also that of the
   supervisor and of seL4. A restart does not repair that.
 * **Isolation of a PD.** The tests do not try to break out of one. That a PD reaches only
-  its own memory is seL4's claim, not our result.
+  its own memory is seL4's claim, not our result. seL4's proofs do not cover this kernel
+  yet: Microkit uses the MCS configuration, and its manual expects that proof for AArch64
+  in 2027.
+* **Isolation of the timer.** Microkit's kernels for this board let every PD program the
+  CPU's physical timer, not only `timer`. We tried it: when the client of `pl011` switched
+  the timer off, the driver's PD waited for ever. So a bad PD can stop the timers of all
+  others.
 * **Every kind of crash.** The stops come at 13 places and spoil nothing before the fault.
   A driver that first writes rubbish into its PD's own memory can also spoil the mapper's
   list or the client's data. One that hangs, or works wrongly without a fault, is not

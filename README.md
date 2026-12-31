@@ -86,8 +86,8 @@ to two minutes.
   process, with its tests in `tests/qtest/`. A Linux host for real NICs is in
   `udiref-2001-09-30/env/linux-vfio/`.
 * `host/microkit/` is an [experiment](host/microkit/README.md) that runs two drivers
-  on seL4 in QEMU, and starts one of them again after a crash. It needs an SDK that is
-  not included.
+  on seL4 in QEMU. One test stops the disk driver on purpose and starts it again. It
+  needs an SDK that is not included.
 * `third_party/acess2/` has a driver from [Acess2](third_party/acess2/PROVENANCE.md)
   under [its own terms](third_party/acess2/COPYING), and `third_party/sddf/` three
   headers from [sDDF](third_party/sddf/PROVENANCE.md) for the Microkit host.

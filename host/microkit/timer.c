@@ -3,7 +3,8 @@
 
 /*
  * The timer PD. Microkit has no timers, but its kernels for AArch64 let user code
- * program the CPU's physical timer. There is one, so it needs one owner.
+ * program the CPU's physical timer. There is one, so it needs one owner. That is only
+ * an agreement: the kernel lets every PD program it, so any PD can stop our wake-ups.
  *
  * A PD calls with a time in ms (pd_ms). It gets one notification at that time or
  * a little later. A new call replaces the time of the last one.

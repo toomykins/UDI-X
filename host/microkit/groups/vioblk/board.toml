@@ -5,8 +5,9 @@
 # its driver, and a client in a third. tools/gen_microkit.py explains the entries.
 #
 # The board has 32 slots for virtio devices, 0x200 bytes apart. Eight share a page, and
-# a PD gets whole pages. So the disks are in slots 0 and 8: with 0 and 1, each driver
-# could reach the other's disk. The slots have the interrupts from 48 on.
+# a PD gets whole pages. So the disks are in slots 0 and 8: with 0 and 1, both PDs would
+# need the same page, and Microkit's tool refuses that. The slots have the interrupts
+# from 48 on.
 
 board = "qemu_virt_aarch64"
 logs = 0xb0000000               # RAM that nothing else uses
