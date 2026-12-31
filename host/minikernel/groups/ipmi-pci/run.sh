@@ -2,12 +2,12 @@
 # Copyright (c) 2026 the UDI-X port authors.
 #
 # QEMU 8.2 takes one simulated and one external BMC, not two of a kind. So each
-# boot has the simulator behind one interface and drive.py behind the other.
+# boot has the simulator behind one interface and ipmi_bmc.py behind the other.
 # Both interfaces are functions of one slot with the same INTA pin, so they
 # share an interrupt line. "polled" runs on the older PC board.
 [ "$VARIANT" = polled ] || MACHINE=${MK_MACHINE:-q35}
 case $MACHINE in q35*) BUS=pcie.0 ;; *) BUS=pci.0 ;; esac
-case $VARIANT in badfru|nobmc) ;; *) DRIVE=drive.py ;; esac
+case $VARIANT in badfru|nobmc) ;; *) DRIVE=../common/ipmi_bmc.py ;; esac
 FRU=2048
 
 SIM=kcs OUTSIDE=bt
@@ -68,7 +68,7 @@ verify() {
   *)
     result 18
     want "^PASS: $SIM FRU .* [1-9][0-9]* interrupts" "interrupts with the simulator"
-    want "^PASS: $OUTSIDE messages .* [1-9][0-9]* interrupts" "interrupts with drive.py"
+    want "^PASS: $OUTSIDE messages .* [1-9][0-9]* interrupts" "interrupts with ipmi_bmc.py"
     count "^udi_ipmi: (kcs|bt): unbound after [1-9][0-9]* interrupts\$" 2 "unbinds"
     # after INTx went off, and after the BMC reset
     count "^udi_ipmi: $SIM: interrupt lost, turning them on again\$" 2 "repairs"

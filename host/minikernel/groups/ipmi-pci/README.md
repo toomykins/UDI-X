@@ -6,16 +6,16 @@ in its x86 programs, so the group runs on x86-64 alone.
 
 `make check-ipmi-pci` boots five times. The two interfaces are functions of
 one slot and share an interrupt line. One has QEMU's simulated BMC. The BMC of
-the other is [`drive.py`](drive.py), through `ipmi-bmc-extern`. QEMU 8.2 does
+the other is [`ipmi_bmc.py`](../common/ipmi_bmc.py), through `ipmi-bmc-extern`. QEMU 8.2 does
 not start with two BMCs of the same kind.
 
-| Boot | Simulator | `drive.py` | Machine |
+| Boot | Simulator | `ipmi_bmc.py` | Machine |
 |---|---|---|---|
 | plain | KCS | BT | q35 |
 | `swapped` | BT | KCS | q35 |
 | `polled` | KCS without an interrupt line | BT, refuses interrupts | pc |
 | `badfru` | KCS, with one bit of the FRU image changed | none | q35 |
-| `nobmc` | KCS | BT, but `drive.py` does not run | q35 |
+| `nobmc` | KCS | BT, but `ipmi_bmc.py` does not run | q35 |
 
 With the simulator, twelve checks:
 
@@ -43,7 +43,7 @@ With the simulator, twelve checks:
 * Unbind returns three requests. The test then asks the BMC through the bare
   registers whether its enables are as before.
 
-With `drive.py`, six checks:
+With `ipmi_bmc.py`, six checks:
 
 * Requests of 3 to 254 bytes arrive exactly, and responses of 3 to 254 bytes
   return. Both sides compare them with patterns.
@@ -57,7 +57,7 @@ With `drive.py`, six checks:
 * Attention with an interrupt and without one.
 * Unbind while the BMC is silent.
 
-`drive.py` connects late, so the driver first finds a BMC that is not ready.
+`ipmi_bmc.py` connects late, so the driver first finds a BMC that is not ready.
 It also checks which interrupt enables the driver has set.
 
 In the `nobmc` boot QEMU answers for the BMC that it is not there. The driver
@@ -66,5 +66,5 @@ keep the KCS interface. The test then unloads and loads the driver twice and
 checks that the same heap is in use after both.
 
 `polled` runs five of the simulator's checks and the first two with
-`drive.py`, and both unbinds. No interrupt may arrive. The `badfru` boot shows
+`ipmi_bmc.py`, and both unbinds. No interrupt may arrive. The `badfru` boot shows
 that the comparison can fail: the guest must report the changed last byte.
