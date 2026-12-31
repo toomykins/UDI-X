@@ -77,7 +77,8 @@
 /*
  * The offset is the log: 0 information, 1 warning, 2 failure, 3 fatal. The
  * answer is table 8-53, a header of 32 bytes and as many of the oldest
- * records of 128 bytes as fit. The records stay in the device until
+ * records of 128 bytes as fit into the buffer and into INFO_PAYLOAD bytes, which
+ * is also the most that POISON_LIST returns. The records stay in the device until
  * EVENTS_CLEAR, which takes their handles (16 bits each) in the same order.
  */
 #define CXLMEM_OP_EVENTS	(CXLMEM_OP(3) | UDI_GIO_DIR_READ)
@@ -111,7 +112,8 @@
 
 /* For these three the offset is a DPA, a multiple of 64. LIST answers with the
  * list of section 8.2.9.9.4.1 from there to the end of the memory: a header of
- * 32 bytes and records of 16. If they do not all fit, flag 1 is set. INJECT
+ * 32 bytes and records of 16, in no particular order. If they do not all fit,
+ * flag 1 is set. INJECT
  * poisons 64 bytes. CLEAR replaces them with its data and takes the poison
  * away. */
 #define CXLMEM_OP_POISON_LIST	(CXLMEM_OP(8) | UDI_GIO_DIR_READ)

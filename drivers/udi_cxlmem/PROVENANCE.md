@@ -94,6 +94,8 @@ Three faults of QEMU show in these tests:
   6, 12 or 16 devices, and tunnelled commands and port control through a switch.
 * Locks are respected, not set. If the firmware has locked CXL.mem in the off
   position, `MAP` fails.
-* Untested: real devices, a decoder set up by firmware, a device that takes long to
-  become ready, a component without RAS or decoder registers, a partitioned device,
-  8 ways, and big-endian CPUs.
+* A list that the device itself splits (its flag for more) is passed on as it is. The
+  driver does not ask for the rest.
+* Untested: real devices, real firmware (`cxlmem-window` sets the registers in its
+  place), a device that takes long to become ready, a component without RAS or
+  decoder registers, a partitioned device, 8 ways, and big-endian CPUs.

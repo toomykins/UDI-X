@@ -6,11 +6,13 @@ doorbell has ended. [`fault.c`](fault.c) stands between the unchanged driver and
 functions `udi_pio_map()` and `udi_pio_trans()`. It can delay a trans list, not run it, or
 change what it read. The device behind it is QEMU's, as in [`cxlmem`](../cxlmem/README.md).
 
-`make check-cxlmem-faults` and `make check-cxlmem-faults-arm64` have nine checks. After
+`make check-cxlmem-faults` and `make check-cxlmem-faults-arm64` have ten checks. After
 each fault an ordinary read must work.
 
 * Thirteen return codes of the mailbox become the right status.
 * Answers that are too short, or longer than the mailbox, are refused.
+* The driver is built to read 512 bytes of the mailbox's 2048. A list of 40 poisoned
+  lines comes in two parts, and the first says that there are more.
 * A slow command succeeds. One without an answer ends after two seconds, and while the
   doorbell stays set the driver is busy.
 * If all registers read as ones, requests fail and no event is reported.

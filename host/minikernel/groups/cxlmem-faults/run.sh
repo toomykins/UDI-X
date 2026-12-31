@@ -14,5 +14,5 @@ verify() {
   bindings udi_cxlmem 1
   bindings giomap 1
   want "^udi_cxlmem: command 0300 timed out\$" "timeout of a command"
-  result 9
+  result 10
 }

@@ -97,6 +97,39 @@ lengths(void)
 	return healthy("lengths") && mk_pass("answers with wrong lengths are refused");
 }
 
+/* The device's list has 40 records, and there is room for 30 in what the driver
+ * reads of the mailbox. */
+static int
+long_list(void)
+{
+	static mk_u8 b[CXLMEM_POISON_HEADER + 60 * CXLMEM_POISON_SIZE], zero[64];
+	unsigned k, n, st, round, seen[40] = { 0 };
+	mk_u64 at;
+	long len;
+
+	for (k = 0; k < 40; k++)
+		if ((st = cxl_do(0, CXLMEM_OP_POISON_INJECT, 256 * k)) != UDI_OK)
+			return mk_fail("POISON_INJECT %u: status %x", k, st);
+	for (round = 0; round < 3; round++) {
+		len = cxl_ask(0, CXLMEM_OP_POISON_LIST, 0, b, sizeof b);
+		n = (unsigned)cxl_get(b + CXLMEM_POISON_COUNT, 2);
+		if (n != (round == 0 ? 30 : round == 1 ? 10 : 0) || len != (long)(32 + 16 * n) ||
+		    b[CXLMEM_POISON_FLAGS] != (round == 0))
+			return mk_fail("long list %u: %ld bytes, %u records, flags %x", round,
+				       len, n, b[0]);
+		for (k = 0; k < n; k++) {
+			at = cxl_get(b + 32 + 16 * k, 8) & ~7UL;
+			if (at % 256 != 0 || at / 256 >= 40 || seen[at / 256]++ ||
+			    cxl_get(b + 40 + 16 * k, 4) != 1)
+				return mk_fail("long list %u: record %u has %lx", round, k, at);
+			st = mk_gio(0, CXLMEM_OP_POISON_CLEAR, at, zero, 64, MS);
+			if (st != UDI_OK)
+				return mk_fail("POISON_CLEAR %lx: status %x", at, st);
+		}
+	}
+	return mk_pass("a list longer than the driver's buffer comes in two parts");
+}
+
 static int
 doorbell(void)
 {
@@ -337,7 +370,7 @@ test(void)
 	cxl_fill(want, 1, LABELS);
 	if (mk_gio_units() != 1 || !healthy("nothing"))
 		return;
-	(void)(codes() && lengths() && doorbell() && gone() && pio() && commit() && queue() &&
+	(void)(codes() && lengths() && long_list() && doorbell() && gone() && pio() && commit() && queue() &&
 	       unbind() && bind());
 }
 

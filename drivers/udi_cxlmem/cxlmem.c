@@ -45,7 +45,9 @@
 #define CB_GCB		3
 
 #define PAYLOAD_MIN	256
+#ifndef PAYLOAD_MAX			/* a test uses less */
 #define PAYLOAD_MAX	2048		/* used of what the device offers */
+#endif
 #define MAX_DECODERS	10
 #define MAX_EXT_CAPS	64		/* against a chain that goes round */
 
@@ -192,7 +194,7 @@ struct rdata {
 	next_t		*then;
 	udi_ubit32_t	opcode;
 	udi_timestamp_t	since;		/* also for other waits */
-	udi_ubit32_t	answer;		/* bytes in the payload */
+	udi_ubit32_t	answer;		/* its length. rd->payload bytes are read */
 	udi_ubit16_t	code;		/* the return code */
 
 	/* the device */
@@ -202,7 +204,8 @@ struct rdata {
 	udi_ubit32_t	device_dvsec;	/* 0: none */
 	place_t		block[2];	/* component and device registers */
 	place_t		status, memory, mailbox;
-	udi_ubit32_t	payload;
+	udi_ubit32_t	payload;	/* used of the mailbox */
+	udi_ubit32_t	device_payload;	/* what the device may fill */
 	udi_ubit32_t	serial_lo, serial_hi;
 	udi_ubit32_t	total, volatile_part, persistent_part;	/* blocks */
 	udi_ubit32_t	lsa;
@@ -492,13 +495,15 @@ command_ran(rdata_t *rd, udi_status_t st)
 	}
 	if (st == UDI_OK) {
 		rd->answer = rd->mem[M_LENGTH] & 0xFFFFF;
-		if (rd->answer > rd->payload) {
+		if (rd->answer > rd->device_payload) {
 			udi_debug_printf("udi_cxlmem: command %04x: an answer of %u "
 					 "bytes\n", (unsigned)rd->opcode,
 					 (unsigned)rd->answer);
 			st = UDI_STAT_HW_PROBLEM;
 		} else if (rd->answer > 0) {
-			rd->mem[M_COUNT] = (rd->answer + 3) / 4;
+			/* A list can be longer than what the driver reads. */
+			rd->mem[M_COUNT] = rd->answer < rd->payload ?
+					   (rd->answer + 3) / 4 : rd->payload / 4;
 			run(rd, W_MAILBOX, L_FETCH, fetched);
 			return;
 		}
@@ -514,7 +519,8 @@ check_command(rdata_t *rd, udi_status_t st)
 }
 
 /* Give the device a command with the first len bytes of the payload. If it
- * succeeds, rd->answer bytes are there afterwards. */
+ * succeeds, rd->answer bytes are there afterwards, or the first rd->payload of
+ * them. */
 static void
 command(rdata_t *rd, udi_ubit32_t opcode, udi_ubit32_t len, next_t *then)
 {
@@ -718,8 +724,11 @@ reply_list(rdata_t *rd, udi_status_t st, udi_ubit32_t count, udi_ubit32_t record
 	   udi_ubit8_t more)
 {
 	udi_ubit8_t *b = PAYLOAD(rd);
-	udi_ubit32_t n, room = (buffer_size(rd) - 32) / record;
+	udi_ubit32_t n, room = buffer_size(rd);
 
+	if (room > rd->payload)
+		room = rd->payload;
+	room = (room - 32) / record;
 	if (st == UDI_OK) {
 		if (is_short(rd, 32) || is_short(rd, 32 + le16(b + count) * record))
 			st = UDI_STAT_HW_PROBLEM;
@@ -1841,8 +1850,9 @@ got_mailbox_cap(rdata_t *rd, udi_status_t st)
 		bind_fail(rd, "mailbox capabilities", st);
 		return;
 	}
-	if (rd->payload > 1UL << shift)
-		rd->payload = 1UL << shift;
+	rd->device_payload = 1UL << shift;
+	if (rd->payload > rd->device_payload)
+		rd->payload = rd->device_payload;
 	map(rd, W_STATUS, UDI_PCI_BAR_0 + rd->status.bar, rd->status.offset, 8,
 	    status_mapped);
 }
