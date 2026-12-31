@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# OpenCores 10/100 Ethernet MAC (ethmac) on the platform bus: register set 0
+# has the registers and descriptors, the optional register set 1 the packet
+# memory, interrupt 0 is the MAC's. PROVENANCE.md lists the attributes a node
+# may add.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 OpenCores Ethernet MAC driver
+supplier 1
+contact 2
+name 3
+shortname udi_ethoc
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_nic 0x101
+
+meta 1 udi_bridge
+meta 2 udi_nic
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# NIC control (Tx and Rx are spawned from it)
+
+message 101 OpenCores 10/100 Ethernet MAC
+device 101 1 bus_type string platform compatible string opencores,ethoc
+
+module udi_ethoc
+region 0
+
+source_files ethoc.c ethoc_hw.h
