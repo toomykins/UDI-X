@@ -12,10 +12,10 @@ the other end of the wire.
 | `dry` | The receive ring runs out of descriptors five times, and no frame is lost |
 | `two` | Two cards on one interrupt line. Each refuses the interrupts of the other |
 | `filter` | Groups, all groups, promiscuous mode, another station address, requests that make no sense, reset, disable and enable |
-| `link` | QEMU takes the link down and up while a frame waits. Injected PHY registers show 10 Mbit/s, an unfinished negotiation, and 1000 Mbit/s full and half duplex |
+| `link` | QEMU takes the link down and up while a frame waits. Injected PHY registers show 10 Mbit/s, an unfinished negotiation, and 1000 Mbit/s full and half duplex. Unbind in the middle of a reset |
 | `damage` | Receive descriptors with wrong lengths, owner and checksum mark |
 | `too-long` | Frames of 1519 bytes and more |
-| `recovery` | A PCI error, garbled tags, an overflow, an underrun, impossible ring indices, a transmitter that stands still, a reset that takes too long |
+| `recovery` | A PCI error, garbled tags, an overflow, an underrun, impossible ring indices, a transmitter that stands still, MACs that do not stop, a reset that takes too long |
 | `refused` | No valid address, no PHY, a management bus that hangs, a chip that does not reset. Then the driver binds again, also to a chip without long bursts |
 | `phy-address` | A PHY at address 1 (`phy_addr=1`) |
 

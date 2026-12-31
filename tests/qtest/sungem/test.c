@@ -404,7 +404,11 @@ static void link_state(void)
 	qt_check(QT_WAIT(!(reg(GEM_XIF_CFG) & GEM_XIF_GMII), 2000), "back to 100");
 	qt_run(5000);
 	qt_check(both_ways(7), "frames pass");
-	qt_unbind("udi_gem");
+
+	/* The driver waits 10 ms for the DMA before it resets the chip. */
+	qt_check(qt_nic_ctrl(0, UDI_NIC_HW_RESET, NULL, 0, 0) == UDI_OK && QT_WAIT(off(1), 5), "a reset begins");
+	nic_unbind("udi_gem", "wire1", mac1);
+	check_stopped(1, mac1);
 }
 
 /* ---- errors -------------------------------------------------------------- */
