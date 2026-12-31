@@ -766,6 +766,7 @@ rx_kick(rdata_t *rd)
 		st = rx_status(rd, i);
 		if (!(st & RFD_DONE))
 			return;
+		slot_barrier(rd, i);		/* the rest after the status */
 		len = get16(slot_va(rd, i) + RFD_COUNT) & RFD_COUNT_MASK;
 		if (!(st & RFD_OK) || len < 14 || len > MAX_LEN) {
 			rd->rx_errors++;
@@ -930,6 +931,7 @@ start_stats(rdata_t *rd)
 	rd->want_stats = FALSE;
 	udi_dma_mem_barrier(rd->page[0].dmah);
 	if (get32(STAT(ST_MARK)) == ST_MARK_DONE) {
+		udi_dma_mem_barrier(rd->page[0].dmah);	/* the rest after the mark */
 		rd->tx_errors += get32(STAT(ST_TX_MAXCOL)) + get32(STAT(ST_TX_LATECOL));
 		rd->underruns += get32(STAT(ST_TX_UNDERRUN));
 		rd->collisions += get32(STAT(ST_COLLISIONS));
