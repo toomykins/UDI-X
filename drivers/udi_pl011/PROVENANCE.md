@@ -52,5 +52,6 @@ queue inside one region call (better on real hardware too).
 ## Public test
 
 `make check-qtest GROUP=pl011` runs this driver against the model of QEMU 8.2.2.
-Its [README](../../tests/qtest/pl011/README.md) lists the checks and what the model
-leaves out.
+In the full source, `tests/qtest/pl011/README.md` lists the checks and what the model
+leaves out. `make check-plat-pl011-arm64` runs it in a
+[guest](../../host/minikernel/groups/plat-pl011/README.md) on the `virt` board.

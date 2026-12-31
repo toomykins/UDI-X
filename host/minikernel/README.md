@@ -302,8 +302,9 @@ on success before PSCI power-off. The launcher checks that line because
 PSCI carries no exit code.
 
 The port assumes this fixed layout and coherent DMA. It has no firmware
-or device tree dependency. It covers the emulated board only. The
-32-bit ARM compile check is a separate target.
+dependency. Only groups that ask for devices of the board use QEMU's device
+tree (`host/minikernel/groups/README.md`). It covers the emulated board
+only. The 32-bit ARM compile check is a separate target.
 
 ## RV64 on QEMU virt
 
@@ -318,7 +319,8 @@ The RV64 boot path expects QEMU's fixed `virt` layout, one hart, 256 MiB
 and `-bios none`. It uses machine mode, the 10 MHz timer, an NS16550 UART
 and a PLIC. The kernel assigns root-bus PCI BARs through ECAM and maps the
 four PCI interrupt inputs to logical lines 8–11. It uses no supervisor
-firmware or device tree parser. Support is limited to this emulated board.
+firmware, and the device tree only for groups that ask for devices of the
+board. Support is limited to this emulated board.
 The x86-64 guest uses multiboot, firmware-assigned BARs and the PC PIC.
 
 ## Where to start reading
