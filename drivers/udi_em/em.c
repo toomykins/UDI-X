@@ -1347,11 +1347,10 @@ s_bringup(em_rdata_t *rd, em_eng_t *e)
 	/* interrupts */
 	R32(e, EM_ICR);
 	W32(e, EM_IMS, EM_IMS_USED);
-	rd->e_tmp[0] = R32(e, EM_STATUS);
+	R32(e, EM_STATUS);		/* flush */
 }
 
 static void tx_release_all(em_rdata_t *rd);
-static void link_eval(em_rdata_t *rd, udi_ubit32_t status);
 
 static void
 enable_step(em_rdata_t *rd, udi_status_t st)
@@ -1378,18 +1377,20 @@ enable_step(em_rdata_t *rd, udi_status_t st)
 	rd->enable_cb = NULL;
 	if (cb != NULL) {
 		t = rd->tx_free;
-		rd->enabled = st == UDI_OK;
+		/* (after a disable, the next enable hands the cbs over) */
+		rd->enabled = st == UDI_OK && !rd->want_disable;
 		udi_nsr_enable_ack(cb, st);
-		if (st == UDI_OK && t != NULL) {
+		if (rd->enabled && t != NULL) {
 			rd->tx_free = NULL;	/* the NSR's now */
 			udi_nsr_tx_rdy(t);
 		}
 	}
 	if (rd->up) {
-		link_eval(rd, s_val(e, rd->e_tmp[0]));
+		/* C_LINK sets the collision distance, tells the NSR and
+		 * sends what has been waiting for this */
 		rx_kick(rd);
+		rd->req |= REQ_LINK;
 	}
-	link_report(rd);
 	ctrl_sched(rd);
 }
 
