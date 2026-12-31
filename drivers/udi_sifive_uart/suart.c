@@ -437,7 +437,9 @@ tx_sent(su_rdata_t *rd, unsigned n)
 	unsigned left;
 
 	if (rd->batch_flow && n > 0) {
-		rd->flow_char = 0;
+		/* XON may have become due while the XOFF was on its way */
+		if (rd->flow_char == rd->mem[M_TX])
+			rd->flow_char = 0;
 		n--;
 	}
 	rd->st_tx += n;
