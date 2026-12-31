@@ -770,6 +770,9 @@ s_pair(sd_rdata_t *rd, udi_ubit32_t off, udi_ubit16_t lo, udi_ubit16_t hi)
 		if (off == SDHCI_TRANSFER_MODE) {
 			W32(rd, USDHC_MIX_CTRL, USDHC_MIX_ONE | lo);
 			lo = 0;
+			/* this one wants to be told that CMD12 is an abort */
+			if ((hi & SDHCI_CMD_IDX(63)) == SDHCI_CMD_IDX(12))
+				hi |= SDHCI_CMD_TYPE_ABORT;
 		}
 		W32(rd, off, (udi_ubit32_t)lo | ((udi_ubit32_t)hi << 16));
 		return;
@@ -1240,12 +1243,17 @@ clk_div(sd_rdata_t *rd, udi_ubit32_t hz, udi_ubit32_t *actual)
 	udi_ubit32_t n, d;
 
 	if (rd->quirks & QK_USDHC) {
-		/* base / (n * d), n a power of two 1..256, d 1..16: the
-		 * smallest n has the finest steps */
-		for (n = 1; n < 256 && rd->base_hz / (n * 16) > hz; n <<= 1)
+		/* base / (n * d), n a power of two 1..256, d 1..16.  The
+		 * whole divider rounded up, then the smallest n that leaves
+		 * d in its range: it has the finest steps. */
+		udi_ubit32_t all = rd->base_hz / hz +
+			(rd->base_hz % hz != 0);
+
+		for (n = 1; n < 256 && all > 16 * n; n <<= 1)
 			;
-		for (d = 1; d < 16 && rd->base_hz / (n * d) > hz; d++)
-			;
+		d = all / n + (all % n != 0);
+		if (d > 16)
+			d = 16;
 		*actual = rd->base_hz / (n * d);
 		return USDHC_SYS_DIV(n, d);
 	}
