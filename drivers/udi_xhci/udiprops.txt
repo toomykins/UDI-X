@@ -33,6 +33,14 @@ device 102 1 bus_type string pci pci_vendor_id ubit32 0x1b36 pci_device_id ubit3
 message 103 NEC uPD720200 (QEMU nec-usb-xhci)
 device 103 1 bus_type string pci pci_vendor_id ubit32 0x1033 pci_device_id ubit32 0x0194
 
+# Platform nodes (meta/platform/udi_x_platform.h, 0.91 draft): register set 0
+# starts with the capability registers, interrupt 0.  Clocks, resets, PHYs
+# and port power are on, and a dual-role core is meant to be a host.
+message 104 Generic xHCI (device tree generic-xhci)
+device 104 1 bus_type string platform compatible string generic-xhci
+message 105 Synopsys DWC_usb3 (device tree snps,dwc3)
+device 105 1 bus_type string platform compatible string snps,dwc3
+
 module udi_xhci
 region 0
 

@@ -1,6 +1,6 @@
 /*
- * drivers/udi_xhci/xhci.c -- UDI 1.01 PCI driver for xHCI (USB 3.x) host
- * controllers.  Provider of the udi_usbhc metalanguage (with its xHCI
+ * drivers/udi_xhci/xhci.c -- UDI 1.01 driver for xHCI (USB 3.x) host
+ * controllers, on PCI or as a platform node.  Provider of the udi_usbhc metalanguage (with its xHCI
  * extension, draft 0.91) for every speed: low, full
  * and high speed on USB 2 protocol ports, SuperSpeed on USB 3 ones.
  *
@@ -11,8 +11,12 @@
  * (endpoint queues, page-sized bounce memory, chunks, copy-out) follows
  * this tree's udi_ehci.  Strict ISO C90, one region.
  *
- * Bind (once, from the PCI bridge; the binding owns the PCI command
- * register, so this driver never touches PCI configuration space):
+ * Bind (once, from the bridge; the binding owns the PCI command
+ * register, so this driver never touches PCI configuration space).  BAR0
+ * is register set 0 of a platform node (udi_x_platform 0.91 draft).  Its
+ * clocks, resets and PHYs are on.
+ *   0. A Synopsys DWC_usb3 ("snps,dwc3") is an xHCI with global registers
+ *      from 0xC100 on.  It is made a host (see "DWC_usb3" below).
  *   1. Capability registers (§5.3) through a 32-byte window: CAPLENGTH,
  *      HCIVERSION, HCSPARAMS1-3, HCCPARAMS1, DBOFF, RTSOFF.  BAR0 is then
  *      mapped as far as the doorbell array, the runtime registers and the
@@ -224,6 +228,32 @@
 #define LEG_OS_OWNED		0x01000000UL
 /* USBLEGCTLSTS: SMI enables 0, 4, 13-15 off; SMI status 29-31 W1C */
 #define LEGCTL_CLEAR		0xE0000000UL
+
+/* ---- DWC_usb3 global registers (Synopsys) -------------------------------- */
+
+#define DWC_GLOBALS		0xC100	/* in register set 0 */
+#define DWC_GSBUSCFG0		0x000
+#define DWC_GSBUSCFG1		0x004
+#define DWC_GCTL		0x010
+#define GCTL_SCALEDOWN		0x00000030UL	/* simulation only */
+#define GCTL_CORESOFTRESET	0x00000800UL
+#define GCTL_PRTCAP		0x00003000UL	/* 1 host, 2 device, 3 OTG */
+#define GCTL_PRTCAP_HOST	0x00001000UL
+#define DWC_GSNPSID		0x020
+#define GSNPSID_USB3		0x5533	/* "U3", then the release */
+#define DWC_GHWPARAMS0		0x040
+#define GHW0_MODE(x)		((x) & 7)
+#define GHW0_HOST		1
+#define GHW0_DRD		2
+#define DWC_GHWPARAMS3		0x04C
+#define GHW3_SSPHY(x)		((x) & 3)	/* 0: no USB 3 PHY */
+#define DWC_GUSB2PHYCFG		0x100
+#define GUSB2_SUSPHY		0x00000040UL
+#define DWC_GUSB3PIPECTL	0x1C0
+#define GUSB3_SUSPHY		0x00020000UL
+#define DWC_GFLADJ		0x530
+#define DWC_LEN			0x534
+#define DWC_RESET_MS		100	/* for the clocks to settle */
 
 /* ---- TRBs (§6.4) --------------------------------------------------------- */
 
@@ -738,6 +768,9 @@ typedef struct xhci_rdata {
 	udi_ubit32_t	xecp;		/* capability chain cursor (bytes) */
 	udi_ubit32_t	legsup;		/* USB legacy support cap, 0 none */
 	udi_boolean_t	bios_kept;
+	udi_boolean_t	platform, dwc3;
+	udi_ubit32_t	reglen;		/* size of register set 0, or most */
+	udi_ubit8_t	attr[UDI_MAX_ATTR_SIZE];
 	udi_timestamp_t	t_os;
 	udi_ubit16_t	e_tmp[4 + XHCI_MAX_PORTS];
 	udi_ubit8_t	proto[XHCI_MAX_PORTS + 1];	/* USB major by port */
@@ -4761,7 +4794,11 @@ xhci_devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t mgmt_op,
 #define S_CAPREAD	12	/* one read through its window */
 #define S_OWNED		13	/* legacy: OS semaphore set, BIOS polled */
 #define S_SMI		14	/* legacy: SMIs off, read back */
+#define S_DWC		15	/* DWC_usb3 global registers read */
+#define S_DWC_HOST	16	/* the core is a host */
 #define S_DONE		0xFF
+
+#define XHCI_MAX_REGS	0x80000UL	/* plausible register offsets */
 
 static void bind_pio_got(udi_cb_t *gcb, udi_pio_handle_t h);
 static void bind_constraints(udi_cb_t *gcb, udi_dma_constraints_t c,
@@ -4789,16 +4826,24 @@ bind_fail(xhci_rdata_t *rd, udi_status_t st)
 static void
 walk_next(xhci_rdata_t *rd)
 {
-	static const udi_dma_constraints_attr_spec_t attrs[] = {
+	static const udi_dma_constraints_attr_spec_t attrs32[] = {
 		{ UDI_DMA_ADDRESSABLE_BITS, 32 },
 		{ UDI_DMA_SCGTH_MAX_ELEMENTS, 1 },
 		{ UDI_DMA_SCGTH_FORMAT, UDI_SCGTH_32 | UDI_SCGTH_DRIVER_MAPPED },
 		{ UDI_DMA_ELEMENT_ALIGNMENT_BITS, 12 },	/* pages */
 		{ UDI_DMA_ELEMENT_LENGTH_BITS, 13 }
 	};
+	static const udi_dma_constraints_attr_spec_t attrs64[] = {
+		{ UDI_DMA_ADDRESSABLE_BITS, 64 },
+		{ UDI_DMA_SCGTH_MAX_ELEMENTS, 1 },
+		{ UDI_DMA_SCGTH_FORMAT, UDI_SCGTH_32 | UDI_SCGTH_64 |
+		  UDI_SCGTH_DRIVER_MAPPED },
+		{ UDI_DMA_ELEMENT_ALIGNMENT_BITS, 12 },
+		{ UDI_DMA_ELEMENT_LENGTH_BITS, 13 }
+	};
 
 	win_close(rd);
-	if (rd->xecp != 0 && rd->walk++ < 32) {
+	if (rd->xecp != 0 && rd->xecp + 16 <= rd->reglen && rd->walk++ < 32) {
 		rd->step = S_WALK;
 		udi_pio_map(bind_pio_got, rd->bind_gcb, UDI_PCI_BAR_0,
 			    rd->xecp, 16, vm_list, NELEM(vm_list),
@@ -4809,8 +4854,68 @@ walk_next(xhci_rdata_t *rd)
 		udi_debug_printf("xhci: no USB legacy support capability: no "
 				 "BIOS hand-off\n");
 	rd->init_i = 0;
+	/* A board may have no memory below 4 GiB (sbsa-ref).  PCI cards keep
+	   to 32 bits: some claim AC64 and get it wrong. */
 	udi_dma_constraints_attr_set(bind_constraints, rd->bind_gcb,
-				     rd->constraints, attrs, NELEM(attrs), 0);
+		rd->constraints, rd->platform && (rd->hcc1 & HCC1_AC64) ?
+		attrs64 : attrs32, NELEM(attrs32), 0);
+}
+
+/* the capability registers, through a small window first */
+static void
+caps_map(xhci_rdata_t *rd)
+{
+	rd->step = 0;
+	rd->init_i = 0;
+	udi_pio_map(bind_pio_got, rd->bind_gcb, UDI_PCI_BAR_0, 0,
+		    XHCI_CAP_WINDOW, vm_list, NELEM(vm_list),
+		    UDI_PIO_LITTLE_ENDIAN, 0, 0);
+}
+
+/*
+ * DWC_usb3.  The core is a host, a device or dual-role by synthesis
+ * (GHWPARAMS0); firmware may have used a dual-role one as a device.  A
+ * change of role takes a core soft reset, with the PHYs awake.  The reset
+ * clears the bus and frame length settings, which are the board's: they
+ * are put back.  Suspending the PHYs is an optimisation this driver does
+ * without.  A PHY that is not there has no register.
+ */
+static void
+dwc_host(xhci_rdata_t *rd)
+{
+	xhci_eng_t *e = &rd->eng;
+	udi_ubit32_t id = s_val(e, rd->e_tmp[0]), hw0 = s_val(e, rd->e_tmp[1]);
+	udi_ubit32_t hw3 = s_val(e, rd->e_tmp[2]), gctl = s_val(e, rd->e_tmp[3]);
+	udi_ubit32_t bus0 = s_val(e, rd->e_tmp[4]), bus1 = s_val(e, rd->e_tmp[5]);
+	udi_ubit32_t fladj = s_val(e, rd->e_tmp[6]);
+
+	if ((id >> 16) != GSNPSID_USB3 || (GHW0_MODE(hw0) != GHW0_HOST &&
+					   GHW0_MODE(hw0) != GHW0_DRD)) {
+		udi_debug_printf("xhci: no DWC_usb3 that can be a host (ID "
+				 "0x%08x, mode %d)\n", (unsigned)id,
+				 (int)GHW0_MODE(hw0));
+		bind_fail(rd, UDI_STAT_CANNOT_BIND);
+		return;
+	}
+	udi_debug_printf("xhci: DWC_usb3 release %x.%03x\n",
+			 (unsigned)(id >> 12) & 0xF, (unsigned)id & 0xFFF);
+	gctl &= ~(GCTL_CORESOFTRESET | GCTL_SCALEDOWN);
+	rd->step = S_DWC_HOST;
+	s_begin(e);
+	RMW(e, DWC_GUSB2PHYCFG, (udi_ubit32_t)~GUSB2_SUSPHY, 0);
+	if (GHW3_SSPHY(hw3) != 0)
+		RMW(e, DWC_GUSB3PIPECTL, (udi_ubit32_t)~GUSB3_SUSPHY, 0);
+	if ((gctl & GCTL_PRTCAP) != GCTL_PRTCAP_HOST) {
+		W32(e, DWC_GCTL, gctl | GCTL_CORESOFTRESET);
+		WAIT(e, DWC_RESET_MS);
+		W32(e, DWC_GCTL, gctl);
+		W32(e, DWC_GSBUSCFG0, bus0);
+		W32(e, DWC_GSBUSCFG1, bus1);
+		W32(e, DWC_GFLADJ, fladj);
+	}
+	W32(e, DWC_GCTL, (gctl & ~GCTL_PRTCAP) | GCTL_PRTCAP_HOST);
+	rd->e_tmp[0] = R32(e, DWC_GCTL);
+	eng_run(e, rd->win, 0, bstep);
 }
 
 static void
@@ -4829,6 +4934,21 @@ bstep(xhci_rdata_t *rd, udi_status_t st)
 		return;
 	}
 	switch (rd->step) {
+	case S_DWC:
+		dwc_host(rd);
+		return;
+	case S_DWC_HOST:
+		v = s_val(e, rd->e_tmp[0]);
+		if ((v & (GCTL_PRTCAP | GCTL_CORESOFTRESET)) !=
+		    GCTL_PRTCAP_HOST) {
+			udi_debug_printf("xhci: the DWC_usb3 is no host (GCTL "
+					 "0x%08x)\n", (unsigned)v);
+			bind_fail(rd, UDI_STAT_HW_PROBLEM);
+			return;
+		}
+		win_close(rd);
+		caps_map(rd);
+		return;
 	case S_CAPS:
 		v = s_val(e, rd->e_tmp[0]);
 		rd->caplen = (udi_ubit8_t)(v & 0xFF);
@@ -4865,12 +4985,14 @@ bstep(xhci_rdata_t *rd, udi_status_t st)
 		if (rd->dboff + 4UL * (rd->nslots + 1) > need)
 			need = rd->dboff + 4UL * (rd->nslots + 1);
 		rd->maplen = (need + 0xFFF) & ~0xFFFUL;
+		if (rd->maplen > rd->reglen)
+			rd->maplen = rd->reglen;
 		/* (all ones: nothing there) */
 		if (v == 0xFFFFFFFFUL || rd->caplen < 0x20 ||
 		    rd->maxports == 0 || rd->maxslots == 0 ||
-		    rd->dboff < rd->caplen || rd->dboff > 0x80000UL ||
-		    rd->rtsoff < rd->caplen || rd->rtsoff > 0x80000UL ||
-		    rd->maplen > 0x80000UL) {
+		    rd->dboff < rd->caplen || rd->dboff > XHCI_MAX_REGS ||
+		    rd->rtsoff < rd->caplen || rd->rtsoff > XHCI_MAX_REGS ||
+		    need > rd->reglen) {
 			udi_debug_printf("xhci: implausible capability "
 					 "registers\n");
 			win_close(rd);
@@ -5035,6 +5157,8 @@ xhci_bus_channel_event_ind(udi_channel_event_cb_t *cb)
 static void bind_gcb_got(udi_cb_t *gcb, udi_cb_t *new_cb);
 static void bind_path_got(udi_cb_t *gcb, udi_buf_path_t path);
 static void bind_mem_got(udi_cb_t *gcb, void *mem);
+static void bind_attr_got(udi_cb_t *gcb, udi_instance_attr_type_t type,
+			  udi_size_t len);
 
 static void
 xhci_bus_bind_ack(udi_bus_bind_cb_t *cb, udi_dma_constraints_t constraints,
@@ -5095,9 +5219,60 @@ bind_mem_got(udi_cb_t *gcb, void *mem)
 		return;
 	}
 	rd->deng.mem = mem;
-	/* the capability registers through a small window first */
 	rd->init_i = 0;
-	udi_pio_map(bind_pio_got, gcb, UDI_PCI_BAR_0, 0, XHCI_CAP_WINDOW,
+	rd->reglen = XHCI_MAX_REGS;
+	udi_instance_attr_get(bind_attr_got, gcb, "bus_type", 0, rd->attr,
+			      sizeof (rd->attr));
+}
+
+/* PCI, or a platform node: how many registers, and is it a DWC_usb3? */
+static void
+bind_attr_got(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t len)
+{
+	static const char *const names[] = {
+		"plat_reg0_size", "compatible", "compatible1", "compatible2",
+		"compatible3", "compatible4", "compatible5", "compatible6",
+		"compatible7"
+	};
+	xhci_rdata_t *rd = gcb->context;
+	udi_boolean_t more = TRUE;
+
+	switch (rd->init_i) {
+	case 0:
+		rd->platform = more = type == UDI_ATTR_STRING &&
+			udi_strcmp((char *)rd->attr, "platform") == 0;
+		break;
+	case 1:
+		if (type == UDI_ATTR_UBIT32 && len == 4 &&
+		    UDI_ATTR32_GET(rd->attr) < rd->reglen)
+			rd->reglen = UDI_ATTR32_GET(rd->attr) & ~3UL;
+		break;
+	default:
+		more = type == UDI_ATTR_STRING;
+		if (more && udi_strcmp((char *)rd->attr, "snps,dwc3") == 0) {
+			rd->dwc3 = TRUE;
+			more = FALSE;
+		}
+		break;
+	}
+	if (more && rd->init_i < NELEM(names)) {
+		udi_instance_attr_get(bind_attr_got, gcb, names[rd->init_i++],
+				      0, rd->attr, sizeof (rd->attr));
+		return;
+	}
+	if (rd->reglen < (rd->dwc3 ? DWC_GLOBALS + DWC_LEN :
+			  XHCI_CAP_WINDOW)) {
+		udi_debug_printf("xhci: %d bytes of registers are too few\n",
+				 (int)rd->reglen);
+		bind_fail(rd, UDI_STAT_CANNOT_BIND);
+		return;
+	}
+	if (!rd->dwc3) {
+		caps_map(rd);
+		return;
+	}
+	rd->step = S_DWC;
+	udi_pio_map(bind_pio_got, gcb, UDI_PCI_BAR_0, DWC_GLOBALS, DWC_LEN,
 		    vm_list, NELEM(vm_list), UDI_PIO_LITTLE_ENDIAN, 0, 0);
 }
 
@@ -5107,6 +5282,19 @@ bind_pio_got(udi_cb_t *gcb, udi_pio_handle_t h)
 	xhci_rdata_t *rd = gcb->context;
 	xhci_eng_t *e = &rd->eng;
 
+	if (rd->step == S_DWC) {
+		rd->win = h;
+		s_begin(e);
+		rd->e_tmp[0] = R32(e, DWC_GSNPSID);
+		rd->e_tmp[1] = R32(e, DWC_GHWPARAMS0);
+		rd->e_tmp[2] = R32(e, DWC_GHWPARAMS3);
+		rd->e_tmp[3] = R32(e, DWC_GCTL);
+		rd->e_tmp[4] = R32(e, DWC_GSBUSCFG0);
+		rd->e_tmp[5] = R32(e, DWC_GSBUSCFG1);
+		rd->e_tmp[6] = R32(e, DWC_GFLADJ);
+		eng_run(e, rd->win, 0, bstep);
+		return;
+	}
 	if (rd->step == S_WALK) {
 		/* one extended capability's first 16 bytes */
 		rd->win = h;
