@@ -1,9 +1,9 @@
 /*
  * drivers/udi_ahci/ahci.c -- UDI 1.01 AHCI 1.3.1 SATA host adapter driver
- * (PCI class 01/06/01, or a device-tree node).  A udi_scsi HD (host adapter) driver: each port
- * with a usable ATA or ATAPI device is one SCSI child (bus 0, target =
- * port number, LUN 0), so the SCSI disk mapper and any other
- * udi_scsi PD work on it unchanged.  The SCSI translation (SAT), the
+ * (PCI class 01/06/01, or a platform node).  A udi_scsi HD (host adapter)
+ * driver: each port with a usable ATA or ATAPI device is one SCSI child
+ * (bus 0, target = port number, LUN 0), so the SCSI disk mapper and any
+ * other udi_scsi PD work on it unchanged.  The SCSI translation (SAT), the
  * read-only gate, ATAPI pass-through with autosense and IDENTIFY parsing
  * are drivers/common/sat (shared with drivers/udi_ata); this file is the
  * AHCI transport under it.
@@ -1756,8 +1756,8 @@ rc_log_done(sat_req_t *rq, int r)
 enum {
 	PS_CMD, PS_STOP_ST, PS_WAIT_CR, PS_STOP_FRE, PS_WAIT_FR, PS_SPINUP,
 	PS_LINK, PS_LINKED, PS_ALLOC, PS_CLB, PS_CLBU, PS_FB, PS_FBU,
-	PS_SERR, PS_IS, PS_FRE, PS_BSY, PS_BSY_DONE, PS_SIG, PS_IE, PS_DMACR, PS_ST,
-	PS_IDENT, PS_DONE
+	PS_SERR, PS_IS, PS_FRE, PS_BSY, PS_BSY_DONE, PS_SIG, PS_IE, PS_DMACR,
+	PS_ST, PS_IDENT, PS_DONE
 };
 
 static void port_ident_done(sat_req_t *rq, int r);
