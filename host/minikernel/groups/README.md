@@ -214,9 +214,9 @@ keyboard controller and the clock. A driver needs a `device` line with
 `bus_type string pci` and the two IDs. `.setup` can also call
 `mk_isa_add(&device)`, if the address depends on something.
 
-The kernel refuses ports that it uses, memory outside 0xA0000 to 0xFFFFF, and
-an IRQ that a PCI function has. Look at the `pci` lines of the log for free
-ones. QEMU's devices of the machine itself, such as the keyboard controller,
+The kernel refuses ports that it uses, memory outside 0xA0000 to 0xFFFFF, an
+IRQ that a PCI function has, and whatever another entry has. Look at the
+`pci` lines of the log for free IRQs. QEMU's devices of the machine itself, such as the keyboard controller,
 are in the kernel's own table (`mk_pc_devices` in `kernel/pci.c`).
 
 ### ISA DMA
@@ -248,7 +248,7 @@ blanks:
     MK_GROUP = { .name = "virtio-mmio", .test = test, .compatible = "virtio,mmio" };
 
 Only these nodes appear on the platform bus, in the order of the tree, and
-the log has a `plat` line for each. All others stay unbound, and boots of
+the log has a `plat` line for each, or one that says that there is none. All others stay unbound, and boots of
 groups without `.compatible` do not load the bus at all. The driver binds
 through [`udi_x_platform`](../../../udiref-2001-09-30/meta/platform/udi_x_platform.h)
 with a line such as

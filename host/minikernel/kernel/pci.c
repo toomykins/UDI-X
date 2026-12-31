@@ -190,7 +190,16 @@ static void
 check_reg(const mk_isa_dev_t *isa, mk_u32 base, mk_u32 size, int mem)
 {
 	unsigned i;
+	int k;
 
+	for (k = 0; k < ndevs; k++)
+		for (i = 0; i < 6; i++)
+			if (devs[k].bar[i].size && devs[k].bar[i].io == !mem &&
+			    devs[k].bar[i].base < (mk_u64)base + size &&
+			    base < devs[k].bar[i].base + devs[k].bar[i].size)
+				mk_panic("isa %04x:%04x: %x+%x overlaps %04x:%04x",
+					 isa->vendor, isa->device, base, size,
+					 devs[k].vendor, devs[k].device);
 	if (mem) {
 		if (base < 0xA0000 || base > 0x100000 || size > 0x100000 - base)
 			mk_panic("isa %04x:%04x: %x+%x is not ISA memory", isa->vendor,
@@ -206,12 +215,37 @@ check_reg(const mk_isa_dev_t *isa, mk_u32 base, mk_u32 size, int mem)
 				 isa->vendor, isa->device, base, size);
 }
 
+/* Edge triggered lines cannot be shared, and the 8259 has one trigger mode for
+ * a line, of which PCI needs the other one. */
+static void
+check_irq(const mk_isa_dev_t *isa, int irq)
+{
+	int i, k;
+
+	if (irq == 2 || irq >= MK_IRQ_LINES)
+		mk_panic("isa %04x:%04x: there is no irq %d", isa->vendor, isa->device,
+			 irq);
+	for (k = 0; k < ndevs; k++) {
+		if (!devs[k].isa) {
+			if (devs[k].irq == irq)
+				mk_panic("isa %04x:%04x: irq %d belongs to PCI",
+					 isa->vendor, isa->device, irq);
+			continue;
+		}
+		for (i = 0; i < MK_ISA_IRQS; i++)
+			if (devs[k].isa->irq[i] == irq)
+				mk_panic("isa %04x:%04x: irq %d belongs to isa %04x:%04x",
+					 isa->vendor, isa->device, irq, devs[k].vendor,
+					 devs[k].device);
+	}
+}
+
 void
 mk_isa_add(const mk_isa_dev_t *isa)
 {
 	static mk_u32 next = MK_ISA_BASE;
 	mk_pci_dev_t *d;
-	int i, k;
+	int i;
 
 	if (ndevs == MAX_DEVS)
 		mk_panic("bridge: no room for isa %04x:%04x", isa->vendor, isa->device);
@@ -241,14 +275,13 @@ mk_isa_add(const mk_isa_dev_t *isa)
 	for (i = 0; i < MK_ISA_IRQS; i++) {
 		if (isa->irq[i] == 0)
 			continue;
-		/* The 8259 has one trigger mode for a line, and PCI needs the
-		 * other one. */
-		for (k = 0; k < ndevs; k++)
-			if (!devs[k].isa && devs[k].irq == isa->irq[i])
-				mk_panic("isa %04x:%04x: irq %d belongs to PCI",
-					 isa->vendor, isa->device, isa->irq[i]);
+		check_irq(isa, isa->irq[i]);
 		mk_printf(" irq %d", isa->irq[i]);
 	}
+	for (i = 0; i < ndevs; i++)
+		if (devs[i].isa && devs[i].isa->dma & isa->dma)
+			mk_panic("isa %04x:%04x: a DMA channel belongs to isa %04x:%04x",
+				 isa->vendor, isa->device, devs[i].vendor, devs[i].device);
 	if (isa->dma & 0x10)
 		mk_panic("isa %04x:%04x: DMA channel 4 is the cascade", isa->vendor,
 			 isa->device);

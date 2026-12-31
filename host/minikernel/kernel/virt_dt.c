@@ -143,4 +143,6 @@ mk_plat_init(mk_uptr dtb, const char *wanted)
 	}
 	if (node != FDT_ERR_NOTFOUND)
 		mk_panic("bad device tree: %d", node);
+	if (ndevs == 0)
+		mk_printf("plat: no device for \"%s\"\n", wanted);
 }
