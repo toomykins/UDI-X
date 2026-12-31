@@ -27,8 +27,9 @@
  *                            a misaligned or empty range, or one that the
  *                            device cannot translate
  *   UDI_STAT_BUSY            too many of them are running, see below
- *   UDI_STAT_TIMEOUT         no answer within VIOMMU_SECONDS. Later requests
- *                            get UDI_STAT_HW_PROBLEM until the next bind
+ *   UDI_STAT_TIMEOUT         no answer within VIOMMU_SECONDS. Later requests,
+ *                            other than GEOMETRY and FAULT, get
+ *                            UDI_STAT_HW_PROBLEM until the next bind
  *   UDI_STAT_HW_PROBLEM      the device failed, or gave an impossible answer
  *   UDI_STAT_NOT_RESPONDING  it is gone
  *   UDI_STAT_TERMINATED      the client or the driver was unbound. The device

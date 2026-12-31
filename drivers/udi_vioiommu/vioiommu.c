@@ -157,6 +157,9 @@ typedef struct {
 
 #define RD(v)	((rdata_t *)(v))
 
+/* what UDI guarantees for the primary region's data */
+typedef char rdata_fits[sizeof (rdata_t) <= UDI_MIN_ALLOC_LIMIT ? 1 : -1];
+
 static void leave(rdata_t *rd);
 static void copy_out(rdata_t *rd, udi_gio_xfer_cb_t *cb, void *src);
 
@@ -550,7 +553,7 @@ set_bypass(rdata_t *rd, udi_gio_xfer_cb_t *cb)
 		udi_gio_xfer_nak(cb, UDI_STAT_NOT_SUPPORTED);
 	else if (on > 1)
 		udi_gio_xfer_nak(cb, UDI_STAT_NOT_UNDERSTOOD);
-	else if (rd->v.gone || rd->v.broken)
+	else if (rd->failed || rd->v.gone || rd->v.broken)
 		udi_gio_xfer_nak(cb, dead_status(rd));
 	else if (rd->bypass_busy || rd->v.e_busy)
 		udi_gio_xfer_nak(cb, UDI_STAT_BUSY);
