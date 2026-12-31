@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# The analog-to-digital converter (XADC) of the Xilinx Zynq-7000 on the link of its
+# processors, a child of the platform bus (meta/platform/udi_x_platform.h: register
+# set 0, interrupt 0 and plat_clock_frequency, both optional). A udi_gio provider
+# with the operations in ../common/hwmon/hwmon_gio.h.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Zynq-7000 temperature and voltage sensor driver
+supplier 1
+contact 2
+name 3
+shortname zynq_xadc
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_gio 0x101
+
+meta 1 udi_bridge
+meta 2 udi_gio
+
+parent_bind_ops 1 0 1 1	# platform bus: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 3	# udi_gio provider: one child
+
+message 101 Xilinx Zynq-7000 XADC
+device 101 1 bus_type string platform compatible string xlnx,zynq-xadc-1.00.a
+
+module udi_zynq_xadc
+region 0
+
+source_files xadc.c ../common/platform/plat_dev.c ../common/gio/gio_children.c ../common/platform/plat_dev.h ../common/gio/gio_children.h ../common/hwmon/hwmon_gio.h
