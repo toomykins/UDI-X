@@ -20,6 +20,7 @@
 #define CPSR	0x10
 #define IMSC	0x14
 #define RIS	0x18
+#define MIS	0x1c
 #define PERIPHID2 0xfe8
 
 #define HIGHBANK_SPI	0xfff39000
@@ -238,7 +239,8 @@ static bool sd_write(uint32_t block, const uint8_t *data)
 static void sdcard(void)
 {
 	static const uint32_t blocks[] = { 0, 1, 2, 63, 127, 8 };
-	uint8_t want[64 << 10], got[512], changed[512];
+	static uint8_t want[CARD_SIZE], image[CARD_SIZE];
+	uint8_t got[512], changed[512];
 	unsigned i, good = 0;
 
 	if (qt_fault("loose-select"))
@@ -250,7 +252,7 @@ static void sdcard(void)
 		 limit(SD, SPI_LIM_FLAGS) == 0x73 && limit(SD, SPI_LIM_WORDS) == 0xfff8, "the limits are right");
 	sd_start();
 
-	qt_pattern(want, sizeof want, CARD_SEED);
+	qt_pattern(want, 64 << 10, CARD_SEED);
 	if (qt_fault("changed-card"))
 		want[63 * 512 + 17] ^= 0x10;
 	for (i = 0; i < sizeof blocks / sizeof *blocks; i++)
@@ -263,12 +265,8 @@ static void sdcard(void)
 	memcpy(want + 5 * 512, changed, 512);
 	if (qt_fault("changed-card"))
 		want[63 * 512 + 17] ^= 0x10;
-	{
-		static uint8_t image[sizeof want];
-
-		qt_load("card.img", 0, image, sizeof image);
-		qt_check(!memcmp(image, want, sizeof want), "the image has it, and nothing else changed");
-	}
+	qt_load("card.img", 0, image, sizeof image);
+	qt_check(!memcmp(image, want, sizeof want), "the image has it, and nothing else changed");
 	qt_check(qt_interrupts(NULL) > 6 * 512 / 8, "%lu interrupts", qt_interrupts(NULL));
 
 	/* Two clients: what the display is sent must not reach the card. */
@@ -490,7 +488,7 @@ static void refused(void)
 /* Registers read as if the port were stuck, busy, or gone. */
 static void errors(void)
 {
-	uint8_t b[600];
+	uint8_t b[600], block[512], got[512];
 	uint64_t start;
 	unsigned st;
 
@@ -511,10 +509,23 @@ static void errors(void)
 	qt_check(xfer(SD, 0, 0, b, 1) == UDI_STAT_NOT_RESPONDING, "a port that is gone is noticed");
 	qt_inject("ssi0", 0, RIS, 0x09, ~0u);
 	qt_check(xfer(SD, 0, 0, b, 1) == UDI_STAT_HW_PROBLEM, "so is a receive overrun");
+	qt_inject("ssi0", 0, MIS, 0x05, 1);
+	qt_check(xfer(OLED, LOOP, MHZ, b, sizeof b) == UDI_STAT_HW_PROBLEM && !qt_injections_left(),
+		 "and one that the interrupt reports");
+	/* Another device on the line, or no port at all. The interrupt stays
+	 * asserted and comes again. */
+	qt_unclaimed();
+	qt_inject("ssi0", 0, MIS, 0, 1);
+	st = xfer(OLED, LOOP, MHZ, b, sizeof b);
+	qt_check(st == UDI_OK && qt_unclaimed() == 1, "an interrupt of another device is not claimed");
+	qt_inject("ssi0", 0, MIS, 0xffffffff, 1);
+	st = xfer(OLED, LOOP, MHZ, b, sizeof b);
+	qt_check(st == UDI_OK && qt_unclaimed() == 1, "nor is one when the registers read as ones");
 	/* The manual calls bits 15:5 of SR unpredictable. */
 	qt_inject("ssi0", 0, SR, 0xffe7, ~0u);
-	qt_pattern(b, 512, 1);
-	qt_check(sd_write(9, b) && sd_read(9, b + 88), "the card works again, whatever the unused bits of SR are");
+	qt_pattern(block, 512, 1);
+	qt_check(sd_write(9, block) && sd_read(9, got) && !memcmp(got, block, 512),
+		 "the card works again, whatever the unused bits of SR are");
 }
 
 /* Another maker's port, and boards described wrongly. */

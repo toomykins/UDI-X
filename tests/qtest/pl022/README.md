@@ -8,12 +8,12 @@ chip. The test is the client of each chip select and speaks the devices' protoco
 
 | Case | Checks |
 |---|---|
-| `sdcard` | The card starts, with 80 clocks for nobody first, and stays selected while the test waits for its answers. Six blocks match the image and their CRC. A written block is in the image and nothing else changed in its first 64 KiB. A request for the display waits while the card holds the bus |
+| `sdcard` | The card starts, with 80 clocks for nobody first, and stays selected while the test waits for its answers. Six blocks match the image and their CRC. A written block is in the image and nothing else in its 8 MiB changed. A request for the display waits while the card holds the bus |
 | `oled` | A picture of 4096 bytes. A screendump shows every pixel |
 | `flash` | JEDEC ID, reads of 1 to 65531 bytes against the image, and a programmed page, which is in the image with nothing else changed |
 | `loop` | Loopback with 4, 8, 12 and 16-bit words. CR0 and CPSR hold values worked out by hand for seven settings. Lengths from 1 to 4096 bytes come back, by interrupts and not by the driver's timer |
 | `refused` | Ten impossible transfers, an unknown operation and a short buffer are refused before anything reaches the bus. Settings cannot change under a hold |
-| `errors` | With injected register values: a stuck port times out in 3 to 20 ms and lets go of the card, a busy or vanished one and an overrun are reported. Afterwards the card works |
+| `errors` | With injected register values: a stuck port times out in 3 to 20 ms and lets go of the card, a busy or vanished one and an overrun are reported. Interrupts of another device are not claimed. Afterwards the card writes and reads back a block |
 | `probe` | Another maker's port is refused and not touched. So are six wrong board descriptions and a port without an interrupt |
 | `unbind` | A stuck transfer and 16 queued requests of two clients end, more than the queues hold are refused, and the card is let go. Bound again, the driver gets rid of words that this left in both FIFOs. Twelve more unbinds cut a transfer short after 0 to 440 interrupts |
 
