@@ -1,13 +1,13 @@
 # UDI-X driver coverage
 
-This tree has **114 driver packages** and 12 additional property files.
-The public suite runs code from **104 packages**. The scope ranges from
+This tree has **119 driver packages** and 12 additional property files.
+The public suite runs code from **109 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
 | Public suite | Packages |
 |---|---:|
-| QEMU on three architectures | 46 |
+| QEMU on three architectures | 51 |
 | QEMU on x86-64 only | 10 |
 | QEMU on other architectures | 4 |
 | QEMU device model without a guest CPU (qtest) | 34 |
@@ -33,7 +33,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  89 packages. QEMU means an emulated device. Model means a synthetic
+  94 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -98,14 +98,17 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_esp`](drivers/udi_esp/udiprops.txt) · [notes](drivers/udi_esp/PROVENANCE.md)<br>AMD Am53C974 SCSI host adapter driver | **QEMU × 3** | QEMU SCSI disks and CD | — | — |
 | [`udi_lsi53c8xx`](drivers/udi_lsi53c8xx/udiprops.txt) · [notes](drivers/udi_lsi53c8xx/PROVENANCE.md)<br>Symbios/LSI 53C810 and 53C895A SCSI host adapter driver | **QEMU × 3** | QEMU disks and CD on both chips | — | — |
 | [`udi_megasas`](drivers/udi_megasas/udiprops.txt) · [notes](drivers/udi_megasas/PROVENANCE.md)<br>LSI MegaRAID SAS (MFI) host adapter driver | **QEMU × 3** | QEMU reads, writes, aborts and firmware resets | — | — |
+| [`udi_mptsas`](drivers/udi_mptsas/udiprops.txt) · [notes](drivers/udi_mptsas/PROVENANCE.md)<br>LSI SAS1068 host adapter driver | **QEMU × 3** | QEMU disks, CD, aborts and resets | — | — |
 | [`udi_nvme`](drivers/udi_nvme/udiprops.txt) · [notes](drivers/udi_nvme/PROVENANCE.md)<br>NVM Express controller (PCIe) | **QEMU × 3** | QEMU two namespaces and read-only I/O | — | — |
 | [`udi_pl181`](drivers/udi_pl181/udiprops.txt) · [notes](drivers/udi_pl181/PROVENANCE.md)<br>ARM PrimeCell SD/MMC host controller (PL180, PL181) | **QEMU qtest** | — | — | `udi_x_mmc` |
+| [`udi_pvscsi`](drivers/udi_pvscsi/udiprops.txt) · [notes](drivers/udi_pvscsi/PROVENANCE.md)<br>VMware PVSCSI host adapter driver | **QEMU × 3** | QEMU disks, CD, aborts, resets, hot-plug, two adapters | — | — |
 | [`udi_ramdisk`](drivers/udi_ramdisk/udiprops.txt)<br>RAM disk (udi_x_blk test provider) | **Guest fixture** | Model block I/O round trips | — | `udi_x_blk` |
 | [`udi_sd`](drivers/udi_sd/udiprops.txt)<br>SCSI disk (udi_x_blk provider) | **QEMU × 3** | QEMU USB disk reads and flushes | — | `udi_x_blk` |
 | [`udi_sdhci`](drivers/udi_sdhci/udiprops.txt) · [notes](drivers/udi_sdhci/PROVENANCE.md)<br>SD Host Controller (SDHCI) | **QEMU × 3** | QEMU PCI SDSC and SDHC | AC100 1-bit and 8-bit eMMC reads | `udi_x_mmc` |
 | [`udi_sdmmc`](drivers/udi_sdmmc/udiprops.txt) · [notes](drivers/udi_sdmmc/PROVENANCE.md)<br>SD/MMC card (udi_x_blk provider) | **QEMU × 3** | QEMU SD I/O and removal | AC100 1-bit and 8-bit eMMC reads | `udi_x_mmc`, `udi_x_blk` |
 | [`udi_sr`](drivers/udi_sr/udiprops.txt) · [notes](drivers/udi_sr/PROVENANCE.md)<br>SCSI CD/DVD drive (udi_x_blk provider) | **QEMU × 3** | QEMU discs, tray and medium changes | — | `udi_x_blk` |
 | [`udi_sunxi_mmc`](drivers/udi_sunxi_mmc/udiprops.txt) · [notes](drivers/udi_sunxi_mmc/PROVENANCE.md)<br>Allwinner SD/MMC host controller | **QEMU qtest** | QEMU Orange Pi SDHC | — | `udi_x_mmc` |
+| [`udi_ufs`](drivers/udi_ufs/udiprops.txt) · [notes](drivers/udi_ufs/PROVENANCE.md)<br>UFS host controller driver | **QEMU × 3** | QEMU logical units, aborts and resets | — | — |
 | [`udi_vio9p`](drivers/udi_vio9p/udiprops.txt) · [notes](drivers/udi_vio9p/PROVENANCE.md)<br>virtio 9P transport driver | **QEMU × 3** | 9P file sharing with QEMU | — | — |
 | [`udi_vioblk`](drivers/udi_vioblk/udiprops.txt)<br>virtio block device driver | **QEMU × 3** | QEMU disk I/O and flushes | — | — |
 | [`udi_vioscsi`](drivers/udi_vioscsi/udiprops.txt) · [notes](drivers/udi_vioscsi/PROVENANCE.md)<br>virtio SCSI host adapter driver (read-only) | **QEMU × 3** | — | — | — |
@@ -121,8 +124,10 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_em`](drivers/udi_em/udiprops.txt) · [notes](drivers/udi_em/PROVENANCE.md)<br>Intel PRO/1000 Ethernet driver | **QEMU × 3** | QEMU ARP and ICMP | — | — |
 | [`udi_fec`](drivers/udi_fec/udiprops.txt) · [notes](drivers/udi_fec/PROVENANCE.md)<br>Freescale FEC and ENET Ethernet driver | **QEMU qtest** | — | — | — |
 | [`udi_ftgmac100`](drivers/udi_ftgmac100/udiprops.txt) · [notes](drivers/udi_ftgmac100/PROVENANCE.md)<br>Aspeed FTGMAC100 Ethernet driver | **QEMU qtest** | — | — | — |
+| [`udi_i8255x`](drivers/udi_i8255x/udiprops.txt) · [notes](drivers/udi_i8255x/PROVENANCE.md)<br>Intel 8255x (PRO/100) Ethernet driver | **QEMU × 3** | QEMU frames, filters and faults | — | — |
 | [`udi_igb`](drivers/udi_igb/udiprops.txt) · [notes](drivers/udi_igb/PROVENANCE.md)<br>Intel 82576 Gigabit Ethernet driver | **QEMU × 3** | QEMU frame exchange, filters and hang recovery | — | — |
 | [`udi_lan9118`](drivers/udi_lan9118/udiprops.txt) · [notes](drivers/udi_lan9118/PROVENANCE.md)<br>SMSC LAN9118 Ethernet driver | **QEMU qtest** | — | — | — |
+| [`udi_pcnet`](drivers/udi_pcnet/udiprops.txt) · [notes](drivers/udi_pcnet/PROVENANCE.md)<br>AMD PCnet-PCI Ethernet driver | **QEMU × 3** | QEMU raw frames both ways, filters, overrun, restarts | — | — |
 | [`udi_rt2800`](drivers/udi_rt2800/udiprops.txt) · [notes](drivers/udi_rt2800/PROVENANCE.md)<br>Ralink RT2860 family wireless LAN driver | **Compile only** | Model TX/RX without radio | — | `udi_x_wlan` |
 | [`udi_rtl8139`](drivers/udi_rtl8139/udiprops.txt) · [notes](drivers/udi_rtl8139/PROVENANCE.md)<br>RealTek RTL8139 Fast Ethernet driver | **QEMU × 3** | QEMU ARP, ICMP and ring wrap | — | — |
 | [`udi_rtl8168`](drivers/udi_rtl8168/udiprops.txt) · [notes](drivers/udi_rtl8168/PROVENANCE.md)<br>Realtek RTL8168 Ethernet driver | **Linux mock** | Model frames and interrupts | RTL8168H MAC loopback | — |
@@ -254,6 +259,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`esp`](host/minikernel/groups/esp/README.md) | x86-64, RV64, AArch64 | `udi_esp` |
 | [`hda-codecs`](host/minikernel/groups/hda-codecs/README.md) | x86-64, RV64, AArch64 | `udi_hda` |
 | [`i6300esb`](host/minikernel/groups/i6300esb/README.md) | x86-64, RV64, AArch64 | `udi_i6300esb` |
+| [`i8255x`](host/minikernel/groups/i8255x/README.md) | x86-64, RV64, AArch64 | `udi_i8255x` |
 | [`ich9-tco`](host/minikernel/groups/ich9-tco/README.md) | x86-64 | `udi_itco` |
 | [`igb`](host/minikernel/groups/igb/README.md) | x86-64, RV64, AArch64 | `udi_igb` |
 | [`ipmi-pci`](host/minikernel/groups/ipmi-pci/README.md) | x86-64 | `udi_ipmi` |
@@ -262,12 +268,15 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`ivshmem`](host/minikernel/groups/ivshmem/README.md) | x86-64, RV64, AArch64 | `udi_ivshmem` |
 | [`lsi53c8xx`](host/minikernel/groups/lsi53c8xx/README.md) | x86-64, RV64, AArch64 | `udi_lsi53c8xx` |
 | [`megasas`](host/minikernel/groups/megasas/README.md) | x86-64, RV64, AArch64 | `udi_megasas` |
+| [`mptsas`](host/minikernel/groups/mptsas/README.md) | x86-64, RV64, AArch64 | `udi_mptsas` |
 | [`parport`](host/minikernel/groups/parport/README.md) | x86-64 | `udi_parport` |
 | [`pc-testdev`](host/minikernel/groups/pc-testdev/README.md) | x86-64 | `udi_qtestdev` |
+| [`pcnet`](host/minikernel/groups/pcnet/README.md) | x86-64, RV64, AArch64 | `udi_pcnet` |
 | [`pl061`](host/minikernel/groups/pl061/README.md) | AArch64 | `udi_pl061` |
 | [`plat-ns16550`](host/minikernel/groups/plat-ns16550/README.md) | RV64 | `udi_uart16550` |
 | [`plat-pl011`](host/minikernel/groups/plat-pl011/README.md) | AArch64 | `udi_pl011` |
 | [`pvpanic`](host/minikernel/groups/pvpanic/README.md) | x86-64, RV64, AArch64 | `udi_pvpanic` |
+| [`pvscsi`](host/minikernel/groups/pvscsi/README.md) | x86-64, RV64, AArch64 | `udi_pvscsi` |
 | [`qxl`](host/minikernel/groups/qxl/README.md) | x86-64 | `udi_qxl` |
 | [`rtl8139`](host/minikernel/groups/rtl8139/README.md) | x86-64, RV64, AArch64 | `udi_rtl8139` |
 | [`sb16`](host/minikernel/groups/sb16/README.md) | x86-64 | `udi_sb16` |
@@ -277,6 +286,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`syscon-power`](host/minikernel/groups/syscon-power/README.md) | RV64 | `udi_syscon_power` |
 | [`testdevs`](host/minikernel/groups/testdevs/README.md) | x86-64, RV64, AArch64 | `udi_qtestdev` |
 | [`uart16550-multi`](host/minikernel/groups/uart16550-multi/README.md) | x86-64, RV64, AArch64 | `udi_uart16550` |
+| [`ufs`](host/minikernel/groups/ufs/README.md) | x86-64, RV64, AArch64 | `udi_ufs` |
 | [`uhci`](host/minikernel/groups/uhci/README.md) | x86-64, RV64, AArch64 | `udi_uhci` |
 | [`vio9p`](host/minikernel/groups/vio9p/README.md) | x86-64, RV64, AArch64 | `udi_vio9p` |
 | [`viogpu-vga`](host/minikernel/groups/viogpu-vga/README.md) | x86-64, RV64 | `udi_viogpu` |
@@ -317,6 +327,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`i2c-expanders`](tests/qtest/i2c-expanders/README.md) | ast2600-evb, orangepi-pc | `udi_pca954x`, `udi_pca95xx` |
 | [`i2c-rtc`](tests/qtest/i2c-rtc/README.md) | orangepi-pc, cubieboard | `udi_ds1307` |
 | [`i2cbus`](tests/qtest/i2cbus/README.md) | ast2600-evb, orangepi-pc | `udi_i2cbus` |
+| [`i8255x`](tests/qtest/i8255x/README.md) | pc, sun4u, g3beige | `udi_i8255x` |
 | [`imx-i2c`](tests/qtest/imx-i2c/README.md) | sabrelite, mcimx6ul-evk, mcimx7d-sabre, kzm, imx25-pdk, mpc8544ds, ppce500 | `udi_imx_i2c` |
 | [`imx-uart`](tests/qtest/imx-uart/README.md) | sabrelite, mcimx7d-sabre, mcimx6ul-evk, kzm, imx25-pdk | `udi_imx_uart` |
 | [`imx-wdt`](tests/qtest/imx-wdt/README.md) | imx25-pdk, kzm, sabrelite, mcimx6ul-evk, mcimx7d-sabre | `udi_imx2_wdt` |
