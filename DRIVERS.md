@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **248 driver packages** and 17 additional property files.
-The public suite runs code from **239 packages**. The scope ranges from
+This tree has **249 driver packages** and 17 additional property files.
+The public suite runs code from **240 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -9,7 +9,7 @@ appears once under its most extensive public check.
 |---|---:|
 | QEMU on three architectures | 62 |
 | QEMU on x86-64 only | 24 |
-| QEMU on other architectures | 11 |
+| QEMU on other architectures | 12 |
 | QEMU device model without a guest CPU (qtest) | 132 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
@@ -33,7 +33,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  131 packages. QEMU means an emulated device. Model means a synthetic
+  132 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -96,6 +96,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_bcm2835_sdhost`](drivers/udi_bcm2835_sdhost/udiprops.txt) · [notes](drivers/udi_bcm2835_sdhost/PROVENANCE.md)<br>Broadcom BCM2835 SDHOST controller | **QEMU qtest** | QEMU Raspberry Pi SD card | — | `udi_x_mmc` |
 | [`udi_blkpart`](drivers/udi_blkpart/udiprops.txt)<br>Partition component (MBR, GPT) | **QEMU × 3** | QEMU USB disk partitions | — | `udi_x_blk` |
 | [`udi_cfiflash`](drivers/udi_cfiflash/udiprops.txt) · [notes](drivers/udi_cfiflash/PROVENANCE.md)<br>CFI parallel NOR flash | **QEMU × 2** | — | — | `udi_x_blk` |
+| [`udi_cxlmem`](drivers/udi_cxlmem/udiprops.txt) · [notes](drivers/udi_cxlmem/PROVENANCE.md)<br>CXL memory device and switch mailbox driver | **QEMU × 2** | QEMU CXL labels, events, poison and decoders | — | — |
 | [`udi_esp`](drivers/udi_esp/udiprops.txt) · [notes](drivers/udi_esp/PROVENANCE.md)<br>AMD Am53C974 SCSI host adapter driver | **QEMU × 3** | QEMU SCSI disks and CD | — | — |
 | [`udi_fdc`](drivers/udi_fdc/udiprops.txt) · [notes](drivers/udi_fdc/PROVENANCE.md)<br>Floppy disk controller | **QEMU x86-64** | QEMU floppy disks | — | `udi_x_blk` |
 | [`udi_lsi53c8xx`](drivers/udi_lsi53c8xx/udiprops.txt) · [notes](drivers/udi_lsi53c8xx/PROVENANCE.md)<br>Symbios/LSI 53C810 and 53C895A SCSI host adapter driver | **QEMU × 3** | QEMU disks and CD on both chips | — | — |
@@ -387,6 +388,9 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`cirrus`](host/minikernel/groups/cirrus/README.md) | x86-64, RV64, AArch64 | `udi_cirrus` |
 | [`cs4231`](host/minikernel/groups/cs4231/README.md) | x86-64 | `udi_cs4231` |
 | [`ctucan`](host/minikernel/groups/ctucan/README.md) | x86-64, RV64, AArch64 | `udi_ctucan` |
+| [`cxlmem`](host/minikernel/groups/cxlmem/README.md) | x86-64, AArch64 | `udi_cxlmem` |
+| [`cxlmem-faults`](host/minikernel/groups/cxlmem-faults/README.md) | x86-64, AArch64 | `udi_cxlmem` |
+| [`cxlmem-window`](host/minikernel/groups/cxlmem-window/README.md) | x86-64 | `udi_cxlmem` |
 | [`edu`](host/minikernel/groups/edu/README.md) | x86-64, RV64, AArch64 | `udi_edu` |
 | [`ehci`](host/minikernel/groups/ehci/README.md) | x86-64, RV64, AArch64 | `udi_ehci`, `udi_uhci` |
 | [`em-variants`](host/minikernel/groups/em-variants/README.md) | x86-64, RV64, AArch64 | `udi_em` |
