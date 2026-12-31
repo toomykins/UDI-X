@@ -41,6 +41,7 @@ static const struct chip chips[] = {
 	{ "musicpal-boot", "flash", 8 * MIB, 64 * KIB, 2, 1, true },
 	{ "canon", "flash", 4 * MIB, 64 * KIB, 4, 1, true },
 	{ "intel-errors", "flash", 32 * MIB, 64 * KIB, 2, 1, false },
+	{ "amd-errors", "flash", 16 * MIB, 64 * KIB, 2, 1, true },
 	{ "absent", "flash", 64 * MIB, 256 * KIB, 4, 1, false },
 	{ "intel-ro", "flash", 64 * MIB, 256 * KIB, 4, 1, false },
 	{ "amd-ro", "flash", 16 * MIB, 64 * KIB, 2, 1, true },
@@ -297,12 +298,15 @@ static void errors(void)
 	qt_check(writes(0, s, BLOCK, 31), "write to that block");
 	/* The table allows 16 s. The client waits for 10 s. */
 	qt_inject(c->device, 0, s, 0, ~0u);
-	qt_check(op(0, UDI_X_BLK_OP_DISCARD, s, s) < 0 && op(0, UDI_X_BLK_OP_FLUSH, 0, 0) < 0,
-		 "an erase that never ends blocks other requests");
+	qt_check(op(0, UDI_X_BLK_OP_DISCARD, s, s) < 0, "an erase that never ends is no success");
 	qt_run(7000000);
-	qt_check(op(0, UDI_X_BLK_OP_FLUSH, 0, 0) == 0, "until the driver gives up");
+	qt_check(op(0, UDI_X_BLK_OP_FLUSH, 0, 0) == 0, "the driver has given up");
+	/* Such a chip shows its status wherever it is read. */
+	qt_check(mk_block_read(first_unit, 0, 1, got) < 0 && op(0, UDI_X_BLK_OP_WRITE, 0, BLOCK) < 0,
+		 "chips that are still busy are not used");
 	qt_inject(c->device, 0, s, 0, 0);
 	memset(want[0] + s, 0xff, s);
+	qt_check(reads(0, 0, 16 * BLOCK), "they are once they are ready");
 	qt_check(writes(0, s, BLOCK, 32), "the flash works again");
 	qt_check(image_ok(0), "and the image is as expected");
 
@@ -326,6 +330,31 @@ static void errors(void)
 	qt_check(!qt_bound("cfiflash") && mk_block_count() == first_unit, "an unknown command set is refused");
 	bind_with(0x27, 24);
 	qt_check(qt_bound("cfiflash") == 1, "a wrong size is ignored if the erase blocks fill the window");
+	qt_unbind("cfiflash");
+}
+
+/* An AMD chip that gives up: DQ5 is set while DQ6 still toggles. */
+static void amd_errors(void)
+{
+	const struct chip *c = chip();
+	const uint32_t s = c->sector;
+
+	if (!bound())
+		return;
+	/* Once as data and once as status, then the second read of the first
+	 * look and both of the second. The driver must not look once more. */
+	qt_inject(c->device, 0, s, 0x00, 2);
+	qt_inject_also(c->device, 0, s, 0x60, 1);
+	qt_inject_also(c->device, 0, s, 0x20, 1);
+	qt_inject_also(c->device, 0, s, 0x60, 2);
+	qt_check(op(0, UDI_X_BLK_OP_DISCARD, s, s) < 0 && qt_injections_left() == 1, "an erase error is reported");
+	qt_inject(c->device, 0, s, 0, 0);
+	qt_run(2000);			/* the model erases all the same */
+	memset(want[0] + s, 0xff, s);
+	qt_check(reads(0, s - 4 * BLOCK, 16 * BLOCK), "the flash is readable again");
+
+	qt_check(writes(0, s, 3 * BLOCK, 50), "and writable");
+	qt_check(image_ok(0), "the image is as expected");
 	qt_unbind("cfiflash");
 }
 
@@ -409,6 +438,8 @@ const struct qt_case qt_cases[] = {
 	CASE("canon", canon, canon_flash, "-device", "loader,file={dir}/flash0.img,addr=0xf8000000,force-raw=on"),
 	{ .name = "intel-errors", .board = &ml605, .devices = QT_DEVICES(&ml605_flash), .run = errors,
 	  .prepare = prepare, .args = QT_LIST(DRIVE(0)), .max_step_us = 20000 },
+	{ .name = "amd-errors", .board = &r2d, .devices = QT_DEVICES(&r2d_flash), .run = amd_errors,
+	  .prepare = prepare, .args = QT_LIST(DRIVE(0)) },
 	{ .name = "intel-ro", .board = &versatilepb, .devices = QT_DEVICES(&versatile_flash), .run = read_only,
 	  .prepare = prepare, .args = QT_LIST(DRIVE(0) ",readonly=on") },
 	{ .name = "amd-ro", .board = &r2d, .devices = QT_DEVICES(&r2d_flash), .run = read_only,

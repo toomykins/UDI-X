@@ -38,7 +38,8 @@ More cases:
 
 | Case | |
 |---|---|
-| `intel-errors` | On `petalogix-ml605`, with injected answers: a program error, a locked block and an erase error are reported although the data is right. The driver waits for a slow erase and a slow word, and gives up an erase that never ends. All of the above without a write buffer. A table with nine regions or an unknown command set is refused, a wrong chip size is not |
+| `intel-errors` | On `petalogix-ml605`, with injected answers: a program error, a locked block and an erase error are reported although the data is right. The driver waits for a slow erase and a slow word, and gives up an erase that never ends, and uses the flash again only when it is ready. All of the above without a write buffer. A table with nine regions or an unknown command set is refused, a wrong chip size is not |
+| `amd-errors` | On `r2d`, with injected answers: an erase that the chip gives up (DQ5) is reported, and the flash is usable afterwards |
 | `intel-ro`, `amd-ro` | A read-only image: writes and discards fail, and data and image stay as they were |
 | `absent` | The first of two register sets has nothing behind it |
 

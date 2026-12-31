@@ -238,6 +238,10 @@ typedef struct {
 	udi_ubit32_t	prog_ms, erase_ms;	/* time limits */
 	udi_ubit32_t	erase_period;		/* ms between two looks */
 
+	/* given up at stuck_at, and not known to be in array mode again */
+	udi_boolean_t	stuck;
+	udi_ubit32_t	stuck_at;
+
 	/* the child channel */
 	udi_boolean_t	bound;
 	udi_x_blk_info_cb_t *unbind_cb;
@@ -322,13 +326,23 @@ then(rdata_t *rd, step_t *next)
 	run(rd);
 }
 
+static void fail_bus(rdata_t *rd);
+
 static void
 pio_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 {
 	rdata_t *rd = gcb->context;
 
 	(void)buf;
-	rd->result = st == UDI_OK ? result : GAVE_UP;
+	rd->result = result;
+	if (st != UDI_OK) {
+		/* rd->mem still has something older. */
+		rd->result = GAVE_UP;
+		if (rd->io != NULL)
+			rd->next = fail_bus;
+		else
+			udi_memset(rd->mem, 0, CHUNK);	/* no flash */
+	}
 	run(rd);
 }
 
@@ -491,6 +505,23 @@ fail_timeout(rdata_t *rd)
 	finish(rd, UDI_STAT_TIMEOUT);
 }
 
+/* The chips may show their status for the data from now on. The next request
+ * looks. */
+static void
+set_stuck(rdata_t *rd)
+{
+	if (!rd->b->stuck)
+		rd->b->stuck_at = rd->pos;	/* in the erase block being changed */
+	rd->b->stuck = TRUE;
+}
+
+static void
+fail_bus(rdata_t *rd)
+{
+	set_stuck(rd);
+	finish(rd, UDI_STAT_HW_PROBLEM);
+}
+
 static void
 fail_locked(rdata_t *rd)
 {
@@ -501,11 +532,17 @@ fail_locked(rdata_t *rd)
 static void
 come_back(rdata_t *rd, step_t *retry)
 {
+	bank_t *b = rd->b;
 	udi_time_t t;
 
 	t = udi_time_since(rd->since);
 	if (t.seconds * 1000 + t.nanoseconds / 1000000 > rd->limit_ms) {
-		reset_flash(rd, rd->s_base, fail_timeout);
+		/* Busy chips ignore this. */
+		set_stuck(rd);
+		((udi_ubit32_t *)rd->gcb->scratch)[S_COUNT] = 0;
+		command(rd, rd->s_base,
+			each(b, b->cmdset == CFI_AMD ? AMD_RESET : INTEL_READ));
+		pio(rd, L_WRITE, fail_timeout);
 		return;
 	}
 	pause_ms(rd, rd->period_ms, retry);
@@ -536,23 +573,29 @@ status_read(rdata_t *rd)
 	}
 }
 
+/* At S_ADDR, up to S_POLLS times. */
 static void
-read_status(rdata_t *rd)
+ask_status(rdata_t *rd, step_t *next)
 {
 	bank_t *b = rd->b;
 	udi_ubit32_t *s = rd->gcb->scratch;
 
-	/* S_ADDR stays */
 	if (b->cmdset == CFI_AMD) {
 		s[S_MASK] = each(b, DQ6);
-		pio(rd, L_A_STATUS, status_read);
+		pio(rd, L_A_STATUS, next);
 		return;
 	}
 	s[S_MASK] = each(b, SR_READY);
 	s[S_CMD1] = each(b, INTEL_STATUS);
 	s[S_CLEAR] = each(b, INTEL_CLEAR);
 	s[S_READ] = each(b, INTEL_READ);
-	pio(rd, L_I_STATUS, status_read);
+	pio(rd, L_I_STATUS, next);
+}
+
+static void
+read_status(rdata_t *rd)
+{
+	ask_status(rd, status_read);
 }
 
 /* Wait until the chips at addr are ready, and check how it went. */
@@ -815,6 +858,8 @@ finish(rdata_t *rd, udi_status_t st)
 			rd->nbuf = NULL;
 			rd->pos = rd->start;
 		}
+		if (io->data_buf != NULL)
+			udi_buf_free(io->data_buf);
 		io->data_buf = rd->nbuf;
 		rd->nbuf = NULL;
 	}
@@ -1036,6 +1081,66 @@ discard_next(rdata_t *rd)
 }
 
 static void
+start_request(rdata_t *rd)
+{
+	switch (rd->io->op) {
+	case UDI_X_BLK_OP_READ:
+		then(rd, read_next);
+		return;
+	case UDI_X_BLK_OP_WRITE:
+	case UDI_X_BLK_OP_WRITE_ZEROES:
+		then(rd, write_next);
+		return;
+	case UDI_X_BLK_OP_DISCARD:
+		then(rd, discard_next);
+		return;
+	default:			/* FLUSH: nothing is held back */
+		finish(rd, UDI_OK);
+		return;
+	}
+}
+
+/* The chips were given up. Are they ready now? What became of the old command
+ * does not matter: its request has failed. */
+static void
+stuck_looked(rdata_t *rd)
+{
+	if (rd->result == BUSY) {
+		finish(rd, UDI_STAT_TIMEOUT);
+		return;
+	}
+	rd->b->stuck = FALSE;
+	if (rd->result == DONE)
+		then(rd, start_request);
+	else
+		reset_flash(rd, rd->b->stuck_at, start_request);
+}
+
+static void
+stuck_ask(rdata_t *rd)
+{
+	udi_ubit32_t *s = rd->gcb->scratch;
+
+	s[S_ADDR] = rd->b->stuck_at;
+	s[S_POLLS] = 1;
+	ask_status(rd, stuck_looked);
+}
+
+static void
+stuck_look(rdata_t *rd)
+{
+	bank_t *b = rd->b;
+
+	if (b->cmdset == CFI_AMD) {
+		then(rd, stuck_ask);	/* shows it unasked while busy */
+		return;
+	}
+	((udi_ubit32_t *)rd->gcb->scratch)[S_COUNT] = 0;
+	command(rd, b->stuck_at, each(b, INTEL_STATUS));
+	pio(rd, L_WRITE, stuck_ask);
+}
+
+static void
 next_request(rdata_t *rd)
 {
 	udi_x_blk_io_cb_t *io;
@@ -1060,24 +1165,8 @@ next_request(rdata_t *rd)
 	rd->detail = 0;
 	rd->start = rd->pos = io->lba_lo * BLOCK;
 	rd->end = rd->start + io->count * BLOCK;
-	switch (io->op) {
-	case UDI_X_BLK_OP_READ:
-		if (io->data_buf != NULL)
-			udi_buf_free(io->data_buf);
-		io->data_buf = NULL;
-		then(rd, read_next);
-		return;
-	case UDI_X_BLK_OP_WRITE:
-	case UDI_X_BLK_OP_WRITE_ZEROES:
-		then(rd, write_next);
-		return;
-	case UDI_X_BLK_OP_DISCARD:
-		then(rd, discard_next);
-		return;
-	default:			/* FLUSH: nothing is held back */
-		finish(rd, UDI_OK);
-		return;
-	}
+	then(rd, b->stuck && io->op != UDI_X_BLK_OP_FLUSH ?
+	     stuck_look : start_request);
 }
 
 /* ---- udi_x_blk provider ---------------------------------------------------------------------------- */

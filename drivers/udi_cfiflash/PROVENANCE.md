@@ -40,6 +40,7 @@ in it becomes one disk of 512-byte blocks.
   `UDI_X_BLK_STAT_READ_ONLY`, other errors `UDI_X_BLK_STAT_MEDIUM`. The status
   bits are in `detail`. Busy chips are given up after the maximum in the
   CFI table, but within 5 to 30 s for an erase and 0.1 to 2 s for programming.
+  Requests then fail with `UDI_STAT_TIMEOUT` until the chips are ready again.
 
 Open question: whether flash deserves a metalanguage of its own, with erase blocks,
 locks and one-time programmable areas, and a translation layer above it.
@@ -86,9 +87,14 @@ What the models do differently:
 ## Limits
 
 * Never run on hardware.
-* Not tested, as no model has them: AMD chips that give up (DQ5), top boot chips
-  with a reversed region list, chips in byte mode, four chips side by side, and an
-  Intel chip whose write buffer is not free at once.
+* The models never fail or take long on Intel commands and never set DQ5. The
+  qtest test replaces what the driver reads to get there. That shows the driver's
+  part only, and for AMD chips only an erase that gives up.
+* Not tested, as no model has them: AMD chips that take long to program a word,
+  top boot chips with a reversed region list, chips in byte mode, four chips side
+  by side, and an Intel chip whose write buffer is not free at once.
+* Not tested: more than one request in the queue, as the test client sends the next
+  one only after the answer, and an access to the registers that fails.
 * The AMD write buffer and unlock bypass are not used. Programming goes word by
   word, which is slow on large chips.
 * Intel chips that lock all blocks at power-up are not unlocked. Writes to them
