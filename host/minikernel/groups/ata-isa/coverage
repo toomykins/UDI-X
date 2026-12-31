@@ -1,0 +1,6 @@
+# The format is in ../README.md. The channels sit on the PC's ISA bus.
+archs     x86_64
+variants  moved mixed absent wrongirq badimage
+targets   check-ata
+package   udi_ata
+history   QEMU PIIX3, PIIX4 and ISA IDE, CompactFlash

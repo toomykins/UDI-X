@@ -4,7 +4,8 @@
 /* A CompactFlash card, a disk and a CD behind udi_ata or udi_ahci and the SCSI
  * disk mapper. Byte i of a medium is mk_pattern(seed, i). drive.py compares the
  * images with the writes below and slows the card down for two of the checks.
- * groups/ahci-cf builds this file too, with its own GROUP and DRIVER. */
+ * groups/ahci-cf builds this file too, with its own GROUP and DRIVER, and
+ * groups/ata-isa includes it. */
 #define SCSIMAP_PASSTHRU
 #include "group.h"
 #include "mk_udi.h"
@@ -14,8 +15,11 @@
 #define GROUP	"ata-pci"
 #define DRIVER	"udi_ata"
 #define PCIIDE	1
-#else
+#elif !defined PCIIDE
 #define PCIIDE	0
+#endif
+#ifndef FREED
+#define FREED	(30 * MK_PAGE)		/* at least what the unbinds release */
 #endif
 
 #define MS	15000			/* the longest wait for anything */
@@ -45,6 +49,10 @@ static const struct { mk_u16 lba, count, seed; } writes[] = {
 
 static mk_u8 buf[NUNITS][SMAP_MAX_XFER + GUARD] __attribute__((aligned(16)));
 static mk_u16 written[2][3001];		/* the seed of a rewritten block, or 0 */
+static int slow_pio;			/* no DMA: QEMU limits each sector's read */
+#if PCIIDE
+static mk_u16 cmd_port = 0x1F0, ctl_port = 0x3F6;	/* the card's channel */
+#endif
 
 static int
 finish(struct medium *m, mk_u32 *sense)
@@ -322,8 +330,9 @@ timeout(void)
 	mk_u32 sense = 0;
 	int r;
 
-	if (!mk_host("stop the card", 0, 0) || !read_ok(CF, 0, 128))
-		return 0;		/* uses up what the limit allows at once */
+	/* The first read uses up what the limit allows at once. */
+	if (!mk_host("stop the card", 0, 0) || (!slow_pio && !read_ok(CF, 0, 128)))
+		return 0;
 	start = mk_ticks;
 	r = start_read(CF, 128, 128);
 	if (r == 0)
@@ -343,15 +352,16 @@ timeout(void)
 static int
 silent(void)
 {
-	mk_u64 irqs = mk_irq_count(14);
+	int irq = media[CF].irq;
+	mk_u64 irqs = mk_irq_count(irq);
 
-	mk_outb(0x3F6, 0);
-	mk_outb(0x1F6, 0xA0);
-	mk_outb(0x1F7, 0xEC);
+	mk_outb(ctl_port, 0);
+	mk_outb((mk_u16)(cmd_port + 6), 0xA0);
+	mk_outb((mk_u16)(cmd_port + 7), 0xEC);
 	mk_udi_run(100);
-	if (!(mk_inb(0x3F6) & 8) || mk_irq_count(14) != irqs)
-		return mk_fail("after the unbind: status %02x, %lu interrupts", mk_inb(0x3F6),
-			       mk_irq_count(14) - irqs);
+	if (!(mk_inb(ctl_port) & 8) || mk_irq_count(irq) != irqs)
+		return mk_fail("after the unbind: status %02x, %lu interrupts", mk_inb(ctl_port),
+			       mk_irq_count(irq) - irqs);
 	return mk_pass("no interrupt reaches the kernel after the unbind");
 }
 #else
@@ -409,8 +419,12 @@ unbind(void)
 	if (PCIIDE ? r != -6 || !contents_ok(CF, 450, 0) :
 		     r != 128 || !contents_ok(CF, 450, 128))
 		return mk_fail("CF card: read at the unbind: %d, sense %06x", r, sense);
+	/* The CD can have an instance of its own. It is not affected. */
+	if (mk_wait(mk_unbind_done, MS) && mk_bound(DRIVER) &&
+	    (!read_ok(CD, 100, 32) || !mk_unbind(DRIVER, MS)))
+		return 0;
 	if (!mk_wait(mk_unbind_done, MS) || mk_bound(DRIVER) || mk_bound("scsimap") ||
-	    mk_bound("scsimap_cd") || mk_udi_heap_used() + 30 * MK_PAGE > heap)
+	    mk_bound("scsimap_cd") || mk_udi_heap_used() + FREED > heap)
 		return mk_fail("unbind: %d + %d + %d bound, heap %lu -> %lu", mk_bound(DRIVER),
 			       mk_bound("scsimap"), mk_bound("scsimap_cd"), heap,
 			       mk_udi_heap_used());
@@ -435,4 +449,6 @@ test(void)
 	(void)silent();
 }
 
+#ifndef OWN_GROUP
 MK_GROUP = { .name = GROUP, .test = test, .use = "scsimap_cd" };
+#endif
