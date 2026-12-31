@@ -1,0 +1,25 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/* Copyright (c) 2026 the UDI-X port authors. */
+
+/* The cases for the nRF51's devices. Each device has a file of its own. */
+#include "nrf51.h"
+
+/* The levels of the GPIO pins. QEMU gives the port's lines to the SoC. */
+#define PINS	{ "/machine/nrf51", "unnamed-gpio-out" }
+
+const struct qt_case qt_cases[] = {
+	{ .name = "gpio", .board = &microbit, .devices = QT_DEVICES(&microbit_gpio), .intercept = PINS, .run = gpio_pins },
+	{ .name = "gpio-inputs", .board = &microbit, .devices = QT_DEVICES(&microbit_gpio), .run = gpio_inputs },
+	{ .name = "gpio-inflight", .board = &microbit, .intercept = PINS, .run = gpio_inflight,
+	  .devices = QT_DEVICES(&microbit_gpio, &gpio_cut, &gpio_wide, &gpio_small) },
+	{ .name = "timer", .board = &microbit, .run = timer_run, .max_step_us = 50,
+	  .devices = QT_DEVICES(&microbit_timer[0], &microbit_timer[1], &microbit_timer[2]) },
+	{ .name = "timer-long", .board = &microbit, .devices = QT_DEVICES(&microbit_timer[0]), .run = timer_days,
+	  .max_step_us = 100000000 },
+	{ .name = "timer-together", .board = &microbit, .devices = QT_DEVICES(&microbit_timer[0], &microbit_timer[2]),
+	  .run = timer_pair, .max_step_us = 50 },
+	{ .name = "timer-shared", .board = &microbit, .devices = QT_DEVICES(&timer_on_shared_line), .run = timer_line,
+	  .max_step_us = 50 },
+	{ .name = "timer-choice", .board = &microbit, .devices = QT_DEVICES(&timer_fickle), .run = timer_choice },
+	{0}
+};

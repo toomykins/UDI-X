@@ -1,0 +1,20 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/* Copyright (c) 2026 the UDI-X port authors. */
+#ifndef NRF51_TEST_H
+#define NRF51_TEST_H
+#include "boards/microbit.h"
+
+/* The first device of the case, and one of its registers. */
+#define DEVICE		(qt_case->devices[0])
+#define REG(offset)	((uint32_t)qt_read(DEVICE->regs[0].base + (offset), 4, QT_LITTLE))
+#define POKE(offset, value)	qt_write(DEVICE->regs[0].base + (offset), 4, QT_LITTLE, value)
+
+/* gpio.c */
+void gpio_pins(void), gpio_inputs(void), gpio_inflight(void);
+extern const struct qt_device gpio_cut, gpio_wide, gpio_small;
+
+/* timer.c */
+void timer_run(void), timer_days(void), timer_pair(void), timer_choice(void), timer_line(void);
+extern struct qt_device timer_fickle;
+extern const struct qt_device timer_on_shared_line;
+#endif

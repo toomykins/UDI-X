@@ -1,0 +1,6 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    microbit
+package   udi_nrf51_gpio
+category  Platform, serial and time
+package   udi_nrf51_timer
+category  Platform, serial and time
