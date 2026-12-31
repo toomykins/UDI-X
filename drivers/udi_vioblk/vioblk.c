@@ -259,6 +259,11 @@ chunk_start(vb_rdata_t *rd)
 	udi_scsi_io_cb_t *io = rd->cur;
 	udi_ubit32_t left = rd->x.bytes - rd->done_bytes, n, k, b, spb, l, h;
 
+	if (rd->v.gone || rd->v.broken) {	/* since the last chunk */
+		cur_fail(rd, rd->v.gone ? UDI_SCSI_STAT_NOT_PRESENT :
+			 UDI_STAT_HW_PROBLEM);
+		return;
+	}
 	n = (udi_ubit32_t)rd->chunk_pages * VIO_PAGE;
 	if (n > left)
 		n = left;
@@ -349,6 +354,19 @@ read_copied(udi_cb_t *gcb, udi_buf_t *buf)
 		rw_done(rd);
 }
 
+/* GET_ID was answered, or never will be */
+static void
+id_over(vb_rdata_t *rd)
+{
+	udi_enumerate_cb_t *e = rd->enum_wait;
+
+	rd->id_done = TRUE;
+	rd->enum_wait = NULL;
+	if (e != NULL)
+		enum_answer(rd, e);
+	next_io(rd);
+}
+
 /* the device finished the request in flight */
 static void
 request_done(vb_rdata_t *rd)
@@ -364,14 +382,7 @@ request_done(vb_rdata_t *rd)
 		}
 		udi_debug_printf("vioblk: serial \"%s\"%s\n", rd->dev.serial,
 				 s == VIRTIO_BLK_S_OK ? "" : " (GET_ID failed)");
-		rd->id_done = TRUE;
-		if (rd->enum_wait != NULL) {
-			udi_enumerate_cb_t *e = rd->enum_wait;
-
-			rd->enum_wait = NULL;
-			enum_answer(rd, e);
-		}
-		next_io(rd);
+		id_over(rd);
 		return;
 	}
 	if (rd->cur == NULL)
@@ -562,17 +573,6 @@ vb_scsi_event_res(udi_scsi_event_cb_t *cb)
 /* ---- the library's hooks ------------------------------------------------------ */
 
 static void
-vb_queue_intr(vio_dev_t *v)
-{
-	vb_rdata_t *rd = RD(v);
-
-	if (!rd->in_flight)
-		return;
-	if (vio_vq_used(v, &v->vq[0], NULL) != NULL)
-		request_done(rd);
-}
-
-static void
 capacity_got(vio_dev_t *v, udi_status_t st)
 {
 	vb_rdata_t *rd = RD(v);
@@ -605,14 +605,31 @@ vb_config_changed(vio_dev_t *v)
 
 	if (v->gone || v->broken) {
 		/* a request in flight will not complete */
-		if (rd->in_flight && rd->cur != NULL)
+		if (!rd->in_flight)
+			return;
+		if (rd->cur != NULL)
 			cur_fail(rd, v->gone ? UDI_SCSI_STAT_NOT_PRESENT :
 				 UDI_STAT_HW_PROBLEM);
+		else {
+			rd->in_flight = FALSE;
+			id_over(rd);
+		}
 		return;
 	}
 	if (!rd->cap_reading)
 		rd->cap_reading = vio_cfg_xfer(v, 0, NULL, 0, VB_CFG_CAPACITY,
 					       8, rd->cfg, capacity_got);
+}
+
+static void
+vb_queue_intr(vio_dev_t *v)
+{
+	/* also with nothing in flight: a used entry is then an error, which
+	 * vio_vq_used notices */
+	while (vio_vq_used(v, &v->vq[0], NULL) != NULL)
+		request_done(RD(v));
+	if (v->broken)
+		vb_config_changed(v);
 }
 
 static void
