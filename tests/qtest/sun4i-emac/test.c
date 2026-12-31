@@ -317,6 +317,30 @@ static void firmware_address(void)
 	qt_inject_also("emac", 0, MAC_A0, 0x123499, 1);
 }
 
+/* What the driver has told the PHY. The model negotiates without it. */
+static bool negotiates(unsigned phy)
+{
+	static const struct { unsigned reg; uint32_t value; } expected[] = {
+		{ PHY_BMCR, BMCR_ANENABLE }, { PHY_ANAR, AN_ALL }, { PHY_BMCR, BMCR_ANENABLE | BMCR_ANRESTART },
+	};
+	const unsigned count = sizeof expected / sizeof *expected;
+	unsigned at, n = 0;
+	uint32_t v, address = 0;
+	bool good = true;
+	FILE *f = open_trace();
+
+	while (next_write(f, &at, &v)) {
+		if (at == MII_ADDR)
+			address = v;
+		if (at != MII_WRITE)
+			continue;
+		good = good && n < count && address == (phy << 8 | expected[n].reg) && v == expected[n].value;
+		n++;
+	}
+	fclose(f);
+	return good && n == count;
+}
+
 static void registers(void)
 {
 	uint8_t data[6] = { 0x02, 0x11, 0x22, 0x33, 0x44, 0x55 };
@@ -327,6 +351,7 @@ static void registers(void)
 		return;
 	settle();
 	qt_check(wrote(MAC_A1, 0x525400) && wrote(MAC_A0, 0x123456), "the station address is written");
+	qt_check(negotiates(1), "the PHY is powered up, offers every mode and negotiates");
 	qt_check(wrote(MAC_CTL1, ctl1 | CTL1_FD) && wrote(MAC_IPGT, IPGT_FD) && wrote(MAC_SUPP, SUPP_100),
 		 "100 Mbit/s, full duplex");
 	qt_check(wrote(MAC_MAXF, 0x600) && wrote(MAC_IPGR, 0x0c12) && wrote(MAC_CLRT, 0x370f) &&
@@ -389,6 +414,7 @@ static void recovery(void)
 {
 	uint8_t f[NIC_MAX], got[2048];
 	unsigned i, k, good;
+	uint64_t begin;
 	udi_nic_info_cb_t info;
 
 	if (!ready())
@@ -408,6 +434,19 @@ static void recovery(void)
 	nic_send("wire", mac0, 400, 710);
 	qt_check(was_reset() && !qt_injections_left(), "an impossible length: reset");
 	qt_check(passes(712), "frames pass");
+
+	/* The second in a second has to wait, and so has the third after it. */
+	begin = qt_now();
+	for (i = good = 0; i < 3; i++) {
+		set_reg(TX_MODE, reg(TX_MODE) | MARK);
+		inject(RX_DATA, RX_MAGIC, 2);
+		nic_send("wire", mac0, 400, 720 + i);
+		good += QT_WAIT(reg(TX_MODE) == TX_MODE_ABORTED, 1500) && !qt_injections_left();
+	}
+	begin = (qt_now() - begin) / 1000000;
+	qt_check(good == 3 && begin >= 1000, "three more in a row: %u resets in %lu ms", good,
+		 (unsigned long)begin);
+	qt_check(passes(730), "frames pass");
 
 	mark();
 	set_reg(EMAC_CTL, 0);
@@ -443,6 +482,30 @@ static void recovery(void)
 	qt_check(good == 8 && reg(TX_MODE) == TX_MODE_ABORTED,
 		 "a stuck transmitter: reset, %u of 2 + 6 frames in order", good);
 	qt_check(passes(780), "frames pass");
+
+	/* Now channel 0 is done and has a third frame, while the second still
+	 * is in channel 1. So channel 1 is the first to be sent again. */
+	mark();
+	qt_hold_interrupts(true);
+	for (i = good = 0; i < 5; i++) {
+		k = i < 3 ? i : i - 2;
+		nic_frame(f, nic_peer, mac0, 900 + k, 783 + k);
+		if (i == 2)
+			inject(INT_STA, INT_TX(0), 1);
+		if (i < 3)
+			mk_nic_tx(0, f, 900 + k);
+		good += qt_receive_frame("wire", got, sizeof got, i == 3 ? 6000 : 100) == 900 + k &&
+			!memcmp(got, f, 900 + k);
+		if (i < 3) {
+			good += reg(INT_STA) == INT_TX(i & 1);
+			set_reg(INT_STA, INT_ALL);
+		}
+		if (i == 2)
+			qt_hold_interrupts(false);
+	}
+	qt_check(good == 8 && !qt_injections_left() && reg(TX_MODE) == TX_MODE_ABORTED,
+		 "stuck again, with the older frame in channel 1: both follow in order");
+	qt_check(passes(787), "frames pass");
 
 	/* Without interrupts, the look every second finds the frames. */
 	qt_run(1100000);
