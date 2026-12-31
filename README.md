@@ -27,7 +27,10 @@ the UDI specifications and can change. These are 17
 [conventions on top of `udi_gio`](META_CATALOGUE.md#part-4-conventions-for-udi_gio)
 for I²C, SPI, GPIO, CAN, PWM, converters, sensors, timers and single devices.
 
-[Driver list](DRIVERS.md) · [UDI-X in your kernel](host/kit/GUIDE.md) · [Architecture](ARCHITECTURE.md) ·
+**Do you write your own kernel?** You can use these drivers in it: link one object and
+write a few short functions. The guide is [UDI-X in your kernel](host/kit/GUIDE.md).
+
+[Driver list](DRIVERS.md) · [Architecture](ARCHITECTURE.md) ·
 [Draft interfaces](META_CATALOGUE.md) · [Contributing](CONTRIBUTING.md) ·
 [Changelog](CHANGELOG.md)
 
@@ -90,9 +93,8 @@ to two minutes.
   [experimental](host/microkit/README.md): it was tested only in QEMU with one CPU, a wrong
   DMA address is not contained, and any of the processes can program the timer that all of
   them need. It needs an SDK that is not included.
-* `host/kit/` is for your own kernel: one object to link and a few functions to write. The
-  guide [UDI-X in your kernel](host/kit/GUIDE.md) goes from the first line of output to a
-  disk and a network card, stage by stage. It was tested only in QEMU, on x86.
+* `host/kit/` is the [kit](host/kit/README.md) for your own kernel. It was tested only in
+  QEMU, on x86.
 * `third_party/acess2/` has a driver from [Acess2](third_party/acess2/PROVENANCE.md)
   under [its own terms](third_party/acess2/COPYING), and `third_party/sddf/` three
   headers from [sDDF](third_party/sddf/PROVENANCE.md) for the Microkit host.
