@@ -74,9 +74,10 @@ def selection(full):
             "tests/models/usb/check.sh",
             f"{REF}/env/linux-vfio/build.sh", f"{REF}/driver/shrkudi/README",
             "third_party/acess2/COPYING", "third_party/acess2/PROVENANCE.md",
+            "third_party/sddf/LICENSES/BSD-2-Clause.txt",
         })
         folders.extend(["drivers", "tests/ac100", "tests/models", *HOSTS,
-                        "third_party/acess2/UDI/drivers/net_ne2000",
+                        "third_party/acess2/UDI/drivers/net_ne2000", "third_party/sddf",
                         f"{REF}/meta", f"{REF}/mapper/linux-vfio",
                         f"{REF}/env/linux-vfio", f"{REF}/driver/shrkudi"])
         for driver in ("udi_tegra_dc", "udi_tegra_gpio", "udi_nvec", "udi_uccid"):

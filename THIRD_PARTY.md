@@ -47,6 +47,10 @@ names match.
 
 ## Additional material in the full collection
 
+* `third_party/sddf/` has three headers of the seL4 Device Driver Framework, unchanged,
+  under BSD-2-Clause. The notices of UNSW and of Data61, CSIRO are in the files, and the
+  text is in `third_party/sddf/LICENSES/BSD-2-Clause.txt`. See its
+  [provenance](third_party/sddf/PROVENANCE.md).
 * The test model in `tests/models/ne2k.c` has separate QEMU credits.
 * The UHCI and EHCI models and self-tests in `tests/models/usb/` and the NIC
   models `ne2k.c`, `rtl8168.c` and `tulip.c` in `tests/models/` refer to

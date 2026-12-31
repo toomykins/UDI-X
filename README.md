@@ -88,7 +88,8 @@ to two minutes.
 * `host/microkit/` is an [experiment](host/microkit/README.md) that runs one driver on
   seL4 in QEMU. It needs an SDK that is not included.
 * `third_party/acess2/` has a driver from [Acess2](third_party/acess2/PROVENANCE.md)
-  under [its own terms](third_party/acess2/COPYING).
+  under [its own terms](third_party/acess2/COPYING), and `third_party/sddf/` three
+  headers from [sDDF](third_party/sddf/PROVENANCE.md) for the Microkit host.
 
 `make source` packs all of this into `build/udi-x.tar.gz`. `make demo` packs the
 minikernel, its tests and the drivers they use into
