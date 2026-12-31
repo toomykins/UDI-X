@@ -12,7 +12,7 @@ ARCH=${MK_ARCH:-x86_64}
 die() { echo "$*" >&2; exit 2; }
 field() { sed -n "s/#.*//; s/^$1[[:space:]]\{1,\}//p" "$G/coverage"; }
 case " $(field archs) " in *" $ARCH "*) ;; *) die "group $GROUP does not support $ARCH" ;; esac
-[ -z "$VARIANT" ] || case " $(field variants) " in
+[ -z "$VARIANT" ] || case " $(field variants) $(field "variants-$ARCH") " in
   *" $VARIANT "*) ;; *) die "group $GROUP has no variant '$VARIANT'" ;; esac
 
 # MK_ONLY selects the image that build.sh made for this group alone.
@@ -64,6 +64,7 @@ DRIVE=			# "drive.py": its drive(guest) runs alongside the guest
 LOG=board		# "pci" frees the UART of a virt board: its device is then
 			# the one of DEV's -serial. kernel/console.c finds the card.
 GUEST_FAILS=0		# checks that must fail in the guest, for a negative variant
+BOOT=			# QEMU arguments instead of -kernel, for a boot from firmware
 prepare() { :; }
 verify() { fail "run.sh defines no verify()"; }
 checked=
@@ -80,7 +81,8 @@ set -- "$QEMU" -M "$MACHINE" -m 256M -display none -no-reboot
 FW="-fw_cfg name=opt/org.udi-x/group,string=$GROUP"
 [ -z "$VARIANT" ] || FW="$FW -fw_cfg name=opt/org.udi-x/variant,string=$VARIANT"
 # shellcheck disable=SC2086
-set -- "$@" $OPTIONS -net none $FW $DEV $CONSOLE -kernel "$IMAGE"
+set -- "$@" $OPTIONS -net none $FW $DEV $CONSOLE $BOOT
+[ -n "$BOOT" ] || set -- "$@" -kernel "$IMAGE"
 QRC=0
 # From $RUN, because the full path can be too long for a Unix socket.
 (

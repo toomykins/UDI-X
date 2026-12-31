@@ -138,7 +138,9 @@ def read_coverage(path, where_key):
     name = path.parent.name
     head, package = {}, None
     packages = {}
-    head_keys = ("archs", "variants", "targets") if where_key == "archs" else ("boards",)
+    head_keys = ("boards",)
+    if where_key == "archs":
+        head_keys = ("archs", "variants", "targets", *(f"variants-{arch}" for arch in ARCHS))
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         key, _, value = line.partition("#")[0].strip().partition(" ")
         value = " ".join(value.split())
