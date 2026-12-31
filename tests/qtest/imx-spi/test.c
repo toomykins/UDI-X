@@ -446,6 +446,8 @@ static void registers(void)
 		{ 1, SPI_GIO_WORD(8), 115, 2, 0x00f4fff1, 0x00000200 },		/* 114 Hz: the slowest */
 	};
 	uint8_t data[MAX] = { 0 };
+	unsigned long late;
+	uint32_t enables;
 	uint64_t start;
 	unsigned i, st;
 
@@ -495,6 +497,22 @@ static void registers(void)
 		qt_check(st == UDI_OK && first == (TE | RO) && !qt_injections_left() && interrupts == 2 && start < 500,
 			 "%u slow word(s): INTREG %02x, %lu interrupts, %u us", i, first, interrupts, (unsigned)start);
 	}
+
+	/* The timer finishes a transfer, and its interrupt comes when nothing is
+	 * left to do. Its cause stays: only the handler can silence it. */
+	if (xfer(0, HOLD, 0, NULL, 0) != UDI_OK)
+		qt_fatal("no hold");
+	qt_hold_interrupts(true);
+	inject(STATREG, 0, 1);
+	st = xfer(0, HOLD, 0, data, 4);
+	late = qt_interrupts(NULL);
+	enables = reg(INTREG);
+	qt_hold_interrupts(false);
+	qt_run(1000);
+	late = qt_interrupts(NULL) - late;
+	qt_check(st == UDI_OK && enables == (TE | RO) && late == 1 && !reg(INTREG),
+		 "a late interrupt comes %lu time(s)", late);
+	qt_check(xfer(0, 0, 0, NULL, 0) == UDI_OK && is_off(), "and the hold ends");
 
 	start = qt_now();
 	for (i = 0, st = 0; i < 20; i++)
