@@ -39,7 +39,10 @@ Open questions:
 * One request runs and eight wait. The next one gets `UDI_STAT_BUSY`. Each
   has its own timeout, by default 5 seconds.
 * The driver turns on the BMC's interrupts and restores the setting at unbind.
-  KCS then takes one interrupt for each byte, BT one for each response.
+  KCS then takes one interrupt for each byte, BT one for each response. BT's
+  own interrupt mask opens only when the handler is attached. KCS has no such
+  mask, so if the firmware has left the BMC's interrupts on, the line can be
+  active while the driver looks for the BMC.
 * If only the timer notices progress, the rest of the request is polled and
   the interrupts are turned on again, once. This covers a BMC that has been
   reset. Without an interrupt line, or if the BMC refuses, the driver polls.
@@ -69,6 +72,8 @@ programs do not have these devices. See the
 * The driver does not send Get BT Interface Capabilities. It uses one request
   at a time and does not ask for the BMC's buffer sizes.
 * Interrupts use INTx. The devices have no MSI.
+* If the request that turns the interrupts on again fails, the driver polls
+  until it is bound again.
 * QEMU's KCS handles each byte at once. Real controllers take time for each,
   so polling there would need at least 5 ms a byte. Nothing was tested on
   hardware.

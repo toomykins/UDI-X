@@ -567,7 +567,7 @@ next(rdata_t *rd)
 		rd->lost_any = FALSE;
 		rd->rearmed = TRUE;
 		rd->irq_ok = FALSE;		/* until enables_set() */
-		s->want = L_INIT;
+		s->want = L_ARM;
 		command(rd, GET_ENABLES, -1, enables_got);
 		return;
 	}
@@ -794,6 +794,7 @@ got_event_cb(udi_cb_t *gcb, udi_cb_t *new_cb)
 		udi_cb_alloc(got_event_cb, gcb, CB_INTR_EVENT, rd->intr_channel);
 		return;
 	}
+	rd->s.want = L_ARM;
 	command(rd, GET_ENABLES, -1, enables_got);
 }
 

@@ -51,6 +51,10 @@ static udi_pio_trans_t reg_list[] = {
 	IN1(R0, B_CTRL), ANDI(R0, H_BUSY),
 	SKIPZ(R0), OUT1(R0, B_CTRL),
 	PUT1(B_CTRL, CLR_WR | CLR_RD | B2H_ATN),
+	/* The line may be shared, and nobody listens for us yet. */
+	PUT1(B_INTMASK, IRQ),
+	LOOK,
+	LABEL(L_ARM),
 	PUT1(B_INTMASK, IRQ_ON | IRQ),
 	LABEL(L_LOOK),
 	LOOK,
@@ -70,8 +74,9 @@ static udi_pio_trans_t reg_list[] = {
 	FIFO(UDI_PIO_REP_IN_IND),
 	PUT1(B_CTRL, H_BUSY),
 	/* The device does not raise an interrupt while another is pending, so
-	 * end one that a look has overtaken. SMS_ATN may have shared it. */
-	PUT1(B_INTMASK, IRQ_ON | IRQ),
+	 * end one that a look has overtaken. SMS_ATN may have shared it.
+	 * Written back, IRQ clears itself and IRQ_ON stays as it is. */
+	IN1(R1, B_INTMASK), OUT1(R1, B_INTMASK),
 	LOOK
 };
 

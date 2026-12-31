@@ -51,11 +51,14 @@
 #define M_WORD		64	/* index of that word */
 #define M_WORDS		65
 
-/* Entry points that every protocol has. The first two return the status. */
-#define L_INIT		1	/* idle interface: reset what is ours */
+/* Entry points that every protocol has. All return the status, except
+ * L_QUIET. */
+#define L_INIT		1	/* idle interface: reset what is ours, without
+				 * interrupts where the device can */
 #define L_LOOK		2
-#define L_QUIET		3	/* no more interrupts, where the device can */
-#define L_OWN		4	/* its own ones from here */
+#define L_ARM		3	/* interrupts on */
+#define L_QUIET		4	/* and off */
+#define L_OWN		5	/* its own ones from here */
 
 /* An interrupt list has label 0 for arming and 1 to 3 for the interrupt. It
  * returns the status, or sets UDI_INTR_UNCLAIMED. */
@@ -84,7 +87,7 @@ typedef const struct {
 	void		(*recover)(ipmi_state_t *s);
 	/* An interrupt brought this status. A look at the device follows. */
 	void		(*event)(ipmi_state_t *s, udi_ubit16_t status);
-	/* The list at label has ended. L_INIT counts as L_LOOK. */
+	/* The list at label has ended. L_INIT and L_ARM count as L_LOOK. */
 	void		(*done)(ipmi_state_t *s, udi_index_t label, udi_ubit16_t result);
 } ipmi_protocol_t;
 
