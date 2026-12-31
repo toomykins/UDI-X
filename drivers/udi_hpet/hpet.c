@@ -22,7 +22,8 @@
  * The interrupts are level-triggered, because only then do the timers have
  * status bits. The host's line may still be edge-triggered. After an interrupt
  * the driver therefore clears the status until it stays clear, so that the line
- * has been low before the next one.
+ * has been low before the next one. Many short periods can keep it up for long.
+ * Then the driver looks again a little later, as no further edge will come.
  */
 
 #define UDI_VERSION		0x101
@@ -93,6 +94,7 @@
  * to take the value, and Linux leaves them as much. */
 #define MARGIN		128
 #define SERVICE_TRIES	8
+#define LOOK_AGAIN_NS	1000000UL	/* after so many */
 
 #define QUEUE		12
 #define EVENT_CBS	2
@@ -287,6 +289,8 @@ typedef struct {
 	udi_channel_event_cb_t *bound_cb;	/* until the bind completes */
 	udi_cb_t	*bus_gcb;	/* the bus bind cb; NULL: not bound */
 	udi_cb_t	*io_gcb;
+	udi_cb_t	*timer_gcb;
+	udi_boolean_t	waiting;	/* to look again */
 	udi_pio_handle_t regs;
 	udi_pio_handle_t intr_regs;	/* until the bridge takes it over */
 	udi_ubit32_t	*mem;
@@ -674,6 +678,36 @@ served(rdata_t *rd, udi_status_t st, udi_ubit16_t result)
 	answer(rd, UDI_OK);
 }
 
+static void
+look_again(udi_cb_t *gcb)
+{
+	rdata_t *rd = gcb->context;
+
+	rd->waiting = FALSE;
+	rd->service_due = TRUE;
+	rd->services = 0;
+	next(rd);
+}
+
+/* After a look at the status: have all timers let go of the line? A bit that
+ * nothing clears must not keep the driver busy for ever. */
+static void
+line_checked(rdata_t *rd)
+{
+	udi_time_t t;
+
+	if ((rd->mem[W_STATUS] & ((1UL << rd->n) - 1)) == 0)
+		return;
+	if (rd->services < SERVICE_TRIES) {
+		rd->service_due = TRUE;
+	} else if (!rd->waiting && rd->child_bound) {
+		rd->waiting = TRUE;
+		t.seconds = 0;
+		t.nanoseconds = LOOK_AGAIN_NS;
+		udi_timer_start(look_again, rd->timer_gcb, t);
+	}
+}
+
 static void bind_done(rdata_t *rd, const char *problem, udi_status_t st);
 static void probed(rdata_t *rd);
 static void surveyed(rdata_t *rd);
@@ -711,11 +745,7 @@ io_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 	case IO_SERVICE:
 		if (st != UDI_OK)
 			break;
-		/* Look again until no timer has asked. A bit that nothing
-		 * clears must not keep the driver busy for ever. */
-		if ((rd->mem[W_STATUS] & ((1UL << rd->n) - 1)) != 0 &&
-		    rd->services < SERVICE_TRIES)
-			rd->service_due = TRUE;
+		line_checked(rd);
 		advance(rd, rd->mem[W_NOW]);
 		break;
 	default:			/* IO_SPENT, IO_QUIET */
@@ -929,13 +959,23 @@ got_mem(udi_cb_t *gcb, void *mem)
 }
 
 static void
+got_timer_gcb(udi_cb_t *gcb, udi_cb_t *new_cb)
+{
+	rdata_t *rd = gcb->context;
+
+	new_cb->context = rd;
+	rd->timer_gcb = new_cb;
+	udi_mem_alloc(got_mem, gcb, N_WORDS * 4, UDI_MEM_MOVABLE);
+}
+
+static void
 got_gcb(udi_cb_t *gcb, udi_cb_t *new_cb)
 {
 	rdata_t *rd = gcb->context;
 
 	new_cb->context = rd;
 	rd->io_gcb = new_cb;
-	udi_mem_alloc(got_mem, gcb, N_WORDS * 4, UDI_MEM_MOVABLE);
+	udi_cb_alloc(got_timer_gcb, gcb, CB_GCB, UDI_NULL_CHANNEL);
 }
 
 static void
@@ -1131,6 +1171,9 @@ intr_detach_ack(udi_intr_detach_cb_t *cb)
 static void
 teardown(rdata_t *rd)
 {
+	if (rd->waiting)
+		udi_timer_cancel(rd->timer_gcb);
+	rd->waiting = FALSE;
 	if (rd->started)
 		io(rd, IO_DISABLE, L_DISABLE);
 	else
@@ -1152,6 +1195,8 @@ bus_unbind_ack(udi_bus_bind_cb_t *cb)
 		udi_mem_free(rd->mem);
 	if (rd->io_gcb != NULL)
 		udi_cb_free(rd->io_gcb);
+	if (rd->timer_gcb != NULL)
+		udi_cb_free(rd->timer_gcb);
 	udi_cb_free(UDI_GCB(cb));
 	rd->bus_gcb = NULL;
 	rd->unbind = NULL;
