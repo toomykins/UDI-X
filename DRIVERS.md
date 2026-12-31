@@ -1,13 +1,13 @@
 # UDI-X driver coverage
 
-This tree has **75 driver packages** and 11 additional property files.
-The public suite runs code from **65 packages**. The scope ranges from
+This tree has **76 driver packages** and 11 additional property files.
+The public suite runs code from **66 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
 | Public suite | Packages |
 |---|---:|
-| QEMU on three architectures | 31 |
+| QEMU on three architectures | 32 |
 | QEMU on x86-64 only | 5 |
 | QEMU on other architectures | 1 |
 | QEMU device model without a guest CPU (qtest) | 18 |
@@ -33,7 +33,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  63 packages. QEMU means an emulated device. Model means a synthetic
+  64 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -100,6 +100,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_sd`](drivers/udi_sd/udiprops.txt)<br>SCSI disk (udi_x_blk provider) | **QEMU × 3** | QEMU USB disk reads and flushes | — | `udi_x_blk` |
 | [`udi_sdhci`](drivers/udi_sdhci/udiprops.txt) · [notes](drivers/udi_sdhci/PROVENANCE.md)<br>SD Host Controller (SDHCI) | **QEMU × 3** | QEMU PCI SDSC and SDHC | AC100 1-bit and 8-bit eMMC reads | `udi_x_mmc` |
 | [`udi_sdmmc`](drivers/udi_sdmmc/udiprops.txt) · [notes](drivers/udi_sdmmc/PROVENANCE.md)<br>SD/MMC card (udi_x_blk provider) | **QEMU × 3** | QEMU SD I/O and removal | AC100 1-bit and 8-bit eMMC reads | `udi_x_mmc`, `udi_x_blk` |
+| [`udi_sr`](drivers/udi_sr/udiprops.txt) · [notes](drivers/udi_sr/PROVENANCE.md)<br>SCSI CD/DVD drive (udi_x_blk provider) | **QEMU × 3** | QEMU discs, tray and medium changes | — | `udi_x_blk` |
 | [`udi_sunxi_mmc`](drivers/udi_sunxi_mmc/udiprops.txt) · [notes](drivers/udi_sunxi_mmc/PROVENANCE.md)<br>Allwinner SD/MMC host controller | **QEMU qtest** | QEMU Orange Pi SDHC | — | `udi_x_mmc` |
 | [`udi_vioblk`](drivers/udi_vioblk/udiprops.txt)<br>virtio block device driver | **QEMU × 3** | QEMU disk I/O and flushes | — | — |
 | [`udi_vioscsi`](drivers/udi_vioscsi/udiprops.txt) · [notes](drivers/udi_vioscsi/PROVENANCE.md)<br>virtio SCSI host adapter driver (read-only) | **QEMU × 3** | — | — | — |
@@ -210,6 +211,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`pvpanic`](host/minikernel/groups/pvpanic/README.md) | x86-64, RV64, AArch64 | `udi_pvpanic` |
 | [`smbus-pc`](host/minikernel/groups/smbus-pc/README.md) | x86-64 | `udi_i801` |
 | [`smbus-pc-timeout`](host/minikernel/groups/smbus-pc-timeout/README.md) | x86-64 | `udi_i801` |
+| [`sr`](host/minikernel/groups/sr/README.md) | x86-64, RV64, AArch64 | `udi_sr`, `udi_vioscsi` |
 | [`uart16550-multi`](host/minikernel/groups/uart16550-multi/README.md) | x86-64, RV64, AArch64 | `udi_uart16550` |
 | [`virtio-mmio`](host/minikernel/groups/virtio-mmio/README.md) | RV64, AArch64 | `udi_vioblk`, `udi_vionet`, `udi_viorng` |
 | [`vmxnet3`](host/minikernel/groups/vmxnet3/README.md) | x86-64, RV64, AArch64 | `udi_vmxnet3` |
