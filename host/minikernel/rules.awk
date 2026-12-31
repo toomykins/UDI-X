@@ -47,8 +47,11 @@ $2 in seen {
 }
 
 $1 == "cc" {
-	printf "%s: %s %s\n", target, $3, recipe(target, $4)
-	printf "\t%s -MMD -MP -c -o $@ %s 2>$@.log || { cat $@.log >&2; exit 1; }\n", $4, $3
+	# Name the target for the list of headers. ccache with a base directory
+	# writes a relative path there, which make does not take for this object.
+	flags = "-MMD -MP -MT " target
+	printf "%s: %s %s\n", target, $3, recipe(target, $4 " " flags)
+	printf "\t%s %s -c -o $@ %s 2>$@.log || { cat $@.log >&2; exit 1; }\n", $4, flags, $3
 	print "-include " substr(target, 1, length(target) - 1) "d"
 	logs = logs " " target ".log"
 }
