@@ -57,7 +57,7 @@ QEMU 8.2.2:
   with `-arm64`: the PCI device on `q35`, `pc` and the AArch64 `virt`.
 * [`make check-vioiommu-mmio-rv64`](../../host/minikernel/groups/vioiommu-mmio/README.md)
   and `-arm64`: the MMIO device in guests on the RV64 and AArch64 `virt` boards.
-* [`make check-qtest GROUP=vioiommu`](../../tests/qtest/vioiommu/README.md): the
+* `make check-qtest GROUP=vioiommu` (`tests/qtest/vioiommu`, full source only): the
   MMIO device on the 32-bit Arm and the RISC-V `virt` boards, with odd
   configurations, a device that asks for a reset and one that disappears.
 

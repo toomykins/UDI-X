@@ -4,7 +4,7 @@ QEMU's `virtio-iommu-pci` through
 [`udi_vioiommu`](../../../../drivers/udi_vioiommu/PROVENANCE.md), on x86-64 and
 AArch64. QEMU 8.2.2 refuses the device on its RV64 board. The MMIO variant is in
 [`vioiommu-mmio`](../vioiommu-mmio/README.md), which runs the same checks, and in
-the [qtest group](../../../../tests/qtest/vioiommu/README.md).
+the qtest group `tests/qtest/vioiommu`.
 
 Two `edu` cards are the endpoints. The test programs their DMA itself, with
 addresses above 4 GiB, and compares the pages. `drive.py` compares them from
