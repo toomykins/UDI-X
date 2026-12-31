@@ -15,7 +15,7 @@ compares the registers with values worked out by hand from the databook.
 * The EDID is the one that the test reads from the monitor itself. The modes have clocks that
   the chip can make.
 * Over 40 bad requests are refused and change no register and no pixel.
-* Twelve requests at once, of which the driver takes eight.
+* Twelve requests at once, of which the driver takes eight, and a flip that waits for no frame.
 * Display off in all its states, suspend and resume with lost registers, and both together.
 * Errors, in `trouble` and on `sam460ex`: a flip that never ends, a register that does not take
   its value, a power mode that does not exist, a resume that fails, and a monitor that is slow,

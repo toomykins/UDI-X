@@ -727,6 +727,24 @@ static void queue(const struct mode *m)
 		qt_check(start > 7 * FRAME && start < 8 * FRAME + 10000, "they take eight frames (%u us)", (unsigned)start);
 	}
 	expect_registers(m, XRGB, 0, "the last of them");
+
+	/* A flip that may tear waits for no frame, and the next one still does. */
+	memset(&r[0], 0, sizeof r[0]);
+	r[0].flip.connector = (udi_ubit8_t)conn;
+	r[0].flip.fb_offset = page;
+	r[0].flip.flags = UDI_X_DISPLAY_FLIP_ASYNC;
+	if (on_pci())
+		qt_inject(device, 1, SYSTEM, reg(SYSTEM) | 1u << 17, 1);
+	start = qt_now();
+	st = call(UDI_X_DISPLAY_FLIP_CB_NUM, &r[0]);
+	start = (qt_now() - start) / 1000;
+	qt_check(st == UDI_OK && start < 2000, "a flip at once (0x%x, %u us)", st, (unsigned)start);
+	expect_registers(m, XRGB, page, "a flip at once");
+	start = qt_now();
+	st = flip(0, 0);
+	start = (qt_now() - start) / 1000;
+	qt_check(st == UDI_OK && (on_pci() || start > 2000), "one that waits (0x%x, %u us)", st, (unsigned)start);
+	expect_registers(m, XRGB, 0, "one that waits");
 }
 
 static void power(const struct mode *m, unsigned format)
