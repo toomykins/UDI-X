@@ -953,7 +953,7 @@ service_done(port_t *p)
 	unsigned n = mget(m, M_RXN), done = mget(m, M_TXDONE), i;
 	udi_boolean_t cts;
 
-	if (mget(m, M_GONE)) {
+	if (mget(m, M_GONE) || p->card->gone) {
 		p->b_prio = p->b_q = 0;
 		card_gone(p->card);
 		return;
@@ -1122,10 +1122,11 @@ check_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 	udi_ubit32_t late;
 	int i;
 
-	(void)buf; (void)st; (void)result;
+	(void)buf; (void)result;
 	c->busy = FALSE;
 	for (i = 0; i < N_SLOT; i++)
-		if (mget(c->mem, C_CTRL_RD + 4 * (unsigned)i) != slot_ctrl(c, i))
+		if (st != UDI_OK || mget(c->mem, C_CTRL_RD + 4 * (unsigned)i) !=
+		    slot_ctrl(c, i))
 			card_gone(c);
 	late = mget(c->mem, C_STATUS) >> 12 & c->slots;
 	if (!c->gone && late != 0 && !c->timed_out) {
@@ -1494,8 +1495,10 @@ trans_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 {
 	port_t *p = gcb->context;
 
-	(void)buf; (void)st; (void)result;
+	(void)buf; (void)result;
 	p->busy = FALSE;
+	if (st != UDI_OK)
+		card_gone(p->card);
 	ctrl_next(p);
 	eng_kick(p);
 }
@@ -1505,8 +1508,10 @@ svc_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 {
 	port_t *p = gcb->context;
 
-	(void)buf; (void)st; (void)result;
+	(void)buf; (void)result;
 	p->busy = FALSE;
+	if (st != UDI_OK)
+		mset(p->mem, M_GONE, 1);	/* the rest is from before */
 	service_done(p);
 	ctrl_next(p);
 	eng_kick(p);
@@ -1929,8 +1934,14 @@ bind_id_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st,
 	card_t *c = gcb->context;
 	int slot;
 
-	(void)buf; (void)st; (void)result;
+	(void)buf; (void)result;
 	c->busy = FALSE;
+	if (st != UDI_OK) {
+		udi_debug_printf("udi_ipoctal: the ID PROMs do not answer\n");
+		c->gone = TRUE;
+		bind_end(c, UDI_STAT_CANNOT_BIND);
+		return;
+	}
 	for (slot = 0; slot < N_SLOT; slot++) {
 		const udi_ubit8_t *id = c->mem + C_ID + slot * ID_BYTES;
 
