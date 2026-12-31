@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **147 driver packages** and 13 additional property files.
-The public suite runs code from **138 packages**. The scope ranges from
+This tree has **148 driver packages** and 13 additional property files.
+The public suite runs code from **139 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 60 |
 | QEMU on x86-64 only | 11 |
 | QEMU on other architectures | 7 |
-| QEMU device model without a guest CPU (qtest) | 50 |
+| QEMU device model without a guest CPU (qtest) | 51 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -126,6 +126,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_ctucan`](drivers/udi_ctucan/udiprops.txt) · [notes](drivers/udi_ctucan/PROVENANCE.md)<br>CTU CAN FD controller driver | **QEMU × 3** | CAN and CAN FD frames between two cards | — | — |
 | [`udi_em`](drivers/udi_em/udiprops.txt) · [notes](drivers/udi_em/PROVENANCE.md)<br>Intel PRO/1000 Ethernet driver | **QEMU × 3** | QEMU ARP and ICMP | — | — |
 | [`udi_ethoc`](drivers/udi_ethoc/udiprops.txt) · [notes](drivers/udi_ethoc/PROVENANCE.md)<br>OpenCores Ethernet MAC driver | **QEMU qtest** | — | — | — |
+| [`udi_etsec`](drivers/udi_etsec/udiprops.txt) · [notes](drivers/udi_etsec/PROVENANCE.md)<br>Freescale eTSEC gigabit Ethernet driver | **QEMU qtest** | — | — | — |
 | [`udi_fec`](drivers/udi_fec/udiprops.txt) · [notes](drivers/udi_fec/PROVENANCE.md)<br>Freescale FEC and ENET Ethernet driver | **QEMU qtest** | — | — | — |
 | [`udi_ftgmac100`](drivers/udi_ftgmac100/udiprops.txt) · [notes](drivers/udi_ftgmac100/PROVENANCE.md)<br>Aspeed FTGMAC100 Ethernet driver | **QEMU qtest** | — | — | — |
 | [`udi_gem`](drivers/udi_gem/udiprops.txt) · [notes](drivers/udi_gem/PROVENANCE.md)<br>Apple GMAC (Sun GEM) Ethernet driver | **QEMU qtest** | — | — | — |
@@ -373,6 +374,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`dwc2`](tests/qtest/dwc2/README.md) | raspi0, raspi1ap, raspi2b, raspi3b, raspi3ap | `udi_dwc2` |
 | [`ehci-platform`](tests/qtest/ehci-platform/README.md) | orangepi-pc, cubieboard, smdkc210, npcm750-evb, sam460ex, sabrelite, mcimx6ul-evk, mcimx7d-sabre, imx25-pdk, xilinx-zynq-a9 | `udi_ehci`, `udi_mxs_usbphy`, `udi_ohci` |
 | [`escc`](tests/qtest/escc/README.md) | SS-5, LX, mac99, g3beige, q800, next-cube | `udi_z8530` |
+| [`etsec`](tests/qtest/etsec/README.md) | ppce500 | `udi_etsec` |
 | [`exynos-uart`](tests/qtest/exynos-uart/README.md) | smdkc210, nuri | `udi_samsung_uart` |
 | [`fec`](tests/qtest/fec/README.md) | sabrelite, mcimx6ul-evk, mcimx7d-sabre, imx25-pdk, mcf5208evb | `udi_fec` |
 | [`ftgmac100`](tests/qtest/ftgmac100/README.md) | palmetto-bmc, ast2500-evb, ast2600-evb | `udi_ftgmac100` |
