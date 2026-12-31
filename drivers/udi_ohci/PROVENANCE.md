@@ -21,9 +21,9 @@ structure is this tree's own `drivers/udi_uhci`.
 - Hardware reference: OpenHCI Open Host Controller Interface
   Specification for USB, release 1.0a (Compaq/Microsoft/National, 1999),
   and USB 2.0 ch. 7/8/9/11.
-- No Linux code and no QEMU source were read.  The test oracles are QEMU
-  8.2.2's `sysbus-ohci` (orangepi-pc) and `pci-ohci` (x86), driven as
-  black boxes.
+- No Linux code and no QEMU source were read for the driver.  The test
+  oracles are QEMU 8.2.2's `sysbus-ohci` and `pci-ohci` (x86).  The
+  board tests were written with QEMU's model at hand.
 
 ## What was ported, and where it went
 
@@ -56,6 +56,21 @@ structure is this tree's own `drivers/udi_uhci`.
   access (see "Cache coherence" in ohci.c): per-transfer start syncs on
   the client's cb, a "sweep" cb that syncs every descriptor page before
   a scan.
+
+## Tested on boards
+
+QEMU 8.2.2, `sysbus-ohci` without a guest CPU:
+
+- `make check-qtest GROUP=ohci-platform`: orangepi-pc (H3), spitz (PXA270) and
+  r2d (SM501, whose OHCI reaches only its own memory).
+- `make check-qtest GROUP=ehci-platform`, as the full-speed companion of an
+  EHCI: cubieboard (A10), npcm750-evb and sam460ex (460EX, `ohci-le`, whose
+  0x60 bytes of registers leave three ports).
+
+Not tested: big-endian CPUs (sam460ex and r2d run with the driver on a
+little-endian host), low speed (QEMU 8.2.2 has no such device), isochronous
+transfers.  The PXA27x and SM501 need registers of their own set up first.
+The driver does not do that, so the tests offer these two as `generic-ohci`.
 
 ## Licence (from the upstream files, kept in ohci.c and ohci_hw.h)
 

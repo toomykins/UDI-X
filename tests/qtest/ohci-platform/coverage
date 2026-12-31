@@ -1,0 +1,3 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    orangepi-pc spitz r2d
+package   udi_ohci
