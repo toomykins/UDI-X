@@ -7,14 +7,16 @@ lists, the error reports, the interrupt scheme, the attributes and the probe are
 
 ## Sources
 
-- Xilinx, PG142 "AXI UART Lite", and the register header of Xilinx' bare-metal
-  driver (`xuartlite_l.h`, MIT): registers, 16-byte FIFOs, error bits that a read of
-  STATUS clears. Facts only.
+- The register header of Xilinx' bare-metal driver (`xuartlite_l.h`, MIT): registers,
+  16-byte FIFOs, error bits that a read of STATUS clears. Facts only.
 - Linux's `drivers/tty/serial/uartlite.c` and its binding, read for facts only: the
   `compatible` names, and that rate and format are fixed when the FPGA is built. No
   code was taken from Linux.
 - QEMU's `hw/char/xilinx_uartlite.c`, read for what the model leaves out. No code
   was taken from it.
+
+Xilinx' product guide for the core (PG142) could not be downloaded, so nothing here has
+been compared with it.
 
 ## What the platform has to provide
 

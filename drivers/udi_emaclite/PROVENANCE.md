@@ -4,11 +4,12 @@ Original UDI-X code under BSD-3-Clause. The control flow, the PHY handling, bind
 unbind are those of this project's udi_ethoc. The registers, the PIO lists, both data
 paths, the frame length and the probe are new.
 
-The hardware facts are from Xilinx' DS580 "XPS Ethernet Lite MAC", from the register
-header of Xilinx' bare-metal driver (`xemaclite_l.h`, MIT), and from Linux
+The hardware facts are from the register header of Xilinx' bare-metal driver
+(`xemaclite_l.h`, MIT) and from Linux
 (`drivers/net/ethernet/xilinx/xilinx_emaclite.c`: the names, and the use of bit 31 of
 the transmit status). `hw/net/xilinx_ethlite.c` of QEMU was read to learn what the
-model does. No code was taken from any of them.
+model does. No code was taken from any of them. Xilinx' data sheet (DS580) was not
+available, so nothing here has been compared with it.
 
 ## Supported
 

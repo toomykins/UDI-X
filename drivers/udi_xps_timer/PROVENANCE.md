@@ -3,10 +3,10 @@
 Original UDI-X code under BSD-3-Clause. Bind, unbind, the queue and the conversion of
 times are those of this project's udi_mcf_timer.
 
-The hardware facts are from Xilinx' PG079 "AXI Timer", from the register header of
-Xilinx' bare-metal driver (`xtmrctr_l.h`, MIT), and from the device tree binding of
-Linux. `hw/timer/xilinx_timer.c` of QEMU was read to learn what the model does. No code
-was taken from any of them.
+The hardware facts are from the register header of Xilinx' bare-metal driver
+(`xtmrctr_l.h`, MIT) and from the device tree binding of Linux. `hw/timer/xilinx_timer.c` of QEMU was read to learn what the model does. No code
+was taken from any of them. Xilinx' product guide (PG079) could not be downloaded, so
+nothing here has been compared with it.
 
 ## Supported
 

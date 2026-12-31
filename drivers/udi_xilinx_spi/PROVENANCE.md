@@ -4,11 +4,12 @@ Original UDI-X code under BSD-3-Clause. The queues, the steps of a transfer, bin
 unbind are those of this project's udi_sifive_spi. The registers, the PIO lists, the
 bursts, the FIFO detection and the reset are new.
 
-The hardware facts are from Xilinx' DS570 "XPS SPI" and PG153 "AXI Quad SPI", from the
-register header of Xilinx' bare-metal driver (`xspi_l.h`, MIT), and from Linux
+The hardware facts are from the register header of Xilinx' bare-metal driver
+(`xspi_l.h`, MIT) and from Linux
 (`drivers/spi/spi-xilinx.c` and its binding: the names, and that the end of the
 transmit FIFO is not the end of the last byte). `hw/ssi/xilinx_spi.c` of QEMU was read
-to learn what the model does. No code was taken from any of them.
+to learn what the model does. No code was taken from any of them. Xilinx' data sheets
+(DS570, PG153) were not available, so nothing here has been compared with them.
 
 ## Supported
 
