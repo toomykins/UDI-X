@@ -223,6 +223,9 @@ check_reg(const mk_isa_dev_t *isa, mk_u32 base, mk_u32 size, int mem)
 					 isa->vendor, isa->device, base, size,
 					 devs[k].vendor, devs[k].device);
 	if (mem) {
+		/* Devices of the chip set are above all PCI windows. */
+		if (base >= 0xFEC00000 && size - 1 <= 0xFFFFFFFF - base)
+			return;
 		if (base < 0xA0000 || base > 0x100000 || size > 0x100000 - base)
 			mk_panic("isa %04x:%04x: %x+%x is not ISA memory", isa->vendor,
 				 isa->device, base, size);
