@@ -342,7 +342,7 @@ struct rdata {
 	udi_channel_t	ctrl_channel, tx_channel, rx_channel;
 	udi_index_t	rx_index;
 	udi_nic_cb_t	*enable_cb, *unbind_cb;
-	udi_boolean_t	nic_bound, enabled, want_disable;
+	udi_boolean_t	enabled, want_disable;
 	udi_boolean_t	up;		/* the MAC runs on these rings */
 	udi_boolean_t	link_up, link_told, telling;
 	udi_boolean_t	retry;		/* restart at the next tick */
@@ -524,8 +524,7 @@ link_look(rdata_t *rd)
 	if (rd->gigabit_phy)	/* ours are two bits to the right of theirs */
 		giga = (udi_ubit16_t)(mii_value(rd, 3) << 2) & mii_value(rd, 4);
 	if (!(status & BMSR_AUTO_DONE)) {
-		mbps = 0;
-		mbps = 0;
+		mbps = 0;	/* no mode yet, so no link */
 	} else if (giga & (GBSR_1000_FULL | GBSR_1000_HALF)) {
 		mbps = 1000;
 		full = (giga & GBSR_1000_FULL) != 0;
@@ -1263,7 +1262,8 @@ rx_end(rdata_t *rd)
 /*
  * Give the empty groups to the chip and ask how far it is. If it had run out of
  * descriptors, the kick alone should do, but QEMU looks at frames that wait
- * only when a configuration register is written. The same value does no harm.
+ * only when a configuration register is written. The same value should do no
+ * harm to a real chip, but that has not been tried.
  */
 static void
 rx_ask(rdata_t *rd)
@@ -1535,7 +1535,6 @@ got_tx_cb(udi_cb_t *gcb, udi_cb_t *new_cb)
 	cb->max_total_multicast = MAX_GROUPS;
 	cb->mac_addr_len = 6;
 	udi_memcpy(cb->mac_addr, rd->mac, 6);
-	rd->nic_bound = TRUE;
 	udi_nsr_bind_ack(cb, UDI_OK);
 }
 
@@ -1602,7 +1601,6 @@ nic_unbound(rdata_t *rd)
 	udi_nic_cb_t *cb = rd->unbind_cb;
 
 	rd->unbind_cb = NULL;
-	rd->nic_bound = FALSE;
 	free_cbs(rd);
 	/* The environment closes only bind channels by itself. */
 	udi_channel_close(rd->tx_channel);
