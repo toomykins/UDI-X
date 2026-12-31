@@ -459,6 +459,61 @@ static void devices(void)
 	qt_check(!others, "no complaint of the model");
 }
 
+/* Each gate and each divider by itself. The numbers are those of the device tree
+ * binding, so that two devices cannot have changed places. */
+static void gates(void)
+{
+	static const struct { unsigned number, reg, bit, dividers; } all[] = {
+		/* lqspi, smc, pcap, gem0, gem1, fclk0 to 3, whose gate is another register */
+		{ 10, 0x14c, 0, 1 }, { 11, 0x148, 0, 1 }, { 12, 0x168, 0, 1 }, { 13, 0x140, 0, 2 }, { 14, 0x144, 0, 2 },
+		{ 15, 0x170, 0, 2 }, { 16, 0x180, 0, 2 }, { 17, 0x190, 0, 2 }, { 18, 0x1a0, 0, 2 },
+		/* can, sdio, uart, spi */
+		{ 19, 0x15c, 0, 2 }, { 20, 0x15c, 1, 2 }, { 21, 0x150, 0, 1 }, { 22, 0x150, 1, 1 }, { 23, 0x154, 0, 1 },
+		{ 24, 0x154, 1, 1 }, { 25, 0x158, 0, 1 }, { 26, 0x158, 1, 1 },
+		/* APER_CLK_CTRL: dma, usb, gem, sdio, spi, can, i2c, uart, gpio, lqspi, smc */
+		{ 27, 0x12c, 0, 0 }, { 28, 0x12c, 2, 0 }, { 29, 0x12c, 3, 0 }, { 30, 0x12c, 6, 0 }, { 31, 0x12c, 7, 0 },
+		{ 32, 0x12c, 10, 0 }, { 33, 0x12c, 11, 0 }, { 34, 0x12c, 14, 0 }, { 35, 0x12c, 15, 0 }, { 36, 0x12c, 16, 0 },
+		{ 37, 0x12c, 17, 0 }, { 38, 0x12c, 18, 0 }, { 39, 0x12c, 19, 0 }, { 40, 0x12c, 20, 0 }, { 41, 0x12c, 21, 0 },
+		{ 42, 0x12c, 22, 0 }, { 43, 0x12c, 23, 0 }, { 44, 0x12c, 24, 0 },
+		{ 46, 0x164, 0, 1 }, { 47, 0x164, 1, 0 },		/* trace and debug bus */
+	};
+	const unsigned hz = F * 30 / 50;
+	struct qt_res_answer a;
+	unsigned i, k, right = 0, set = 0, can = 0;
+
+	if (!begin())
+		return;
+	poke(IO_PLL, PLL(30));
+	for (i = 0; i < sizeof all / sizeof *all; i++) {
+		bool fclk = all[i].reg >= 0x170;
+		unsigned r = all[i].reg + (fclk ? 8 : 0);
+		uint32_t on = fclk ? 0 : 1u << all[i].bit, off = fclk ? 1 : 0;
+		uint32_t rest = fclk ? 0 : 0x01000f03 & ~(1u << all[i].bit);
+
+		grant(QT_CLK, 0, &all[i].number, 1);
+		for (k = 0; k < 2; k++) {		/* with the other bits 0 and as in rest */
+			poke(r, (k ? rest : 0) | off);
+			forget();
+			a = clk(0, UDI_X_CLK_OP_ENABLE, 0, 0);
+			right += a.status == UDI_OK && a.state && reg(r) == ((k ? rest : 0) | on) && written() == 1;
+			a = clk(0, UDI_X_CLK_OP_DISABLE, 0, 0);
+			right += a.status == UDI_OK && !a.state && reg(r) == ((k ? rest : 0) | off) && written() == 2;
+		}
+		if (!all[i].dividers)
+			continue;
+		can++;
+		poke(all[i].reg, 0);
+		forget();
+		a = clk(0, UDI_X_CLK_OP_SET_RATE, 0, hz);
+		set += a.status == UDI_OK && a.rate == hz && written() == 1 &&
+		       reg(all[i].reg) == (all[i].dividers == 2 ? DIV2(50, 1) : DIV(50));
+	}
+	qt_check(right == 4 * i, "%u gates: %u of %u steps change the right bit and nothing else", i, right, 4 * i);
+	qt_check(set == can, "%u of %u clocks have their own dividers", set, can);
+	look();
+	qt_check(!others, "no complaint of the model");
+}
+
 /* ---- resets ------------------------------------------------------------------------------------ */
 
 static void lines(void)
@@ -611,6 +666,7 @@ const struct qt_case qt_cases[] = {
 	{ .name = "uarts", .board = &xilinx_zynq_a9, .devices = QT_DEVICES(&slcr), .run = uarts, TRACED },
 	{ .name = "uarts-aarch64", .board = &xilinx_zynq_a9_a64, .devices = QT_DEVICES(&slcr), .run = uarts, TRACED },
 	{ .name = "devices", .board = &xilinx_zynq_a9, .devices = QT_DEVICES(&slcr), .run = devices, TRACED },
+	{ .name = "gates", .board = &xilinx_zynq_a9, .devices = QT_DEVICES(&slcr), .run = gates, TRACED },
 	{ .name = "resets", .board = &xilinx_zynq_a9, .devices = QT_DEVICES(&slcr), .run = lines },
 	{ .name = "power", .board = &xilinx_zynq_a9, .devices = QT_DEVICES(&slcr), .run = power,
 	  .guest_errors = "the model of the configuration port complains at each reset of the machine" },

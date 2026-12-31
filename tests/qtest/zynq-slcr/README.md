@@ -9,12 +9,13 @@ QEMU's `xilinx-zynq_slcr`.
   stopped PLL, one that is both, and a clock from a pin. Nothing is written meanwhile.
 * `uarts`, `uarts-aarch64`: the clocks of the UARTs, which QEMU derives from the registers. Its
   trace gives the rate after each request: gate, eight rates, all three sources, all 63 rates that
-  the divider can make, two consumers of
-  one clock and of one divider, detach, the lock, and a register that does not take its value.
+  the divider can make, two consumers of one clock and of one divider, detach, the lock, and a
+  register that does not take its value.
 * `devices`: 59 rates with two dividers, compared with a search of all pairs, and 59 that they
-  can make. The other
-  kinds of gates, the clocks that must not change, ten wrong grants and requests, four
-  calls at once, and an unbind that lets go of three clocks.
+  can make. The clocks that must not change, ten wrong grants and requests, four calls at once, and
+  an unbind that lets go of three clocks.
+* `gates`: all 37 clocks with a gate, one after the other, switch their own bit and nothing
+  else, and the 18 with dividers set their own. The table is separate from the driver's.
 * `resets`: 40 lines, of which 4 may only be read, ten wrong numbers and operations, and
   three holders of one line.
 * `power`: the reset of the chip, seen as QEMU's RESET event and in the registers. The driver
