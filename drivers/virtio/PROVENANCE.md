@@ -32,7 +32,9 @@ have the [older groups](../../host/minikernel/README.md).
 
 * No legacy PCI interface (section 4.1.4.10). It needs rings of the size the
   device dictates, contiguous over several pages. The library's rings fit
-  into one page. Legacy MMIO works on little-endian CPUs.
+  into one page. Legacy MMIO works on little-endian CPUs. QEMU's big-endian
+  boards have register version 2, and `make check-qtest GROUP=virtio-mmio`
+  runs the drivers on two of them.
 * INTx only, no MSI-X. No packed rings, indirect descriptors or
   `VIRTIO_F_ACCESS_PLATFORM`.
 * `udi_viorng` answers a read that waits in the device with

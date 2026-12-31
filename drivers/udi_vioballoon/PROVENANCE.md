@@ -57,8 +57,8 @@ the last one with `deflate-on-oom=on`. See the
 
 ## Limits
 
-* PCI only, 1af4:1002 and 1af4:1045. The manifest has no line for
-  virtio-mmio, because no test host has a bus for it.
+* `virtio-balloon-device` on virtio-MMIO is tested without a guest only, by
+  `make check-qtest GROUP=virtio-mmio`.
 * No legacy PCI interface (`disable-modern=on`). INTx only.
 * The device needs three queues. One without statistics is refused.
 * The device gets bus addresses as page numbers. That is right as long as

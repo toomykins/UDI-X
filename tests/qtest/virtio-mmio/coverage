@@ -1,0 +1,12 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    microvm virt vexpress-a9 vexpress-a15 xlnx-versal-virt
+package   udi_vioblk
+package   udi_vioscsi
+package   udi_vionet
+package   udi_viorng
+package   udi_vioserial
+package   udi_viogpu
+package   udi_vioinput
+package   udi_vioballoon
+package   udi_viocrypto
+package   udi_vio9p

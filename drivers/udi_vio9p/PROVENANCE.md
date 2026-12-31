@@ -55,9 +55,8 @@ See the [test](../../host/minikernel/groups/vio9p/README.md).
 
 ## Limits
 
-* PCI only, 1af4:1009 and 1af4:1049. The manifest has no line for
-  `virtio-9p-device` on virtio-mmio, because no test host has a bus for it.
-  The library's MMIO transport should do.
+* `virtio-9p-device` on virtio-MMIO is tested without a guest only, by
+  `make check-qtest GROUP=virtio-mmio`.
 * No legacy PCI interface (`disable-modern=on`). INTx only.
 * Mount tags of up to 128 bytes. QEMU allows 31.
 * All data is copied through DMA pages.

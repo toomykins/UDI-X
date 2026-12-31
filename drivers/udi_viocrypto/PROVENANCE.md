@@ -61,7 +61,8 @@ would need the same operations, which is an argument for a common interface.
   chained or stateless requests.
 * Devices with one data queue. Others are refused, because their control queue
   has another number. So are devices whose data queue has fewer than 64 entries.
-* virtio-PCI with INTx only.
+* On PCI, INTx only. `virtio-crypto-device` on virtio-MMIO is tested without a
+  guest only, by `make check-qtest GROUP=virtio-mmio`.
 
 ## Tested
 
