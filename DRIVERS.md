@@ -1,16 +1,16 @@
 # UDI-X driver coverage
 
-This tree has **214 driver packages** and 17 additional property files.
-The public suite runs code from **205 packages**. The scope ranges from
+This tree has **219 driver packages** and 17 additional property files.
+The public suite runs code from **210 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
 | Public suite | Packages |
 |---|---:|
 | QEMU on three architectures | 62 |
-| QEMU on x86-64 only | 22 |
+| QEMU on x86-64 only | 24 |
 | QEMU on other architectures | 11 |
-| QEMU device model without a guest CPU (qtest) | 100 |
+| QEMU device model without a guest CPU (qtest) | 103 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -33,7 +33,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  128 packages. QEMU means an emulated device. Model means a synthetic
+  130 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -179,7 +179,9 @@ Draft interfaces can change. Each package remains experimental.
 
 | Package and function | Public suite | Earlier run | Earlier hardware | Draft interfaces |
 |---|---|---|---|---|
+| [`udi_aaci`](drivers/udi_aaci/udiprops.txt) · [notes](drivers/udi_aaci/PROVENANCE.md)<br>Arm PL041 AC'97 audio driver | **QEMU qtest** | — | — | `udi_x_audio` |
 | [`udi_ac97`](drivers/udi_ac97/udiprops.txt) · [notes](drivers/udi_ac97/PROVENANCE.md)<br>Intel 82801AA AC'97 audio driver | **QEMU × 3** | QEMU playback and capture | — | `udi_x_audio` |
+| [`udi_adb`](drivers/udi_adb/udiprops.txt) · [notes](drivers/udi_adb/PROVENANCE.md)<br>Macintosh ADB, clock and power control (6522 VIA with Cuda, PMU or Quadra 800) | **QEMU qtest** | — | — | `udi_x_input`, `udi_x_rtc` |
 | [`udi_ati`](drivers/udi_ati/udiprops.txt) · [notes](drivers/udi_ati/PROVENANCE.md)<br>ATI Rage 128 Pro and RV100 display (QEMU ati-vga) | **QEMU × 3** | QEMU display modes, EDID and vertical blank | — | `udi_x_display` |
 | [`udi_bcm2835_fb`](drivers/udi_bcm2835_fb/udiprops.txt) · [notes](drivers/udi_bcm2835_fb/PROVENANCE.md)<br>Raspberry Pi VideoCore framebuffer (BCM2835 mailbox) | **QEMU qtest** | QEMU Raspberry Pi framebuffer | — | `udi_x_display` |
 | [`udi_bochs_display`](drivers/udi_bochs_display/udiprops.txt) · [notes](drivers/udi_bochs_display/PROVENANCE.md)<br>Bochs DISPI display (QEMU bochs-display, std VGA) | **QEMU × 3** | QEMU display modes | — | `udi_x_display` |
@@ -243,6 +245,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_i2cbus`](drivers/udi_i2cbus/udiprops.txt) · [notes](drivers/udi_i2cbus/PROVENANCE.md)<br>I2C bus driver | **QEMU x86-64** | QEMU EEPROM, sensor and I/O expander on one bus | — | — |
 | [`udi_i6300esb`](drivers/udi_i6300esb/udiprops.txt) · [notes](drivers/udi_i6300esb/PROVENANCE.md)<br>Intel 6300ESB watchdog timer driver | **QEMU × 3** | QEMU watchdog expiry and reset | — | `udi_x_wdt` |
 | [`udi_i801`](drivers/udi_i801/udiprops.txt) · [notes](drivers/udi_i801/PROVENANCE.md)<br>Intel PIIX4 and ICH9 SMBus controller driver | **QEMU x86-64** | QEMU SMBus EEPROM, BMC and I2C echo | — | — |
+| [`udi_i8237`](drivers/udi_i8237/udiprops.txt) · [notes](drivers/udi_i8237/PROVENANCE.md)<br>ISA DMA controller driver | **QEMU x86-64** | QEMU floppy and sound over ISA DMA | — | — |
 | [`udi_ib700`](drivers/udi_ib700/udiprops.txt) · [notes](drivers/udi_ib700/PROVENANCE.md)<br>IB700 watchdog timer driver | **QEMU x86-64** | QEMU watchdog expiry and reset | — | `udi_x_wdt` |
 | [`udi_imx2_wdt`](drivers/udi_imx2_wdt/udiprops.txt) · [notes](drivers/udi_imx2_wdt/PROVENANCE.md)<br>NXP i.MX watchdog timer driver | **QEMU qtest** | — | — | `udi_x_wdt` |
 | [`udi_imx_gpio`](drivers/udi_imx_gpio/udiprops.txt) · [notes](drivers/udi_imx_gpio/PROVENANCE.md)<br>i.MX GPIO driver | **QEMU qtest** | — | — | — |
@@ -265,11 +268,13 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_parport`](drivers/udi_parport/udiprops.txt) · [notes](drivers/udi_parport/PROVENANCE.md)<br>PC parallel port driver | **QEMU x86-64** | QEMU printer output on three ports | — | — |
 | [`udi_pca954x`](drivers/udi_pca954x/udiprops.txt) · [notes](drivers/udi_pca954x/PROVENANCE.md)<br>PCA954x I2C multiplexer driver | **QEMU qtest** | — | — | — |
 | [`udi_pca95xx`](drivers/udi_pca95xx/udiprops.txt) · [notes](drivers/udi_pca95xx/PROVENANCE.md)<br>MAX7310 and PCA9552 I/O expander driver | **QEMU qtest** | — | — | — |
+| [`udi_pcmisc`](drivers/udi_pcmisc/udiprops.txt) · [notes](drivers/udi_pcmisc/PROVENANCE.md)<br>PC debug port, exit port and system control port driver | **QEMU x86-64** | QEMU debug, exit and reset ports | — | — |
 | [`udi_pl011`](drivers/udi_pl011/udiprops.txt) · [notes](drivers/udi_pl011/PROVENANCE.md)<br>ARM PrimeCell UART (PL011) | **QEMU AArch64** | QEMU Arm virt live unbind | — | `udi_x_serial` |
 | [`udi_pl022`](drivers/udi_pl022/udiprops.txt) · [notes](drivers/udi_pl022/PROVENANCE.md)<br>Arm PL022 SPI controller driver | **QEMU qtest** | QEMU SPI SD card, flash and OLED display | — | — |
 | [`udi_pl031`](drivers/udi_pl031/udiprops.txt) · [notes](drivers/udi_pl031/PROVENANCE.md)<br>Arm PrimeCell real-time clock (PL031) | **QEMU AArch64** | QEMU virt time and alarms | — | `udi_x_rtc` |
 | [`udi_pl061`](drivers/udi_pl061/udiprops.txt) · [notes](drivers/udi_pl061/PROVENANCE.md)<br>PL061 GPIO driver | **QEMU AArch64** | QEMU PL061 pins, edges and power switch | — | — |
 | [`udi_pl08x`](drivers/udi_pl08x/udiprops.txt) · [notes](drivers/udi_pl08x/PROVENANCE.md)<br>Arm PL080/PL081 DMA controller driver | **QEMU qtest** | — | — | — |
+| [`udi_pmbus`](drivers/udi_pmbus/udiprops.txt) · [notes](drivers/udi_pmbus/PROVENANCE.md)<br>PMBus power monitor driver | **QEMU qtest** | — | — | — |
 | [`udi_ppc_soc`](drivers/udi_ppc_soc/udiprops.txt) · [notes](drivers/udi_ppc_soc/PROVENANCE.md)<br>PowerPC on-chip GPIO, I2C and timer driver | **QEMU qtest** | — | — | — |
 | [`udi_pvpanic`](drivers/udi_pvpanic/udiprops.txt) · [notes](drivers/udi_pvpanic/PROVENANCE.md)<br>QEMU pvpanic device driver | **QEMU × 3** | QEMU guest panic events | — | — |
 | [`udi_qtestdev`](drivers/udi_qtestdev/udiprops.txt) · [notes](drivers/udi_qtestdev/PROVENANCE.md)<br>QEMU test device driver | **QEMU × 3** | QEMU registers, memory, IRQ | — | — |
@@ -367,6 +372,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`hda-codecs`](host/minikernel/groups/hda-codecs/README.md) | x86-64, RV64, AArch64 | `udi_hda` |
 | [`hpet`](host/minikernel/groups/hpet/README.md) | x86-64 | `udi_hpet` |
 | [`i6300esb`](host/minikernel/groups/i6300esb/README.md) | x86-64, RV64, AArch64 | `udi_i6300esb` |
+| [`i8237`](host/minikernel/groups/i8237/README.md) | x86-64 | `udi_i8237` |
 | [`i8255x`](host/minikernel/groups/i8255x/README.md) | x86-64, RV64, AArch64 | `udi_i8255x` |
 | [`ib700`](host/minikernel/groups/ib700/README.md) | x86-64 | `udi_ib700` |
 | [`ich9-tco`](host/minikernel/groups/ich9-tco/README.md) | x86-64 | `udi_itco` |
@@ -385,6 +391,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`nvdimm`](host/minikernel/groups/nvdimm/README.md) | x86-64, AArch64 | `udi_nvdimm` |
 | [`parport`](host/minikernel/groups/parport/README.md) | x86-64 | `udi_parport` |
 | [`pc-testdev`](host/minikernel/groups/pc-testdev/README.md) | x86-64 | `udi_qtestdev` |
+| [`pcmisc`](host/minikernel/groups/pcmisc/README.md) | x86-64 | `udi_pcmisc` |
 | [`pcnet`](host/minikernel/groups/pcnet/README.md) | x86-64, RV64, AArch64 | `udi_pcnet` |
 | [`pcspk`](host/minikernel/groups/pcspk/README.md) | x86-64 | `udi_pcspk` |
 | [`pl031`](host/minikernel/groups/pl031/README.md) | AArch64 | `udi_pl031` |
@@ -448,6 +455,8 @@ Run it with `make check-qtest GROUP=NAME`.
 | Test | QEMU machines | Packages |
 |---|---|---|
 | [`acpi-ged`](tests/qtest/acpi-ged/README.md) | microvm, virt | `udi_ged` |
+| [`adb`](tests/qtest/adb/README.md) | g3beige, mac99, q800 | `udi_adb` |
+| [`adb-many`](tests/qtest/adb-many/README.md) | g3beige, mac99, q800 | `udi_adb` |
 | [`ahci-platform`](tests/qtest/ahci-platform/README.md) | cubieboard, highbank, midway, sbsa-ref, xlnx-zcu102 | `udi_ahci` |
 | [`arm-sysreg`](tests/qtest/arm-sysreg/README.md) | vexpress-a9, versatilepb, realview-eb, realview-pb-a8, realview-pbx-a9, integratorcp | `udi_versatile_sysreg` |
 | [`aspeed-gpio`](tests/qtest/aspeed-gpio/README.md) | palmetto-bmc, ast2500-evb, ast2600-evb, ast1030-evb | `udi_aspeed_gpio` |
@@ -484,6 +493,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`i2c-expanders`](tests/qtest/i2c-expanders/README.md) | ast2600-evb, orangepi-pc | `udi_pca954x`, `udi_pca95xx` |
 | [`i2c-rtc`](tests/qtest/i2c-rtc/README.md) | orangepi-pc, cubieboard | `udi_ds1307` |
 | [`i2cbus`](tests/qtest/i2cbus/README.md) | ast2600-evb, orangepi-pc | `udi_i2cbus` |
+| [`i8237`](tests/qtest/i8237/README.md) | 40p, clipper | `udi_i8237` |
 | [`i8255x`](tests/qtest/i8255x/README.md) | pc, sun4u, g3beige | `udi_i8255x` |
 | [`imx-gpio`](tests/qtest/imx-gpio/README.md) | sabrelite, mcimx6ul-evk, mcimx7d-sabre, imx25-pdk, kzm | `udi_imx_gpio` |
 | [`imx-i2c`](tests/qtest/imx-i2c/README.md) | sabrelite, mcimx6ul-evk, mcimx7d-sabre, kzm, imx25-pdk, mpc8544ds, ppce500 | `udi_imx_i2c` |
@@ -510,12 +520,14 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`pl011`](tests/qtest/pl011/README.md) | virt, raspi0 | `udi_pl011` |
 | [`pl022`](tests/qtest/pl022/README.md) | lm3s6965evb, highbank | `udi_pl022` |
 | [`pl031`](tests/qtest/pl031/README.md) | versatilepb, vexpress-a9, integratorcp | `udi_pl031` |
+| [`pl041`](tests/qtest/pl041/README.md) | versatilepb, vexpress-a9, vexpress-a15, integratorcp, realview-eb | `udi_aaci` |
 | [`pl050`](tests/qtest/pl050/README.md) | versatilepb, vexpress-a9 | `udi_pl050` |
 | [`pl061`](tests/qtest/pl061/README.md) | virt, lm3s6965evb | `udi_pl061` |
 | [`pl08x`](tests/qtest/pl08x/README.md) | versatilepb, realview-pb-a8, mps2-an505 | `udi_pl08x` |
 | [`pl11x`](tests/qtest/pl11x/README.md) | versatilepb, integratorcp, vexpress-a9 | `udi_pl11x` |
 | [`pl181`](tests/qtest/pl181/README.md) | versatilepb, vexpress-a9 | `udi_pl181` |
 | [`pl181-slot`](tests/qtest/pl181-slot/README.md) | versatilepb | `udi_pl181` |
+| [`pmbus`](tests/qtest/pmbus/README.md) | ast2600-evb, orangepi-pc | `udi_pmbus` |
 | [`ppc-misc`](tests/qtest/ppc-misc/README.md) | mpc8544ds, ppce500, ref405ep, sam460ex | `udi_ppc_soc`, `udi_syscon_power` |
 | [`r2d-fpga`](tests/qtest/r2d-fpga/README.md) | r2d | `udi_r2d_fpga` |
 | [`sbsa-ref`](tests/qtest/sbsa-ref/README.md) | sbsa-ref | `udi_sbsa_gwdt` |
