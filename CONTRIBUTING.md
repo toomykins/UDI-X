@@ -7,7 +7,7 @@ so reviewers can trace the effect of each patch.
 
 ## Start with a working host
 
-Follow the [build instructions](README.md#run-the-tests), then read the
+[Run the tests](#run-the-tests), then read the
 [walkthrough](ARCHITECTURE.md) for a request from the guest to the device.
 Use the supplied QEMU launcher with its disposable disks. For focused
 kernel tests run the listed target and its `-rv64` and `-arm64` variants.
@@ -41,6 +41,43 @@ The `check-pc` and `check-ata` targets run on x86-64 only.
 
 Include the commands and results in the pull request. List any skipped
 checks and why. Include the first failing log section for a regression.
+
+## Run the tests
+
+You need Linux on x86-64, a source path without spaces and a filesystem with
+sparse files. On Ubuntu, `make check` needs these packages:
+
+```sh
+sudo apt-get install git build-essential python3 openssl swtpm qemu-system-x86 \
+  ovmf grub-common grub-efi-amd64-bin grub-pc-bin
+```
+
+It boots a small kernel in QEMU once per test, and each boot must end in a
+`RUN-QEMU` pass. A `FAIL:` line before such a pass is a fault that the test made
+on purpose. No guest OS, root privileges or physical devices are needed. **Never
+attach a real disk or an image you want to keep.**
+
+| Command | What it does | Also needed on Ubuntu |
+|---|---|---|
+| `make check-group GROUP=es1370` | Build and boot one [drop-in group](host/minikernel/groups/README.md) | |
+| `make check-short` | The general boots and about one driver of each class, in a few minutes. Also with `-rv64`, `-arm64` or `-qtest` appended | As for the whole check |
+| `make -j4 check` | All guest tests on x86-64 | |
+| `make check-arm64` | The guest tests on AArch64 | `qemu-system-arm qemu-efi-aarch64 gcc-aarch64-linux-gnu` |
+| `make check-rv64` | The guest tests on RV64 | `qemu-system-misc gcc-riscv64-unknown-elf` |
+| `make check-qtest` | The tests from a [host process](host/qtest/README.md), on models of other boards. `GROUP=pl011` runs one | `qemu-system-arm qemu-system-mips qemu-system-misc qemu-system-ppc qemu-system-sparc` |
+| `make drivers` | Check the driver list and the layouts of the draft interfaces, and compile every driver for x86-64 and i686 | `gcc-multilib` |
+| `make components` | Component tests of the USB mouse parser, the USB smart card reader and the AC100 packages | `clang libclang-rt-dev` |
+| `make usb-models` | Test the simulated USB controllers and devices by themselves | |
+| `make mock` | Run three NIC drivers on Linux against NIC models | `gcc-multilib iproute2 iputils-ping`. The TAP checks need TUN/TAP and unprivileged user and network namespaces |
+
+The [minikernel guide](host/minikernel/README.md) has the shorter targets such
+as `make check-usb` and `make check-display`. The tests have run with QEMU
+8.2.2 only.
+
+`make source` packs the source tree into `build/udi-x.tar.gz`. `make demo` packs
+the minikernel, its tests and the drivers they use into
+`build/udi-x-minikernel.tar.gz`. Both take the files as they are now, with
+local edits, and leave out hardware dumps and firmware.
 
 ## What GitHub runs
 
