@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    vexpress-a9 versatilepb realview-eb realview-pb-a8 realview-pbx-a9 integratorcp
+package   udi_versatile_sysreg
+category  Platform, serial and time
