@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# Small devices of the STM32F2 and F4, each a udi_gio provider with the
+# operations of the header behind it. See PROVENANCE.md.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 STM32 SPI, ADC, timer and external interrupt driver
+supplier 1
+contact 2
+name 3
+shortname stm32_periph
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_gio 0x101
+
+meta 1 udi_bridge
+meta 2 udi_gio
+
+parent_bind_ops 1 0 1 1	# platform bus: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_gio provider: one child, or one per chip select
+
+message 101 STM32F2 and F4 SPI controller
+message 102 STM32F2 and F4 analog-to-digital converter
+message 103 STM32F2 and F4 external interrupts
+message 104 STM32F2 and F4 system configuration controller
+message 105 STM32F2 and F4 general-purpose timer
+device 101 1 bus_type string platform compatible string st,stm32f4-spi
+device 102 1 bus_type string platform compatible string st,stm32f4-adc
+device 103 1 bus_type string platform compatible string st,stm32-exti
+device 104 1 bus_type string platform compatible string st,stm32-syscfg
+device 105 1 bus_type string platform compatible string st,stm32-timers
+
+module udi_stm32_periph
+region 0
+
+source_files periph.c spi.c adc.c exti.c timer.c periph.h pio.h exti_gio.h ../common/gio/gio_children.c ../common/gio/gio_children.h ../common/spi/spi_gio.h ../common/adc/adc_gio.h ../common/timer/timer_gio.h
