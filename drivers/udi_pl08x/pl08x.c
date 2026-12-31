@@ -405,6 +405,8 @@ synced_outward(udi_cb_t *gcb)
 	channel_t *c = gcb->context;
 
 	c->state = READY;
+	if (c->end != UDI_OK)		/* ended early meanwhile */
+		finish(c, c->end);
 	pump(c->rd);
 }
 
