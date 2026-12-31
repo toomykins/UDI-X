@@ -656,9 +656,21 @@ static void errors(void)
 		QT_WAIT(mk_audio_returned(&a), TIMEOUT);
 		good(&a, 0, PERIOD, PERIOD);
 	}
+	/* Its status says that it runs on. */
+	n = mk_audio_faults();
+	qt_inject(device, 0, STATUS, ACTIVE, 1000000);
+	status = finish(mk_audio_stream(MK_AUDIO_STOP, &st));
+	qt_check(status == MK_AUDIO_HARDWARE && !sgd(TYPE) && mk_audio_faults() == n + 1,
+		 "a channel that does not halt: the stop fails (%d), its interrupts are off", status);
+	for (n = 0; mk_audio_returned(&a); n++)
+		qt_check(a.tag == n + 1 && a.status == MK_AUDIO_HARDWARE && !a.frames, "buffer %u comes back (%d)", a.tag,
+			 a.status);
+	qt_check(n == MK_AUDIO_BUFFERS - 1, "%u buffers come back", n);
+	status = finish(mk_audio_stream(MK_AUDIO_START, &st));
+	qt_check(status == MK_AUDIO_HARDWARE, "it does not start again (%d)", status);
+	/* Until it has halted, its memory is not free. The host checks that it is later. */
+	qt_inject(device, 0, 0x60, 0, 1);
 	stream(MK_AUDIO_CLOSE, &st);
-	while (mk_audio_returned(&a))
-		;
 	qt_unbind(DRIVER);
 
 	/* Failures while it is being bound. Nothing may be left of it. */
@@ -676,6 +688,52 @@ static void errors(void)
 	qt_check(QT_WAIT(qt_bound(DRIVER) == 1, 5000), "a codec that is ready later: bound");
 }
 
+/* The driver sees another codec, without variable rates and with 63 volume
+ * steps: two of its answers are changed. It reads the codec register twice for
+ * a write and three times for a read, the last time for the data. */
+static void other_codec(void)
+{
+	struct mk_audio_control c = { 0 };
+	struct mk_audio_endpoint e = { 0 };
+	struct mk_audio_stream st;
+	struct mk_audio_ack a;
+
+	if (!begin("00:07.5", 7))
+		return;
+	qt_unbind(DRIVER);
+	qt_inject(device, 0, CODEC, 0x02000a04, 1);	/* after a reset and three reads */
+	qt_inject_skip(2 + 3 * 3 + 2);
+	qt_inject_also(device, 0, CODEC, 0x0200a020, 1);	/* the master volume, set and read */
+	qt_inject_skip(2 + 2);
+	qt_rescan();
+	if (!qt_check(QT_WAIT(qt_bound(DRIVER) == 1, 5000) && !qt_injections_left(), "another codec: bound"))
+		return;
+	qt_check(finish(mk_audio_endpoint(0, &e)) == MK_AUDIO_OK && e.rates == 0x40, "it has one rate, 0x%x", e.rates);
+	qt_check(finish(mk_audio_control(MK_AUDIO_INFO, MASTER, &c)) == MK_AUDIO_OK && c.min == -63 * 384 && !c.max,
+		 "its volume goes down to %d", c.min);
+	c.value[0] = -20 * 384;
+	c.value[1] = -45 * 384;		/* QEMU's codec makes 31 of 32 steps and more */
+	qt_check(finish(mk_audio_control(MK_AUDIO_SET, MASTER, &c)) == MK_AUDIO_OK && codec(0x02) == 0x941f &&
+		 c.value[1] == -31 * 384, "the volume is set: %04x", codec(0x02));
+	refused("44100 Hz", format(44100), MK_AUDIO_UNSUPPORTED);
+	if (running(&st)) {
+		QT_WAIT(mk_audio_returned(&a), TIMEOUT);
+		good(&a, 0, PERIOD, PERIOD);
+		qt_check(codec(0x2c) == 48000, "it plays at %u Hz", codec(0x2c));
+	}
+	stream(MK_AUDIO_CLOSE, &st);
+}
+
+/* The bus refuses the interrupt. The host looks for what is left behind. */
+static void no_interrupt(void)
+{
+	bridge = 7 << 3;
+	qt_check(qt_bound(DRIVER) == 0 && !(sgd(STATUS) & ACTIVE) && !sgd(TYPE), "without an interrupt: not bound");
+}
+static int no_line(unsigned slot, unsigned pin) { (void)slot, (void)pin; return -1; }
+static const struct qt_pci_host no_line_pci = AMIGAONE_PCI(no_line);
+static const struct qt_board amigaone_no_line = AMIGAONE(no_line_pci);
+
 #define PLAYS(b, r)	{ .name = #b, .board = &b, .run = r, .args = QT_LIST("-audio", WAVE_AUDIO) }
 
 const struct qt_case qt_cases[] = {
@@ -683,5 +741,7 @@ const struct qt_case qt_cases[] = {
 	PLAYS(pegasos2, pegasos),
 	PLAYS(fuloong2e, fuloong),
 	{ .name = "errors", .board = &amigaone, .run = errors, .args = QT_LIST("-audio", "none") },
+	{ .name = "other-codec", .board = &amigaone, .run = other_codec, .args = QT_LIST("-audio", "none") },
+	{ .name = "no-interrupt", .board = &amigaone_no_line, .run = no_interrupt, .args = QT_LIST("-audio", "none") },
 	{0}
 };

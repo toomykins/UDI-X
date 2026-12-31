@@ -5,7 +5,7 @@ the VIA south bridges, 1106:3058. QEMU has it on three boards without a UDI gues
 
 | Case | Board | South bridge |
 |---|---|---|
-| `amigaone`, `errors` | AmigaOne, big-endian PowerPC | VT82C686B |
+| `amigaone`, `errors`, `other-codec`, `no-interrupt` | AmigaOne, big-endian PowerPC | VT82C686B |
 | `pegasos2` | Pegasos II, big-endian PowerPC | VT8231 |
 | `fuloong2e` | Fuloong 2E, little-endian MIPS | VT82C686B |
 
@@ -36,9 +36,15 @@ On all three boards
 
 `errors` has no sound output. A channel that was stopped behind the driver's back, an
 impossible position and a codec that stays busy are reported. A codec that answers at the
-third request is not. The driver is not bound, and leaves nothing behind, if the channel does
-not stop, the link finds no codec or the codec stays busy. It is bound if the codec needs
-50 ms. All but the first of these are values that the test puts in place of the registers.
+third request is not. If the channel does not halt, `STOP` fails, the buffers come back, the
+interrupts are off and the memory is freed only after the channel has halted. The driver is
+not bound, and leaves nothing behind, if the channel does not stop, the link finds no codec
+or the codec stays busy. It is bound if the codec needs 50 ms. All but the first of these are
+values that the test puts in place of the registers.
+
+`other-codec` changes two answers of the codec, so that it has no variable rates and 63 volume
+steps. The driver then offers 48 kHz only and the larger range. In `no-interrupt` the bus
+refuses the interrupt: the driver is not bound and leaves nothing behind.
 
 The faults are one sample changed by 1, one frame missing, a volume that is wrong by 1.5 dB
 and withheld interrupts.

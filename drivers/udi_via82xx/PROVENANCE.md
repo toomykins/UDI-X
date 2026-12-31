@@ -67,7 +67,8 @@ driver reports `UDI_X_AUDIO_BUS_UNKNOWN` with the codec's vendor ID as
 * No capture. The hardware has a capture channel, but QEMU has no model of it,
   so nothing could be tested. FM synthesis, the MIDI port, the game port, the
   Sound Blaster emulation, 8-bit formats and a secondary codec are not
-  supported either, and what the firmware set for them is left as it is.
+  supported either. The driver takes their slots on the link away, and leaves
+  what else the firmware set for them as it is.
 * The modem function next to it (`via-mc97`, 1106:3068) has no driver. In QEMU
   it is a configuration space without any registers behind it.
 * The VT8233 and later south bridges (1106:3059) have other registers.
@@ -76,6 +77,11 @@ driver reports `UDI_X_AUDIO_BUS_UNKNOWN` with the codec's vendor ID as
   therefore writes the master volume again at each start.
 * QEMU takes the interrupt number from the Interrupt Line register, which the
   driver leaves to the firmware or bus code.
-* The cold reset of the link ran, but QEMU ignores it. Never run: a codec
-  without variable rates or with a 63-step master volume, a channel that does
-  not halt while it plays, a refused interrupt or DMA memory.
+* If the channel does not halt, `STOP` fails and the stream cannot start again
+  until the driver is bound again. If it still runs then, its DMA memory is
+  given up.
+* The cold reset of the link ran, but QEMU ignores it. A codec without variable
+  rates and with a 63-step master volume, and a channel that does not halt, were
+  only simulated, by register values that the test changed. Never run: refused
+  DMA memory, and an event of a period that arrives after the channel was
+  stopped or read out.

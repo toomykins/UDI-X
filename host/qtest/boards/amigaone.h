@@ -20,14 +20,15 @@ static void amigaone_setup(void)
 }
 static int amigaone_line(unsigned slot, unsigned pin) { return slot == 7 && pin >= 3 ? 2 : -1; }
 
-static const struct qt_pci_host amigaone_pci = {
-	.name = "Articia S", .read = qt_pair_read, .write = qt_pair_write, .config = 0xfec00cf8, .data = 0xfee00cfc,
-	.mem = { .cpu = 0x80000000, .bus = 0x80000000, .size = 0x40000000 },
-	.io = { .cpu = 0xfe001000, .bus = 0x1000, .size = 0xf000 }, .line = amigaone_line,
-};
+/* For a test that needs the machine a little different. */
+#define AMIGAONE_PCI(irq_line) { \
+	.name = "Articia S", .read = qt_pair_read, .write = qt_pair_write, .config = 0xfec00cf8, .data = 0xfee00cfc, \
+	.mem = { .cpu = 0x80000000, .bus = 0x80000000, .size = 0x40000000 }, \
+	.io = { .cpu = 0xfe001000, .bus = 0x1000, .size = 0xf000 }, .line = irq_line }
+#define AMIGAONE(host_bridge) { \
+	.name = "amigaone", .qemu = "ppc", .machine = "amigaone", .ram_size = 64 << 20, .pci = &host_bridge, \
+	.setup = amigaone_setup, .intercept = { .path = "/machine/unattached/device[7]" } }
 
-static const struct qt_board amigaone = {
-	.name = "amigaone", .qemu = "ppc", .machine = "amigaone", .ram_size = 64 << 20, .pci = &amigaone_pci,
-	.setup = amigaone_setup, .intercept = { .path = "/machine/unattached/device[7]" },
-};
+static const struct qt_pci_host amigaone_pci = AMIGAONE_PCI(amigaone_line);
+static const struct qt_board amigaone = AMIGAONE(amigaone_pci);
 #endif
