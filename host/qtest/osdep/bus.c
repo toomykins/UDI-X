@@ -22,9 +22,10 @@ static bool irqs_held;
 
 static struct {
 	const struct qt_child *child;
-	unsigned regset, count;
+	unsigned regset, count, skip;
 	uint32_t offset, value;
 } injections[4];
+static unsigned latest;				/* the injection that was added last */
 #define N_INJECTIONS (sizeof injections / sizeof *injections)
 
 /* ---- configuration space ------------------------------------------------- */
@@ -372,7 +373,11 @@ void qt_inject_also(const char *device, unsigned regset, uint32_t offset, uint32
 	injections[i].offset = offset;
 	injections[i].value = value;
 	injections[i].count = count;
+	injections[i].skip = 0;
+	latest = i;
 }
+
+void qt_inject_skip(unsigned reads) { injections[latest].skip = reads; }
 
 unsigned qt_injections_left(void)
 {
@@ -390,6 +395,10 @@ bool qt_injected(const struct qt_mapping *m, uint32_t offset, uint32_t *value)
 	for (i = 0; i < N_INJECTIONS; i++)
 		if (injections[i].count && m->child == injections[i].child && m->regset == injections[i].regset &&
 		    offset == injections[i].offset) {
+			if (injections[i].skip) {
+				injections[i].skip--;
+				return false;
+			}
 			injections[i].count--;
 			*value = injections[i].value;
 			return true;

@@ -191,6 +191,11 @@ bool qt_unbound(void);
 void qt_unbind(const char *driver);
 /* Remove the buses with all their devices and enumerate them again. */
 void qt_rescan(void);
+/* Start to suspend or resume each device bound to a driver. The devices above
+ * and below are not told. qt_powered is true when all have answered, and at
+ * that time every answer must be UDI_OK. */
+void qt_power_start(const char *driver, bool resume);
+bool qt_powered(void);
 
 /* ---- checks ---------------------------------------------------------------- */
 
@@ -217,6 +222,8 @@ void qt_hold_interrupts(bool hold);
 void qt_inject(const char *device, unsigned regset, uint32_t offset, uint32_t value, unsigned count);
 void qt_inject_also(const char *device, unsigned regset, uint32_t offset, uint32_t value, unsigned count);
 unsigned qt_injections_left(void);
+/* After qt_inject or qt_inject_also: let so many of its reads through first. */
+void qt_inject_skip(unsigned reads);
 unsigned long qt_dma_in_use(void);
 
 /* ---- the hardware, past the driver ------------------------------------------- */

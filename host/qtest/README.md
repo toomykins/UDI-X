@@ -128,11 +128,12 @@ still bound and checks, for every test:
 | Files for `-drive` and the like | `.prepare`, `qt_pattern`, `qt_save`, `qt_save_sparse`, `qt_load`, `{dir}` in `.args` |
 | The far end of a serial line or NIC | `.links`, `{link:NAME}` in `.args`, `qt_send`, `qt_receive`, `qt_send_frame`, `qt_receive_frame` |
 | Interrupts seen, kept back | `qt_interrupts`, `qt_hold_interrupts` |
-| Device errors | `qt_inject`, `qt_inject_also`: the next reads of a register return a given value |
+| Device errors | `qt_inject`, `qt_inject_also`: the next reads of a register return a given value. `qt_inject_skip`: not the very next |
 | QEMU's monitor and events | `qt_qmp`, `qt_qmp_event` |
 | An input line, such as a button | `qt_set_line` |
 | An output line, such as a GPIO pin | `qt_line_level`, with the device in `.intercept` |
 | Unbind in steps, or bind again | `qt_unbind_start`, `qt_unbound`, `qt_rescan` |
+| Suspend and resume a driver | `qt_power_start`, `qt_powered` |
 
 QEMU may get files in `{dir}` only, `-netdev socket` on a link or
 `-netdev user`, and `-audiodev none` or `wav`. Never give it a device, disk or

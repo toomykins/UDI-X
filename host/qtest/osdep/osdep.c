@@ -432,6 +432,37 @@ void qt_unbind_start(const char *name)
 
 bool qt_unbound(void) { return unbinding == 0; }
 
+/* env/common/udi_MA_util.h has it, among much that needs more headers. */
+void _udi_devmgmt_req(_udi_dev_node_t *node, udi_ubit8_t op, udi_ubit8_t parent_ID,
+		      _udi_devmgmt_context_t *context);
+static unsigned powering;
+
+static void power_done(_udi_devmgmt_context_t *context)
+{
+	if (context->status != UDI_OK)
+		qt_fatal("a driver refuses to suspend or resume: status 0x%x", (unsigned)context->status);
+	free(context);
+	powering--;
+}
+
+void qt_power_start(const char *name, bool resume)
+{
+	udi_queue_t *e, *t;
+
+	UDI_QUEUE_FOREACH(&find_driver(name)->node_list, e, t) {
+		_udi_devmgmt_context_t *context = calloc(1, sizeof *context);
+
+		if (context == NULL)
+			qt_fatal("out of memory");
+		context->callback = power_done;
+		powering++;
+		_udi_devmgmt_req(UDI_BASE_STRUCT(e, _udi_dev_node_t, drv_node_list),
+				 resume ? UDI_DMGMT_RESUME : UDI_DMGMT_SUSPEND, 0, context);
+	}
+}
+
+bool qt_powered(void) { return powering == 0; }
+
 /* What a driver below the bus still holds of its device. */
 static void expect_released(const char *driver, const struct qt_child *c)
 {
