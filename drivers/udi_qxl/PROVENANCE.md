@@ -59,9 +59,9 @@ The other files are GPL. All were read for facts and nothing was copied.
 ## Tests
 
 `make check-group GROUP=qxl` on QEMU 8.2.2, x86-64. See the
-[test](../../host/minikernel/groups/qxl/README.md). Debian and Ubuntu build QXL
-into their x86 QEMU only, so RV64 and AArch64 cannot run it. There the driver
-is compiled but not run.
+[test](../../host/minikernel/groups/qxl/README.md). The Ubuntu packages used
+have QXL in the x86 QEMU only, so RV64 and AArch64 cannot run it. For AArch64
+and i686 the driver is compiled but not run.
 
 ## Limits
 
