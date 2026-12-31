@@ -8,6 +8,10 @@
 #include "region_callback.h"
 #include "qt_input.h"
 
+/* env/common/udi_MA_util.c. No header declares it. */
+void _udi_sync_devmgmt_req(_udi_dev_node_t *node, _OSDEP_EVENT_T *event, udi_status_t *status,
+			   udi_ubit8_t *flags, udi_ubit8_t mgmt_op, udi_ubit8_t parent_ID);
+
 #define IN_META		1
 #define IN_OPS		1
 #define IN_CB_BIND	1
@@ -137,6 +141,20 @@ qt_input_controlled(enum qt_input_device d, unsigned long *status)
 		return 0;
 	*status = dev[d].status[dev[d].status_head++ % 64];
 	return 1;
+}
+
+unsigned long
+qt_input_power(enum qt_input_device d, int resume)
+{
+	_udi_channel_t *channel = UDI_GCB(dev[d].bound->bind)->channel;
+	_OSDEP_EVENT_T event;
+	udi_status_t status;
+	udi_ubit8_t ack_flags;
+
+	_OSDEP_EVENT_INIT(&event);
+	_udi_sync_devmgmt_req(channel->chan_region->reg_node->parent_node, &event, &status, &ack_flags,
+			      resume ? UDI_DMGMT_RESUME : UDI_DMGMT_SUSPEND, 0);
+	return status;
 }
 
 /* ---- udi_x_input client ops --------------------------------------------- */

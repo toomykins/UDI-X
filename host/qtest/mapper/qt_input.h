@@ -34,4 +34,8 @@ int qt_input_control(enum qt_input_device device, unsigned op, unsigned argument
  * none has ended. Also after the unbind. */
 int qt_input_controlled(enum qt_input_device device, unsigned long *status);
 
+/* Suspend or resume the driver, as the management agent does, and return its
+ * udi_status_t. */
+unsigned long qt_input_power(enum qt_input_device device, int resume);
+
 #endif
