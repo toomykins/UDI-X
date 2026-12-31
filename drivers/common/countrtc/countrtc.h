@@ -24,8 +24,9 @@
 #define CRTC_PACK(month, day, hour, min, sec) \
 	((udi_ubit32_t)(month) << 22 | (udi_ubit32_t)(day) << 17 | \
 	 (udi_ubit32_t)(hour) << 12 | (udi_ubit32_t)(min) << 6 | (sec))
-/* The alarm of a calendar only has to tell 64 years apart. */
-#define CRTC_CALENDAR_AHEAD	(63 * 365UL * 86400UL)
+/* The alarm of a calendar only has to tell 64 years apart. Less than half of
+ * them ahead, the sign of a difference shows whether its time has come. */
+#define CRTC_CALENDAR_AHEAD	(31 * 365UL * 86400UL)
 
 /*
  * The entry labels of the register list. Its own labels start at 10.

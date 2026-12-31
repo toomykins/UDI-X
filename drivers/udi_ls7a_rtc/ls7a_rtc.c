@@ -116,9 +116,11 @@ static udi_pio_trans_t regs[] = {
 /*
  * No register shows a pending interrupt. It is this clock's if an alarm is set
  * and its time has come. TOYREAD0 without the tenths has the layout of
- * TOYMATCH0, and the difference is right modulo 64 years. TOYREAD0 is read
- * first: if the year ends in between, the time is too late and not too early,
- * and the core looks again.
+ * TOYMATCH0, and the sign of the difference is right for less than 32 years:
+ * CRTC_CALENDAR_AHEAD. (If the clock is set back by more with an alarm on, the
+ * worst is that the core looks and arms it again.) TOYREAD0 is read first: if
+ * the year ends in between, the time is too late and not too early, and the core
+ * looks again.
  */
 static udi_pio_trans_t intr[] = {
 	CRTC_INTR_HEAD,

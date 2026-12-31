@@ -76,7 +76,15 @@ static uint64_t alarm_at(void)
 }
 
 static bool enabled(void) { return reg(TOYMATCH0) != 0; }
-static bool asserted(void) { return enabled() && now() >= alarm_at(); }
+static bool others;				/* another device on the line, once */
+static bool asserted(void)
+{
+	if (others) {
+		others = false;
+		return true;
+	}
+	return enabled() && now() >= alarm_at();
+}
 
 /*
  * When a time is set, the model takes the difference to the host's clock, even
@@ -319,7 +327,7 @@ static void across(unsigned year, uint32_t match)
 
 static void far(void)
 {
-	const uint64_t most = 63 * 365 * 86400ull;
+	const uint64_t most = 31 * 365 * 86400ull;
 	struct mk_rtc_time t;
 
 	across(2027, 0xfc420001);
@@ -327,9 +335,13 @@ static void far(void)
 	put(count(&(struct mk_rtc_time)CLOCK_BASE_TIME));
 	t = date(now() + most + 1);
 	qt_check(ask(MK_RTC_SET_ALARM, &t).status == UDI_STAT_INVALID_STATE && !enabled(),
-		 "more than 63 years of 365 days is refused");
+		 "more than 31 years of 365 days is refused");
 	t = date(now() + most);
 	qt_check(ask(MK_RTC_SET_ALARM, &t).ok && alarm_at() == count(&t), "so many are not");
+	others = true;
+	qt_run(10000);
+	qt_check(!others && qt_unclaimed() == 1 && alarm_at() == count(&t),
+		 "with such an alarm another device's interrupt is refused");
 }
 
 static void suspend(void)

@@ -16,7 +16,8 @@ loongarch64.
 * An armed alarm stays when the clock is set, comes at once if its time is past,
   can be taken back and does not survive an unbind. One that the device lost during
   a suspend is armed again.
-* An interrupt that is not the device's is refused.
+* An interrupt that is not the device's is refused, also with an alarm 31 years
+  ahead. More than that is no valid alarm.
 * A clock that stands still is started, and its time is not valid until it is set.
 * The driver does not bind if nothing answers, the clock does not start or the
   window is too small. Without an interrupt there is a clock and no alarm.

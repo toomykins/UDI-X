@@ -24,8 +24,9 @@ register. The rest is left alone, except that a stopped calendar is started and
 its trim register set to 0.
 
 Times are in whole seconds from 1970 to 2099. The manual does not say whether 2100
-is a leap year for the device. The match register has six bits of the year, so an
-alarm can be up to 63 years of 365 days ahead.
+is a leap year for the device. The match register has six bits of the year. The
+driver takes an alarm up to 31 years of 365 days ahead, less than half of those
+64 years, so that an interrupt handler can tell whether its time has come.
 
 The device binds with `compatible` "loongson,ls7a-rtc". It has no identification.
 If its control register reads as ones, or the calendar does not start, the
@@ -45,6 +46,9 @@ of that QEMU gives the clock no interrupt, so there it is a clock without alarm.
 
 * No register shows a pending interrupt. The driver takes one for its own if an
   alarm is set and its time has come.
+* Clearing the match also takes some periods of 32 kHz on hardware, and the
+  interrupt handler does not wait for it. The line may stay up that long, and
+  the driver refuses such an interrupt.
 * The manual gives status bits for writes on their way to the 32 kHz side. The
   driver waits for them, for 1 ms at most, and then goes on. QEMU's are always 0.
   The test injects ones that never go off, but nothing shows that the wait is
