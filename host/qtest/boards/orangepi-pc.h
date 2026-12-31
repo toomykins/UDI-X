@@ -8,6 +8,7 @@
 #include "qtest.h"
 
 #define H3_MMC0		0x01c0f000	/* SPI 60 */
+#define H3_CCU		0x01c20000
 #define H3_TIMER	0x01c20c00	/* the watchdog is at 0xa0 in it, SPI 25 */
 #define H3_EMAC		0x01c30000	/* SPI 82 */
 #define H3_RTC		0x01f00000
@@ -33,6 +34,12 @@ static const struct qt_device h3_emac = {
 	.name = "emac", .compatible = { "allwinner,sun8i-h3-emac" },
 	.regs = { { .base = H3_EMAC, .size = 0x10000 } }, .irqs = { QT_LINE(82) },
 	.attrs = { QT_U32("plat_clock_frequency", 300000000) },
+};
+
+static const struct qt_device h3_ccu = {
+	.name = "ccu", .compatible = { "allwinner,sun8i-h3-ccu" },
+	.regs = { { .base = H3_CCU, .size = 0x400, .widths = 4 } },
+	.attrs = { QT_U32("plat_clock_frequency", 24000000) },
 };
 
 static const struct qt_board orangepi_pc = {

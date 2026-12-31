@@ -1,0 +1,3 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    orangepi-pc bpim2u cubieboard
+package   udi_sun8i_ccu
