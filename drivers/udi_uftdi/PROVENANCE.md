@@ -19,7 +19,8 @@ was checked against them. Open points for a real chip:
 - the idle status packet every 16 ms, which is common knowledge about FTDI
   chips and not relied on
 - the purge values: 1 is "receive" and 2 is "transmit", as in the files above.
-  A chip might have them the other way round.
+  A chip might have them the other way round. FLUSH RX would then drop
+  data that is to be sent.
 
 ## Devices
 
@@ -48,8 +49,11 @@ client's business.
 - FLUSH and unbind give a running transfer 50 ms to end before it is aborted.
   The USB host controller drivers may report 0 bytes for an aborted transfer,
   so the count that the client gets then is the least that was sent.
-- `udi_channel_op_abort` is not acted on. Give DRAIN a timeout, or use
-  FLUSH TX.
+- `udi_channel_op_abort` takes back a DRAIN, a BREAK, a queued control request
+  and a transmit request of which nothing was handed to the USB driver yet.
+  Everything else runs its course.
+- If the client disappears without an unbind (`UDI_CHANNEL_CLOSED`), the
+  driver does not free the port. No environment here sends that event.
 - SUSPEND and RESUME are acknowledged without any action.
 - No RS-485, BREAK_ON and BREAK_OFF, wake-up or access to the EEPROM.
 

@@ -69,6 +69,8 @@
 #define FT_CTL_MS	1000	/* a vendor request */
 #define FT_POLL_MS	10	/* between looks at the transmitter */
 #define FT_GRACE_MS	50	/* before a transfer is aborted */
+#define FT_ABORT_MS	1	/* before udi_channel_op_abort() is obeyed */
+#define FT_N_ABORT	(FT_TXQ + UDI_X_SERIAL_CTRL_MAX)
 #define FT_MAX_ERRORS	5	/* in a row on one endpoint */
 
 /* vendor requests */
@@ -158,7 +160,7 @@ typedef struct {
 	udi_usbdi_intfc_cb_t *intfc_cb;
 	udi_usbdi_pipe_cb_t *pipe_cb;
 	udi_usbdi_xfer_cb_t *ctl_x, *out_x, *in_x[FT_N_IN];
-	udi_cb_t	*poll_gcb, *time_gcb, *grace_gcb;
+	udi_cb_t	*poll_gcb, *time_gcb, *grace_gcb, *abort_gcb;
 	udi_buf_path_t	path;
 	udi_boolean_t	have_path;
 	udi_boolean_t	di_bound, opened, closing;
@@ -239,6 +241,11 @@ typedef struct {
 	unsigned	drain_n;	/* tx_reqs a DRAIN still waits for */
 	udi_boolean_t	polling;	/* poll_gcb's timer runs */
 	udi_boolean_t	timing;		/* time_gcb's timer runs */
+
+	/* requests that the client wants back, each one named once */
+	udi_cb_t	*aborts[FT_N_ABORT];
+	unsigned	n_abort;
+	udi_boolean_t	aborting;	/* abort_gcb's timer runs */
 
 	ft_count_t	count;		/* since the client's bind */
 } ft_rdata_t;
@@ -399,6 +406,28 @@ pipe_kick(ft_rdata_t *rd)
 
 /* ---- transmit ------------------------------------------------------------ */
 
+/* The client gets cb back and may use it again: an abort was not for that. */
+static void
+abort_forget(ft_rdata_t *rd, const udi_cb_t *cb)
+{
+	unsigned i;
+
+	for (i = 0; i < rd->n_abort; i++)
+		if (rd->aborts[i] == cb) {
+			rd->aborts[i] = rd->aborts[--rd->n_abort];
+			return;
+		}
+}
+
+static void
+tx_ack(ft_rdata_t *rd, udi_x_serial_data_cb_t *cb, unsigned count,
+       udi_status_t st)
+{
+	abort_forget(rd, UDI_GCB(cb));
+	cb->count = (udi_ubit8_t)count;
+	udi_x_serial_tx_ack(cb, st);
+}
+
 /* answer the first tx_req, of which count bytes were sent */
 static void
 tx_pop(ft_rdata_t *rd, unsigned count, udi_status_t st)
@@ -412,8 +441,7 @@ tx_pop(ft_rdata_t *rd, unsigned count, udi_status_t st)
 		rd->drain_n--;
 	if (rd->cancel_n > 0)
 		rd->cancel_n--;
-	cb->count = (udi_ubit8_t)count;
-	udi_x_serial_tx_ack(cb, st);
+	tx_ack(rd, cb, count, st);
 }
 
 static void
@@ -443,8 +471,7 @@ tx_cancel(ft_rdata_t *rd, udi_status_t st)
 		}
 		rd->t_n--;		/* behind the transfer: the last first */
 		cb = rd->txq[(rd->t_head + rd->t_n) % FT_TXQ];
-		cb->count = 0;
-		udi_x_serial_tx_ack(cb, st);
+		tx_ack(rd, cb, 0, st);
 	}
 	if (rd->drain_n > rd->t_n)
 		rd->drain_n = rd->t_n;
@@ -794,6 +821,7 @@ poll_expired(udi_cb_t *gcb)
 static void
 ctrl_ack(ft_rdata_t *rd, udi_x_serial_ctrl_cb_t *cb, udi_status_t st)
 {
+	abort_forget(rd, UDI_GCB(cb));
 	cb->modem = modem_now(rd);
 	udi_x_serial_ctrl_ack(cb, st);
 }
@@ -1071,8 +1099,9 @@ cur_answer(ft_rdata_t *rd, udi_status_t st)
 		}
 		return;
 	case K_BREAK_ON:
-		if (st != UDI_OK) {
+		if (st != UDI_OK)
 			rd->k_st = st;
+		if (rd->k_st != UDI_OK) {	/* or aborted meanwhile */
 			rd->k = K_BREAK_OFF;
 			return;
 		}
@@ -1096,6 +1125,80 @@ ctrl_kick(ft_rdata_t *rd)
 		if (now_run(rd))
 			return;
 	cur_run(rd);
+}
+
+/* ---- udi_channel_op_abort ------------------------------------------------ */
+
+/*
+ * Give back a request that waits: a DRAIN, a BREAK (a running one is cut
+ * short), a queued control request, or a tx_req of which no byte was handed
+ * on. The others end soon by themselves, or as their data goes.
+ */
+static void
+op_abort(ft_rdata_t *rd, const udi_cb_t *cb)
+{
+	udi_x_serial_ctrl_cb_t *c;
+	udi_x_serial_data_cb_t *d;
+	unsigned i;
+	int j;
+
+	if (rd->cur != NULL && UDI_GCB(rd->cur) == cb) {
+		switch (rd->k) {
+		case K_DRAIN:
+		case K_BREAK_DRAIN:
+			cur_done(rd, UDI_STAT_ABORTED);
+			break;
+		case K_BREAK_ON:
+			if (rd->breaking)	/* cur_answer() goes on */
+				rd->k_st = UDI_STAT_ABORTED;
+			else
+				cur_done(rd, UDI_STAT_ABORTED);
+			break;
+		case K_BREAK_WAIT:
+			stop_timers(rd);
+			rd->k_st = UDI_STAT_ABORTED;
+			rd->k = K_BREAK_OFF;
+			break;
+		default:
+			break;
+		}
+		return;
+	}
+	for (j = 0; j < rd->c_n; j++) {
+		c = rd->ctrlq[(rd->c_head + j) % UDI_X_SERIAL_CTRL_MAX];
+		if (UDI_GCB(c) != cb)
+			continue;
+		for (rd->c_n--; j < rd->c_n; j++)
+			rd->ctrlq[(rd->c_head + j) % UDI_X_SERIAL_CTRL_MAX] =
+				rd->ctrlq[(rd->c_head + j + 1) %
+					  UDI_X_SERIAL_CTRL_MAX];
+		ctrl_ack(rd, c, UDI_STAT_ABORTED);
+		return;
+	}
+	i = rd->out != T_IDLE ? rd->out_reqs : rd->t_off > 0 ? 1 : 0;
+	for (; i < rd->t_n; i++) {
+		d = rd->txq[(rd->t_head + i) % FT_TXQ];
+		if (UDI_GCB(d) != cb)
+			continue;
+		if (i < rd->drain_n)
+			rd->drain_n--;
+		for (rd->t_n--; i < rd->t_n; i++)
+			rd->txq[(rd->t_head + i) % FT_TXQ] =
+				rd->txq[(rd->t_head + i + 1) % FT_TXQ];
+		tx_ack(rd, d, 0, UDI_STAT_ABORTED);
+		return;
+	}
+}
+
+static void
+abort_expired(udi_cb_t *gcb)
+{
+	ft_rdata_t *rd = gcb->context;
+
+	rd->aborting = FALSE;
+	while (rd->n_abort > 0)
+		op_abort(rd, rd->aborts[--rd->n_abort]);
+	run(rd);
 }
 
 /* ---- the device is gone, or as good as gone ------------------------------ */
@@ -1221,6 +1324,8 @@ teardown_step(ft_rdata_t *rd)
 		udi_cb_free(rd->time_gcb);
 	if (rd->grace_gcb != NULL)
 		udi_cb_free(rd->grace_gcb);
+	if (rd->abort_gcb != NULL)
+		udi_cb_free(rd->abort_gcb);
 	if (rd->bind_cb != NULL)
 		udi_cb_free(UDI_GCB(rd->bind_cb));
 	if (rd->ring != NULL)
@@ -1249,10 +1354,24 @@ run(ft_rdata_t *rd)
 
 /* ---- udi_x_serial provider ops ------------------------------------------- */
 
-/* (udi_channel_op_abort is not acted on: the operation runs its course) */
+/*
+ * An aborted request is answered a moment later, not from here: env/common
+ * must have the event back first (udi_uart16550 has the details).
+ */
 static void
 ft_ser_channel_event_ind(udi_channel_event_cb_t *cb)
 {
+	ft_rdata_t *rd = CHAN_RD(cb);
+
+	if (cb->event == UDI_CHANNEL_OP_ABORTED && rd->child == C_BOUND) {
+		abort_forget(rd, cb->params.orig_cb);
+		if (rd->n_abort < FT_N_ABORT)
+			rd->aborts[rd->n_abort++] = cb->params.orig_cb;
+		if (!rd->aborting) {
+			rd->aborting = TRUE;
+			start_timer(abort_expired, rd->abort_gcb, FT_ABORT_MS);
+		}
+	}
 	udi_channel_event_complete(cb, UDI_OK);
 }
 
@@ -1385,6 +1504,10 @@ ft_ser_unbind_req(udi_x_serial_bind_cb_t *cb)
 	rd->child = C_UNBINDING;
 	rd->child_unbind = cb;
 	rd->u_step = 0;
+	if (rd->aborting)
+		udi_timer_cancel(rd->abort_gcb);
+	rd->aborting = FALSE;
+	rd->n_abort = 0;
 	if (rd->n_in > 0)
 		rd->pipe_want |= PIPE_ABORT_IN;
 	tx_cancel(rd, UDI_STAT_TERMINATED);
@@ -1789,6 +1912,8 @@ cb_got(udi_cb_t *gcb, udi_cb_t *new_cb)
 			rd->time_gcb = new_cb;
 		else if (rd->grace_gcb == NULL)
 			rd->grace_gcb = new_cb;
+		else if (rd->abort_gcb == NULL)
+			rd->abort_gcb = new_cb;
 		else if (rd->ctl_x == NULL)
 			rd->ctl_x = UDI_MCB(new_cb, udi_usbdi_xfer_cb_t);
 		else if (rd->out_x == NULL)
@@ -1803,7 +1928,7 @@ cb_got(udi_cb_t *gcb, udi_cb_t *new_cb)
 		udi_cb_alloc(cb_got, gcb, FT_CB_INTFC, chan);
 	else if (rd->pipe_cb == NULL)
 		udi_cb_alloc(cb_got, gcb, FT_CB_PIPE, chan);
-	else if (rd->grace_gcb == NULL)
+	else if (rd->abort_gcb == NULL)
 		udi_cb_alloc(cb_got, gcb, FT_CB_GCB, UDI_NULL_CHANNEL);
 	else if (rd->in_x[FT_N_IN - 1] == NULL)
 		udi_cb_alloc(cb_got, gcb, FT_CB_XFER, chan);

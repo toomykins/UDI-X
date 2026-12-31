@@ -28,7 +28,7 @@ verify() {
     want "^FAIL: uftdi: byte 1000 from the host is " "report of the wrong byte"
     return
   fi
-  result 19
+  result 21
   reject "^uftdi: (bind failed|cannot open)" "driver error"
   if [ "$VARIANT" = uhci ]; then
     # A UHCI has no news of the unplugging before udi_usbd looks at the port:

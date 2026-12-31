@@ -69,10 +69,13 @@ class Line:
         self.sent = self.taken = 0
         self.log_at = 0
 
+    def new_log(self):
+        text = (self.guest.run / "usb.log").read_text()
+        return text[self.log_at:text.rfind("\n") + 1]
+
     def log(self):
         """What the device was told since the last call: whole lines."""
-        text = (self.guest.run / "usb.log").read_text()
-        new = text[self.log_at:text.rfind("\n") + 1]
+        new = self.new_log()
         self.log_at += len(new)
         return new
 
@@ -149,11 +152,18 @@ class Line:
                            f"requests of a break: {got}")
         self.guest.passed("break bit set and cleared")
 
+    def breaking(self):
+        end = time.monotonic() + 9
+        while (SET_DATA, 0x4008) not in self.controls(self.new_log()):
+            self.guest.require(time.monotonic() < end, "no break")
+            time.sleep(0.01)
+
     def do_break(self):
         self.guest.command("chardev-send-break", id="line")
         self.send(1)        # xHCI looks at the endpoint again only for data
 
     def xoff(self):
+        self.log()
         self.wire.send(XOFF + b"x")
 
     def held(self, char):

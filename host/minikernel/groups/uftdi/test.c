@@ -443,6 +443,48 @@ xon_xoff(void)
 	return host("resumed") && mk_pass("uftdi: XOFF and XON sent for a slow reader");
 }
 
+/* The client wants single requests back. Flow control is still XON/XOFF. */
+static int
+aborts(void)
+{
+	const unsigned len = 100;	/* two requests */
+	const struct mk_serial_tx *tx = mk_serial_tx();
+	unsigned aborted = tx->aborted;
+	enum mk_serial_status status;
+	mk_u64 end = mk_ticks + MS;
+	mk_u8 c;
+
+	if (!host("xoff") || !receive(&c, 1))
+		return 0;
+	high_bytes(buf, LATE, len);
+	if (mk_serial_write(buf, len) != len || mk_serial_write("back", 4) != 4 ||
+	    mk_serial_ctrl(0, UDI_X_SERIAL_CTRL_DRAIN, 0) != 0 ||
+	    mk_serial_ctrl(1, UDI_X_SERIAL_CTRL_BREAK, 100) != 0)
+		return fail("requests not queued");
+	mk_udi_run(50);
+	if (tx->waiting != 3 || mk_serial_abort_write() != 0)
+		return fail("no request to abort");
+	while (tx->waiting == 3 && mk_ticks < end)
+		mk_udi_run(1);
+	if (tx->waiting != 2 || tx->aborted != aborted + 1)
+		return fail("the aborted request did not come back");
+	if (mk_serial_abort(1) != 0 || !answer(1, UDI_STAT_ABORTED))
+		return fail("abort of a queued BREAK");
+	if (mk_serial_ctrl_done(0, &status) || mk_serial_abort(0) != 0 ||
+	    !answer(0, UDI_STAT_ABORTED) || tx->waiting != 2)
+		return fail("abort of a DRAIN");
+	if (!host("xon %u", len) || !control(UDI_X_SERIAL_CTRL_DRAIN, MS, UDI_OK) || !sent() ||
+	    tx->aborted != aborted + 1)
+		return fail("the other requests");
+	/* the host sees this break only: the other one never reached the device */
+	end = mk_ticks + 9000;
+	if (mk_serial_ctrl(0, UDI_X_SERIAL_CTRL_BREAK, 10000) != 0 || !host("breaking") ||
+	    mk_serial_abort(0) != 0 || !answer(0, UDI_STAT_ABORTED) || mk_ticks >= end ||
+	    !host("broken 0"))
+		return fail("abort of a running BREAK");
+	return mk_pass("uftdi: a transmit request, a DRAIN and two BREAKs aborted");
+}
+
 /* Nobody reads: the driver stops, and the device keeps the rest. */
 static int
 slow_reader(void)
@@ -682,12 +724,16 @@ test(void)
 	}
 	mk_udi_report();
 	if (!describe() || !round_trips() || !settings() || !modem() || !breaks() ||
-	    !xon_xoff() || !slow_reader() || !duplex() || !rebind() || !unplug() ||
+	    !xon_xoff() || !aborts() || !slow_reader() || !duplex() || !rebind() || !unplug() ||
 	    !braille() || !unbind())
 		return;
-	mk_udi_run(500);
-	heap[1] = mk_udi_heap_used();
-	mk_printf("mk: heap %lu -> %lu\n", heap[0], heap[1]);
+	for (i = 0; i < 40 && (heap[1] = mk_udi_heap_used()) != heap[0]; i++)
+		mk_udi_run(500);
+	if (heap[1] != heap[0]) {
+		mk_fail("uftdi: %lu bytes of memory in use before, %lu after", heap[0], heap[1]);
+		return;
+	}
+	mk_pass("uftdi: no memory is left behind");
 	(void)host("bye");
 }
 
