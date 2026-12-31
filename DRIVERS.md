@@ -1,13 +1,13 @@
 # UDI-X driver coverage
 
-This tree has **84 driver packages** and 11 additional property files.
-The public suite runs code from **74 packages**. The scope ranges from
+This tree has **85 driver packages** and 11 additional property files.
+The public suite runs code from **75 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
 | Public suite | Packages |
 |---|---:|
-| QEMU on three architectures | 34 |
+| QEMU on three architectures | 35 |
 | QEMU on x86-64 only | 5 |
 | QEMU on other architectures | 1 |
 | QEMU device model without a guest CPU (qtest) | 24 |
@@ -33,7 +33,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  67 packages. QEMU means an emulated device. Model means a synthetic
+  68 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -119,6 +119,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_ftgmac100`](drivers/udi_ftgmac100/udiprops.txt) · [notes](drivers/udi_ftgmac100/PROVENANCE.md)<br>Aspeed FTGMAC100 Ethernet driver | **QEMU qtest** | — | — | — |
 | [`udi_igb`](drivers/udi_igb/udiprops.txt) · [notes](drivers/udi_igb/PROVENANCE.md)<br>Intel 82576 Gigabit Ethernet driver | **QEMU × 3** | QEMU frame exchange, filters and hang recovery | — | — |
 | [`udi_rt2800`](drivers/udi_rt2800/udiprops.txt) · [notes](drivers/udi_rt2800/PROVENANCE.md)<br>Ralink RT2860 family wireless LAN driver | **Compile only** | Model TX/RX without radio | — | `udi_x_wlan` |
+| [`udi_rtl8139`](drivers/udi_rtl8139/udiprops.txt) · [notes](drivers/udi_rtl8139/PROVENANCE.md)<br>RealTek RTL8139 Fast Ethernet driver | **QEMU × 3** | QEMU ARP, ICMP and ring wrap | — | — |
 | [`udi_rtl8168`](drivers/udi_rtl8168/udiprops.txt) · [notes](drivers/udi_rtl8168/PROVENANCE.md)<br>Realtek RTL8168 Ethernet driver | **Linux mock** | Model frames and interrupts | RTL8168H MAC loopback | — |
 | [`udi_smsc`](drivers/udi_smsc/udiprops.txt) · [notes](drivers/udi_smsc/PROVENANCE.md)<br>SMSC LAN95xx USB Ethernet | **Compile only** | Model LAN9512 on xHCI. One EHCI unbind failed. | — | `udi_usbdi` |
 | [`udi_sun8i_emac`](drivers/udi_sun8i_emac/udiprops.txt) · [notes](drivers/udi_sun8i_emac/PROVENANCE.md)<br>Allwinner sun8i EMAC Ethernet driver | **QEMU qtest** | QEMU Orange Pi interrupts | — | — |
@@ -223,6 +224,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`plat-ns16550`](host/minikernel/groups/plat-ns16550/README.md) | RV64 | `udi_uart16550` |
 | [`plat-pl011`](host/minikernel/groups/plat-pl011/README.md) | AArch64 | `udi_pl011` |
 | [`pvpanic`](host/minikernel/groups/pvpanic/README.md) | x86-64, RV64, AArch64 | `udi_pvpanic` |
+| [`rtl8139`](host/minikernel/groups/rtl8139/README.md) | x86-64, RV64, AArch64 | `udi_rtl8139` |
 | [`smbus-pc`](host/minikernel/groups/smbus-pc/README.md) | x86-64 | `udi_i801` |
 | [`smbus-pc-timeout`](host/minikernel/groups/smbus-pc-timeout/README.md) | x86-64 | `udi_i801` |
 | [`sr`](host/minikernel/groups/sr/README.md) | x86-64, RV64, AArch64 | `udi_sr`, `udi_vioscsi` |
