@@ -7,7 +7,9 @@
 #define MTMAP_H
 
 #define MT_EVENTS	32		/* UDI_X_INPUT_MAX_EVENTS */
+#ifndef MT_LOG
 #define MT_LOG		64
+#endif
 
 struct mt_event {
 	unsigned page, usage, flags, slot;
