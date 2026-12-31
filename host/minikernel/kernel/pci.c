@@ -16,6 +16,25 @@ static int ndevs;
 void virt_assign_pci(mk_pci_dev_t *devs, int n);
 #else
 #define NUM_BUSES 256
+/*
+ * Offsets from 256 on exist only in PCI Express's memory-mapped configuration
+ * space. SeaBIOS sets that up on Q35, whose host bridge has the address in
+ * PCIEXBAR (60h). The address of a register there, or 0 if there is none.
+ */
+static mk_uptr
+extended(mk_u32 bdf, mk_u32 off)
+{
+	mk_u32 bar, buses;
+
+	if (mk_pci_read(0, 0, 4) != 0x29C08086)
+		return 0;
+	bar = mk_pci_read(0, 0x60, 4);
+	buses = 256U >> (bar >> 1 & 3);
+	if (!(bar & 1) || off >= 4096 || bdf >> 8 >= buses)
+		return 0;
+	return (mk_uptr)mk_mmio_map((bar & 0xF0000000U) + ((mk_u64)bdf << 12) + off, 4);
+}
+
 static void
 cfg_addr(mk_u32 bdf, mk_u32 off)
 {
@@ -29,6 +48,14 @@ mk_pci_read(mk_u32 bdf, mk_u32 off, mk_u32 width)
 
 	if (off & (width - 1))
 		mk_panic("pci: unaligned %u-byte config read at %x", width, off);
+	if (off >= 256) {
+		mk_uptr a = extended(bdf, off);
+
+		if (a == 0)				/* as if nobody answered */
+			return 0xFFFFFFFFU >> (32 - 8 * width);
+		return width == 1 ? *(volatile mk_u8 *)a :
+		       width == 2 ? *(volatile mk_u16 *)a : *(volatile mk_u32 *)a;
+	}
 	cfg_addr(bdf, off);
 	switch (width) {
 	case 1:  return mk_inb(port);
@@ -44,6 +71,19 @@ mk_pci_write(mk_u32 bdf, mk_u32 off, mk_u32 width, mk_u32 val)
 
 	if (off & (width - 1))
 		mk_panic("pci: unaligned %u-byte config write at %x", width, off);
+	if (off >= 256) {
+		mk_uptr a = extended(bdf, off);
+
+		if (a == 0)
+			return;
+		if (width == 1)
+			*(volatile mk_u8 *)a = (mk_u8)val;
+		else if (width == 2)
+			*(volatile mk_u16 *)a = (mk_u16)val;
+		else
+			*(volatile mk_u32 *)a = val;
+		return;
+	}
 	cfg_addr(bdf, off);
 	switch (width) {
 	case 1:  mk_outb(port, (mk_u8)val); break;

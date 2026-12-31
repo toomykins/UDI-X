@@ -385,7 +385,10 @@ osdep_get_pio_mapping(void *handle, struct _udi_dev_node *node)
 	}
 	if (r == UDI_PCI_CONFIG_SPACE) {
 		_OSDEP_ASSERT(d->isa == NULL);
-		_OSDEP_ASSERT(pio->offset + pio->length <= 256);
+		/* From 256 on it is PCI Express's extended space. Reads there
+		 * return all ones if the machine has none. */
+		_OSDEP_ASSERT(pio->length <= 4096 &&
+			      pio->offset <= 4096 - pio->length);
 		pio->pio_osinfo.addr = pio->offset;
 		pio->address_type = _UDI_PIO_CFG_SPACE;
 		pio->pio_ops = &cfg_pops;
