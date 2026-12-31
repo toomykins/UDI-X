@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **182 driver packages** and 16 additional property files.
-The public suite runs code from **173 packages**. The scope ranges from
+This tree has **184 driver packages** and 16 additional property files.
+The public suite runs code from **175 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 62 |
 | QEMU on x86-64 only | 18 |
 | QEMU on other architectures | 9 |
-| QEMU device model without a guest CPU (qtest) | 74 |
+| QEMU device model without a guest CPU (qtest) | 76 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -267,6 +267,8 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_stm32_usart`](drivers/udi_stm32_usart/udiprops.txt) · [notes](drivers/udi_stm32_usart/PROVENANCE.md)<br>STM32 USART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_sun8i_ccu`](drivers/udi_sun8i_ccu/udiprops.txt) · [notes](drivers/udi_sun8i_ccu/PROVENANCE.md)<br>Allwinner H3/R40/A10 clock control unit (clocks and resets) | **QEMU qtest** | QEMU Orange Pi clocks and resets | — | `udi_x_clk`, `udi_x_reset` |
 | [`udi_sunxi_rtc`](drivers/udi_sunxi_rtc/udiprops.txt) · [notes](drivers/udi_sunxi_rtc/PROVENANCE.md)<br>Allwinner A10/A31/H3 real-time clock | **QEMU qtest** | QEMU H3 clock reads | — | `udi_x_rtc` |
+| [`udi_sunxi_sysreg`](drivers/udi_sunxi_sysreg/udiprops.txt) · [notes](drivers/udi_sunxi_sysreg/PROVENANCE.md)<br>Allwinner system register driver | **QEMU qtest** | — | — | — |
+| [`udi_sunxi_timer`](drivers/udi_sunxi_timer/udiprops.txt) · [notes](drivers/udi_sunxi_timer/PROVENANCE.md)<br>Allwinner timer driver | **QEMU qtest** | — | — | — |
 | [`udi_sunxi_wdt`](drivers/udi_sunxi_wdt/udiprops.txt) · [notes](drivers/udi_sunxi_wdt/PROVENANCE.md)<br>Allwinner A10/A31/H3 watchdog | **QEMU qtest** | QEMU H3 watchdog reset | — | `udi_x_wdt` |
 | [`udi_syscon_power`](drivers/udi_syscon_power/udiprops.txt) · [notes](drivers/udi_syscon_power/PROVENANCE.md)<br>Power-off and reset register driver | **QEMU RV64** | QEMU power-off and reset registers | — | — |
 | [`udi_tpm`](drivers/udi_tpm/udiprops.txt) · [notes](drivers/udi_tpm/PROVENANCE.md)<br>Trusted Platform Module driver | **QEMU × 2** | QEMU TIS and CRB with swtpm | — | — |
@@ -481,6 +483,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`sunhme`](tests/qtest/sunhme/README.md) | sun4u, sun4v | `udi_hme` |
 | [`sunxi-ccu`](tests/qtest/sunxi-ccu/README.md) | orangepi-pc, bpim2u, cubieboard | `udi_sun8i_ccu` |
 | [`sunxi-i2c`](tests/qtest/sunxi-i2c/README.md) | orangepi-pc, cubieboard, bpim2u | `udi_mv64xxx_i2c` |
+| [`sunxi-misc`](tests/qtest/sunxi-misc/README.md) | cubieboard, orangepi-pc, bpim2u | `udi_sunxi_sysreg`, `udi_sunxi_timer` |
 | [`sunxi-mmc`](tests/qtest/sunxi-mmc/README.md) | orangepi-pc, cubieboard, bpim2u | `udi_sunxi_mmc` |
 | [`sunxi-rtc`](tests/qtest/sunxi-rtc/README.md) | orangepi-pc, cubieboard | `udi_sunxi_rtc` |
 | [`sunxi-wdt`](tests/qtest/sunxi-wdt/README.md) | orangepi-pc, cubieboard | `udi_sunxi_wdt` |
