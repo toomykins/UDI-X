@@ -1,0 +1,6 @@
+# Read by the Makefile, build.sh, run-group.sh, tools/driver_matrix.py and
+# tools/export_source.py. The format is in groups/README.md.
+archs     rv64
+package   udi_syscon_power
+category  Platform, serial and time
+history   QEMU power-off and reset registers
