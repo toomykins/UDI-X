@@ -559,6 +559,10 @@ static void binding(void)
 	qt_check(again(1124) && reg(MAC_MDV) == 9, "without a clock the fastest is assumed");
 	qt_unbind(DRIVER);
 
+	enet.irqs[0].kind = QT_IRQ_NONE;
+	qt_check(unbound(), "no interrupt: not bound");
+	enet.irqs[0] = (struct qt_irq)QT_LINE(42);
+
 	/* What firmware left running must not disturb. It has received frames
 	 * for anyone, and the interrupt is asserted. */
 	set_reg(MAC_RCTL, RCTL_RXEN);
