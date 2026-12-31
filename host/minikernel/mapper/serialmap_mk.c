@@ -25,6 +25,7 @@ typedef struct {
 	udi_x_serial_bind_cb_t *bind;
 	udi_mgmt_cb_t *unbind;
 	int bound, busy;			/* busy: binding or unbinding */
+	int refused;				/* after its bind_ack: unbinding */
 	udi_x_serial_data_cb_t *tx[N_TX];	/* free ones */
 	unsigned n_tx, made_tx;
 	udi_x_serial_ctrl_cb_t *ctrl[MK_SERIAL_CTRLS];	/* by slot */
@@ -399,10 +400,14 @@ bind_ack(udi_x_serial_bind_cb_t *cb, udi_status_t status)
 {
 	serial_region_t *r = UDI_GCB(cb)->context;
 
-	/* Serve one port, with blocks no larger than ours. */
+	/* Serve one port, with blocks no larger than ours. The driver is bound now, so it
+	 * must hear that this one ends before the channel goes away. */
 	if (status == UDI_OK && ((port != NULL && port != r) || cb->n_ind > N_HELD ||
-	    cb->max_xfer == 0 || cb->max_xfer > UDI_X_SERIAL_DATA_MAX))
-		status = UDI_STAT_CANNOT_BIND;
+	    cb->max_xfer == 0 || cb->max_xfer > UDI_X_SERIAL_DATA_MAX)) {
+		r->refused = 1;
+		udi_x_serial_unbind_req(cb);
+		return;
+	}
 	r->busy = 0;
 	if (status != UDI_OK) {
 		if (r->channel != NULL)
@@ -431,6 +436,12 @@ unbind_ack(udi_x_serial_bind_cb_t *cb)
 	udi_mgmt_cb_t *m = r->unbind;
 
 	r->bound = r->busy = 0;
+	if (r->refused) {
+		r->refused = 0;
+		if (r->channel != NULL)
+			udi_channel_event_complete(r->channel, UDI_STAT_CANNOT_BIND);
+		return;
+	}
 	if (m != NULL) {
 		r->unbind = NULL;
 		udi_devmgmt_ack(m, 0, UDI_OK);
