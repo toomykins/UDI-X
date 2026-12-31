@@ -117,8 +117,12 @@ protected(microkit_channel channel, microkit_msginfo info)
 		entry = at;
 	} else {
 		n--;
-		if (n > RESTART_WORDS || at > pd_saved_size / sizeof *pd_saved - n)
-			pd_panic("%lu words at %lu do not fit", n, at);
+		if (n > RESTART_WORDS || at > pd_saved_size / sizeof *pd_saved - n) {
+			/* The numbers come from the PD. They must stop it, and not us. */
+			pd_say("FAIL: %lu words at %lu do not fit\n", n, at);
+			microkit_pd_stop((microkit_child)pd_disk_child);
+			return microkit_msginfo_new(0, 0);
+		}
 		for (i = 0; i < n; i++)
 			pd_saved[at + i] = microkit_mr_get((seL4_Uint8)(1 + i));
 	}

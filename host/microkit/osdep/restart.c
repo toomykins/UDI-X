@@ -48,6 +48,8 @@ restart(const unsigned long *saved)
 		to[i] = saved[i];
 #endif
 	(void)saved;
+	/* The compiler does not know that the loop wrote to this variable too. */
+	__asm__ __volatile__("" ::: "memory");
 	restarted = 1;
 	_start();
 }
