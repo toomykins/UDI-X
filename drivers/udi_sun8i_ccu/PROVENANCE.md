@@ -9,6 +9,8 @@
   source, SDMMCn_CLK_REG source/N/M/gate), as also implemented in the
   BSD drivers named below.  The SD/MMC set-rate search (round down,
   parents hosc and PLL_PERIPH0, first best wins) is this driver's own.
+  The rate formulas of the R40 and the A10 are from their user manuals
+  (below).
 - `h3ccu_tables.h`: the gate and reset tables (register, bit, parent)
   ported from NetBSD `sys/arch/arm/sunxi/sun8i_h3_ccu.c` revision 1.18
   (2021/04/24, Jared McNeill and Emmanuel Vadot, BSD 2-clause; header
@@ -27,6 +29,38 @@
     (requests for them answer NOT_SUPPORTED).
   - The CCU's two inputs get the provider-private numbers 253 (hosc)
     and 254 (losc), as OpenBSD's sxiccmu numbers them.
-- QEMU 8.2.2 `hw/misc/allwinner-h3-ccu.c` (read only, as the test
-  oracle's specification: its register reset values and that it keeps
-  every written value and sets PLL lock bits on enable).
+- `r40ccu_tables.h`: written from the Allwinner R40 User Manual V1.0
+  (2016), sections 3.3.3 and 3.3.4; numbers from the binding headers
+  `sun8i-r40-ccu.h`.  Checked against OpenBSD's `sxiccmu_clocks.h`
+  (public domain, a subset) and the register and bit facts of Linux
+  6.17's `ccu-sun8i-r40.c`: no difference in the entries listed.
+  - The manual gives the double rate of PLL_PERIPH0/1 as the source of
+    the SD/MMC clocks, and so do OpenBSD's tables.  Linux takes the
+    single rate.  The driver follows the manual, which also is the safe
+    side: if it is wrong, cards run at half the rate asked for.
+  - CAN's gate and reset are left out: the manual calls the bits
+    reserved.  DRAM, MBUS and BUS_DRAM resets are refused as on the H3.
+- `a10ccu_tables.h`: ported from NetBSD
+  `sys/arch/arm/sunxi/sun4i_a10_ccu.c` revision 1.16 (2021/01/27, Jared
+  McNeill, BSD 2-clause; notice kept in the file).  Checked against the
+  Allwinner A10 User Manual V1.50 (2013), chapter 6, and the gates of
+  Linux 6.17's `ccu-sun4i-a10.c`: no difference in the entries listed.
+  Left out are the A20's gates, which the manual does not have, the
+  SDRAM's gate, and all resets of parts that are not driven.
+  - The A10's PLL6 has no lock bit in the manual.  After turning it on,
+    the driver waits 1 ms, twice the longest lock time that the R40's
+    manual gives for its peripheral PLLs.  The A10's manual gives none.
+  - For APB1 the manual says "PLL6 (set to 1.2GHz)", which could mean
+    the rate before the division by 2.  The driver uses the divided rate
+    (600 MHz), as NetBSD does.
+- QEMU 8.2.2 `hw/misc/allwinner-{h3,r40}-ccu.c` and `allwinner-a10-ccm.c`
+  (read only, as the test oracle's specification: the register reset
+  values, that the first two keep every written value and set PLL lock
+  bits on enable, and that the third reads most registers as 0).
+
+## Public test
+
+`make check-qtest GROUP=sunxi-ccu` runs this driver against the H3, R40 and
+A10 models of QEMU 8.2.2.  Its
+[README](../../tests/qtest/sunxi-ccu/README.md) lists the checks and what
+the models leave out.  No R40 or A10 hardware has run the driver.

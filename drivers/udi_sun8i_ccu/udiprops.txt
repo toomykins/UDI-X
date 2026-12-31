@@ -1,18 +1,19 @@
 #
-# drivers/udi_sun8i_ccu/udiprops.txt -- Allwinner H3 (sun8i) clock
+# drivers/udi_sun8i_ccu/udiprops.txt -- Allwinner H3, R40 and A10 clock
 # control unit: a platform-bus child (register set 0 = the CCU's 1 KiB
 # window) and the provider of udi_x_clk and udi_x_reset (drafts)
 # to its consumers, one "client slot" child per
 # consumer channel (H3_NSLOT of each).
 #
 # Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
-# The clock/reset tables (h3ccu_tables.h) are ported from NetBSD
-# (BSD 2-clause, see PROVENANCE.md).
+# The clock/reset tables of the H3 and the A10 (h3ccu_tables.h,
+# a10ccu_tables.h) are ported from NetBSD (BSD 2-clause, see
+# PROVENANCE.md).
 #
 properties_version 0x101
 message 1 UDI-X
 message 2 https://github.com/toomykins/udi-x
-message 3 Allwinner H3 clock control unit (clocks and resets)
+message 3 Allwinner H3/R40/A10 clock control unit (clocks and resets)
 supplier 1
 contact 2
 name 3
@@ -31,6 +32,10 @@ child_bind_ops 2 0 2	# udi_x_clk provider: one channel per clock slot
 child_bind_ops 3 0 3	# udi_x_reset provider: one channel per reset slot
 message 101 Allwinner H3 CCU (allwinner,sun8i-h3-ccu)
 device 101 1 bus_type string platform compatible string allwinner,sun8i-h3-ccu
+message 102 Allwinner R40 CCU (allwinner,sun8i-r40-ccu)
+device 102 1 bus_type string platform compatible string allwinner,sun8i-r40-ccu
+message 103 Allwinner A10 CCU (allwinner,sun4i-a10-ccu)
+device 103 1 bus_type string platform compatible string allwinner,sun4i-a10-ccu
 module h3ccu
 region 0
-source_files h3ccu.c h3ccu_tables.h
+source_files h3ccu.c h3ccu_tables.h r40ccu_tables.h a10ccu_tables.h

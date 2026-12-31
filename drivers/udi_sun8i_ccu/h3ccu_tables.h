@@ -1,6 +1,7 @@
 /*
  * drivers/udi_sun8i_ccu/h3ccu_tables.h -- Allwinner H3 CCU clock-gate,
- * module-clock and soft-reset tables for the UDI h3ccu provider.
+ * module-clock and soft-reset tables for the UDI h3ccu provider, and
+ * the types that the tables of the other SoCs share with it.
  *
  * The tables (register, bit and parent of each clock; register and bit
  * of each reset) are ported from NetBSD's
@@ -40,7 +41,9 @@
 #ifndef H3CCU_TABLES_H
 #define H3CCU_TABLES_H
 
-/* ---- registers the driver reads: index into its snapshot ------------- */
+/* ---- registers the driver reads: index into its snapshot -------------
+ * The offsets are the H3's.  Each SoC has its own list; a register that
+ * means the same elsewhere keeps its index. */
 #define S_PLL_CPUX	0	/* 0x000 */
 #define S_PLL_PERIPH0	1	/* 0x028 */
 #define S_PLL_PERIPH1	2	/* 0x044 */
@@ -62,19 +65,35 @@
 #define S_RST2		18	/* 0x2c8 */
 #define S_RST3		19	/* 0x2d0 */
 #define S_RST4		20	/* 0x2d8 */
-#define S_N		21
+/* not on the H3 */
+#define S_PLL_DDR	21	/* A10: 0x020 PLL5 */
+#define S_MMC3		22	/* 0x094 */
+#define S_BE0		23	/* A10: module clocks with a reset bit */
+#define S_BE1		24
+#define S_FE0		25
+#define S_FE1		26
+#define S_MP		27
+#define S_LCD0		28
+#define S_LCD1		29
+#define S_LVDS		30
+#define S_N		31
 
-#define H3_SNAP_OFFSETS { \
-	0x000, 0x028, 0x044, 0x050, 0x054, 0x058, 0x05c, \
-	0x060, 0x064, 0x068, 0x06c, 0x070, \
-	0x088, 0x08c, 0x090, 0x0cc, \
-	0x2c0, 0x2c4, 0x2c8, 0x2d0, 0x2d8 }
+/* a register list's entry: the offset + 1, or 0 where the SoC has none */
+#define R(off)		((off) + 1)
+
+static const udi_ubit16_t h3_regs[S_N] = {
+	R(0x000), R(0x028), R(0x044), R(0x050), R(0x054), R(0x058),
+	R(0x05c), R(0x060), R(0x064), R(0x068), R(0x06c), R(0x070),
+	R(0x088), R(0x08c), R(0x090), R(0x0cc),
+	R(0x2c0), R(0x2c4), R(0x2c8), R(0x2d0), R(0x2d8)
+};
 
 /* ---- clock numbers (dt-bindings/clock/sun8i-h3-ccu.h; the ones below
  * 20 that the binding does not export are the CCU's internal numbers,
  * reachable only through a grant that names them) ---------------------- */
 #define H3_CLK_PLL_CPUX		0
 #define H3_CLK_PLL_PERIPH0	9
+#define H3_CLK_PLL_PERIPH1	12
 #define H3_CLK_CPUX		14
 #define H3_CLK_AXI		15
 #define H3_CLK_AHB1		16
@@ -110,13 +129,25 @@
 #define K_APB1		11
 #define K_APB2		12
 #define K_PHASE		13	/* MMCn sample/output phase: not driven */
+#define K_HOSC2		14	/* hosc / 2 */
+#define K_PLL_P2X	15	/* PERIPH0/1 before the "/2" */
+#define K_A10_PLL	16	/* hosc*N*K, divided as `parent' says */
+#define K_A10_CPU	17
+#define K_A10_AHB	18
+#define K_A10_APB1	19
+
+/* K_A10_PLL's `parent' */
+#define A10_DIV_M	1	/* by the M field, 1:0 */
+#define A10_DIV_P	2	/* by 2^P, 17:16 */
+#define A10_DIV_2	4
 
 typedef struct {
 	udi_ubit8_t	id;
 	udi_ubit8_t	kind;
 	udi_ubit8_t	reg;		/* S_* */
 	udi_ubit8_t	bit;
-	udi_ubit8_t	parent;		/* clock id (K_GATE) */
+	udi_ubit8_t	parent;		/* clock id; of a source mux: the one
+					   that is not an oscillator */
 } h3_clk_t;
 
 #define G(id, reg, bit, parent)	{ id, K_GATE, reg, bit, parent }
@@ -126,12 +157,13 @@ static const h3_clk_t h3_clks[] = {
 	{ H3_CLK_LOSC, K_LOSC, 0, 0, 0 },
 	{ H3_CLK_PLL_CPUX, K_PLL_CPUX, S_PLL_CPUX, 31, 0 },
 	{ H3_CLK_PLL_PERIPH0, K_PLL_P, S_PLL_PERIPH0, 31, 0 },
-	{ H3_CLK_CPUX, K_CPUX, S_CPUX_AXI, 0, 0 },
-	{ H3_CLK_AXI, K_AXI, S_CPUX_AXI, 0, 0 },
-	{ H3_CLK_AHB1, K_AHB1, S_AHB1_APB1, 0, 0 },
-	{ H3_CLK_APB1, K_APB1, S_AHB1_APB1, 0, 0 },
-	{ H3_CLK_APB2, K_APB2, S_APB2, 0, 0 },
-	{ H3_CLK_AHB2, K_AHB2, S_AHB2, 0, 0 },
+	{ H3_CLK_PLL_PERIPH1, K_PLL_P, S_PLL_PERIPH1, 31, 0 },
+	{ H3_CLK_CPUX, K_CPUX, S_CPUX_AXI, 0, H3_CLK_PLL_CPUX },
+	{ H3_CLK_AXI, K_AXI, S_CPUX_AXI, 0, H3_CLK_CPUX },
+	{ H3_CLK_AHB1, K_AHB1, S_AHB1_APB1, 0, H3_CLK_AXI },
+	{ H3_CLK_APB1, K_APB1, S_AHB1_APB1, 0, H3_CLK_AHB1 },
+	{ H3_CLK_APB2, K_APB2, S_APB2, 0, H3_CLK_PLL_PERIPH0 },
+	{ H3_CLK_AHB2, K_AHB2, S_AHB2, 0, H3_CLK_AHB1 },
 
 	/* BUS_CLK_GATING_REG0 */
 	G(20, S_GATE0, 5, H3_CLK_AHB1),		/* BUS_CE */
