@@ -187,10 +187,13 @@ static void limits(void)
 
 /* ---- errors ---------------------------------------------------------------------------------- */
 
+/* Before the first use the case has to set(0x01, 0x5550). This does not, as set()
+ * empties the FIFO, which is the driver's work here. */
 static bool works(void)
 {
-	set(0x01, 0x5550);
-	return take(1).status == UDI_OK && take(1).value == 1000;
+	struct reading r = take(1);
+
+	return r.status == UDI_OK && !r.flags && r.value == 1000 && take(1).value == 1000;
 }
 
 static void errors(void)
@@ -213,17 +216,24 @@ static void errors(void)
 
 	if (!begin())
 		return;
+	set(0x01, 0x5550);
+	set(0x02, 0x9990);
 	interrupts = qt_interrupts("xadc");
 	for (i = 0; i < sizeof bad / sizeof *bad; i++)
 		n += request(bad[i].op, bad[i].channel, bad[i].high, w, bad[i].len) == bad[i].status;
 	qt_check(n == i && qt_interrupts("xadc") == interrupts && works(), "%u of %u bad requests are refused without the converter", n, i);
 
 	/* Words of somebody else in the FIFO, up to all it holds */
-	set(0x01, 0x5550);
+	for (n = 0, i = 1; i <= 15; i++) {
+		for (v = 0; v < (int)i; v++)
+			poke(CMDFIFO, 1u << 26 | 0x02 << 16);
+		n += (reg(MSTS) >> 12 & 15) == i && works();
+	}
+	qt_check(n == 15, "1 to 15 old words are not taken for an answer, %u of 15", n);
 	for (i = 0; i < 20; i++)
 		poke(CMDFIFO, 1u << 26 | 0x02 << 16);
 	qt_check((reg(MSTS) & 0xf200) == 0xf200, "the FIFO is full: %08x", reg(MSTS));
-	qt_check(works(), "old words are not taken for an answer");
+	qt_check(works(), "nor are those of one that had no room for more");
 
 	qt_hold_interrupts(true);
 	began = qt_now();
@@ -306,6 +316,7 @@ static void choice(void)
 
 	if (!begin())
 		return;
+	set(0x01, 0x5550);
 	for (i = 0; i < sizeof rates / sizeof *rates; i++) {
 		fickle.attrs[0].value = rates[i].hz;
 		n += present(rates[i].cfg);
@@ -346,6 +357,7 @@ static void other(void)
 
 	if (!begin())
 		return;
+	set(0x01, 0x5550);
 	qt_check(works() && !qt_unclaimed(), "the converter's own interrupts are claimed");
 	before = qt_interrupts("xadc");
 	foreign = true;
