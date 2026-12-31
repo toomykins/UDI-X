@@ -266,10 +266,36 @@ dead(void)
 	start = mk_ticks;
 	st = flush(0);
 	if (st != UDI_STAT_HW_PROBLEM || !mk_unbind("viopmem", MS) ||
+	    !mk_unbind("viopmem", MS) || mk_bound("viopmem") ||
 	    mk_ticks - start > 2000)
 		return mk_fail("pmem after the timeout: status %x, %d bound", st,
 			       mk_bound("viopmem"));
 	return mk_pass("pmem refuses more flushes and unbinds");
+}
+
+/* QEMU's device wants a reset when it is notified without a request. It then
+ * raises a configuration interrupt. */
+static int
+needs_reset(void)
+{
+	volatile mk_u16 *notify;
+	mk_u64 irqs = mk_irq_count(dev[1]->irq), end = mk_ticks + 500;
+	unsigned st;
+
+	/* the driver's messages show the same place, for queue 0 */
+	notify = mk_mmio_map(dev[1]->bar[4].base + 0x3000, 4);
+	if (!notify)
+		return mk_fail("pmem: cannot map the notify register");
+	*notify = 0;
+	while (mk_irq_count(dev[1]->irq) == irqs && mk_ticks < end)
+		mk_udi_run(1);
+	while (mk_udi_poll())
+		;
+	irqs = mk_irq_count(dev[1]->irq) - irqs;
+	st = flush(1);
+	if (irqs == 0 || st != UDI_STAT_HW_PROBLEM)
+		return mk_fail("pmem reset request: %lu interrupts, status %x", irqs, st);
+	return mk_pass("pmem sees that the device needs a reset");
 }
 
 static void
@@ -287,7 +313,7 @@ test(void)
 	if (!geometry())
 		return;
 	if (memcmp(mk_variant(), "dead", 5) == 0) {
-		dead();
+		(void)(needs_reset() && dead());
 		return;
 	}
 	(void)(contents() && store_and_flush() && failure() && refusals() &&

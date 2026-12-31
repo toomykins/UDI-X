@@ -76,6 +76,6 @@ Only the x86 builds of QEMU 8.2.2 have the device. The tests need
   QEMU 8.2.2 does not offer it.
 * The window build refuses ranges of 4 GiB or more, because PIO offsets have
   32 bits.
-* Untested: removal of the device, a device that asks for a reset through
-  its configuration interrupt, impossible ranges, `UDI_STAT_BUSY` for
-  copies, and big-endian CPUs.
+* Untested: removal of the device (QEMU 8.2.2 refuses to unplug it), binding
+  again after a failure, impossible ranges, `UDI_STAT_BUSY` for copies, and
+  big-endian CPUs.

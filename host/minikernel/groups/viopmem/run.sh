@@ -37,8 +37,10 @@ verify() {
     unchanged "$RUN/pmem.img"
     ;;
   dead)
-    result 3
+    result 4
     want "^viopmem: the device failed during a flush\$" "timeout in the driver"
+    want "^viopmem: device needs a reset " "failure that the device reports"
+    want "^viopmem: the device failed while idle\$" "reaction to it"
     ! grep -q flush_done "$RUN/trace.log" || fail "QEMU has flushed"
     unchanged "$RUN/pmem.img"
     ;;

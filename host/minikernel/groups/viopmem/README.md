@@ -33,6 +33,8 @@ The `private` boot shows that the comparison can fail. Its memory is a
 private copy of the file, so the stores never reach the file, and the guest
 must report exactly that failure.
 
-The `dead` boot switches off bus mastering. The device cannot read its queue
-any more. The driver gives up after 30 seconds, refuses the next flush and
-unbinds.
+The `dead` boot has two devices that fail. The test notifies the second one
+without a request. QEMU then wants a reset and raises a configuration
+interrupt, and the driver refuses the next flush. The test switches off bus
+mastering of the first device, which then cannot read its queue. The driver
+gives up after 30 seconds and refuses the next flush. Both unbind.
