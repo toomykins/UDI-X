@@ -133,10 +133,12 @@ adm1266_bind(pmbus_t *h)
 #define CONFIG_VOUT		0x0002
 #define CONFIG_VIN		0x0004
 #define CONFIG_TEMPERATURE	0x0008
+#define CONFIG_CONTINUOUS	0x0010	/* else it measures once and stops */
 #define CONFIG_100V		0x0020	/* else 60 V */
-#define CONFIG_SENSORS		(CONFIG_VOUT | CONFIG_VIN | CONFIG_TEMPERATURE)
+#define CONFIG_WANTED		(CONFIG_VOUT | CONFIG_VIN | CONFIG_TEMPERATURE | \
+				 CONFIG_CONTINUOUS)
 
-#define ADM1272_CONVERSION_MS	50	/* with the longest average */
+#define ADM1272_CONVERSION_MS	50	/* 128 times 160 + 87 + 87 us */
 
 #define BITS12		TRUE, 0, 0x0FFF
 #define BITS15		TRUE, 0, 0x7FFF
@@ -201,7 +203,7 @@ adm1272_configured(pmbus_t *h)
 static void
 adm1272_stopped(pmbus_t *h)
 {
-	h->config |= CONFIG_SENSORS;
+	h->config |= CONFIG_WANTED;
 	pmbus_put_value(h, ADM1272_PMON_CONFIG, 2, h->config, adm1272_configured);
 }
 
@@ -210,7 +212,7 @@ adm1272_control(pmbus_t *h)
 {
 	unsigned was = h->data[0];
 
-	if (h->c.read_only || ((h->config & CONFIG_SENSORS) == CONFIG_SENSORS &&
+	if (h->c.read_only || ((h->config & CONFIG_WANTED) == CONFIG_WANTED &&
 			       (was & CONTROL_CONVERT))) {
 		adm1272_running(h);
 		return;
