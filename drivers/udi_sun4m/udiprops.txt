@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# System devices of Sun's sun4m workstations (SPARCstation 4, 5, 10, 20 and their
+# relatives), children of the platform bus. Each is a udi_gio provider with the
+# operations that sun4m_gio.h names. Open Firmware gives these nodes a name and no
+# "compatible". The names here are ours: "sun4m-" and that name, with some
+# exceptions. See PROVENANCE.md for them, the register sets and the interrupts.
+#
+# The DMA controllers in front of the LANCE and the ESP belong to udi_lance and
+# udi_esp.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Sun sun4m system device driver
+supplier 1
+contact 2
+name 3
+shortname sun4m
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_gio 0x101
+
+meta 1 udi_bridge
+meta 2 udi_gio
+
+parent_bind_ops 1 0 1 1	# platform bus: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_gio provider: one child
+
+message 101 sun4m IOMMU
+device 101 1 bus_type string platform compatible string sun4m-iommu
+message 102 sun4m counters
+device 102 1 bus_type string platform compatible string sun4m-counter
+message 103 sun4m power control
+device 103 1 bus_type string platform compatible string sun4m-power
+message 104 sun4m auxiliary I/O
+device 104 1 bus_type string platform compatible string sun4m-auxio
+message 105 SPARCstation CPU standby (APC)
+device 105 1 bus_type string platform compatible string sun4m-apc
+message 106 sun4m memory controller with ECC
+device 106 1 bus_type string platform compatible string sun4m-eccmemctl
+
+module udi_sun4m
+region 0
+
+source_files sun4m.c iommu.c counter.c slavio.c eccmemctl.c sun4m.h sun4m_gio.h
+source_files ../common/timer/timer_gio.h ../common/gpio/gpio_gio.h
+source_files ../udi_syscon_power/syscon_power_gio.h
