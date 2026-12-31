@@ -446,6 +446,20 @@ static void unbind(const char *driver)
 {
 	unsigned i, wrong = 0;
 
+	/* First the client alone. Its command must not run on for nobody. */
+	tell("arm cancel");
+	START(0, 0, RANDOM(8));
+	wait_held();
+	qt_unbind_start("giomap");
+	qt_check(QT_WAIT(qt_unbound(), 5000) && ended(0) && flight[0].status == UDI_STAT_TERMINATED &&
+		 qt_bound(driver) == 1, "the client goes during a command, the driver stays");
+	for (i = 0; i < 2000 && !strcmp(ask("held"), "yes"); i++)
+		qt_run(1000);
+	qt_check(i < 2000, "and has the TPM cancel the command");
+	qt_unbind(driver);
+	qt_rescan();
+	qt_check(works(), "with a new client it works");
+
 	tell("arm cancel");
 	for (i = 0; i < 3; i++)
 		START((int)i, 0, RANDOM(8));

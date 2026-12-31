@@ -24,7 +24,8 @@ sanitizers and the I2C bus.
   have.
 * **I2C**: a transfer that is refused is repeated, and wrong checksums of a command and of a
   response are noticed.
-* **unbind** during a command. Bound again, it works.
+* **unbind** during a command: first of the client alone, where the driver has to cancel the
+  command, then of the driver. Bound again, it works.
 * **bind** is refused with unknown interface, vendor or buffer, at an address where nothing
   is (`empty`), and for a slave that does not answer after 50 tries (`absent`).
 
