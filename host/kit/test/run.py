@@ -36,7 +36,7 @@ import zlib
 from pathlib import Path
 
 import guide
-from outside import RETURNED, Disk, Network, UserNetwork, Wrong, number_of
+from outside import RETURNED, Disk, Flood, Network, UserNetwork, Wrong, number_of
 
 TEST = Path(__file__).resolve().parent
 KIT = TEST.parent
@@ -79,6 +79,10 @@ def talks(device, number=0):			# a card with QEMU's own network
 
 def plays(device, number=0):			# a card with ours
     return lambda where: Network(number, device)
+
+
+def floods(device, number=0):			# the same, with too much at once
+    return lambda where: Flood(number, device)
 
 
 # ---- what a beginner gets wrong ----
@@ -313,6 +317,10 @@ REPLACED = [
          look=look_at_stack, cards=[talks("e1000,addr=6")]),
     Case("dma", "udi_em drives PCI 00:05.0 (8086:100e)", "started, 1 devices", drivers=["udi_em"], status=GOOD,
          qemu=["-device", "e1000,addr=5"]),
+    # Right after the start these two have a link, and no buffers for 10 ms.
+    *(Case(f"at_once_{driver}", "KIT 6 PASS: card 0", use=["dma"], define=checked(6), drivers=[driver], status=GOOD,
+           never=("FAIL",), cards=[talks(device)])
+      for driver, device in (("udi_rtl8139", "rtl8139,addr=7"), ("udi_vionet", "virtio-net-pci,addr=7"))),
 ]
 
 
@@ -334,6 +342,10 @@ def look_at_traffic(run):
     if run.line != marks:
         raise Wrong(f"the serial line has {bytes(run.line)!r}, not {marks!r}")
     run.note = f"{len(run.disks)} images, {sum(len(c.got) for c in run.cards)} frames compared"
+
+
+def look_at_flood(run):
+    run.note = run.cards[0].check(run.text)
 
 
 def look_at_error(run):
@@ -400,6 +412,12 @@ TRAFFIC = [
          disks=[disk("readonly " + VIRTIO)], status=GOOD, look=look_at_traffic, source="traffic.c"),
     Case("traffic_bad_block", "test: end", use=[], define=[f"DISK_ERROR={BAD_BLOCK}"], drivers=[PORT, "udi_vioblk"],
          disks=[disk(f"bad={BAD_BLOCK} " + VIRTIO)], status=GOOD, look=look_at_error, source="traffic.c"),
+    # more frames at once than a card has buffers for: it must go on afterwards
+    *(Case(f"traffic_flood_{name}{'_irq' * len(levels)}", "test: begin", "test: end", use=[], define=levels,
+           drivers=[driver], cards=[floods(device)], status=GOOD, look=look_at_flood, source="flood.c",
+           never=("FAIL", "STOP", "polls the device"))
+      for name, driver, device in (("e1000", "udi_em", E1000), ("rtl8139", "udi_rtl8139", REALTEK),
+                                   ("virtio", "udi_vionet", VIRTIO_NET)) for levels in ([], ["WITH_IRQ"])),
     # all devices together, with none and with all of them replaced
     moves("all", *ALL, qemu=ON_AHCI),
     moves("all_replaced", *ALL, "WITH_IRQ", "WITH_HALT", "WITH_MORE", "WITH_OWN_PCI", qemu=ON_AHCI),

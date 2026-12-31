@@ -289,6 +289,9 @@ while ((size = kit_net_receive(0, frame, sizeof frame)) > 0)
 
 If your kernel is busy with something else, call `kit_poll()` now and then. It never waits.
 
+Frames can get lost, on a real network and in QEMU. Its e1000 has room for 31, and drops the rest if
+more come at once. It goes on with the next ones, so ask again if an answer does not come.
+
 ## Replace the shortcuts
 
 The kit begins with what is easy: it asks the devices again and again, copies all data, and

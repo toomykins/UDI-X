@@ -54,8 +54,10 @@ It also has a disk that is write-protected and one with a block that cannot be r
 * All data is copied, more than once. A disk has one request at a time. There is no hook yet for DMA
   without copies.
 * There is one serial port. A driver for a second one is refused by the kit's client.
-* The network test keeps at most 16 frames on their way. With more than a card has buffers for, frames
-  are lost, as on real cards. No test looks at how many.
+* The tests that compare every frame keep at most 16 on their way. Another one sends 300 at once while
+  the kernel is busy, eight times. The RTL8139 and the virtio card of QEMU lose none, as QEMU
+  keeps them until there is room. Its e1000 loses almost half: if a buffer becomes free, QEMU hands over
+  all that wait, and drops what does not fit. All three go on afterwards.
 * The kit asks all devices again and again, unless your kernel has `host_irq_on()`. A driver
   works that way if its device says whether it has interrupted. In a trial with the
   minikernel's tests and no interrupts, `udi_ipmi` over KCS and `udi_qtestdev` did not work,

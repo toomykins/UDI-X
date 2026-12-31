@@ -8,9 +8,11 @@ compare every byte. Nothing here believes what the kernel prints.
 """
 import random
 import re
+import select
 import socket
 import struct
 import threading
+import time
 import zlib
 
 
@@ -206,6 +208,90 @@ class Network:
         line = f"test: card {self.number} sent {FRAMES} returned {RETURNED} for others {self.others} tagged {self.tagged}\n"
         if line not in text:
             raise Wrong(f"it did not print {line.strip()!r}")
+
+
+class Flood(Network):
+    """Sends far more frames at once than the card has buffers for, while the kernel is away. Some
+    may be lost. But then the card must go on: it gets a question until it answers one, and after
+    that each question must have its answer."""
+    ROUNDS, AT_ONCE, QUESTIONS = 8, 300, 5
+    TYPE_FLOOD, TYPE_AWAY = 0x88B7, 0x88B8
+
+    def __init__(self, number, device):
+        super().__init__(number, device)
+        self.wrong, self.waiting, self.asked, self.tries = None, b"", {}, []
+        self.chance = random.Random(f"flood {device}")
+
+    def put(self, kind, data):
+        frame = self.mac + US + struct.pack(">H", kind) + data
+        self.ours.sendall(struct.pack(">I", len(frame)) + frame)
+
+    def answer(self, limit):
+        """The next frame of the kernel, or None if none came in so many seconds"""
+        end = time.monotonic() + limit
+        while len(self.waiting) < 4 or len(self.waiting) < 4 + struct.unpack(">I", self.waiting[:4])[0]:
+            left = end - time.monotonic()
+            if left <= 0 or not select.select([self.ours], [], [], left)[0]:
+                return None
+            data = self.ours.recv(65536)
+            if not data:
+                raise Wrong("the kernel ended before the network did")
+            self.waiting += data
+        size = 4 + struct.unpack(">I", self.waiting[:4])[0]
+        frame, self.waiting = self.waiting[4:size], self.waiting[size:]
+        return frame
+
+    def ask(self, limit):
+        """One question. Is it answered within so many seconds?"""
+        data = self.chance.randbytes(self.chance.randint(46, 1500))
+        self.put(TYPE, data)
+        wanted = US + self.mac + struct.pack(">H", TYPE) + bytes(b ^ 0xFF for b in data)
+        self.asked[wanted] = True
+        while (got := self.answer(limit)) != wanted:
+            if got is None:
+                return False
+            if got not in self.asked:		# else a late answer to an earlier one
+                raise Wrong(f"card {self.number} sent a frame that nobody asked for: {got[:20].hex()}")
+        return True
+
+    def play(self):
+        number = 0
+        with self.ours:
+            try:
+                if self.answer(30) is None:
+                    raise Wrong("the kernel did not begin")
+                for turn in range(self.ROUNDS):
+                    self.put(self.TYPE_AWAY, bytes(46))
+                    for _ in range(self.AT_ONCE):
+                        number += 1
+                        size = 46 + number * 397 % 1455
+                        self.put(self.TYPE_FLOOD, struct.pack(">H", number) +
+                                 bytes((number * 17 + i * 3) & 0xFF for i in range(16, 14 + size)))
+                    end, tries = time.monotonic() + 15, 1
+                    while not self.ask(0.5):
+                        tries += 1
+                        if time.monotonic() > end:
+                            raise Wrong(f"card {self.number} receives nothing any more after flood {turn + 1}")
+                    self.tries.append(tries)
+                    for n in range(self.QUESTIONS):
+                        if not self.ask(5):
+                            raise Wrong(f"question {n + 1} after flood {turn + 1} was lost, and nothing else was sent")
+                self.put(TYPE_END, bytes(46))
+                while self.ours.recv(65536):
+                    pass
+            except ConnectionError:
+                self.wrong = self.wrong or "the kernel ended before the network did"
+            except Wrong as wrong:
+                self.wrong = str(wrong)
+
+    def check(self, text):
+        if self.wrong:
+            raise Wrong(self.wrong)
+        sent, came = self.ROUNDS * self.AT_ONCE, number_of(text, "of the flood came")
+        # The buffers that were free when it began, at the least
+        if not self.ROUNDS * 16 <= came <= sent:
+            raise Wrong(f"{came} of {sent} frames came")
+        return f"{came} of {sent} frames came, answers at try {self.tries}"
 
 
 # ---- QEMU's own network, for stage 6 ----
