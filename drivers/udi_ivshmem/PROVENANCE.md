@@ -54,7 +54,8 @@ Ringing others works in any case.
   its ends one at a time. After each 56 KiB the driver pauses for a timer
   tick, so that a long copy does not keep the processor.
 * Unbind returns all requests with `UDI_STAT_TERMINATED` and switches MSI-X
-  off before it frees the page. A write that has begun stays half done.
+  off before it frees the page. If MSI-X stays on, it gives the page up for
+  lost instead. A write that has begun stays half done.
 * The driver uses the first 256 vectors of a larger table.
 
 ## Tests

@@ -358,6 +358,12 @@ io_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 		break;
 	case IO_MSIX_OFF:
 		rd->msix_on = FALSE;
+		if (st != UDI_OK || (rd->mem[M_ANSWER] & CTRL_ENABLE)) {
+			/* It may still write there: lose the page rather than
+			 * let messages overwrite its next user's data. */
+			udi_debug_printf("udi_ivshmem: MSI-X stays on\n");
+			rd->page = NULL;
+		}
 		break;
 	default:
 		if (st != UDI_OK)
