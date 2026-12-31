@@ -170,7 +170,23 @@ mk_irq_count(int line)
 	return line >= 0 && line < MK_IRQ_LINES ? counts[line] : 0;
 }
 
-void mk_idle(void) { __asm__ volatile ("wfi" ::: "memory"); }
+/*
+ * WFI wakes for a masked interrupt too, so none is lost after the check.
+ * MTIMECMP is written again because QEMU can lose the wakeup for the last
+ * write. mk_idle() in ../arm64/intr.c explains how.
+ */
+void
+mk_idle(void)
+{
+	mk_u64 prev = irq_save();
+
+	if (pending == 0) {
+		MTIMECMP = MTIMECMP;
+		mk_io_fence();
+		__asm__ volatile ("wfi" ::: "memory");
+	}
+	irq_restore(prev);
+}
 
 void
 mk_udelay(mk_u32 us)

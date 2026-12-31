@@ -310,7 +310,16 @@ mk_irq_count(int line)
 	return line >= 0 && line < MK_IRQ_LINES ? counts[line] : 0;
 }
 
-/* WFI wakes for a masked IRQ too, so none is lost after the check. */
+/*
+ * WFI wakes for a masked IRQ too, so none is lost after the check.
+ *
+ * Write the tick's compare value again before sleeping.  QEMU (8.2.2) takes
+ * a new deadline from this thread but waits for it in another one, which it
+ * wakes through an event descriptor.  A device model that does block I/O
+ * synchronously (sd-card) runs the event loop in this thread and can consume
+ * that event first.  The other thread then sleeps on with its old deadline,
+ * and no tick comes.  No device access follows this write, so its event stays.
+ */
 void
 mk_idle(void)
 {
@@ -327,6 +336,8 @@ mk_idle(void)
 	}
 	prev = irq_save();
 	if (pending == 0) {
+		WRITE_SYS(cntv_cval_el0, READ_SYS(cntv_cval_el0));
+		ISB();
 		mk_io_fence();
 		__asm__ __volatile__("wfi" ::: "memory");
 	}
