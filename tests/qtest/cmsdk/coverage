@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    mps2-an385 mps2-an511 mps2-an505 mps3-an547
+package   udi_cmsdk_uart
+category  Platform, serial and time
