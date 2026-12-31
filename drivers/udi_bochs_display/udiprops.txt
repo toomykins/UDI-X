@@ -1,7 +1,11 @@
 #
 # drivers/udi_bochs_display/udiprops.txt -- Bochs DISPI display (QEMU
-# bochs-display and std VGA, PCI 1234:1111): a udi_bridge child and a
-# udi_x_display provider (one child: the display).
+# bochs-display and std VGA, PCI 1234:1111, and isa-vga): a udi_bridge child
+# and a udi_x_display provider (one child: the display).
+#
+# An ISA card has the attributes that the host gives a PC's devices at fixed
+# addresses: vendor 0x5043 ("PC") and the number of the PnP ID, here PNP0900,
+# "VGA compatible".  The driver then looks for DISPI itself.
 #
 # Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
 #
@@ -29,6 +33,8 @@ child_bind_ops 2 0 2	# udi_x_display provider: one child
 
 message 101 QEMU bochs-display / standard VGA (DISPI)
 device 101 1 bus_type string pci pci_vendor_id ubit32 0x1234 pci_device_id ubit32 0x1111
+message 102 Standard VGA with DISPI on the ISA bus (QEMU isa-vga)
+device 102 1 bus_type string pci pci_vendor_id ubit32 0x5043 pci_device_id ubit32 0x0900
 
 module udi_bochs_display
 region 0

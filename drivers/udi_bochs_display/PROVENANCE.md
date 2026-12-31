@@ -27,6 +27,11 @@ The register-script interpreter pattern (one generic PIO trans list
 running a script from movable memory) is our own, first written for
 drivers/udi_atl1e.
 
+- The support for `isa-vga` came last.  `standard-vga.rst` gives its
+  addresses: DISPI's index port 0x1ce, the data port 0x1cf (x86 only) or
+  0x1d0, and the framebuffer at 0xe0000000.  `hw/display/vga-isa.c` was
+  read to confirm them.
+
 ## VGA core
 
 `VGA`, `secondary-vga` and `bochs-display` are all 1234:1111, and the last
@@ -46,6 +51,16 @@ refusing it: lines after 12000 and lines longer than 16000 pixels.  The
 driver reads the registers back, restores the previous scanout and
 answers `UDI_STAT_NOT_SUPPORTED`.
 
+## The ISA card
+
+UDI 1.01 has no ISA binding, and nothing enumerates this card: the host
+has to declare it, with vendor 0x5043 and device 0x0900 (PNP0900, "VGA
+compatible").  That is the convention of the minikernel for the devices
+of a PC, not a standard.  Register set 0 is the framebuffer, set 1 the
+four ports from 0x1ce, set 2 the 32 ports from 0x3c0.  A VGA without
+DISPI has the same PnP ID and is refused at bind.  The data port is
+taken at 0x1d0, as 0x1cf is not aligned.
+
 ## Tested
 
 QEMU 8.2.2 on x86-64, RV64 and AArch64 guests of the minikernel:
@@ -55,6 +70,9 @@ QEMU 8.2.2 on x86-64, RV64 and AArch64 guests of the minikernel:
   `-device VGA` and `-device secondary-vga`, also with 4 and 64 MiB of
   video memory, a 3840x2160 mode, without EDID and extended registers,
   with a big-endian framebuffer at start, and three displays at once.
+- [`make check-vga-isa`](../../host/minikernel/groups/vga-isa/README.md),
+  x86-64 only: `-device isa-vga` with 4, 8 and 64 MiB on `pc`, `q35`
+  and `isapc`.
 
 ## Limits
 
@@ -64,9 +82,13 @@ QEMU 8.2.2 on x86-64, RV64 and AArch64 guests of the minikernel:
 - bochs-display has no way to turn dark that QEMU shows: with DISPI off a
   screendump still has the last picture.  Its maximum size is not
   reported by the device, which has no GETCAPS, and is taken as 2560x1600.
-- `VGA` with `mmio=off` has no BAR2 and is refused.  The driver does not
-  use the legacy ports.
+- `VGA` with `mmio=off` has no BAR2 and is refused.  The driver uses the
+  legacy ports of the ISA card only.
 - No interrupts, no vblank and no events, as the device has none.
 - Suspend and resume are acknowledged but do nothing.
 - Big-endian processors are provided for in the code, but untested.
-- `isa-vga` and real hardware are untested.
+- Real hardware is untested, and so is `isa-vga` on MIPS machines.  There
+  its framebuffer is big-endian in big-endian machines, without a
+  register to change that, and the colours would be wrong.
+- Bochs itself may have DISPI's data port at 0x1cf only.
+- `vga-mmio` has no DISPI.  `drivers/udi_vga` drives it.
