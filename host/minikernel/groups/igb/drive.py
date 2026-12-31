@@ -11,7 +11,7 @@ TYPE = b"\x88\xb5"
 SIZES = (14, 15, 59, 60, 61, 64, 1513, 1514)
 # Where the frames of a filter test go. test.c has the same list.
 FILTER = [bytes.fromhex(mac) for mac in (
-    "5254001b0082", "5254001b0099", "ffffffffffff", "01005e010203",
+    "5254001b0082", "5254001b0099", "ffffffffffff", "01005e01a203",
     "01005e445566", "020000008201")]
 
 

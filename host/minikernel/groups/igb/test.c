@@ -19,7 +19,7 @@
 
 static const mk_u8 nic_mac[6] = { 0x52, 0x54, 0x00, 0x1b, 0x00, 0x82 };
 static const mk_u8 host_mac[6] = { 0x02, 0, 0, 0, 0xaa, 0x01 };
-static const mk_u8 group_mac[6] = { 0x01, 0x00, 0x5e, 0x01, 0x02, 0x03 };
+static const mk_u8 group_mac[6] = { 0x01, 0x00, 0x5e, 0x01, 0xa2, 0x03 };
 static const mk_u8 other_mac[6] = { 0x02, 0, 0, 0, 0x82, 0x01 };
 /* the frames of drive.py's filter test */
 enum { F_NIC = 1, F_STRANGER = 2, F_BROADCAST = 4, F_GROUP = 8, F_OTHER_GROUP = 16,

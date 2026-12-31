@@ -51,5 +51,7 @@ bit in a frame, and the guest must report exactly that byte.
 frames that do not fit in the ring, but then hands over too many at a time, and
 the model drops them.
 
-Not checked: that the driver leaves interrupts of its neighbour unclaimed. The
-minikernel calls every handler on a line whatever they return.
+The second NIC may take fewer than 100 interrupts, the first has to take more:
+a driver that claims its neighbour's interrupts fails. Whether the kernel would
+then have skipped the neighbour is not checked, as the minikernel calls every
+handler on a line whatever they return.
