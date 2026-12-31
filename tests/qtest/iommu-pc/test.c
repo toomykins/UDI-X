@@ -19,12 +19,15 @@
 #define VTD_FSTS	(VTD + 0x34)
 #define VTD_FECTL	(VTD + 0x38)
 #define VTD_ICS		(VTD + 0x9c)
+#define VTD_IQT		(VTD + 0x88)
+#define VTD_IQA		(VTD + 0x90)
 #define VTD_IECTL	(VTD + 0xa0)
 #define VTD_VECTOR	0x51u
 #define AMD		0xfed80000ull
 #define AMD_DEVTAB	(AMD + 0x00)
 #define AMD_EVENTS	(AMD + 0x10)
 #define AMD_CONTROL	(AMD + 0x18)
+#define AMD_EVENT_HEAD	(AMD + 0x2010)
 #define AMD_EVENT_TAIL	(AMD + 0x2018)
 #define AMD_STATUS	(AMD + 0x2020)
 
@@ -299,11 +302,13 @@ static bool copies(uint32_t ep, uint64_t read, int from, uint64_t write, int to)
 }
 
 /* TRUE: a write of the card to a bus address does not arrive in the page. */
+static unsigned stops;
 static bool stopped(uint32_t ep, uint64_t write, int to)
 {
 	uint8_t *out = qt_ram(page(to), PAGE);
 	unsigned i, same = 0;
 
+	stops++;
 	/* a pattern that the page does not have */
 	qt_pattern(qt_ram(page(30), PAGE), PAGE, 99);
 	memset(out, 0xee, PAGE);
@@ -311,6 +316,27 @@ static bool stopped(uint32_t ep, uint64_t write, int to)
 	for (i = 0; i < PAGE; i++)
 		same += out[i] == 0xee;
 	return same == PAGE;
+}
+
+/* The model's log has a line for each word that was stopped, and nothing else. A
+ * write that went to a wrong place in RAM, or another complaint, would show. */
+static void rejections(void)
+{
+	FILE *f = fopen(qt_path("guest-errors.log"), "r");
+	unsigned lines = 0, others = 0;
+	char line[256];
+
+	if (!f)
+		qt_fatal("no log of guest errors");
+	while (fgets(line, sizeof line, f))
+		if (!strncmp(line, "Invalid write at addr 0x", 24) && strstr(line, "reason: rejected"))
+			lines++;
+		else if (others++ < 5)
+			qt_log("model: %s", line);
+	fclose(f);
+	qt_check(lines == stops * (PAGE / 4) && !others,
+		 "the unit rejected %u words, all of %u writes, and the model has no other complaint (%u)",
+		 lines, stops, others);
 }
 
 /* ---- the tables, read from memory without the driver ---------------------------------- */
@@ -353,6 +379,40 @@ static uint64_t walk(uint32_t ep, uint64_t iova, uint64_t *phys)
 			return 0;
 	}
 	return 0;
+}
+
+/* VT-d: the domain in the context entry of an endpoint, 0 if it is not present. */
+static unsigned context_domain(uint32_t ep)
+{
+	uint64_t context = word(r64(VTD_RTADDR) & 0xffffffffff000ull, 2 * (ep >> 8)) & 0xffffffffff000ull;
+
+	return word(context, 2 * (ep & 0xff)) & 1 ?
+	       (unsigned)(word(context, 2 * (ep & 0xff) + 1) >> 8 & 0xffff) : 0;
+}
+
+/* VT-d: the newest commands in the ring forgot the context entry of an endpoint
+ * twice: under the domain that it had, and then under domain 0, which a unit in
+ * caching mode gives to an entry that was not present. An IOTLB command comes after
+ * each. QEMU's model does not look at the domain, so the ring is what can be seen. */
+static bool forgotten(uint32_t ep, unsigned had)
+{
+	uint64_t ring = r64(VTD_IQA) & 0xffffffffff000ull, c;
+	unsigned slot = r32(VTD_IQT) / 16, i, n = 0, last = 0, domain[2] = { ~0u, ~0u };
+
+	for (i = 0; i < 16 && n < 2; i++) {
+		slot = (slot + 255) % 256;
+		c = word(ring, 2 * slot);
+		if ((c & 0xf) == 1) {
+			if ((c >> 4 & 3) != 3 || (c >> 32 & 0xffff) != ep || last != 2)
+				return false;
+			domain[n++] = (unsigned)(c >> 16 & 0xffff);
+		}
+		last = c & 0xf;
+	}
+	if (domain[0] == 0 && domain[1] == had)
+		return true;
+	qt_log("forgotten under domains %x and %x, not %x and 0", domain[1], domain[0], had);
+	return false;
 }
 
 /* ---- the cases ------------------------------------------------------------------------ */
@@ -410,7 +470,12 @@ static void translate(void)
 	qt_check(copies(EP, page(0), 0, page(2), 2), "an endpoint without a domain reaches memory");
 	interrupts = qt_interrupts(node);
 	events = mk_gio_events(0, NULL);
+	if (!amd)
+		code = context_domain(EP);
 	st = attach(3, EP);
+	if (!amd)
+		qt_check(code && forgotten(EP, code), "ATTACH has the old entry forgotten under its domain");
+	code = 0;
 	qt_check(st == UDI_OK && stopped(EP, page(2), 2) && stopped(EP, iova, 2),
 		 "in an empty domain it reaches nothing: status %x", st);
 	if (!amd) {
@@ -532,7 +597,10 @@ static void domains(void)
 	qt_check(st == UDI_OK && copies(EP, IOVA, 10, IOVA + 2 * PAGE, 12) &&
 		 copies(EP3, IOVA, 6, IOVA + 2 * PAGE, 8), "an endpoint moves to the other domain: status %x", st);
 	st = detach(3, EP);
+	i = amd ? 0 : context_domain(id3);
 	st2 = detach(3, id3);
+	if (!amd)
+		qt_check(i >= 2 && forgotten(id3, i), "so does DETACH");
 	qt_check(st == VIOMMU_STAT(VIOMMU_S_INVAL) && st2 == UDI_OK && copies(EP3, page(0), 0, page(2), 2),
 		 "detached, the card reaches memory again: status %x and %x", st, st2);
 	st = map(3, RW, IOVA, PAGE, 0);
@@ -709,6 +777,153 @@ static void event_log(void)
 	f1 = fault();
 	qt_check(f1.reason == VIOMMU_FAULT_MAPPING && f1.lost == 1 && r32(AMD_EVENT_TAIL) == 0 &&
 		 r32(AMD + 0x2010) == 0 && translating(), "after an overflow it starts again, %u lost", f1.lost);
+
+	/* The same, but the interrupt has already cleared the overflow bit when the
+	 * driver looks at the log. */
+	put(log, EP2, 4);
+	put(log + 4, 0x20300003, 4);
+	put(log + 8, GIB, 8);
+	qt_write(AMD_EVENT_TAIL, 4, QT_LITTLE, 16);
+	qt_inject(node, 0, 0x2020, 1 | 0x18, 1);
+	played = true;
+	qt_run(5000);
+	qt_check(!qt_injections_left() && r32(AMD_EVENT_TAIL) == 0 && r32(AMD_EVENT_HEAD) == 0 && translating(),
+		 "and without anybody asking");
+	f1 = fault();
+	f2 = fault();
+	qt_check(f1.reason == VIOMMU_FAULT_MAPPING && f1.ep == EP2 && f1.address == GIB && f1.lost == 1 &&
+		 f2.reason == VIOMMU_FAULT_NONE, "with the event from before it, %u lost", f1.lost);
+}
+
+/* Two cards write to where nothing is, while the driver hears nothing. The unit
+ * has one register for faults, so it loses the second. */
+static void fault_overflow(void)
+{
+	struct fault f1, f2;
+	bool both;
+
+	qt_hold_interrupts(true);
+	both = stopped(EP, 9 * GIB, 20) && stopped(EP2, 10 * GIB, 20);
+	qt_check(both && (r32(VTD_FSTS) & 3) == 3, "two cards at fault overflow the register");
+	qt_hold_interrupts(false);
+	qt_run(2000);
+	f1 = fault();
+	f2 = fault();
+	qt_check(f1.reason == VIOMMU_FAULT_MAPPING && f1.ep == EP && f1.address == 9 * GIB && f1.lost == 1 &&
+		 f2.reason == VIOMMU_FAULT_NONE && !(r32(VTD_FSTS) & 0x73), "the first is reported, and %u lost",
+		 f1.lost);
+	qt_check(stopped(EP2, 10 * GIB, 20) &&
+		 only_fault(VIOMMU_FAULT_MAPPING, VIOMMU_FAULT_WRITE, EP2, 10 * GIB), "later ones are seen again");
+}
+
+/* Put a command that VT-d does not know at the end of its ring. */
+static void spoil_queue(void)
+{
+	uint8_t *slot = qt_ram((r64(VTD_IQA) & 0xffffffffff000ull) + r32(VTD_IQT), 16);
+
+	memset(slot, 0, 16);
+	slot[0] = 0xf;
+	qt_write(VTD_IQT, 8, QT_LITTLE, (r32(VTD_IQT) + 16) % PAGE);
+	qt_check(r32(VTD_FSTS) & 0x10, "the unit finds an error in its queue");
+}
+
+/* The unit finds a command that it does not know, while MAP waits for it and FAULT
+ * waits for MAP. For VT-d that is real: the test puts the command into the ring. For
+ * AMD it plays the event, as in event_log(). */
+static void bad_command(void)
+{
+	uint8_t a[VIOMMU_MAP_SIZE], f[VIOMMU_FAULT_SIZE] = { 0 };
+	unsigned st, status[2] = { 0xbad, 0xbad };
+	unsigned long actual;
+	uint64_t start;
+
+	st = attach(3, EP) | map(3, RW, IOVA, PAGE, page(2));
+	qt_hold_interrupts(true);
+	if (amd)
+		qt_write(AMD_CONTROL, 4, QT_LITTLE, r32(AMD_CONTROL) & ~0x1000u);
+	else
+		spoil_queue();
+	map_args(a, 3, RW, IOVA + PAGE, PAGE, page(3));
+	if (mk_gio_start(0, 1, VIOMMU_OP_MAP, 0, a, sizeof a) ||
+	    mk_gio_start(0, 2, VIOMMU_OP_FAULT, 0, f, sizeof f))
+		st = 0xbad;
+	qt_run(500);
+	if (mk_gio_done(0, 1, &status[0], &actual))
+		st = 0xbad;
+	start = qt_now();
+	if (amd) {
+		uint8_t *log = qt_ram(r64(AMD_EVENTS) & 0xffffffffff000ull, 16);
+
+		memset(log, 0, 16);
+		put(log + 4, 0x50000000, 4);
+		qt_write(AMD_EVENT_TAIL, 4, QT_LITTLE, 16);
+		qt_inject(node, 0, 0x2020, 2 | 0x18, 1);
+		played = true;
+	}
+	qt_hold_interrupts(false);
+	qt_check(QT_WAIT(mk_gio_done(0, 1, &status[0], &actual) && mk_gio_done(0, 2, &status[1], &actual), 50) &&
+		 st == UDI_OK && status[0] == UDI_STAT_HW_PROBLEM && status[1] == UDI_OK &&
+		 get(f, 4) == VIOMMU_FAULT_NONE,
+		 "a bad command ends the request that waits, after %llu us: status %x, then %x and reason %x",
+		 (unsigned long long)(qt_now() - start) / 1000, status[0], status[1], (unsigned)get(f, 4));
+	qt_run(2000);
+	if (amd)
+		qt_check(r32(AMD_EVENT_HEAD) == 16, "the event is taken from the log, head %x", r32(AMD_EVENT_HEAD));
+	st = map(3, RW, IOVA + PAGE, PAGE, page(3));
+	qt_check(st == UDI_STAT_HW_PROBLEM, "requests are refused after that: status %x", st);
+	qt_unbind("iommu");
+	qt_check(off() && copies(EP, page(0), 0, page(2), 2), "unbind switches the unit off");
+	rebind();
+	st = attach(3, EP) | map(3, RW, IOVA, 3 * PAGE, page(0));
+	qt_check(st == UDI_OK && copies(EP, IOVA, 0, IOVA + 2 * PAGE, 2), "and it works again: status %x", st);
+	qt_unbind("iommu");
+}
+
+/* Units that QEMU does not have: the driver reads other capabilities. */
+static void other_units(void)
+{
+	uint8_t g[VIOMMU_GEOMETRY_SIZE];
+	uint64_t phys = 0;
+	struct fault f1, f2;
+	unsigned st, i;
+
+	if (amd) {
+		qt_inject(node, 0, 0x30, r32(AMD + 0x30) & ~0x40u, 1);
+		qt_rescan();
+		qt_run(10000);
+		qt_check(!qt_injections_left() && !qt_bound("iommu") && !mk_gio_units() && off() &&
+			 copies(EP, page(0), 0, page(2), 2), "a unit without INVALIDATE_ALL is refused");
+		rejections();
+		return;
+	}
+	qt_inject(node, 0, 0xc, (r32(VTD + 0xc) & ~0xcu) | 0x100, 1);
+	rebind();
+	st = mk_gio(0, VIOMMU_OP_GEOMETRY, 0, g, sizeof g, MS);
+	qt_check(!qt_injections_left() && st == UDI_OK && get(g, 8) == PAGE, "a unit without large pages: 0x%llx",
+		 (unsigned long long)get(g, 8));
+	st = attach(3, EP) | map(3, RW, 0, 4 * MIB, 0);
+	qt_check(st == UDI_OK && walk(EP, page(2), &phys) == PAGE && phys == page(2) &&
+		 copies(EP, page(0), 0, page(2), 2), "it gets small ones: status %x", st);
+	rejections();
+
+	/* It also has two registers for faults. A real fault is in the first, and the
+	 * test plays the second, where the model complains about the driver's write. As both were in use, the driver must look at the
+	 * status a second time: that is the third read, after the interrupt's. */
+	for (i = 0; i < 4; i++) {
+		static const uint32_t record[] = { 0x5000, 0x12, EP2, 0xc0000006 };
+
+		(i ? qt_inject_also : qt_inject)(node, 0, 0x230 + 4 * i, record[i], 1);
+	}
+	qt_inject_also(node, 0, 0x34, 0, 1);
+	qt_inject_skip(2);
+	st = stopped(EP, 9 * GIB, 20);
+	qt_check(st && !qt_injections_left(), "with two registers in use the driver looks again");
+	f1 = fault();
+	f2 = fault();
+	qt_check(f1.reason == VIOMMU_FAULT_MAPPING && f1.ep == EP && f1.address == 9 * GIB &&
+		 f2.reason == VIOMMU_FAULT_MAPPING && f2.ep == EP2 && f2.address == 0x1200005000ull &&
+		 f2.flags == (VIOMMU_FAULT_READ | VIOMMU_FAULT_ADDRESS) && fault().reason == VIOMMU_FAULT_NONE,
+		 "and reports the faults of both");
 }
 
 static void all(unsigned width)
@@ -729,9 +944,14 @@ static void all(unsigned width)
 	many();
 	if (amd)
 		event_log();
+	else
+		fault_overflow();
 	hangs();
 	rebind();
 	leave();
+	rebind();
+	bad_command();
+	other_units();
 }
 
 static void vtd(void) { all(39); }
@@ -755,7 +975,7 @@ static void amdvi(void)
 static void vtd_silent(void)
 {
 	uint64_t start = qt_now();
-	unsigned st;
+	unsigned st, st2;
 
 	node = "dmar0";
 	if (!qt_check(mk_gio_units() == 1, "bound without an interrupt") || !find_cards())
@@ -773,6 +993,16 @@ static void vtd_silent(void)
 	qt_unbind("iommu");
 	qt_check(off(), "and unbind switches it off");
 
+	/* A real error. Without an interrupt only the timeout finds it. */
+	rebind();
+	spoil_queue();
+	st = attach(3, EP);
+	st2 = map(3, RW, GIB, PAGE, 0);
+	qt_check(st == UDI_STAT_TIMEOUT && st2 == UDI_STAT_HW_PROBLEM,
+		 "a request ends when the queue has stopped: status %x, then %x", st, st2);
+	qt_unbind("iommu");
+	qt_check(off() && copies(EP, page(0), 0, page(2), 2), "unbind switches that off too");
+
 	/* An earlier system has left the unit on, with empty tables and an empty
 	 * queue of its own: no card reaches memory. */
 	memset(qt_ram(page(40), 2 * PAGE), 0, 2 * PAGE);
@@ -783,9 +1013,15 @@ static void vtd_silent(void)
 	qt_write(VTD + 0x18, 4, QT_LITTLE, 0x04000000);
 	qt_write(VTD + 0x18, 4, QT_LITTLE, 0x84000000);
 	qt_check(!off() && stopped(EP, page(2), 2), "an earlier system has left the unit on");
+	qt_check(r32(VTD_FSTS) & 2, "and a fault that nobody read");
 	rebind();
+	qt_check(fault().reason == VIOMMU_FAULT_NONE && !(r32(VTD_FSTS) & 0x73),
+		 "that fault is dropped, as it is not the client's");
 	st = attach(3, EP) | map(3, RW, IOVA, 3 * PAGE, page(0));
 	qt_check(st == UDI_OK && copies(EP, IOVA, 0, IOVA + 2 * PAGE, 2), "a unit that was on is taken over");
+	qt_check(stopped(EP, page(2), 2) &&
+		 only_fault(VIOMMU_FAULT_MAPPING, VIOMMU_FAULT_WRITE, EP, page(2)), "new faults are reported");
+	rejections();
 }
 
 static void vtd_no_pass(void)

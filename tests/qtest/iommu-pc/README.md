@@ -11,7 +11,7 @@ compares the pages. It also walks the unit's tables in RAM.
 |---|---|
 | `vtd` | `intel-iommu`, 39 bits |
 | `vtd48` | `intel-iommu,aw-bits=48,caching-mode=on` |
-| `vtd-silent` | without interrupts, then a broken queue, then a unit left on |
+| `vtd-silent` | without interrupts, then a queue with an error, then a unit left on |
 | `vtd-no-pass` | `pt=off`: refused |
 | `amd` | `amd-iommu` with `AMDVI-PCI` |
 
@@ -28,15 +28,25 @@ compares the pages. It also walks the unit's tables in RAM.
 * Requests that must be refused, eight at once, and 400 in a row.
 * The queue is switched off: the driver gives up after a second. Unbind
   switches translation off, also with requests running.
+* A bad command in the queue ends the request that waits. After an unbind the
+  unit can be bound again.
+* The model logs one rejection for each word that the test tried to write where
+  it may not, and no other complaint.
 
-VT-d's faults are read and compared, with their events. Its interrupt message
-is looked for in QEMU's local APIC. AMD's message goes to a word of RAM.
+VT-d's faults are read and compared, with their events, also when its only fault
+register overflows. Its interrupt message is looked for in QEMU's local APIC.
+AMD's message goes to a word of RAM.
+
+Some hardware is played by the test, through the values that the driver reads:
+VT-d without large pages and with two fault registers, and AMD without
+`INVALIDATE_ALL`, which is refused.
 
 What is weaker for AMD, all because of QEMU 8.2.2:
 
 * The unit never writes its event log. The test checks that forbidden writes
   do not arrive, and that no fault is reported. It then writes events into the
-  log itself, and injects the status, to run the code that reads them.
+  log itself, and injects the status, to run the code that reads them. The
+  error in the command queue is such an event too.
 * The unit ignores writes to its status register, so nothing shows that the
   driver acknowledges an interrupt there.
 * The unit takes a card's bus number from before the buses had one, so the card
