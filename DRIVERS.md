@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **255 driver packages** and 17 additional property files.
-The public suite runs code from **246 packages**. The scope ranges from
+This tree has **256 driver packages** and 17 additional property files.
+The public suite runs code from **247 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ no test on real hardware.** Runs on boards are in the column "Earlier hardware".
 
 | Public suite | Packages |
 |---|---:|
-| QEMU on three architectures | 62 |
+| QEMU on three architectures | 63 |
 | QEMU on x86-64 only | 24 |
 | QEMU on two architectures, or on RV64 or AArch64 only | 12 |
 | QEMU device model without a guest CPU (qtest) | 138 |
@@ -36,7 +36,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  132 packages. For a newer package it is what the test in this tree
+  133 packages. For a newer package it is what the test in this tree
   does. QEMU means an emulated device. Model means a synthetic device or
   host fixture. Other earlier runs may use different revisions, profiles and
   test hosts that are unavailable here.
@@ -202,6 +202,7 @@ that other drivers offer. Each package remains experimental.
 | [`udi_cs4231`](drivers/udi_cs4231/udiprops.txt) · [notes](drivers/udi_cs4231/PROVENANCE.md)<br>Crystal CS4231 audio driver | **QEMU x86-64** | QEMU playback | — | `udi_x_audio` |
 | [`udi_es1370`](drivers/udi_es1370/udiprops.txt) · [notes](drivers/udi_es1370/PROVENANCE.md)<br>Ensoniq AudioPCI ES1370 audio driver | **QEMU × 3** | QEMU playback and capture | — | `udi_x_audio` |
 | [`udi_exynos_fimd`](drivers/udi_exynos_fimd/udiprops.txt) · [notes](drivers/udi_exynos_fimd/PROVENANCE.md)<br>Samsung Exynos display controller (FIMD) | **QEMU qtest** | — | — | `udi_x_display` |
+| [`udi_fwfb`](drivers/udi_fwfb/udiprops.txt) · [notes](drivers/udi_fwfb/PROVENANCE.md)<br>Firmware framebuffer display driver | **QEMU × 3** | Framebuffers made by OVMF, AAVMF and SeaBIOS | — | `udi_x_display` |
 | [`udi_gma950`](drivers/udi_gma950/udiprops.txt) · [notes](drivers/udi_gma950/PROVENANCE.md)<br>Intel GMA 950 display (945G/GM/GSE) | **Compile only** | Model display modes | 901 internal display | `udi_x_display` |
 | [`udi_gpio_keys`](drivers/udi_gpio_keys/udiprops.txt) · [notes](drivers/udi_gpio_keys/PROVENANCE.md)<br>GPIO keys driver | **QEMU qtest** | — | — | `udi_x_input` |
 | [`udi_gus`](drivers/udi_gus/udiprops.txt) · [notes](drivers/udi_gus/PROVENANCE.md)<br>Gravis UltraSound audio driver | **QEMU x86-64** | QEMU playback | — | `udi_x_audio` |
@@ -414,6 +415,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`fwcfg`](host/minikernel/groups/fwcfg/README.md) | x86-64, RV64, AArch64 | `udi_fwcfg` |
 | [`fwcfg-fault`](host/minikernel/groups/fwcfg-fault/README.md) | x86-64, RV64, AArch64 | `udi_fwcfg` |
 | [`fwcfg-move`](host/minikernel/groups/fwcfg-move/README.md) | x86-64, AArch64 | `udi_fwcfg` |
+| [`fwfb`](host/minikernel/groups/fwfb/README.md) | x86-64, RV64, AArch64 | `udi_fwfb` |
 | [`goldfish-rtc`](host/minikernel/groups/goldfish-rtc/README.md) | RV64 | `udi_goldfish_rtc` |
 | [`gus`](host/minikernel/groups/gus/README.md) | x86-64 | `udi_gus` |
 | [`hda-codecs`](host/minikernel/groups/hda-codecs/README.md) | x86-64, RV64, AArch64 | `udi_hda` |
