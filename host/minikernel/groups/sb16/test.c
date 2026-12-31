@@ -440,6 +440,7 @@ underrun(void)
 {
 	struct mk_audio_stream st = format(44100, S16, 2);
 	unsigned i, faults = mk_audio_faults(), xruns = 0;
+	unsigned long at = 0;
 	struct mk_audio_ack a;
 
 	if (!stream_op(MK_AUDIO_OPEN, &st))
@@ -452,6 +453,7 @@ underrun(void)
 			if (!stream_op(MK_AUDIO_POSITION, &st))
 				return 0;
 			xruns = st.xruns;
+			at = st.position / PERIOD;
 		}
 		fill(pcm[i], &st, 9, i * PERIOD, PERIOD, 8 * PERIOD);
 		if (!queue(&st, i, i, i == MK_AUDIO_BUFFERS - 1))
@@ -464,11 +466,15 @@ underrun(void)
 			       mk_audio_faults() - faults);
 	if (!stream_op(MK_AUDIO_DRAIN, &st))
 		return 0;
+	/* The card may have been about to begin its next period, so the first late
+	 * buffer has to leave that one out. */
 	for (i = 0; mk_audio_returned(&a); i++)
 		if (a.tag != i || a.status != MK_AUDIO_OK || a.discontinuity != (i == 3) ||
-		    a.position % PERIOD || (a.position == (i + 1UL) * PERIOD) != (i < 3))
-			return mk_fail("sb16 underrun: buffer %u: status %d, gap %u, position %lu",
-				       a.tag, a.status, a.discontinuity, a.position);
+		    a.position % PERIOD || (a.position == (i + 1UL) * PERIOD) != (i < 3) ||
+		    (i == 3 && a.position < (at + 3) * PERIOD))
+			return mk_fail("sb16 underrun: buffer %u: status %d, gap %u, position %lu, "
+				       "queued in period %lu", a.tag, a.status, a.discontinuity,
+				       a.position, at);
 	if (i != MK_AUDIO_BUFFERS)
 		return mk_fail("sb16 underrun: %u buffers returned", i);
 	return stream_op(MK_AUDIO_CLOSE, &st) &&

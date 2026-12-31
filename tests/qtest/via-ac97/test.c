@@ -322,6 +322,7 @@ static void underrun(void)
 {
 	struct mk_audio_stream st = format(48000);
 	unsigned i, n, faults = mk_audio_faults(), xruns = 0;
+	unsigned long at = 0, fourth = 0;
 	struct mk_audio_ack a;
 
 	if (!stream(MK_AUDIO_OPEN, &st))
@@ -330,10 +331,11 @@ static void underrun(void)
 		if (i == 3) {
 			if (!stream(MK_AUDIO_START, &st))
 				return;
-			qt_run(200000);
+			qt_run(180000);
 			if (!stream(MK_AUDIO_POSITION, &st))
 				return;
 			xruns = st.xruns;
+			at = st.position / PERIOD;
 			qt_check(xruns >= 5 && st.position >= (xruns + 3ul) * PERIOD &&
 				 st.position <= (xruns + 4ul) * PERIOD && mk_audio_faults() > faults,
 				 "underrun: %u periods too late at position %lu, %u events", xruns, st.position,
@@ -345,9 +347,15 @@ static void underrun(void)
 	}
 	if (!stream(MK_AUDIO_DRAIN, &st))
 		return;
-	for (i = n = 0; mk_audio_returned(&a); i++)
+	for (i = n = 0; mk_audio_returned(&a); i++) {
 		n += a.tag == i && a.status == MK_AUDIO_OK && a.discontinuity == (i == 3) && a.position % PERIOD == 0 &&
 		     (a.position == (i + 1ul) * PERIOD) == (i < 3);
+		if (i == 3)
+			fourth = a.position / PERIOD;
+	}
+	/* The card may have been about to begin its next period. */
+	qt_check(fourth >= at + 3, "underrun: queued in period %lu, the 4th buffer leaves the next one out and ends with period %lu",
+		 at, fourth);
 	qt_check(i == MK_AUDIO_BUFFERS && n == i, "underrun: %u buffers played, %u as expected, the gap before the 4th", i,
 		 n);
 	stream(MK_AUDIO_CLOSE, &st);

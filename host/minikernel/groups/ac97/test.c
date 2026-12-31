@@ -477,6 +477,7 @@ underrun(void)
 {
 	struct mk_audio_stream st = format(PLAY, 48000);
 	unsigned i, faults = mk_audio_faults(), xruns;
+	unsigned long at;
 	struct mk_audio_ack a;
 
 	if (!stream_op(MK_AUDIO_OPEN, &st))
@@ -485,7 +486,7 @@ underrun(void)
 		if (i == 3) {
 			if (!stream_op(MK_AUDIO_START, &st))
 				return 0;
-			mk_udi_run(150);
+			mk_udi_run(140);
 			if (!stream_op(MK_AUDIO_POSITION, &st))
 				return 0;
 		}
@@ -495,18 +496,23 @@ underrun(void)
 			return mk_fail("ac97 underrun: buffer %u not accepted", i);
 	}
 	xruns = st.xruns;
-	/* 150 ms are 7 periods. Those after the third were silent. */
+	at = st.position / PERIOD;
+	/* 140 ms are 6.5 periods. Those after the third were silent. */
 	if (xruns < 3 || xruns > 6 || st.position < 6 * PERIOD || st.position > 9 * PERIOD ||
 	    mk_audio_faults() == faults)
 		return mk_fail("ac97 underrun: %u reported at %lu, %u events", xruns, st.position,
 			       mk_audio_faults() - faults);
 	if (!stream_op(MK_AUDIO_DRAIN, &st))
 		return 0;
+	/* The card may have been about to begin its next period, so the first late
+	 * buffer has to leave that one out. */
 	for (i = 0; mk_audio_returned(&a); i++)
 		if (a.tag != i || a.status != MK_AUDIO_OK || a.discontinuity != (i == 3) ||
-		    a.position % PERIOD || (a.position == (i + 1UL) * PERIOD) != (i < 3))
-			return mk_fail("ac97 underrun: buffer %u: status %d, gap %u, position %lu",
-				       a.tag, a.status, a.discontinuity, a.position);
+		    a.position % PERIOD || (a.position == (i + 1UL) * PERIOD) != (i < 3) ||
+		    (i == 3 && a.position < (at + 3) * PERIOD))
+			return mk_fail("ac97 underrun: buffer %u: status %d, gap %u, position %lu, "
+				       "queued in period %lu", a.tag, a.status, a.discontinuity,
+				       a.position, at);
 	if (i != MK_AUDIO_BUFFERS)
 		return mk_fail("ac97 underrun: %u buffers returned", i);
 	return stream_op(MK_AUDIO_CLOSE, &st) &&

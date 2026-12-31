@@ -635,6 +635,7 @@ underrun(void)
 	stream_t st = format(DAC2, 44100, S16, 2);
 	struct client_events before = client_events;
 	unsigned i, xruns = 0;
+	unsigned long at = 0;
 	struct client_ack a;
 
 	if (!OPEN(&st))
@@ -647,6 +648,7 @@ underrun(void)
 			if (!POSITION(&st))
 				return 0;
 			xruns = st.xruns;
+			at = position(&st) / PERIOD;
 		}
 		fill(pcm[i], &st, 14, i * PERIOD, PERIOD, 8 * PERIOD);
 		if (!queue(&st, i, i, i == 13 ? LAST : 0))
@@ -659,12 +661,15 @@ underrun(void)
 			       position(&st), client_events.xruns - before.xruns);
 	if (!stream_op(UDI_X_AUDIO_ST_DRAIN, &st))
 		return 0;
+	/* The card may have been about to begin its next period, so the first late
+	 * buffer has to leave that one out. */
 	for (i = 0; client_returned(&a); i++)
 		if (a.tag != i || a.status != UDI_OK || a.flags != (i == 3 ? DISCONT : 0) ||
-		    a.position % PERIOD || (a.position == (i + 1UL) * PERIOD) != (i < 3))
+		    a.position % PERIOD || (a.position == (i + 1UL) * PERIOD) != (i < 3) ||
+		    (i == 3 && a.position < (at + 3) * PERIOD))
 			return mk_fail("es1370 underrun: buffer %u: status %x, flags %x, "
-				       "position %lu", a.tag, (unsigned)a.status, a.flags,
-				       a.position);
+				       "position %lu, queued in period %lu", a.tag,
+				       (unsigned)a.status, a.flags, a.position, at);
 	if (i != 14 || client_events.lost - before.lost != st.xruns * (unsigned long)PERIOD)
 		return mk_fail("es1370 underrun: %u buffers returned, %u xruns, %lu frames lost", i,
 			       st.xruns, client_events.lost - before.lost);

@@ -320,8 +320,9 @@ service(pcmring_t *r, pcmring_stream_t *st)
 	st->part = r->at % st->frames;
 	played(r, st, n);
 	/* The card is in a silent period, and may be close to the next: leave
-	 * that one silent as well, unless the ring is too short. */
-	if (st->ahead == 0)
+	 * that one silent as well, unless the ring is too short. This holds in
+	 * each silent period, not only in the first. */
+	if (st->loaded == 0)
 		st->ahead = st->periods > 2 ? 2 : 1;
 	if (st->draining != NULL && st->q_n == 0)
 		st->drained = TRUE;

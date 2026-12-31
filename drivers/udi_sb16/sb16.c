@@ -480,7 +480,7 @@ load(rdata_t *rd, stream_t *st)
 	udi_x_audio_data_cb_t *cb;
 	udi_ubit32_t slot;
 
-	if (st->ahead == 0 && st->running)
+	if (st->loaded == 0 && st->running)	/* in each silent period */
 		st->ahead = st->periods > 2 ? 2 : 1;
 	while (st->loaded < st->q_n && st->ahead < st->periods) {
 		cb = st->q[(st->q_head + st->loaded) % MAX_REQ];

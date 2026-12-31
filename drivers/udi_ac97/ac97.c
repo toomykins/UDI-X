@@ -584,7 +584,7 @@ load(stream_t *st)
 static void
 skip(stream_t *st)
 {
-	if (st->ahead == 0)
+	if (st->loaded == 0)		/* in each silent period */
 		st->ahead = st->periods > 2 ? 2 : 1;
 }
 
