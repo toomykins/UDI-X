@@ -178,6 +178,7 @@ Tests use the drivers through the clients of the minikernel, with the API in
 | `scsi`, `scsi_cd` | none | A SCSI host adapter, as in the minikernel |
 | `serial` | `mk_serial.h` | A UART |
 | `display` | `mk_display.h` | A display controller |
+| `rawdisplay` | `qt_display.h` | The same with any request, several at a time, and events the client keeps |
 | `input` | `mk_input.h` | A keyboard, mouse or tablet |
 | `inputctl` | `qt_input.h` | The same with LEDs, batch flags, suspend, and a client that keeps the events |
 | `audio` | `mk_audio.h` | A sound device |
