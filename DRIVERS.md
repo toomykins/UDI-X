@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **76 driver packages** and 11 additional property files.
-The public suite runs code from **66 packages**. The scope ranges from
+This tree has **77 driver packages** and 11 additional property files.
+The public suite runs code from **67 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 32 |
 | QEMU on x86-64 only | 5 |
 | QEMU on other architectures | 1 |
-| QEMU device model without a guest CPU (qtest) | 18 |
+| QEMU device model without a guest CPU (qtest) | 19 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -149,6 +149,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_gma950`](drivers/udi_gma950/udiprops.txt) · [notes](drivers/udi_gma950/PROVENANCE.md)<br>Intel GMA 950 display (945G/GM/GSE) | **Compile only** | Model display modes | 901 internal display | `udi_x_display` |
 | [`udi_hda`](drivers/udi_hda/udiprops.txt)<br>Intel High Definition Audio driver | **QEMU × 3** | QEMU ICH6 duplex and ICH9 output | — | `udi_x_audio` |
 | [`udi_i8042`](drivers/udi_i8042/udiprops.txt) · [notes](drivers/udi_i8042/PROVENANCE.md)<br>PC keyboard controller with PS/2 keyboard and mouse | **QEMU x86-64** | Model PS/2 input | 901 keyboard | `udi_x_input` |
+| [`udi_pl050`](drivers/udi_pl050/udiprops.txt) · [notes](drivers/udi_pl050/PROVENANCE.md)<br>ARM PrimeCell PS/2 port (PL050) with keyboard or mouse | **QEMU qtest** | — | — | `udi_x_input` |
 | [`udi_viogpu`](drivers/udi_viogpu/udiprops.txt) · [notes](drivers/udi_viogpu/PROVENANCE.md)<br>virtio GPU 2D display driver | **QEMU × 3** | — | — | `udi_x_display` |
 | [`udi_vioinput`](drivers/udi_vioinput/udiprops.txt)<br>virtio input device driver | **QEMU × 3** | QEMU keyboard, mouse and tablet | — | `udi_x_input` |
 
@@ -238,6 +239,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`imx-wdt`](tests/qtest/imx-wdt/README.md) | imx25-pdk, kzm, sabrelite, mcimx6ul-evk, mcimx7d-sabre | `udi_imx2_wdt` |
 | [`pci-hosts`](tests/qtest/pci-hosts/README.md) | virt, sun4u, g3beige, pc | `udi_em` |
 | [`pl011`](tests/qtest/pl011/README.md) | virt, raspi0 | `udi_pl011` |
+| [`pl050`](tests/qtest/pl050/README.md) | versatilepb, vexpress-a9 | `udi_pl050` |
 | [`sdhci-platform`](tests/qtest/sdhci-platform/README.md) | raspi2b, sabrelite, mcimx6ul-evk, mcimx7d-sabre, smdkc210, npcm750-evb, palmetto-bmc, ast2500-evb, ast2600-evb, microchip-icicle-kit | `udi_sdhci` |
 | [`sun8i-emac`](tests/qtest/sun8i-emac/README.md) | orangepi-pc, bpim2u | `udi_sun8i_emac` |
 | [`sunxi-ccu`](tests/qtest/sunxi-ccu/README.md) | orangepi-pc, bpim2u, cubieboard | `udi_sun8i_ccu` |
