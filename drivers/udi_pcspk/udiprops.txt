@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# The PC speaker, a udi_gio provider for tones (pcspk_gio.h). Register set 0 is
+# port 0x61, set 1 has channel 2 and the control word of the 8254 timer, ports
+# 0x42 and 0x43. Channels 0 and 1 stay with their owner.
+#
+# The speaker has no PCI function. The host presents it with vendor "PC"
+# (0x5043) and the number of its PnP ID, PNP0800.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 PC speaker driver
+supplier 1
+contact 2
+name 3
+shortname udi_pcspk
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_gio 0x101
+
+meta 1 udi_bridge
+meta 2 udi_gio
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_gio provider: one child
+
+message 101 PC speaker
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x5043 pci_device_id ubit32 0x0800
+
+module udi_pcspk
+region 0
+
+source_files pcspk.c pcspk_gio.h
