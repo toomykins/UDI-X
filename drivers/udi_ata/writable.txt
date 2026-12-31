@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# udi_ata that writes to every disk (ATA_ALLOW_WRITES). For hosts whose disks
+# are scratch images only, such as host/qtest. Its commands time out after 2 s.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 IDE ATA/ATAPI host adapter, writable
+supplier 1
+contact 2
+name 3
+shortname udi_ata
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_scsi 0x101
+
+meta 1 udi_bridge
+meta 2 udi_scsi
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_scsi HD: one child per ATA/ATAPI device
+
+message 101 Intel ICH7-M SATA controller, IDE mode
+message 102 Intel 82371SB PIIX3 IDE
+message 103 Intel 82371AB/EB/MB PIIX4 IDE
+message 104 Intel ICH7 SATA controller, IDE mode
+message 105 Intel ICH7 PATA IDE controller
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x27c4
+device 102 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x7010
+device 103 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x7111
+device 104 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x27c0
+device 105 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x27df
+message 106 IDE channel on the ISA bus (PNP0600)
+device 106 1 bus_type string pci pci_vendor_id ubit32 0x5043 pci_device_id ubit32 0x0600
+message 107 Memory-mapped IDE channel (device tree ata-generic)
+device 107 1 bus_type string platform compatible string ata-generic
+
+module udi_ata
+region 0
+
+compile_options -DATA_ALLOW_WRITES -DATA_MAX_TIMEOUT_MS=2000
+source_files ata.c ../common/sat/sat.c

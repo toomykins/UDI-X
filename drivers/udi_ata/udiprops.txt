@@ -1,16 +1,22 @@
 #
-# drivers/udi_ata/udiprops.txt -- PCI IDE (ATA/ATAPI) host adapter, a
+# drivers/udi_ata/udiprops.txt -- IDE (ATA/ATAPI) host adapter, a
 # udi_scsi HD driver: SCSI commands are translated to ATA (SAT style) for
 # disks and passed through PACKET for ATAPI devices.  Legacy (0x1F0/0x170,
-# IRQ 14/15) and native-PCI modes, bus-master IDE DMA.  READ-ONLY unless
-# built with -DATA_ALLOW_WRITES (scratch images only).
+# IRQ 14/15) and native-PCI modes, bus-master IDE DMA.  Also one channel on
+# the ISA bus or in memory, with PIO.  READ-ONLY unless built with
+# -DATA_ALLOW_WRITES (scratch images only), as writable.txt does.
+#
+# UDI 1.01 has no ISA binding.  The bus bridge gives such a channel the IDs
+# "PC" (0x5043) and 0x0600, after the PnP ID PNP0600.  "ata-generic" is the
+# device tree binding of a memory-mapped channel: the command block, the
+# control register and reg-shift.  Its data register is used 16 bits wide.
 #
 # Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
 #
 properties_version 0x101
 message 1 UDI-X
 message 2 https://github.com/toomykins/udi-x
-message 3 PCI IDE ATA/ATAPI host adapter
+message 3 IDE ATA/ATAPI host adapter
 supplier 1
 contact 2
 name 3
@@ -39,6 +45,10 @@ device 102 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit3
 device 103 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x7111
 device 104 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x27c0
 device 105 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x27df
+message 106 IDE channel on the ISA bus (PNP0600)
+device 106 1 bus_type string pci pci_vendor_id ubit32 0x5043 pci_device_id ubit32 0x0600
+message 107 Memory-mapped IDE channel (device tree ata-generic)
+device 107 1 bus_type string platform compatible string ata-generic
 
 module udi_ata
 region 0

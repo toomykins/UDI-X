@@ -1,8 +1,9 @@
 /*
- * drivers/udi_ata/ata.c -- UDI 1.01 PCI IDE host adapter driver: Intel
+ * drivers/udi_ata/ata.c -- UDI 1.01 IDE host adapter driver: Intel
  * PIIX/ICH IDE functions and the ICH7-M SATA controller in IDE mode
- * (8086:27c4, the EeePC 901's boot SSD).  A udi_scsi HD (host adapter)
- * driver: each ATA or ATAPI device found is one SCSI child (bus = channel,
+ * (8086:27c4, the EeePC 901's boot SSD), an IDE channel on the ISA bus, and
+ * one whose registers are in memory (a platform bus node).  A udi_scsi HD
+ * (host adapter) driver: each ATA or ATAPI device found is one SCSI child (bus = channel,
  * target = device 0/1, LUN 0), so the SCSI disk mapper and any other
  * udi_scsi PD work on it unchanged.
  *
@@ -54,6 +55,14 @@
  *   for the register sequences, parameters and results in a per-channel
  *   memory block (M_* offsets) that also holds the PIO staging buffer.
  *
+ *   ISA and platform bus.  One channel without a bus master, so PIO only.
+ *   Register set 0 is the command block, 1 the control block (one register).
+ *   A platform node may space the registers of the command block
+ *   (plat_reg_shift): the driver then uses a copy of its lists with the
+ *   offsets shifted (lists_shift).  Nothing enumerated these devices, so the
+ *   bind fails if every register reads as FFh.  A channel without a drive
+ *   is bound and has no children.
+ *
  *   Engine.  One ATA command per channel at a time (ata_cmd_t): issue,
  *   then a phase (wait for completion, PIO data in/out, PACKET, ATAPI data)
  *   advanced by "service" calls that come from the interrupt event, from
@@ -77,7 +86,10 @@
  *   and clears it (isr_bm_list); in native mode (level INTx) it claims on
  *   the PCI status Interrupt Status bit and masks the function with the
  *   PCI command Interrupt Disable bit (isr_cfg_list); the region reads the
- *   channels' Status registers (deasserting INTRQ) and unmasks.  Without
+ *   channels' Status registers (deasserting INTRQ) and unmasks.  A channel
+ *   on the ISA or a platform bus has no register that tells whether it
+ *   interrupts: the list reads its Status, which ends the interrupt, and
+ *   claims it unless the device is busy (isr_cmd_list).  Without
  *   an interrupt the 2 ms tick drives everything.
  *
  *   The tick (rd->now, command deadlines, the interrupt's safety net)
@@ -176,12 +188,15 @@
 #endif
 #define ATA_DMA_ERR_MAX		SAT_DMA_ERR_MAX	/* then that device runs PIO */
 #define ATA_NUM_INTR_EVENT_CBS	4
-#ifdef ATA_NO_DMA
-#define ATA_USE_DMA		FALSE
-#else
-#define ATA_USE_DMA		TRUE
-#endif
 #define ATA_N_ATTR		10
+#define ATA_MAX_REG_SHIFT	8
+
+/* The vendor ID that the bus bridge gives to ISA devices ("PC"). */
+#define ISA_VENDOR		0x5043
+
+/* register sets of an ISA or platform device */
+#define REGSET_CMD		0
+#define REGSET_CTL		1
 
 /* ---- ATA registers and bits (ATA/ATAPI-7) ----------------------------- */
 
@@ -576,6 +591,27 @@ static udi_pio_trans_t isr_cfg_list[] = {
 };
 
 /*
+ * Interrupt preprocessing without a bus master (command block of the only
+ * channel).  A busy device asserts no interrupt, and FFh means that there is
+ * none.
+ */
+#define ISR_STATUS	0x0400
+
+static udi_pio_trans_t isr_cmd_list[] = {
+	IMM(R0, UDI_INTR_NO_EVENT), IMM(R1, 0),
+	{ UDI_PIO_STORE + UDI_PIO_SCRATCH + R1, B1, R0 },
+	ENDI(0),
+	LABEL(1), LABEL(2), LABEL(3),
+	IN1(R0, REG_STAT),
+	ANDI(R0, ST_BSY), SKIPZ(R0), BR(9),
+	ENDI(ISR_STATUS),
+	LABEL(9),
+	IMM(R0, UDI_INTR_UNCLAIMED), IMM(R1, 0),
+	{ UDI_PIO_STORE + UDI_PIO_SCRATCH + R1, B1, R0 },
+	ENDI(0)
+};
+
+/*
  * PCI configuration space list (region use; mem is rd->cfgmem):
  *   1 clear Interrupt Disable;  2 read ID, class, BAR 4, subsystem.
  */
@@ -601,6 +637,15 @@ static udi_pio_trans_t cfg_list[] = {
 };
 
 #define NELEM(a)	(sizeof (a) / sizeof ((a)[0]))
+
+/* udi_pio_trans_t is const: a copy of cmd_list, then of isr_cmd_list */
+typedef struct {
+	udi_ubit8_t	pio_op;
+	udi_ubit8_t	tran_size;
+	udi_ubit16_t	operand;
+} ata_trans_t;
+#define ATA_LISTS_SIZE \
+	((NELEM(cmd_list) + NELEM(isr_cmd_list)) * sizeof (ata_trans_t))
 
 /* ---- state -------------------------------------------------------------- */
 
@@ -698,8 +743,19 @@ typedef struct ata_chan {
 	udi_ubit8_t	idbuf[512];
 } ata_chan_t;
 
+/* what the parent is */
+#define BUS_PCI		0
+#define BUS_ISA		1
+#define BUS_PLATFORM	2
+
 typedef struct ata_rdata {
 	udi_init_context_t init_context;
+	udi_ubit8_t	bus;		/* BUS_* */
+	udi_ubit8_t	n_ch;		/* channels: 2 on PCI, else 1 */
+	udi_ubit32_t	reg_shift;	/* platform: register N at N << shift */
+	udi_ubit32_t	n_reg, reg_size; /* its register sets, size of set 0 */
+	ata_trans_t	*lists;		/* shifted lists, or NULL */
+	udi_ubit8_t	attr[64];	/* udi_instance_attr_get buffer */
 	udi_cb_t	*bind_gcb;	/* parent bind flow */
 	udi_cb_t	*active_cb;	/* parent channel event (BOUND) */
 	udi_dma_constraints_t constraints;
@@ -1834,7 +1890,7 @@ probe_ident_done(sat_req_t *rq, int r)
 	char tag[8];
 
 	dev_tag(tag, ch->n, drv);
-	if (r == A_OK && sat_parse_identify(d, ch->idbuf, ATA_USE_DMA, tag)) {
+	if (r == A_OK && sat_parse_identify(d, ch->idbuf, rd->have_bm, tag)) {
 		d->present = TRUE;
 		sat_dev_log(d, tag);
 		ch->pb_drv++;
@@ -1990,7 +2046,7 @@ probe_step(ata_chan_t *ch)
 		}
 		ch->pb_step = PB_DONE;
 		ch->ph = PH_IDLE;
-		if (++rd->probe_ch < ATA_NCH) {
+		if (++rd->probe_ch < rd->n_ch) {
 			rd->ch[rd->probe_ch]->pb_step = PB_DEVCTL;
 			probe_step(rd->ch[rd->probe_ch]);
 			return;
@@ -2018,7 +2074,7 @@ attach_done(ata_rdata_t *rd)
 	udi_channel_event_complete(UDI_MCB(rd->active_cb,
 				   udi_channel_event_cb_t), UDI_OK);
 	rd->active_cb = NULL;
-	for (i = 0; i < ATA_NCH; i++)
+	for (i = 0; i < rd->n_ch; i++)
 		next_request(rd->ch[i]);
 }
 
@@ -2343,8 +2399,9 @@ static void
 unbind_quiet(ata_rdata_t *rd)
 {
 	ata_chan_t *ch;
+	int i;
 
-	if (rd->ub_ch < ATA_NCH) {
+	if (rd->ub_ch < rd->n_ch) {
 		ch = rd->ch[rd->ub_ch];
 		if (ch->busy)
 			return;
@@ -2355,7 +2412,7 @@ unbind_quiet(ata_rdata_t *rd)
 	}
 	if (rd->masked || rd->cfg_busy)
 		return;
-	if (rd->ub_ch == ATA_NCH) {
+	if (rd->ub_ch == rd->n_ch) {
 		rd->ub_ch++;
 		if (rd->intr_attached) {
 			udi_cb_alloc(detach_cb_got, rd->bind_gcb,
@@ -2365,9 +2422,11 @@ unbind_quiet(ata_rdata_t *rd)
 		}
 	}
 	/* an event sent before the detach may have come in between */
-	if (rd->ub_ch > ATA_NCH + 1 || rd->intr_attached ||
-	    rd->ch[0]->busy || rd->ch[1]->busy)
+	if (rd->ub_ch > rd->n_ch + 1 || rd->intr_attached)
 		return;
+	for (i = 0; i < rd->n_ch; i++)
+		if (rd->ch[i]->busy)
+			return;
 	rd->ub_ch++;
 	udi_bus_unbind_req(UDI_MCB(rd->bind_gcb, udi_bus_bind_cb_t));
 }
@@ -2378,6 +2437,13 @@ ata_devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t op, udi_ubit8_t parent_id)
 	ata_rdata_t *rd = UDI_GCB(cb)->context;
 
 	(void)parent_id;
+	if (op == UDI_DMGMT_UNBIND && !rd->attached && rd->bind_gcb != NULL &&
+	    rd->dmgmt_cb == NULL) {
+		/* the bind failed, before there was an interrupt */
+		rd->dmgmt_cb = cb;
+		udi_bus_unbind_req(UDI_MCB(rd->bind_gcb, udi_bus_bind_cb_t));
+		return;
+	}
 	if (op != UDI_DMGMT_UNBIND || !rd->attached || rd->dmgmt_cb != NULL) {
 		udi_devmgmt_ack(cb, 0, UDI_OK);
 		return;
@@ -2436,6 +2502,8 @@ ata_final_cleanup_req(udi_mgmt_cb_t *cb)
 		udi_pio_unmap(rd->cfg);
 	if (rd->cfgmem != NULL)
 		udi_mem_free(rd->cfgmem);
+	if (rd->lists != NULL)
+		udi_mem_free(rd->lists);
 	if (rd->cfg_gcb != NULL)
 		udi_cb_free(rd->cfg_gcb);
 	if (rd->tick_gcb != NULL)
@@ -2454,6 +2522,22 @@ ata_final_cleanup_req(udi_mgmt_cb_t *cb)
 
 /* ---- parent (bus) bind ----------------------------------------------------- */
 
+/* the attributes to read; all but the first two are for a platform bus */
+static const char *const attr_names[] = {
+	"bus_type", "pci_vendor_id", "plat_reg_shift", "plat_nreg",
+	"plat_reg0_size"
+};
+
+/* A memory-mapped channel needs its accesses in order. */
+#define ONE_PIO_ATTRS	(UDI_PIO_LITTLE_ENDIAN | UDI_PIO_STRICTORDER)
+
+static void bind_attr_got(udi_cb_t *gcb, udi_instance_attr_type_t type,
+			  udi_size_t len);
+static void bind_lists_got(udi_cb_t *gcb, void *mem);
+static void chan_alloc(udi_cb_t *gcb, void *mem);
+static void one_pio_got(udi_cb_t *gcb, udi_pio_handle_t h);
+static void one_looked(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st,
+		       udi_ubit16_t result);
 static void bind_gcb_got(udi_cb_t *gcb, udi_cb_t *new_cb);
 static void bind_path_got(udi_cb_t *gcb, udi_buf_path_t path);
 static void bind_mem_got(udi_cb_t *gcb, void *mem);
@@ -2470,38 +2554,20 @@ static void bind_intr_channel(udi_cb_t *gcb, udi_channel_t ch);
 static void bind_intr_attach(udi_cb_t *gcb, udi_cb_t *new_cb);
 static void bind_event_cb(udi_cb_t *gcb, udi_cb_t *new_cb);
 
+/* bytes of the command block */
+static udi_ubit32_t
+cmd_size(const ata_rdata_t *rd)
+{
+	return ((udi_ubit32_t)REG_STAT << rd->reg_shift) + 1;
+}
+
 static void
 bind_fail(ata_rdata_t *rd, udi_status_t st)
 {
+	/* the management agent unbinds next */
 	udi_channel_event_complete(UDI_MCB(rd->active_cb,
 				   udi_channel_event_cb_t), st);
 	rd->active_cb = NULL;
-}
-
-/* the two channel structures, then bind to the bridge */
-static void
-chan_alloc(udi_cb_t *gcb, void *mem)
-{
-	ata_rdata_t *rd = gcb->context;
-	udi_channel_event_cb_t *cb = UDI_MCB(gcb, udi_channel_event_cb_t);
-	int i;
-
-	if (mem != NULL) {
-		for (i = 0; i < ATA_NCH && rd->ch[i] != NULL; i++)
-			;
-		rd->ch[i] = mem;
-		rd->ch[i]->rd = rd;
-		rd->ch[i]->n = (udi_ubit8_t)i;
-		rd->ch[i]->rq.host = &rd->host;
-		rd->ch[i]->rq.port = rd->ch[i];
-	}
-	for (i = 0; i < ATA_NCH; i++)
-		if (rd->ch[i] == NULL) {
-			udi_mem_alloc(chan_alloc, gcb, sizeof (ata_chan_t), 0);
-			return;
-		}
-	udi_bus_bind_req(UDI_MCB(cb->params.parent_bound.bind_cb,
-				 udi_bus_bind_cb_t));
 }
 
 static void
@@ -2523,7 +2589,8 @@ ata_bus_channel_event_ind(udi_channel_event_cb_t *cb)
 #else
 		rd->host.writable = FALSE;
 #endif
-		chan_alloc(UDI_GCB(cb), NULL);
+		udi_bus_bind_req(UDI_MCB(cb->params.parent_bound.bind_cb,
+					 udi_bus_bind_cb_t));
 		return;
 	default:
 		udi_channel_event_complete(cb, UDI_OK);
@@ -2539,13 +2606,130 @@ ata_bus_bind_ack(udi_bus_bind_cb_t *cb, udi_dma_constraints_t constraints,
 
 	(void)endianness;
 	if (st != UDI_OK) {
+		udi_dma_constraints_free(constraints);
+		udi_cb_free(UDI_GCB(cb));
 		bind_fail(rd, st);
 		return;
 	}
 	rd->bind_gcb = UDI_GCB(cb);
 	rd->constraints = constraints;
 	rd->init_i = 0;
-	udi_cb_alloc(bind_gcb_got, rd->bind_gcb, ATA_CB_GCB, UDI_NULL_CHANNEL);
+	udi_instance_attr_get(bind_attr_got, rd->bind_gcb, attr_names[0], 0,
+			      rd->attr, sizeof (rd->attr));
+}
+
+/* which bus this is, and the layout that a platform node gives */
+static void
+bind_attr_got(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t len)
+{
+	ata_rdata_t *rd = gcb->context;
+	udi_ubit32_t v = type == UDI_ATTR_UBIT32 && len == 4 ?
+		UDI_ATTR32_GET(rd->attr) : 0;
+
+	switch (rd->init_i) {
+	case 0:
+		rd->bus = type == UDI_ATTR_STRING &&
+			udi_strcmp((char *)rd->attr, "platform") == 0 ?
+			BUS_PLATFORM : BUS_PCI;
+		break;
+	case 1:
+		if (rd->bus == BUS_PCI && v == ISA_VENDOR)
+			rd->bus = BUS_ISA;
+		break;
+	case 2:
+		rd->reg_shift = v;
+		break;
+	case 3:
+		rd->n_reg = v;
+		break;
+	default:
+		rd->reg_size = v;
+		break;
+	}
+	if (++rd->init_i < (rd->bus == BUS_PLATFORM ? NELEM(attr_names) : 2)) {
+		udi_instance_attr_get(bind_attr_got, gcb,
+				      attr_names[rd->init_i], 0, rd->attr,
+				      sizeof (rd->attr));
+		return;
+	}
+	rd->n_ch = rd->bus == BUS_PCI ? ATA_NCH : 1;
+	if (rd->bus == BUS_PLATFORM) {
+		if (rd->reg_shift > ATA_MAX_REG_SHIFT || rd->n_reg < 2 ||
+		    rd->reg_size < cmd_size(rd)) {
+			udi_debug_printf("ata: unusable registers: %u sets, the "
+					 "first of %u bytes, shift %u\n",
+					 (unsigned)rd->n_reg,
+					 (unsigned)rd->reg_size,
+					 (unsigned)rd->reg_shift);
+			bind_fail(rd, UDI_STAT_CANNOT_BIND);
+			return;
+		}
+		if (rd->reg_shift != 0) {
+			udi_mem_alloc(bind_lists_got, gcb, ATA_LISTS_SIZE,
+				      UDI_MEM_NOZERO);
+			return;
+		}
+	}
+	chan_alloc(gcb, NULL);
+}
+
+/*
+ * dst := src with the registers reg_shift bits apart.  Only the byte
+ * registers have an offset in the list: the data register is at 0.
+ */
+static void
+lists_shift(ata_rdata_t *rd, ata_trans_t *dst, udi_pio_trans_t *src,
+	    udi_size_t n)
+{
+	udi_ubit8_t op;
+
+	for (; n > 0; n--, dst++, src++) {
+		op = src->pio_op;
+		dst->pio_op = op;
+		dst->tran_size = src->tran_size;
+		dst->operand = src->operand;
+		if (((op & 0xE0) == UDI_PIO_IN || (op & 0xE0) == UDI_PIO_OUT) &&
+		    (op & 0x18) == UDI_PIO_DIRECT)
+			dst->operand = (udi_ubit16_t)(src->operand <<
+						      rd->reg_shift);
+	}
+}
+
+static void
+bind_lists_got(udi_cb_t *gcb, void *mem)
+{
+	ata_rdata_t *rd = gcb->context;
+
+	rd->lists = mem;
+	lists_shift(rd, rd->lists, cmd_list, NELEM(cmd_list));
+	lists_shift(rd, rd->lists + NELEM(cmd_list), isr_cmd_list,
+		    NELEM(isr_cmd_list));
+	chan_alloc(gcb, NULL);
+}
+
+/* the channel structures, then the control blocks */
+static void
+chan_alloc(udi_cb_t *gcb, void *mem)
+{
+	ata_rdata_t *rd = gcb->context;
+	int i;
+
+	if (mem != NULL) {
+		for (i = 0; i < ATA_NCH && rd->ch[i] != NULL; i++)
+			;
+		rd->ch[i] = mem;
+		rd->ch[i]->rd = rd;
+		rd->ch[i]->n = (udi_ubit8_t)i;
+		rd->ch[i]->rq.host = &rd->host;
+		rd->ch[i]->rq.port = rd->ch[i];
+	}
+	for (i = 0; i < rd->n_ch; i++)
+		if (rd->ch[i] == NULL) {
+			udi_mem_alloc(chan_alloc, gcb, sizeof (ata_chan_t), 0);
+			return;
+		}
+	rd->init_i = 0;
+	udi_cb_alloc(bind_gcb_got, gcb, ATA_CB_GCB, UDI_NULL_CHANNEL);
 }
 
 /* GCBs: the tick, config space, one per channel */
@@ -2568,7 +2752,7 @@ bind_gcb_got(udi_cb_t *gcb, udi_cb_t *new_cb)
 		rd->ch[rd->init_i - 3]->gcb = new_cb;
 		break;
 	}
-	if (rd->init_i < 2 + ATA_NCH) {
+	if (rd->init_i < 2 + rd->n_ch) {
 		udi_cb_alloc(bind_gcb_got, gcb, ATA_CB_GCB, UDI_NULL_CHANNEL);
 		return;
 	}
@@ -2596,11 +2780,17 @@ bind_mem_got(udi_cb_t *gcb, void *mem)
 		rd->cfgmem = mem;
 	else
 		rd->ch[rd->init_i - 1]->mem = mem;
-	if (++rd->init_i <= ATA_NCH) {
+	if (++rd->init_i <= rd->n_ch) {
 		udi_mem_alloc(bind_mem_got, gcb, M_SIZE, UDI_MEM_MOVABLE);
 		return;
 	}
 	rd->init_i = 0;
+	if (rd->bus != BUS_PCI) {
+		udi_pio_map(one_pio_got, gcb, REGSET_CMD, 0, cmd_size(rd),
+			    rd->lists != NULL ? (udi_pio_trans_t *)rd->lists :
+			    cmd_list, NELEM(cmd_list), ONE_PIO_ATTRS, 0, 0);
+		return;
+	}
 	udi_pio_map(bind_pio_got, gcb, UDI_PCI_CONFIG_SPACE, 0, 256,
 		    cfg_list, NELEM(cfg_list), UDI_PIO_LITTLE_ENDIAN, 0, 0);
 }
@@ -2641,7 +2831,59 @@ bind_cfg_read(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st,
 }
 
 /*
- * The register blocks, in order: config space; per channel the command
+ * The only channel of an ISA or platform device: the command block, the
+ * control block and the command block again for the preprocessing.
+ */
+static void
+one_pio_got(udi_cb_t *gcb, udi_pio_handle_t h)
+{
+	ata_rdata_t *rd = gcb->context;
+	ata_chan_t *ch = rd->ch[0];
+
+	switch (rd->init_i++) {
+	case 0:
+		ch->cmd = h;
+		udi_pio_map(one_pio_got, gcb, REGSET_CTL, 0, 1, ctl_list,
+			    NELEM(ctl_list), ONE_PIO_ATTRS, 0, 0);
+		return;
+	case 1:
+		ch->ctl = h;
+		udi_pio_map(one_pio_got, gcb, REGSET_CMD, 0, cmd_size(rd),
+			    rd->lists != NULL ? (udi_pio_trans_t *)(rd->lists +
+			    NELEM(cmd_list)) : isr_cmd_list,
+			    NELEM(isr_cmd_list), ONE_PIO_ATTRS, 0, 0);
+		return;
+	default:
+		rd->isr = h;
+		mset(ch, M_SEL, 0);
+		udi_pio_trans(one_looked, gcb, ch->cmd, 4, NULL, ch->mem);
+		return;
+	}
+}
+
+/* No bus found this device by itself: is there anything at these addresses? */
+static void
+one_looked(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
+{
+	ata_rdata_t *rd = gcb->context;
+	ata_chan_t *ch = rd->ch[0];
+
+	(void)buf; (void)result;
+	if (st != UDI_OK || (mword(ch, M_STAT) == 0xFF &&
+	    mword(ch, M_OCNT) == 0xFF && mword(ch, M_OLBAL) == 0xFF &&
+	    mword(ch, M_OLBAM) == 0xFF && mword(ch, M_OLBAH) == 0xFF)) {
+		udi_debug_printf("ata: no IDE channel at these registers\n");
+		bind_fail(rd, UDI_STAT_CANNOT_BIND);
+		return;
+	}
+	udi_debug_printf("ata: one channel on %s, registers %u apart, PIO "
+			 "only\n", rd->bus == BUS_ISA ? "ISA" :
+			 "the platform bus", 1U << rd->reg_shift);
+	bind_intr(rd);
+}
+
+/*
+ * The register blocks of a PCI function, in order: config space; per channel the command
  * block (BAR 0/2) and the control block (BAR 1/3: offset 2 of the 4-byte
  * native BAR, offset 0 of the one-port legacy range); BAR 4 for the bus
  * master; the preprocessing handle.
@@ -2806,6 +3048,8 @@ ata_intr_attach_ack(udi_intr_attach_cb_t *cb, udi_status_t st)
 	if (st != UDI_OK) {
 		/* the tick finds every completion: run polled */
 		udi_debug_printf("ata: no interrupt (%d), polling\n", (int)st);
+		udi_pio_unmap(rd->isr);		/* the bridge did not take it */
+		rd->isr = UDI_NULL_PIO_HANDLE;
 		bind_event_cb(rd->bind_gcb, NULL);
 		return;
 	}
