@@ -1048,10 +1048,24 @@ tx_give(rdata_t *rd)
 static void
 tx_copied(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 {
+	rdata_t *rd = gcb->context;
+	udi_nic_tx_cb_t *cb;
+	unsigned int i;
+
 	(void)buf;
-	(void)st;
 	(void)result;
-	tx_give(gcb->context);
+	if (st != UDI_OK && rd->up) {
+		/* The slot has something else in it. Do not send that. */
+		rd->tx_used--;
+		i = (rd->tx_cons + rd->tx_used) % rd->n_tx;
+		cb = rd->tx_cb[i];
+		rd->tx_cb[i] = NULL;
+		rd->tx_errors++;
+		udi_nsr_tx_rdy(cb);
+		tx_step(rd);
+		return;
+	}
+	tx_give(rd);
 }
 
 static void
@@ -1259,8 +1273,12 @@ rx_copied(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 	rdata_t *rd = gcb->context;
 
 	(void)buf;
-	(void)st;
 	(void)result;
+	if (st != UDI_OK) {		/* what is there is no frame */
+		rd->rx_errors++;
+		rx_next(rd);
+		return;
+	}
 	rx_deliver(rd, rd->rx_copy->data);
 }
 
