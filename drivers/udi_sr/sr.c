@@ -122,6 +122,7 @@ typedef struct rdata {
 	udi_boolean_t	want_scan;	/* a command noticed a change */
 	udi_boolean_t	want_poll;
 	udi_boolean_t	changed;	/* go on to the end and publish */
+	int		restarts;
 	udi_boolean_t	no_events, no_profile;	/* not supported */
 
 	/* the drive */
@@ -482,7 +483,12 @@ publish(rdata_t *rd, int medium)
 static void
 scan_ready(rdata_t *rd, udi_boolean_t disc)
 {
-	if (disc ? rd->medium == M_NONE : rd->medium != M_NONE)
+	if (disc && rd->medium == M_NONE && !rd->changed) {
+		rd->changed = TRUE;
+		scan_step(rd, S_EVENT);		/* as in scan_done */
+		return;
+	}
+	if (!disc && rd->medium != M_NONE)
 		rd->changed = TRUE;
 	if (rd->changed && disc) {
 		scan_step(rd, S_PROFILE);
@@ -558,6 +564,7 @@ scan_start(rdata_t *rd)
 	rd->act = A_SCAN;
 	rd->changed = rd->want_scan;
 	rd->want_scan = rd->want_poll = FALSE;
+	rd->restarts = 0;
 	/* The event comes first, so that a change is reported once. */
 	scan_step(rd, S_EVENT);
 }
@@ -602,13 +609,14 @@ saw_capacity(rdata_t *rd)
 	}
 }
 
-/* The disc went away or changed while the scan examined it. */
+/* The disc went away while the scan examined it, or it changes all the time.
+ * The next scan looks again, in a second: a drive that contradicts itself must
+ * not keep the driver busy. */
 static udi_boolean_t
-scan_restart(rdata_t *rd, udi_status_t st)
+scan_gave_up(rdata_t *rd, udi_status_t st)
 {
 	if (st != UDI_X_BLK_STAT_MEDIA_CHANGED && st != UDI_X_BLK_STAT_NO_MEDIUM)
 		return FALSE;
-	rd->want_scan = TRUE;
 	publish(rd, M_NONE);
 	return TRUE;
 }
@@ -634,6 +642,14 @@ scan_done(rdata_t *rd, udi_boolean_t ok)
 		/* This very scan noticed a change. It goes on to the end. */
 		rd->changed = TRUE;
 		rd->want_scan = FALSE;
+		/* The event for it came after S_EVENT. Fetch it, or the next
+		 * scan takes it for another change. */
+		if (rd->step > S_EVENT && st == UDI_X_BLK_STAT_MEDIA_CHANGED &&
+		    rd->restarts < RETRIES) {
+			rd->restarts++;
+			scan_step(rd, S_EVENT);
+			return;
+		}
 	}
 	switch (rd->step) {
 	case S_INQUIRY:
@@ -692,7 +708,7 @@ scan_done(rdata_t *rd, udi_boolean_t ok)
 	case S_CAPACITY:
 		if (!ok && again(rd, v))
 			return;
-		if (scan_restart(rd, st))
+		if (scan_gave_up(rd, st))
 			return;
 		rd->blocks = 0;
 		if (ok && rd->n_data >= 8)
@@ -703,7 +719,7 @@ scan_done(rdata_t *rd, udi_boolean_t ok)
 		}
 		break;
 	case S_LOCK:
-		if (scan_restart(rd, st))
+		if (scan_gave_up(rd, st))
 			return;
 		rd->locked = ok;
 		if (rd->changed)
