@@ -60,7 +60,10 @@
 #define LOTS	12000		/* more than all buffers hold */
 
 static const struct mk_serial_line normal = { 115200, 8, NONE, STOP_1, 0, 0, 0 };
-static const struct mk_serial_line rts_cts = { 115200, 8, NONE, STOP_1, RTS_CTS, 0, 0 };
+/* The limit is no multiple of the 16 characters that arrive at a time, so the
+ * driver has to take a part of the FIFO to fill its buffer up to it. */
+#define LIMIT	761
+static const struct mk_serial_line rts_cts = { 115200, 8, NONE, STOP_1, RTS_CTS, LIMIT, 0 };
 static uint8_t want[LOTS], got[LOTS];
 
 static enum qt_order order(void)
@@ -357,7 +360,7 @@ static void flood(void)
 	sent = feed(want, LOTS);
 	after = counters();
 	n = after.rx - before.rx;
-	qt_check(sent < LOTS && n > CLIENT && n <= CLIENT + 4 * 64 + 768 && n < sent && reg(SCFDR) == sent - n &&
+	qt_check(sent < LOTS && n > CLIENT && n <= CLIENT + 4 * 64 + LIMIT && n % FIFO == LIMIT % FIFO && n < sent && reg(SCFDR) == sent - n &&
 		 !(reg(SCSCR) & RIE) && mk_serial_held() == 4 && control(UDI_X_SERIAL_CTRL_GET_MODEM, 0) == UDI_OK &&
 		 mk_serial_reply(0)->modem == UDI_X_SERIAL_CTS,
 		 "the driver leaves %u in the FIFO after %zu, and says that RTS is off", reg(SCFDR), n);
@@ -384,6 +387,22 @@ static void flood(void)
 	qt_send("line", "after", 5);
 	qt_check(read_all(got, 8) == 5 && !memcmp(got, "after", 5) &&
 		 (mk_serial_rx_flags() & UDI_X_SERIAL_RX_SW_OVERRUN), "and the gap is reported with the next one");
+}
+
+/* Characters come right after the driver has found the FIFO empty, and clearing
+ * the flags takes their interrupt away. The next tick is far. */
+static void just_missed(void)
+{
+	uint64_t start;
+
+	quiet();
+	qt_hold_interrupts(false);
+	inject(SCFDR, 0, 1);
+	start = qt_now();
+	qt_send("line", "late", 4);
+	qt_check(QT_WAIT(mk_serial_read(got, 8) == 4, 100) && !memcmp(got, "late", 4) && !qt_injections_left() &&
+		 qt_now() - start < 5000000, "characters that come as the flags are cleared do not wait: %u us",
+		 (unsigned)((qt_now() - start) / 1000));
 }
 
 /* SET_LINE resets the receiver. What it holds then is not lost. */
@@ -660,6 +679,7 @@ static void full(void)
 	data();
 	errors();
 	seven_bits();
+	just_missed();
 	flood();
 	set_line_keeps_input();
 	trickle();

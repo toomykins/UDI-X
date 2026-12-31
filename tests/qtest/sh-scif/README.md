@@ -18,9 +18,10 @@ The test holds the other end of the line.
 * Parity, framing, break and overrun, injected into the registers, are reported with
   the right character and counted. ERI and BRI reach the driver.
   An interrupt of another device on the line is not claimed.
-* 12000 bytes for a client that reads none: with RTS/CTS the driver leaves the FIFO
-  full and all arrive later. Without flow control the lost ones are counted and
+* 12000 bytes for a client that reads none: with RTS/CTS the driver fills its
+  buffer up to the limit, leaves the rest in the FIFO, and all arrive later. Without flow control the lost ones are counted and
   reported.
+* Characters that arrive as the driver clears the flags do not wait for the poll.
 * SET_LINE keeps the characters that wait in the device, which it has to reset.
 * A transmitter with room for 1 to 16 characters, by injection, gets each once and in
   order. The model always has room.
