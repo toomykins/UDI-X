@@ -1,14 +1,14 @@
 # UDI-X driver coverage
 
-This tree has **103 driver packages** and 12 additional property files.
-The public suite runs code from **93 packages**. The scope ranges from
+This tree has **104 driver packages** and 12 additional property files.
+The public suite runs code from **94 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
 | Public suite | Packages |
 |---|---:|
 | QEMU on three architectures | 40 |
-| QEMU on x86-64 only | 5 |
+| QEMU on x86-64 only | 6 |
 | QEMU on other architectures | 4 |
 | QEMU device model without a guest CPU (qtest) | 34 |
 | Guest software fixture on three architectures | 1 |
@@ -33,7 +33,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  79 packages. QEMU means an emulated device. Model means a synthetic
+  80 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -160,6 +160,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_i8042`](drivers/udi_i8042/udiprops.txt) · [notes](drivers/udi_i8042/PROVENANCE.md)<br>PC keyboard controller with PS/2 keyboard and mouse | **QEMU x86-64** | Model PS/2 input | 901 keyboard | `udi_x_input` |
 | [`udi_pl050`](drivers/udi_pl050/udiprops.txt) · [notes](drivers/udi_pl050/PROVENANCE.md)<br>ARM PrimeCell PS/2 port (PL050) with keyboard or mouse | **QEMU qtest** | — | — | `udi_x_input` |
 | [`udi_pl11x`](drivers/udi_pl11x/udiprops.txt) · [notes](drivers/udi_pl11x/PROVENANCE.md)<br>Arm PrimeCell colour LCD controller (PL110, PL111) | **QEMU qtest** | — | — | `udi_x_display` |
+| [`udi_sb16`](drivers/udi_sb16/udiprops.txt) · [notes](drivers/udi_sb16/PROVENANCE.md)<br>Sound Blaster 16 audio driver | **QEMU x86-64** | QEMU playback | — | `udi_x_audio` |
 | [`udi_viogpu`](drivers/udi_viogpu/udiprops.txt) · [notes](drivers/udi_viogpu/PROVENANCE.md)<br>virtio GPU 2D display driver | **QEMU × 3** | — | — | `udi_x_display` |
 | [`udi_vioinput`](drivers/udi_vioinput/udiprops.txt)<br>virtio input device driver | **QEMU × 3** | QEMU keyboard, mouse and tablet | — | `udi_x_input` |
 
@@ -250,6 +251,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`plat-pl011`](host/minikernel/groups/plat-pl011/README.md) | AArch64 | `udi_pl011` |
 | [`pvpanic`](host/minikernel/groups/pvpanic/README.md) | x86-64, RV64, AArch64 | `udi_pvpanic` |
 | [`rtl8139`](host/minikernel/groups/rtl8139/README.md) | x86-64, RV64, AArch64 | `udi_rtl8139` |
+| [`sb16`](host/minikernel/groups/sb16/README.md) | x86-64 | `udi_sb16` |
 | [`smbus-pc`](host/minikernel/groups/smbus-pc/README.md) | x86-64 | `udi_i801` |
 | [`smbus-pc-timeout`](host/minikernel/groups/smbus-pc-timeout/README.md) | x86-64 | `udi_i801` |
 | [`sr`](host/minikernel/groups/sr/README.md) | x86-64, RV64, AArch64 | `udi_sr`, `udi_vioscsi` |
