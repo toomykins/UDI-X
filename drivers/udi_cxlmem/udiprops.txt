@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# CXL memory expanders and the management mailbox of CXL switches, a udi_gio
+# provider (cxlmem_gio.h). See PROVENANCE.md.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 CXL memory device and switch mailbox driver
+supplier 1
+contact 2
+name 3
+shortname udi_cxlmem
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_gio 0x101
+
+meta 1 udi_bridge
+meta 2 udi_gio
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_gio provider: one child
+
+message 101 CXL type 3 memory device
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x8086 pci_device_id ubit32 0x0d93
+message 102 CXL switch mailbox
+device 102 1 bus_type string pci pci_vendor_id ubit32 0x19e5 pci_device_id ubit32 0xa123
+
+module udi_cxlmem
+region 0
+
+source_files cxlmem.c cxlmem_gio.h cxl_reg.h ../common/gio/gio_children.c ../common/gio/gio_children.h ../common/gio/gio_events.c ../common/gio/gio_events.h
