@@ -105,6 +105,7 @@
 #define DRAM		0x800		/* a byte of the card's memory */
 #define AGAIN		0x1000		/* wait before. The GF1 may just have
 					 * written the same register itself */
+#define START		0x2000		/* all voices, with this control byte */
 #define PAIRS_MAX	56
 #define M_LATCH_IRQ	0		/* L_LATCH */
 #define M_LATCH_DMA	1
@@ -163,11 +164,21 @@ static udi_pio_trans_t gf1_list[] = {
 	MOV(R2, R0), ANDI(R2, DRAM), SKIPNZ(R2), BR(22),
 	OUT(R1, GF_DRAM), BR(20),
 	LABEL(22),
+	MOV(R2, R0), ANDI(R2, START), SKIPZ(R2), BR(24),
 	OUT(R0, GF_SELECT),
 	ANDI(R0, WIDE), SKIPNZ(R0), BR(23),
 	OUT2(R1, GF_DATA), BR(20),
 	LABEL(23),
 	OUT(R1, GF_DATA_HIGH), BR(20),
+	/* The card starts one voice at a time. All values are ready first, so
+	 * that only port writes are between the left side and the right one. */
+	LABEL(24),
+	IMM(R4, 0),		/* V_CONTROL, and the first voice */
+	IMM(R5, 1), IMM(R0, TICKER), MOV(R2, R1), ORI(R2, VOICE_IRQ),
+	OUT(R4, GF_VOICE), OUT(R4, GF_SELECT), OUT(R1, GF_DATA_HIGH),
+	OUT(R5, GF_VOICE), OUT(R4, GF_SELECT), OUT(R1, GF_DATA_HIGH),
+	OUT(R0, GF_VOICE), OUT(R4, GF_SELECT), OUT(R2, GF_DATA_HIGH),
+	BR(20),
 
 	LABEL(L_QUIET),
 	IMM(R4, 32),
@@ -376,7 +387,7 @@ start_voices(gus_t *g)
 	pcmring_t *r = &g->r;
 	pcmring_stream_t *st = &r->st;
 	unsigned control = VOICE_LOOP | (width(r) == 2 ? VOICE_16 : 0U);
-	udi_ubit32_t v, at, again;
+	udi_ubit32_t v, at;
 
 	begin(g);
 	for (v = 0; v < VOICES; v++) {
@@ -391,13 +402,8 @@ start_voices(gus_t *g)
 		put(g, BYTE | V_PAN, v == 0 ? 0 : v == 1 ? PAN_RIGHT : 7);
 		put(g, WIDE | V_VOLUME, volume(r, v));
 	}
-	/* and now all three, as close together as it gets */
-	for (again = 0; again < 2; again++)
-		for (v = 0; v < VOICES; v++) {
-			put(g, VOICE, v);
-			put(g, BYTE | (again && v == 0 ? AGAIN : 0U) | V_CONTROL,
-			    control | (v == TICKER ? VOICE_IRQ : 0U));
-		}
+	put(g, START, control);
+	put(g, START | AGAIN, control);
 	write_pairs(g);
 }
 
