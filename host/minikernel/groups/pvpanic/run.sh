@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 the UDI-X port authors.
 #
-# Three devices that take different sets of events. Bit 2, a shutdown, is not
-# in the default set of QEMU 8.2. The trace has every register write with its
+# Three devices that take different sets of events. The default set is 3 in
+# QEMU 8.2 and 7 since 9.1, so all are explicit. The trace has every register write with its
 # address, which the QMP events lack.
 case $MACHINE in virt*|*q35*) BUS=pcie.0 ;; *) BUS=pci.0 ;; esac
 TRACE="-trace memory_region_ops_write -d guest_errors -D $RUN/qemu.log"
@@ -10,7 +10,7 @@ case $VARIANT in
   none)   DEV="$TRACE -device pvpanic-pci,bus=$BUS,addr=5.0,events=0" ;;
   absent) DEV="$TRACE -device pvpanic-pci,bus=$BUS,addr=5.0,events=255" ;;
   *)
-    DEV="$TRACE -device pvpanic-pci,bus=$BUS,addr=5.0"
+    DEV="$TRACE -device pvpanic-pci,bus=$BUS,addr=5.0,events=3"
     DEV="$DEV -device pvpanic-pci,bus=$BUS,addr=6.0,events=2"
     DEV="$DEV -device pvpanic-pci,bus=$BUS,addr=7.0,events=7"
     DRIVE=drive.py
@@ -43,7 +43,7 @@ verify() {
     bindings udi_pvpanic 0
     bindings giomap 0
     case $VARIANT in none) bits=00 ;; *) bits=ff ;; esac
-    want "^udi_pvpanic: no usable device: status 0, events $bits\$" "refusal by the driver"
+    count "^udi_pvpanic: no usable device: status 0, events $bits\$" 3 "refusals by the driver"
     writes
     result 1
     return
@@ -51,9 +51,9 @@ verify() {
   bindings udi_pvpanic 3
   bindings giomap 3
   if grep -q '^SKIP: pvpanic shutdown' "$RUN/log"; then
-    shutdown= passes=7
+    shutdown= passes=8
   else
-    shutdown=7:4 passes=8
+    shutdown=7:4 passes=9
     grep -q "pvpanic: unknown event 0x4" "$RUN/qemu.log" ||
       fail "QEMU did not see the shutdown event"
   fi

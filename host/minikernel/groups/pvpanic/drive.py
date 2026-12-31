@@ -30,10 +30,13 @@ def drive(guest):
         guest.passed(f"{request}: {len(values)} events")
         guest.answer()
 
-    said = guest.request(r"events (\d+) (\d+) (\d+)")
-    read = [int(guest.monitor(f"xp /1bx {bar:#x}").split(":")[1], 16) for bar in bars]
-    guest.require(read == [int(v) for v in said.groups()], f"the registers read {read}")
-    guest.passed(f"the registers read {read}")
+    def registers(request):
+        said = guest.request(request + r" (\d+) (\d+) (\d+)")
+        read = [int(guest.monitor(f"xp /1bx {bar:#x}").split(":")[1], 16) for bar in bars]
+        guest.require(read == [int(v) for v in said.groups()], f"the registers read {read}")
+        guest.passed(f"{request}: the registers read {read}")
+
+    registers("events")
     # QEMU normally ends when the guest panics.
     guest.command("set-action", panic="none")
     guest.events.clear()                # RESUME from the start
@@ -56,12 +59,16 @@ def drive(guest):
     guest.passed("the machine stopped as guest-panicked and went on")
     checked("resumed", [])
 
-    # QEMU 9.1 and later end here, and no action setting prevents that.
+    # QEMU 9.1 and later end the machine here. With shutdown=pause they stop
+    # it, but it cannot go on.
     guest.request("shutdown")
     version = guest.command("query-version")["qemu"]
     guest.answer("send" if (version["major"], version["minor"]) < (9, 1) else "skip")
 
     checked("burst", [2, 1] * 6)
+    registers("rebound")
+    expect([])
+    guest.answer()
     told = int(guest.request(r"unbound (\d)")[1])
     expect([2] * told)
     guest.passed(f"unbind: {told} events, as many as the guest got answers for")

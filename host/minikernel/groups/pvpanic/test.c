@@ -3,10 +3,11 @@
 
 /* QEMU's pvpanic-pci through udi_pvpanic and the shared GIO client. drive.py
  * sees the events in QMP, run.sh the register writes in QEMU's trace. */
-#define UDI_VERSION	0x101
 #define UDI_GIO_VERSION	0x101
-#include <udi.h>
+#include <udi_env.h>
+#include <udi_std_sprops.h>
 #include "group.h"
+#include "mk_modules.h"
 #include "mk_udi.h"
 #include "mk_gio.h"
 #include "pvpanic_gio.h"
@@ -35,8 +36,23 @@ notified(int unit, unsigned event)
 	return st == UDI_OK || mk_fail("pvpanic %d: event %x: status %x", unit, event, st);
 }
 
+/* Unbind and unload the driver, then load it and offer it the devices again. */
+static unsigned
+reload(void)
+{
+	const mk_module_t *m = mk_modules;
+	_OSDEP_DRIVER_T props;
+
+	_udi_MA_destroy_driver_by_name("udi_pvpanic");
+	while (udi_strcmp(m->name, "udi_pvpanic") != 0)
+		m++;
+	props.sprops = udi_std_sprops_parse((char *)m->sprops, (int)m->sprops_len, NULL);
+	return _udi_MA_install_driver(_udi_MA_driver_load(m->name, (udi_init_t *)m->info,
+							  props));
+}
+
 static int
-events(void)
+events(const char *request)
 {
 	mk_u8 b[DEVICES];
 	unsigned st;
@@ -49,8 +65,7 @@ events(void)
 			return mk_fail("pvpanic %d: status %x, takes %02x, not %02x", i, st,
 				       b[i], takes[i]);
 	}
-	return mk_host("events 3 2 7", 0, 0) &&
-	       mk_pass("pvpanic reports the events of %d devices", DEVICES);
+	return mk_host(request, 0, 0);
 }
 
 static int
@@ -158,10 +173,32 @@ burst(void)
 }
 
 static int
+rebind(void)
+{
+	udi_size_t heap[2];
+	unsigned st;
+	int k;
+
+	for (k = 0; k < 2; k++) {
+		st = reload();
+		if (st != UDI_OK || mk_bound("udi_pvpanic") != DEVICES ||
+		    mk_gio_units() != DEVICES)
+			return mk_fail("pvpanic bound again: status %x, %d units", st,
+				       mk_gio_units());
+		heap[k] = mk_udi_heap_used();
+	}
+	if (heap[0] != heap[1])
+		return mk_fail("pvpanic bound again: heap %lu -> %lu",
+			       (unsigned long)heap[0], (unsigned long)heap[1]);
+	return events("rebound 3 2 7") &&
+	       mk_pass("pvpanic bound again, twice, with the same heap in use");
+}
+
+static int
 unbind(void)
 {
 	char told[] = "unbound 0";
-	unsigned st;
+	unsigned st = MK_GIO_TIMEOUT;		/* if there is no answer */
 	int k, ok = 0;
 
 	/* Half of the requests reach the driver before the unbind does. */
@@ -196,23 +233,46 @@ unbind(void)
 	return mk_pass("pvpanic unbound, %d requests done, %d terminated", ok, LAST - ok);
 }
 
+/* A device without usable events. A bind that fails must free everything. */
+static void
+refused(void)
+{
+	udi_size_t heap[3];
+	unsigned st = UDI_STAT_CANNOT_BIND;
+	int k;
+
+	for (k = 0; k < 3; k++) {
+		if (k > 0)
+			st = reload();
+		if (!mk_pci_by_id(0x1b36, 0x0011, 0) || st != UDI_STAT_CANNOT_BIND ||
+		    mk_bound("udi_pvpanic") || mk_gio_units()) {
+			mk_fail("pvpanic: status %x for a device without usable events", st);
+			return;
+		}
+		heap[k] = mk_udi_heap_used();
+	}
+	if (heap[1] != heap[2])
+		mk_fail("pvpanic refusal: heap %lu -> %lu", (unsigned long)heap[1],
+			(unsigned long)heap[2]);
+	else
+		mk_pass("pvpanic refuses a device without usable events, three times");
+}
+
 static void
 test(void)
 {
 	mk_udi_report();
 	if (*mk_variant()) {
-		if (!mk_pci_by_id(0x1b36, 0x0011, 0) || mk_bound("udi_pvpanic") || mk_gio_units())
-			mk_fail("pvpanic: bound to a device without usable events");
-		else
-			mk_pass("pvpanic refuses a device without usable events");
+		refused();
 		return;
 	}
 	if (mk_gio_units() != DEVICES) {
 		mk_fail("pvpanic: %d units", mk_gio_units());
 		return;
 	}
-	(void)(events() && crash_loaded() && panicked() && refusals() && paused() &&
-	       shutdown() && burst() && unbind());
+	(void)(events("events 3 2 7") &&
+	       mk_pass("pvpanic reports the events of %d devices", DEVICES) && crash_loaded() && panicked() && refusals() && paused() &&
+	       shutdown() && burst() && rebind() && unbind());
 }
 
 MK_GROUP = { .name = "pvpanic", .test = test };
