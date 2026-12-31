@@ -5,7 +5,7 @@
 # ipmi_bmc.py. The simulated one is at QEMU's default address and line. The
 # lines cannot be shared, so the other has another one.
 [ "$VARIANT" = swapped ] || MACHINE=${MK_MACHINE:-q35}
-DRIVE=../common/ipmi_bmc.py
+case $VARIANT in absent|badfru) ;; *) DRIVE=../common/ipmi_bmc.py ;; esac
 FRU=2048
 
 SIM=kcs OUTSIDE=bt
@@ -26,7 +26,7 @@ else
   DEV="$DEV -device isa-ipmi-bt,bmc=bmc-bt$BT"
 fi
 
-[ "$VARIANT" != absent ] || DEV= DRIVE=
+[ "$VARIANT" != absent ] || DEV=
 
 prepare() {
   pattern 11 $FRU > "$RUN/fru"
@@ -47,8 +47,8 @@ EOF
 verify() {
   if [ "$VARIANT" = absent ]; then
     result 1
-    want "^udi_ipmi: kcs: no device\$" "refusal of KCS"
-    want "^udi_ipmi: bt: no device\$" "refusal of BT"
+    count "^udi_ipmi: kcs: no device\$" 3 "refusals of KCS"
+    count "^udi_ipmi: bt: no device\$" 3 "refusals of BT"
     reject "bound udi_ipmi" "binding"
     return
   fi

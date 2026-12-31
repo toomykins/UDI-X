@@ -12,7 +12,7 @@ import threading
 import time
 
 APP, OEM = 0x06, 0x30
-ECHO, SLOW, SILENT, WRONG, ATTN_IRQ, ATTN, ATTN_OFF, SLOWER = range(1, 9)
+ECHO, SLOW, SILENT, WRONG, ATTN_IRQ, ATTN, ATTN_OFF, SLOWER, HOLD = range(1, 10)
 LONG = WRONG + 0x10
 
 
@@ -25,6 +25,8 @@ class Bmc(threading.Thread):
         self.enables, self.refuse = enables, refuse
         self.set = []               # every accepted Set BMC Global Enables
         self.echoed, self.errors = 0, []
+        self.held = None            # a response for later
+        self.holding = threading.Event()
         self.lock = threading.Lock()
         self.sock = guest.connect(name)
         self.sock.settimeout(None)
@@ -104,6 +106,10 @@ class Bmc(threading.Thread):
         good = b"\0" + self.guest.pattern(1000 + size, 0, body[0])
         if cmd == SILENT:
             return
+        if cmd == HOLD and not body[0]:
+            self.held = ident, netfn, cmd, good
+            self.holding.set()
+            return
         if cmd in (SLOW, SLOWER):
             self.later(0.3 if cmd == SLOW else 2, self.respond, ident, netfn, cmd, good)
         elif cmd == WRONG:
@@ -120,14 +126,20 @@ class Bmc(threading.Thread):
 
 def drive(guest):
     # The interface comes up before its BMC does.
-    guest.wait_for(r"udi_ipmi: (kcs|bt): the BMC is not ready, code d2")
+    ssif = guest.wait_for(r"udi_(ssif|ipmi: kcs|ipmi: bt): the BMC is not ready, code d2")[1] == "ssif"
     polled = guest.variant == "polled"
     bmc = Bmc(guest, "bmc", 0x0C, refuse=polled)
     bmc.start()
+    if ssif:
+        guest.request("release", timeout=60)
+        guest.require(bmc.holding.wait(30), "the request to be held arrived")
+        bmc.respond(*bmc.held)
+        guest.answer()
     guest.request("finished", timeout=60)
     guest.require(not bmc.errors, f"BMC: {bmc.errors}")
     # Turned on at bind with the other bits kept. It is not restored, as the
     # last request before the unbind is one that the BMC does not answer.
-    guest.require(bmc.set == ([] if polled else [0x0F]), f"enables {bmc.set}")
+    # SSIF has no interrupts to turn on.
+    guest.require(bmc.set == ([] if polled or ssif else [0x0F]), f"enables {bmc.set}")
     guest.passed(f"{bmc.echoed} OEM requests arrived with the expected bytes")
     guest.answer()

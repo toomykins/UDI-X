@@ -7,7 +7,6 @@
 #include <udi.h>
 #include "group.h"
 #include "mk_udi.h"
-#include "mk_gio.h"
 #include "ipmi_test.h"
 
 #define DEVICE	0x0001		/* IPI0001, with the class of a PCI interface */
@@ -56,10 +55,7 @@ test(void)
 
 	mk_udi_report();
 	if (is("absent")) {
-		if (mk_bound("udi_ipmi") == 0 && mk_gio_units() == 0)
-			mk_pass("ipmi: nothing at these ports, no driver");
-		else
-			mk_fail("ipmi: bound without a device");
+		ipmi_absent_test("udi_ipmi");
 		return;
 	}
 	for (u = 0; u < 2; u++)

@@ -1,0 +1,7 @@
+# The SMBus controllers are parts of QEMU's PC boards.
+archs     x86_64
+variants  outside absent badfru
+package   udi_ssif
+category  Platform, serial and time
+package   udi_i2cbus
+category  Platform, serial and time

@@ -39,9 +39,12 @@
 #define  ATTN		6
 #define  ATTN_OFF	7
 #define  SLOWER		8
+#define  HOLD		9
 
-static const char *const names[] = { "kcs", "bt" };
-static const mk_pci_dev_t *const *dev;	/* from struct ipmi_test */
+static const char *names[] = { "kcs", "bt" };
+static const char *driver = "udi_ipmi";
+static int ssif;			/* unit 0 is on an SMBus */
+static const mk_pci_dev_t *const *dev;	/* from struct ipmi_test. 0: ssif */
 static void (*block)(const mk_pci_dev_t *, int);
 static void (*hide)(const mk_pci_dev_t *, int);
 static int polled;
@@ -49,7 +52,7 @@ static int polled;
 static mk_u8 rsp[IPMI_MAX_RESPONSE + 8];
 static unsigned long rsp_len;
 
-static mk_u64 irqs(int u) { return mk_irq_count(dev[u]->irq); }
+static mk_u64 irqs(int u) { return ssif ? 0 : mk_irq_count(dev[u]->irq); }
 
 /* One request with n bytes of data. The room for the response is size. */
 static unsigned
@@ -207,7 +210,7 @@ message(int u)
 
 	if (!flags(u, 0) ||
 	    !command(u, NETFN_APP, SEND_MESSAGE, to_ipmb, sizeof to_ipmb, 0) ||
-	    !wait_event(u, before, 500) || !flags(u, FLAG_MESSAGE) ||
+	    !wait_event(u, before, ssif ? 3000 : 500) || !flags(u, FLAG_MESSAGE) ||
 	    !command(u, NETFN_APP, GET_MESSAGE, 0, 0, 19))
 		return 0;
 	/* channel, NetFn/LUN, checksum, slave, sequence, command, code, 11 bytes
@@ -460,7 +463,7 @@ unbind(int u)
 {
 	unsigned long heap = mk_udi_heap_used();
 	static mk_u8 buf[3][IPMI_MAX_RESPONSE];
-	int k, left = mk_bound("udi_ipmi") - 1;
+	int k, left = mk_bound(driver) - 1;
 	unsigned st;
 
 	for (k = 0; k < 3; k++) {
@@ -469,15 +472,17 @@ unbind(int u)
 		if (mk_gio_start(u, k, IPMI_OP_COMMAND, 2, buf[k], sizeof buf[k]) != 0)
 			return mk_fail("%s unbind: request %d not sent", names[u], k);
 	}
-	if (!mk_unbind("udi_ipmi", MS))
+	if (!mk_unbind(driver, MS))
 		return mk_fail("%s unbind did not finish", names[u]);
 	for (k = 0; k < 3; k++)
 		if (!mk_gio_done(u, k, &st, 0) || st != UDI_STAT_TERMINATED)
 			return mk_fail("%s unbind: request %d: status %x", names[u], k, st);
-	if (mk_bound("udi_ipmi") != left || mk_bound("giomap") != left ||
+	if (mk_bound(driver) != left || mk_bound("giomap") != left ||
 	    mk_udi_heap_used() >= heap)
 		return mk_fail("%s unbind: %d bound, heap %lu -> %lu", names[u],
-			       mk_bound("udi_ipmi"), heap, mk_udi_heap_used());
+			       mk_bound(driver), heap, mk_udi_heap_used());
+	if (ssif)
+		return mk_pass("%s unbound, 3 requests terminated", names[u]);
 	k = raw_enables(u);
 	if (k != 0x08)
 		return mk_fail("%s unbind left the enables at %x", names[u], k);
@@ -678,15 +683,17 @@ outside(int u)
 
 /* ---- a controller without a BMC ---------------------------------------------------------- */
 
-/* Unbind and unload the driver, then load it and offer it the devices again. */
+/* Load the driver again and offer it the devices. The agent has unloaded it if
+ * it refused the last one of them. */
 static unsigned
 reload(void)
 {
 	const mk_module_t *m = mk_modules;
 	_OSDEP_DRIVER_T props;
 
-	_udi_MA_destroy_driver_by_name("udi_ipmi");
-	while (udi_strcmp(m->name, "udi_ipmi") != 0)
+	if (_udi_driver_lookup_by_name(driver) != NULL)
+		_udi_MA_destroy_driver_by_name(driver);
+	while (udi_strcmp(m->name, driver) != 0)
 		m++;
 	props.sprops = udi_std_sprops_parse((char *)m->sprops, (int)m->sprops_len, NULL);
 	return _udi_MA_install_driver(_udi_MA_driver_load(m->name, (udi_init_t *)m->info,
@@ -723,6 +730,106 @@ refused(void)
 		mk_fail("ipmi bound again: heap %lu -> %lu", heap[1], heap[2]);
 	else
 		mk_pass("bt refused without a BMC, kcs bound again, the same heap in use");
+}
+
+void
+ipmi_absent_test(const char *name)
+{
+	unsigned long heap[3];
+	int k;
+
+	driver = name;
+	for (k = 0; k < 3; k++) {
+		if (k > 0)
+			(void)reload();
+		if (mk_bound(driver) != 0 || mk_gio_units() != 0) {
+			mk_fail("%s: bound without a device", driver);
+			return;
+		}
+		heap[k] = mk_udi_heap_used();
+	}
+	if (heap[1] != heap[2])
+		mk_fail("%s refused again: heap %lu -> %lu", driver, heap[1], heap[2]);
+	else
+		mk_pass("%s refused three times, the same heap in use", driver);
+}
+
+/* ---- SSIF --------------------------------------------------------------------------------- */
+
+/* Its responses carry no number, and the BMC holds one until the next request.
+ * After a timeout the driver has to wait for the late response, or it would
+ * take that for the next one. */
+static int
+late(int u)
+{
+	mk_u64 start;
+
+	if (!oem(u, HOLD, 100, UDI_STAT_TIMEOUT, "held response") ||
+	    !mk_host("release", 0, 0) || !echo(u, HOLD, 7, 7))
+		return 0;
+	/* When none comes the next request goes after a second. */
+	if (!oem(u, SILENT, 300, UDI_STAT_TIMEOUT, "silence"))
+		return 0;
+	start = mk_ticks;
+	if (!echo(u, ECHO, 100, 100))
+		return 0;
+	start = mk_ticks - start;
+	if (start < 900 || start > 3000)
+		return mk_fail("%s went on after %lu ms", names[u], start);
+	return mk_pass("%s late response dropped, a missing one given up", names[u]);
+}
+
+static int
+odd_responses(int u)
+{
+	static const mk_u8 zero;
+	unsigned st;
+
+	/* The response to another command cannot be told from a late one. */
+	if (!oem(u, WRONG, 300, UDI_STAT_TIMEOUT, "wrong response"))
+		return 0;
+	/* 280 bytes. QEMU cuts it to 255 and says so in the completion code. */
+	st = transfer(u, NETFN_OEM, WRONG + 0x10, &zero, 1, IPMI_MAX_RESPONSE, 0);
+	if (st != UDI_OK || rsp_len != 255 || rsp[2] != 0xC6)
+		return mk_fail("%s long response: status %x, %lu bytes, code %02x", names[u],
+			       st, rsp_len, rsp[2]);
+	return echo(u, ECHO, 3, 3) && mk_pass("%s wrong and long responses", names[u]);
+}
+
+/* The whole stack goes, from the SMBus controller up, while the BMC is silent. */
+static int
+unbind_stack(int u)
+{
+	static mk_u8 buf[8] = { NETFN_OEM << 2, SILENT, 0 };
+	mk_u64 start = mk_ticks;
+	unsigned st = 0;
+
+	if (mk_gio_start(u, 1, IPMI_OP_COMMAND, 3 | 10000UL << 32, buf, sizeof buf) != 0)
+		return mk_fail("%s unbind: request not sent", names[u]);
+	mk_udi_run(50);
+	if (!mk_unbind("udi_i801", MS) || !mk_gio_done(u, 1, &st, 0) ||
+	    st != UDI_STAT_TERMINATED)
+		return mk_fail("%s unbind with a silent BMC: status %x", names[u], st);
+	start = mk_ticks - start;
+	if (mk_bound(driver) || mk_bound("i2cbus") || mk_bound("udi_i801") || start > 1000)
+		return mk_fail("%s unbind: %d bound after %lu ms", names[u],
+			       mk_bound(driver) + mk_bound("i2cbus"), start);
+	return mk_pass("%s, bus and controller unbound with a silent BMC", names[u]);
+}
+
+void
+ipmi_ssif_test(int outside)
+{
+	names[0] = "ssif";
+	driver = "udi_ssif";
+	ssif = polled = 1;
+	if (mk_gio_units() != 1)
+		mk_fail("ssif: %d units", mk_gio_units());
+	else if (!outside)
+		(void)(guid(0) && mk_pass("ssif GUID as given to QEMU") && fru(0) &&
+		       message(0) && watchdog(0) && refusals(0) && queue(0) && unbind(0));
+	else if (echoes(0) && slow(0) && late(0) && odd_responses(0) && unbind_stack(0))
+		(void)mk_host("finished", 0, 0);
 }
 
 /* ---- all of it --------------------------------------------------------------------------- */

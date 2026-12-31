@@ -16,11 +16,15 @@ BMC. The BMC of the other is [`ipmi_bmc.py`](../common/ipmi_bmc.py).
 | `absent` | none | none, both declared but not there | q35 |
 | `badfru` | KCS, with one bit of the FRU image changed | none | q35 |
 
-`absent` must end with both devices refused. Ports 0xCA2 and 0xE4 and IRQ 5 are QEMU's defaults.
+Ports 0xCA2 and 0xE4 and IRQ 5 are QEMU's defaults.
+
+In the `absent` boot the driver must refuse both devices, three times, and not
+leak memory.
 
 The checks are those of [`ipmi-pci`](../ipmi-pci/README.md), from the same
 source, with these differences:
 
+* No I/O decoding can be switched off, so the check for that is left out.
 * To stop the interrupts the test masks the line at the 8259.
 * The lines are edge triggered. An interrupt that the driver does not end
   would block all later ones, and the exact counts of interrupts would be

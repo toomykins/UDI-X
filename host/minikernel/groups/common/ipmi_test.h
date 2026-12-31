@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 the UDI-X port authors. */
 
 /* The checks that the groups with a KCS and a BT interface have in common.
- * Behind one interface is QEMU's simulated BMC, behind the other ipmi_bmc.py. */
+ * Behind one is QEMU's simulated BMC, behind the other ipmi_bmc.py. */
 #ifndef IPMI_TEST_H
 #define IPMI_TEST_H
 
@@ -23,5 +23,13 @@ struct ipmi_test {
 /* With two interfaces 17 passes, one more with hide, or 9 if polled, and
  * ipmi_bmc.py is told at the end. With no_bmc one pass. */
 void	ipmi_test(const struct ipmi_test *t);
+
+/* The driver must have refused all devices, and does so again twice without a
+ * leak. One pass. */
+void	ipmi_absent_test(const char *driver);
+
+/* The checks for one BMC behind udi_ssif, udi_i2cbus and udi_i801: 8 passes with
+ * the simulator, or 5 with ipmi_bmc.py. */
+void	ipmi_ssif_test(int outside);
 
 #endif
