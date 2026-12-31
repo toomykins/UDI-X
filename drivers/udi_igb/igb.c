@@ -1573,6 +1573,10 @@ nd_bind_req(udi_nic_bind_cb_t *cb, udi_index_t tx_idx, udi_index_t rx_idx)
 		return;
 	}
 	rd->nic_bound = TRUE;
+	/* nothing of an earlier client */
+	rd->promisc = rd->allmulti = rd->too_many = FALSE;
+	udi_memset(rd->mta, 0, sizeof rd->mta);
+	udi_memcpy(rd->mac, rd->factory_mac, 6);
 	rd->nic_channel = UDI_GCB(cb)->channel;
 	rd->rx_spawn_idx = rx_idx;
 	udi_channel_spawn(got_tx_channel, UDI_GCB(cb), rd->nic_channel, tx_idx,

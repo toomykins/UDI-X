@@ -32,7 +32,7 @@ A `udi_nic` driver for one Ethernet port at 10, 100 or 1000 Mb/s.
   bytes, or 1518 with a VLAN tag when received.
 * The multicast table filters by a hash, so a client can receive groups that
   it did not ask for. Above 128 groups the driver receives all of them.
-* `SET_CURR_MAC` changes the address until the driver is unbound.
+* `SET_CURR_MAC` changes the address until the client is unbound.
 * Without a link, frames wait in the driver.
 
 ## Behaviour
