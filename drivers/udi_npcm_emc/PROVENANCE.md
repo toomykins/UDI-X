@@ -61,9 +61,10 @@ see `udi_fec`, which has the same one under another name.
 ## Limits
 
 * Not run on hardware. The FIFO setting, speed, duplex, the PHY clock and all
-  waiting times have no effect in QEMU, and DMA there is always coherent.
-* The PHY code has only met a simulated PHY whose registers all read the same.
-  What it writes to a PHY was not checked.
+  waiting times have no effect in QEMU, and DMA there is always coherent: missing
+  synchronization or barriers would not show.
+* The PHY code has only met values that the test injects for PHY registers. What
+  it writes was checked in QEMU's register trace, not with a PHY.
 * Real collisions, FIFO errors and checksum errors do not occur in QEMU. The
   driver counts them, untested except for the marks in descriptors.
 * Not reached by the test: a new client on a driver that stays bound, and a DMA

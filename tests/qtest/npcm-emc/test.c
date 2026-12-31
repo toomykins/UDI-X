@@ -425,6 +425,120 @@ static void link_state(void)
 	check_stopped(d, mac1);
 }
 
+/* What the driver has written to PHY registers since the last call, as QEMU's
+ * trace of the EMC's registers has it, the oldest first. The address of every
+ * PHY it has read or written is a bit in *asked. */
+struct phy_write {
+	unsigned phy, reg, value;
+};
+static unsigned phy_writes(struct phy_write *w, unsigned max, uint32_t *asked)
+{
+	static long seen;
+	char line[256];
+	unsigned n = 0, v, data = 0;
+	const char *at;
+	FILE *f = fopen(qt_path("guest-errors.log"), "r");
+
+	if (f == NULL || fseek(f, seen, SEEK_SET))
+		qt_fatal("no trace");
+	*asked = 0;
+	while (fgets(line, sizeof line, f)) {
+		if ((at = strstr(line, "[MIID/")) && sscanf(at, "[MIID/%*u] = %x", &v) == 1)
+			data = v;
+		if (!(at = strstr(line, "[MIIDA/")) || sscanf(at, "[MIIDA/%*u] = %x", &v) != 1)
+			continue;
+		*asked |= 1u << (v >> 8 & 31);
+		if (!(v & NE_MIIDA_BUSY) || (v & ~(NE_MIIDA_CLOCK | NE_MIIDA_BUSY | NE_MIIDA_WRITE | 0x1f1fu)))
+			qt_fatal("MIIDA = %x", v);
+		if ((v & NE_MIIDA_WRITE) && n < max)
+			w[n++] = (struct phy_write){ v >> 8 & 31, v & 31, data };
+	}
+	seen = ftell(f);
+	fclose(f);
+	return n;
+}
+
+/* Whether the driver has written the station address after its last reset of
+ * the EMC. QEMU's EMC has it after a reset, but the chip does not. */
+static bool address_written(const uint8_t *mac)
+{
+	static const char *const names[2] = { "[CAM0M/", "[CAM0L/" };
+	uint32_t w[2] = { 0, 0 };
+	char line[256];
+	unsigned i, v;
+	const char *at;
+	FILE *f = fopen(qt_path("guest-errors.log"), "r");
+
+	if (f == NULL)
+		qt_fatal("no trace");
+	while (fgets(line, sizeof line, f)) {
+		if ((at = strstr(line, "[MCMDR/")) && sscanf(at, "[MCMDR/%*u] = %x", &v) == 1 && (v & NE_MCMDR_RESET))
+			w[0] = w[1] = 0;
+		for (i = 0; i < 2; i++)
+			if ((at = strstr(line, names[i])) && sscanf(at + 7, "%*u] = %x", &v) == 1)
+				w[i] = v;
+	}
+	fclose(f);
+	return w[0] == ((uint32_t)mac[0] << 24 | mac[1] << 16 | mac[2] << 8 | mac[3]) &&
+	       w[1] == ((uint32_t)mac[4] << 24 | mac[5] << 16);
+}
+
+/* Which PHY the driver takes, and how it sets it up. */
+static void phy(void)
+{
+	static const struct phy_write offer = { 5, PHY_ANAR, AN_ALL }, restart = { 5, PHY_BMCR, BMCR_AUTO | BMCR_RESTART };
+	const struct qt_device *d = qt_case->devices[0];
+	uint8_t other[6] = { 0x52, 0x54, 0x00, 0x12, 0x34, 0x99 };
+	struct phy_write w[8];
+	uint32_t asked;
+	unsigned n;
+
+	phy_writes(w, 8, &asked);
+	qt_check(asked == 0xffffffff, "all 32 addresses are asked for a PHY: %08x", asked);
+	/* two registers at each of the addresses 0 to 4, then 100 Mbit/s without negotiation at 5 */
+	qt_inject(d->name, 0, NE_MIID, 0xffff, qt_fault("other-phy") ? 8 : 10);
+	qt_inject_also(d->name, 0, NE_MIID, BMSR_LINK | BMCR_100 | BMCR_FULL, 1000000);
+	qt_rescan();
+	if (!start(mac1))
+		return;
+	qt_run(1200000);
+	n = phy_writes(w, 8, &asked);
+	qt_check(asked == 0x3f, "the PHY at address 5 is found, and no other asked: %08x", asked);
+	qt_check(n == 2 && !memcmp(&w[0], &offer, sizeof offer) && !memcmp(&w[1], &restart, sizeof restart),
+		 "it is told once to offer 10 and 100 Mbit/s and to negotiate: %u writes", n);
+	frames_pass("wire1", mac1, 1);
+
+	/* now it reads as if both had been written */
+	qt_check(qt_nic_disable(0) == UDI_OK && QT_WAIT(!(reg(d, NE_MCMDR) & RUNS), 1000), "disabled");
+	phy_writes(w, 8, &asked);
+	qt_inject(d->name, 0, NE_MIID, BMCR_AUTO, 1);		/* BMCR, and then ANAR */
+	qt_inject_also(d->name, 0, NE_MIID, AN_ALL, 1);
+	qt_inject_also(d->name, 0, NE_MIID, BMSR_LINK | BMCR_AUTO | BMSR_AUTO_DONE | AN_100_FULL, 1000000);
+	qt_check(qt_nic_enable(0) == UDI_OK && QT_WAIT(mk_nic_link(0) == 1, 2000), "enabled again");
+	n = phy_writes(w, 8, &asked);
+	qt_check(asked == 1u << 5 && n == 0, "a PHY that is set up already keeps its link: %u writes", n);
+	frames_pass("wire1", mac1, 3);
+
+	/* the same in power-down */
+	qt_check(qt_nic_disable(0) == UDI_OK && QT_WAIT(!(reg(d, NE_MCMDR) & RUNS), 1000), "disabled");
+	phy_writes(w, 8, &asked);
+	qt_inject(d->name, 0, NE_MIID, BMCR_AUTO | BMCR_POWER_DOWN, 1);
+	qt_inject_also(d->name, 0, NE_MIID, AN_ALL, 1);
+	qt_inject_also(d->name, 0, NE_MIID, BMSR_LINK | BMCR_AUTO | BMSR_AUTO_DONE | AN_100_FULL, 1000000);
+	qt_check(qt_nic_enable(0) == UDI_OK && QT_WAIT(mk_nic_link(0) == 1, 2000), "enabled once more");
+	n = phy_writes(w, 8, &asked);
+	qt_check(n == 1 && !memcmp(&w[0], &restart, sizeof restart), "one that is powered down is woken: %u writes", n);
+	qt_check(ctrl(UDI_NIC_SET_CURR_MAC, other, 6, 0, UDI_OK) && passes(other, other) && address_written(other),
+		 "another station address");
+	qt_unbind("npcm_emc");
+	check_stopped(d, mac1);
+	qt_check(address_written(mac1), "the driver has written the firmware's address back");
+	phy_writes(w, 8, &asked);
+	qt_run(1200000);
+	n = phy_writes(w, 8, &asked);
+	qt_check(!n && !asked, "after the unbind nobody asks it");
+}
+
 /* ---- errors -------------------------------------------------------------- */
 
 /* The descriptors, four words each at a distance of 64 bytes. */
@@ -455,18 +569,21 @@ static void damage(void)
 	static const struct {
 		const char *what;
 		uint32_t clear, set;
+		bool tag;
 	} cases[] = {
-		{ "a length of 65535", 0, RD_LENGTH },
-		{ "a length of 1519", RD_LENGTH, 1519 },
-		{ "a length of 1515 and no tag", RD_LENGTH, 1515 },
-		{ "a length of 13", RD_LENGTH, 13 },
-		{ "no length", RD_LENGTH, 0 },
-		{ "no mark for success", RD_GOOD, 0 },
-		{ "a bad checksum", 0, 1u << 17 },
-		{ "an odd nibble", 0, 1u << 21 },
-		{ "the mark for a runt", 0, 1u << 22 },
+		{ "a length of 65535", 0, RD_LENGTH, false },
+		{ "a length of 65535 and a tag", 0, RD_LENGTH, true },
+		{ "a length of 1519 and a tag", RD_LENGTH, 1519, true },
+		{ "a length of 1515 and no tag", RD_LENGTH, 1515, false },
+		{ "a length of 13", RD_LENGTH, 13, false },
+		{ "no length", RD_LENGTH, 0, false },
+		{ "no mark for success", RD_GOOD, 0, false },
+		{ "a bad checksum", 0, 1u << 17, false },
+		{ "an odd nibble", 0, 1u << 21, false },
+		{ "the mark for a runt", 0, 1u << 22, false },
 	};
 	const struct qt_device *d = qt_case->devices[0];
+	uint8_t f[300];
 	unsigned k;
 	uint32_t *w;
 
@@ -474,7 +591,12 @@ static void damage(void)
 		return;
 	for (k = 0; k < sizeof cases / sizeof *cases; k++) {
 		qt_hold_interrupts(true);
-		nic_send("wire1", mac1, 300, 100 + k);
+		nic_frame(f, mac1, nic_peer, sizeof f, 100 + k);
+		if (cases[k].tag) {	/* with one, 1518 bytes are allowed */
+			f[12] = 0x81;
+			f[13] = 0x00;
+		}
+		qt_send_frame("wire1", f, sizeof f);
 		if (!QT_WAIT(reg(d, NE_MISTA) & NE_RX_GOOD, 100))
 			qt_fatal("no frame arrived");
 		w = received(d);
@@ -583,6 +705,8 @@ static void recovery(void)
 {
 	const struct qt_device *d = qt_case->devices[0];
 	unsigned long before;
+	uint32_t *w;
+	unsigned k;
 	uint8_t f[NIC_MAX], got[2048];
 	udi_nic_info_cb_t i;
 	struct complaints c;
@@ -599,6 +723,19 @@ static void recovery(void)
 	qt_run(10000);
 	other_device = false;
 	qt_check(qt_unclaimed() > 0 && qt_interrupts(d->name) == before, "the interrupts of another device are refused");
+	k = reg(d, NE_MIEN);
+	set_reg(d, NE_MIEN, 0);
+	nic_send("wire1", mac1, 100, 2);
+	if (!QT_WAIT(reg(d, NE_MISTA) & NE_RX_GOOD, 20))
+		qt_fatal("no frame arrived");
+	before = qt_interrupts(d->name);
+	other_device = true;
+	qt_run(10000);
+	other_device = false;
+	qt_check(qt_unclaimed() > 0 && qt_interrupts(d->name) == before && reg(d, NE_MISTA) & NE_RX_GOOD,
+		 "also while a frame waits and the EMC's own are not enabled");
+	set_reg(d, NE_MIEN, k);
+	qt_check(nic_in(mac1, 100, 2, 0), "which arrives once they are");
 
 	/* a receiver that has run out of descriptors, and one that hangs */
 	expect_reset(d);
@@ -619,6 +756,26 @@ static void recovery(void)
 	while (nic_take(got, sizeof got, 5) > 0)
 		;
 	frames_pass("wire1", mac1, 5);
+
+	/* A receiver that halted at a descriptor, which is free again when the
+	 * driver looks: there is nothing to take off the ring, but the EMC must
+	 * be told to go on, and before the tick does it. */
+	qt_nic_ctrl(0, UDI_NIC_HW_RESET, NULL, 0, 0);
+	qt_run(20000);
+	qt_hold_interrupts(true);
+	w = qt_ram(reg(d, NE_CRXDSA), 16);
+	w[RD_STATUS] &= ~RD_OWNER;
+	nic_send("wire1", mac1, 100, 600);
+	if (!QT_WAIT(reg(d, NE_MISTA) & NE_RX_NO_DESC, 20))
+		qt_fatal("the receiver has not halted");
+	w[RD_STATUS] |= RD_OWN;
+	qt_hold_interrupts(false);
+	qt_run(5000);
+	nic_send("wire1", mac1, 100, 601);
+	nic_frame(f, mac1, nic_peer, 100, 601);
+	qt_check(nic_take(got, sizeof got, 50) == 100 && !memcmp(f, got, 100),
+		 "a halted receiver with nothing on its ring goes on at once");
+	nic_frame(f, nic_peer, mac1, 100, 7);
 
 	/* The EMC is told of the frame, but does not look. */
 	qt_nic_ctrl(0, UDI_NIC_HW_RESET, NULL, 0, 0);
@@ -707,9 +864,10 @@ static void refused(void)
 
 /* ---- the cases ----------------------------------------------------------- */
 
-#define TWO	.links = { "wire1", "wire2" }, .args = QT_LIST( \
+#define WIRES \
 	"-nic", "socket,id=net1,model=npcm7xx-emc,fd={link:wire1},mac=52:54:00:12:34:56", \
-	"-nic", "socket,id=net2,model=npcm7xx-emc,fd={link:wire2},mac=52:54:00:12:34:57")
+	"-nic", "socket,id=net2,model=npcm7xx-emc,fd={link:wire2},mac=52:54:00:12:34:57"
+#define TWO	.links = { "wire1", "wire2" }, .args = QT_LIST(WIRES)
 #define RXFSM	.guest_errors = "it lacks register RXFSM and reports lost frames. The test looks for others"
 
 const struct qt_case qt_cases[] = {
@@ -717,8 +875,12 @@ const struct qt_case qt_cases[] = {
 	{ .name = "emc2", .board = &npcm750_evb, .devices = QT_DEVICES(&npcm_emc2), TWO, RXFSM, .run = ethernet },
 	{ .name = "npcm730", .board = &quanta_gsj, .devices = QT_DEVICES(&npcm_emc1), TWO, RXFSM, .run = ethernet },
 	{ .name = "both", .board = &npcm750_evb, .devices = QT_DEVICES(&npcm_emc1, &npcm_emc2), TWO, .run = both },
+	{ .name = "npcm730-2", .board = &quanta_gsj, .devices = QT_DEVICES(&npcm_emc1, &npcm_emc2), TWO, .run = both },
 	{ .name = "filter", .board = &npcm750_evb, .devices = QT_DEVICES(&npcm_emc1), TWO, .run = filter },
 	{ .name = "link", .board = &npcm750_evb, .devices = QT_DEVICES(&emc1_phy), TWO, .run = link_state },
+	{ .name = "phy", .board = &npcm750_evb, .devices = QT_DEVICES(&emc1_phy), .links = { "wire1", "wire2" },
+	  .args = QT_LIST(WIRES, "-trace", "npcm7xx_emc_reg_write"),
+	  .guest_errors = "it is the trace of the registers written, which the test reads", .run = phy },
 	{ .name = "damage", .board = &npcm750_evb, .devices = QT_DEVICES(&npcm_emc1), TWO, .run = damage },
 	{ .name = "too-long", .board = &npcm750_evb, .devices = QT_DEVICES(&npcm_emc1), TWO, .run = too_long },
 	{ .name = "bus-errors", .board = &npcm750_evb, .devices = QT_DEVICES(&npcm_emc1), TWO, .run = bus_errors,
