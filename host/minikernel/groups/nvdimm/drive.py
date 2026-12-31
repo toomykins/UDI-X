@@ -24,6 +24,10 @@ def drive(guest):
     compare(guest, expected, "after the WRITEs")
     guest.passed(f"{len(WRITES)} WRITEs are in the file, and nothing else changed")
     guest.answer()
+    if guest.variant == "deferred":
+        # faults() in test.c: 2 of 32 chunks, and a WRITE whose sync failed
+        expected[3200 * BLOCK:3208 * BLOCK] = guest.pattern(41, 0, 8 * BLOCK)
+        expected[3400 * BLOCK:3528 * BLOCK] = guest.pattern(42, 0, 128 * BLOCK)
     done = int(guest.request("unbound ([0-9]+)").group(1))
     for i in range(5):
         if done >> i & 1:

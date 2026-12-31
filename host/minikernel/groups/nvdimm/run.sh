@@ -16,7 +16,7 @@ if [ "$ARCH" = arm64 ]; then
   # Two slots do not fit into 32 address bits. Everything else has to stay there.
   [ "$modules" = 1 ] || MACHINE=virt,gic-version=2,highmem-ecam=off,highmem-mmio=off
   MACHINE=$MACHINE,nvdimm=on
-elif [ "$VARIANT" = single ]; then
+elif [ "$VARIANT" = single ] || [ "$VARIANT" = deferred ]; then
   FW= caps=2
   MACHINE=pc,nvdimm=on,nvdimm-persistence=mem-ctrl
 else
@@ -44,15 +44,18 @@ verify() {
       *:x86_64) why="range 2 is not used: the firmware could not map it" ;;
       *) why="range 2 is not used: its register set is somewhere else" ;;
     esac
-    want "^nvdimm: $why\$" "reason for the refusal"
+    count "^nvdimm: $why\$" 5 "refusals with the right reason"
     unchanged "$RUN/rw.img"
-    result 1
+    result 2
     return
   fi
   bindings nvdimm 1
   bindings pmblk "$modules"
   want "^nvdimm: $modules persistent ranges, platform capabilities $caps\$" "capabilities"
-  count "^nvdimm: range [0-9]+: .*, read-only\$" $((modules - 1)) "read-only ranges"
+  # bound once at the start and four times by reload()
+  count "^nvdimm: range [0-9]+: .*, read-only\$" $((5 * (modules - 1))) "read-only ranges"
   cmp "$RUN/expected.img" "$RUN/rw.img" || fail "rw.img at the end"
-  result $((9 + modules - 1))
+  passes=$((9 + modules))
+  [ "$VARIANT" != deferred ] || passes=$((passes + 1))
+  result $passes
 }

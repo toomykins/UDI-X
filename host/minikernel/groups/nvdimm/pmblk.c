@@ -34,7 +34,7 @@ typedef struct {
 
 struct pm_unit pm[PM_UNITS];
 static slot_t slots[PM_UNITS][PM_SLOTS];
-static int units;
+static int units, regions;	/* numbers given, and clients that exist */
 
 /* ---- pmblk.h ------------------------------------------------------------- */
 
@@ -203,6 +203,7 @@ channel_event(udi_channel_event_cb_t *cb)
 		return;
 	}
 	r->unit = units++;
+	regions++;
 	r->channel = cb;
 	r->info = UDI_MCB(cb->params.parent_bound.bind_cb, udi_x_blk_info_cb_t);
 	r->info->meta_version = UDI_X_BLK_VERSION;
@@ -262,6 +263,9 @@ cleanup(udi_mgmt_cb_t *cb)
 		udi_buf_path_free(r->path);
 	if (r->info != NULL)
 		udi_cb_free(UDI_GCB(r->info));
+	/* After an unload the next disk is number 0 again. */
+	if (r->channel != NULL && --regions == 0)
+		units = 0;
 	udi_final_cleanup_ack(cb);
 }
 

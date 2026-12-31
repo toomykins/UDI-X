@@ -10,6 +10,7 @@
 #include "mk_udi.h"
 #include "firmware.h"
 #include "pmblk.h"
+#include "slow.h"
 #include "tests.h"
 
 #define MS		10000UL
@@ -32,6 +33,7 @@ static void
 setup(void)
 {
 	publish_nvdimms();
+	slow_ms = is("deferred");
 	if (is("bad-table"))
 		nfit[40 + 33] ^= 0x10;		/* the range is elsewhere */
 	if (is("unusable")) {
@@ -76,14 +78,16 @@ request(int unit, const struct pm_request *r, unsigned *blocks)
 
 /* ---- the checks ------------------------------------------------------------------- */
 
+/* Find the disks. */
 static int
-disks(void)
+found(void)
 {
 	static const char serial[2][21] = {
 		"NVDIMM 8086-00123456", "NVDIMM 8086-00123457"
 	};
 	int i, n = 0;
 
+	rw = ro = -1;
 	for (i = 0; i < PM_UNITS; i++) {
 		if (!pm[i].bound)
 			continue;
@@ -103,7 +107,13 @@ disks(void)
 	if (n == 2 && (ro < 0 || pm[ro].blocks != RO_SIZE / BLOCK ||
 		       pm[ro].flags != (UDI_X_BLK_F_FUA | UDI_X_BLK_F_READ_ONLY)))
 		return mk_fail("nvdimm: the unarmed disk is wrong");
-	return mk_pass("nvdimm: %d disk(s) with the right size and state", n);
+	return 1;
+}
+
+static int
+disks(void)
+{
+	return found() && mk_pass("nvdimm: %d disk(s) with the right size and state", nvdimms);
 }
 
 /* Read a whole disk and compare it. */
@@ -223,7 +233,8 @@ refusals(void)
 	return mk_pass("nvdimm: the right answers to %u odd requests, nothing changed", n);
 }
 
-/* More requests than the driver takes. Those beyond max_req may be refused. */
+/* More requests than the driver takes. It may refuse those beyond max_req, and if
+ * the first one lasts longer than it takes to send them all, it has to. */
 static int
 queue(void)
 {
@@ -231,15 +242,20 @@ queue(void)
 	struct pm_request q = { .op = UDI_X_BLK_OP_READ, .count = 16 };
 	mk_u64 end = mk_ticks + MS;
 	unsigned st, done, ok = 0, busy = 0, i;
+	unsigned ms = slow_ms;
 	int k;
 
 	fill(want, 1, RW_SIZE);
+	if (ms != 0)
+		slow_ms = 200;
 	for (k = 0; k < PM_SLOTS; k++) {
 		q.lba = 1200 + 16 * (unsigned)k;	/* not written before */
 		q.buf = r[k];
 		if (pm_start(rw, k, &q) != 0)
 			return mk_fail("nvdimm queue: request %d not sent", k);
 	}
+	mk_udi_run(20);
+	slow_ms = ms;
 	for (k = 0; k < PM_SLOTS; k++) {
 		while (!pm_done(rw, k, &st, &done)) {
 			if (mk_ticks > end)
@@ -257,20 +273,96 @@ queue(void)
 	mk_printf("nvdimm queue: %u done, %u refused\n", ok, busy);
 	if (ok < pm[rw].max_req)
 		return mk_fail("nvdimm queue: only %u requests done", ok);
+	if (ms != 0 && ok != pm[rw].max_req)
+		return mk_fail("nvdimm queue: more requests than max_req at once");
 	return mk_pass("nvdimm: %d READs sent at once", PM_SLOTS);
 }
 
-/* Unbind with five writes sent, the last three just before. The file must have
- * those that were reported done and no others. */
+/* PIO that fails, as for memory with an error. drive.py knows what the two
+ * writes leave behind. */
+static int
+faults(void)
+{
+	static const struct { unsigned op, lba, nth, done; const char *what; } f[] = {
+		{ UDI_X_BLK_OP_READ, 1200, 3, 8, "third chunk of a READ" },
+		{ UDI_X_BLK_OP_WRITE, 3200, 3, 0, "third chunk of a WRITE" },
+		{ UDI_X_BLK_OP_WRITE, 3400, 33, 0, "sync after a WRITE" },
+		{ UDI_X_BLK_OP_FLUSH, 0, 1, 0, "FLUSH" }
+	};
+	struct pm_request r = { .count = MOST };
+	struct pm_request again = { .op = UDI_X_BLK_OP_READ, .count = 1, .buf = in };
+	unsigned k, st, done;
+
+	for (k = 0; k < sizeof f / sizeof f[0]; k++) {
+		r.op = f[k].op;
+		r.lba = f[k].lba;
+		r.buf = r.op == UDI_X_BLK_OP_READ ? in : out;
+		r.len = r.op == UDI_X_BLK_OP_READ ? 0 : MOST * BLOCK;
+		if (r.op == UDI_X_BLK_OP_FLUSH)
+			r.count = r.len = 0;
+		fill(out, 40 + k, MOST * BLOCK);
+		slow_fault = f[k].nth;
+		st = request(rw, &r, &done);
+		if (st != UDI_X_BLK_STAT_MEDIUM || done != f[k].done || slow_fault != 0)
+			return mk_fail("nvdimm fault in the %s: status %x, %u blocks", f[k].what,
+				       st, done);
+		if (request(rw, &again, &done) != UDI_OK)
+			return mk_fail("nvdimm fault in the %s: the disk is dead", f[k].what);
+	}
+	return mk_pass("nvdimm: PIO errors in %u requests are reported", k);
+}
+
+/* Unload and load the driver. The disk is back, and the heap does not grow. */
+static int
+reload(void)
+{
+	struct pm_request r = { .op = UDI_X_BLK_OP_READ, .count = 1, .buf = in };
+	unsigned long heap = 0;
+	unsigned st, done;
+	int k;
+
+	fill(want, 10, BLOCK);			/* the first of the WRITEs */
+	for (k = 0; k < 4; k++) {
+		_udi_MA_destroy_driver_by_name("nvdimm");
+		mk_udi_run(20);
+		if (mk_bound("nvdimm") || mk_bound("pmblk"))
+			return mk_fail("nvdimm reload: not unloaded");
+		if (k == 1)
+			heap = mk_udi_heap_used();
+		else if (k > 1 && mk_udi_heap_used() != heap)
+			return mk_fail("nvdimm reload: heap %lu -> %lu", heap, mk_udi_heap_used());
+		if ((st = mk_load("nvdimm")) != UDI_OK)
+			return mk_fail("nvdimm reload: status %x", st);
+		mk_udi_run(20);
+		if (!found())
+			return 0;
+		memset(in, 0xEE, BLOCK);
+		if (request(rw, &r, &done) != UDI_OK || memcmp(in, want, BLOCK) != 0)
+			return mk_fail("nvdimm reload: wrong data");
+	}
+	return mk_pass("nvdimm: unloaded and loaded %d times, nothing leaked", k);
+}
+
+static unsigned slow_base;
+static int third_chunk(void) { return slow_count - slow_base >= 3; }
+
+/* Unbind with five writes sent. The file must have those that were reported done
+ * and no others. PIO at once: the first two are done before, and the client
+ * sends the others late, when the driver has already stopped. Deferred PIO: the
+ * unbind comes in the middle of the first one, and the others wait. */
 static int
 unbind(void)
 {
 	static mk_u8 data[PM_UNITS][MOST * BLOCK];
 	struct pm_request w = { .op = UDI_X_BLK_OP_WRITE, .count = MOST, .len = sizeof data[0] };
 	unsigned long heap = mk_udi_heap_used();
-	unsigned st, done, mask = 0;
+	unsigned st, done, mask = 0, expected = slow_ms ? 1 : 3;
 	char text[] = "unbound 00";
 	int k;
+
+	slow_base = slow_count;
+	if (slow_ms != 0)
+		slow_ms = 10;
 
 	for (k = 0; k < PM_UNITS; k++) {
 		fill(data[k], 30 + (unsigned)k, sizeof data[k]);
@@ -278,9 +370,11 @@ unbind(void)
 		w.buf = data[k];
 		if (pm_start(rw, k, &w) != 0)
 			return mk_fail("nvdimm unbind: request %d not sent", k);
-		if (k == 1)
+		if (k == 1 && slow_ms == 0)
 			mk_udi_run(20);
 	}
+	if (slow_ms != 0 && !mk_wait(third_chunk, MS))
+		return mk_fail("nvdimm unbind: the first WRITE does not go on");
 	if (!mk_unbind("nvdimm", MS))
 		return mk_fail("nvdimm unbind did not finish");
 	for (k = 0; k < PM_UNITS; k++) {
@@ -290,6 +384,8 @@ unbind(void)
 			return mk_fail("nvdimm unbind: request %d: status %x", k, st);
 		mask |= (unsigned)(st == UDI_OK) << k;
 	}
+	if (mask != expected)
+		return mk_fail("nvdimm unbind: WRITEs %x are done, not %x", mask, expected);
 	if (mk_bound("nvdimm") || mk_bound("pmblk") || mk_udi_heap_used() >= heap)
 		return mk_fail("nvdimm unbind: %d and %d bound, heap %lu -> %lu",
 			       mk_bound("nvdimm"), mk_bound("pmblk"), heap,
@@ -300,19 +396,41 @@ unbind(void)
 	       mk_pass("nvdimm: unbind answers %d WRITEs truthfully", PM_UNITS);
 }
 
+/* Offer a device that is refused four times more. That must not leak either. */
+static int
+refuse_again(void)
+{
+	unsigned long heap = 0;
+	int k;
+
+	if (mk_bound("nvdimm") || mk_bound("pmblk"))
+		return mk_fail("nvdimm: bound in spite of the table");
+	mk_pass("nvdimm: does not bind");
+	for (k = 0; k < 4; k++) {
+		_udi_MA_destroy_driver_by_name("nvdimm");
+		mk_udi_run(20);
+		if (k == 1)
+			heap = mk_udi_heap_used();
+		else if (k > 1 && mk_udi_heap_used() != heap)
+			return mk_fail("nvdimm refusal: heap %lu -> %lu", heap, mk_udi_heap_used());
+		(void)mk_load("nvdimm");
+		mk_udi_run(20);
+		if (mk_bound("nvdimm") || mk_bound("pmblk"))
+			return mk_fail("nvdimm: bound after it was loaded again");
+	}
+	return mk_pass("nvdimm: refused %d times more, nothing leaked", k);
+}
+
 static void
 test(void)
 {
 	mk_udi_report();
 	if (is("bad-table") || is("unusable")) {
-		if (mk_bound("nvdimm") || mk_bound("pmblk"))
-			mk_fail("nvdimm: bound in spite of the table");
-		else
-			mk_pass("nvdimm: does not bind");
+		(void)refuse_again();
 		return;
 	}
 	(void)(tables_test() && disks() && contents() && writes() && refusals() &&
-	       queue() && unbind());
+	       queue() && (!slow_ms || faults()) && reload() && unbind());
 }
 
 #ifndef MK_VIRT

@@ -2,14 +2,15 @@
 
 [`udi_nvdimm`](../../../../drivers/udi_nvdimm/PROVENANCE.md) with QEMU's `nvdimm`,
 whose memory is a file on the host. x86-64 and AArch64: QEMU's RV64 does not have
-the device. `make check-nvdimm` boots four times:
+the device. `make check-nvdimm` boots five times:
 
 | Variant | Machine | Modules |
 |---|---|---|
 | | `q35`, or `virt` | 2 MiB, and one of 1 MiB that is `unarmed`, has 128 KiB of labels and a file that QEMU opens read-only |
 | `single` | `pc`, or `virt` with 32 address bits | The first |
+| `deferred` | the same | The first, and the driver's PIO takes time and can fail |
 | `bad-table` | `q35`, or `virt` with 32 address bits | The first, and one bit of the table is wrong |
-| `unusable` | the same | The first, with a sound table that makes the range unusable |
+| `unusable` | as `bad-table` | The first, with a sound table that makes the range unusable |
 
 ## The part of the host
 
@@ -41,18 +42,30 @@ The device, its memory and the table's contents are QEMU's.
   everything back.
 * Twenty requests that must be refused, or do nothing, with the right status.
   Afterwards nothing has changed.
-* Twelve reads at once.
-* Unbind just after three of five writes were sent. The file must contain those
-  that were reported done and no others. All memory is returned.
-* A table with a bad checksum is refused.
+* Twelve reads at once. In `deferred` the first one lasts until all have been
+  sent. The driver must then do eight, as it promised, and refuse four with
+  `UDI_STAT_BUSY`.
+* `deferred`: PIO fails in the middle of a read, in the middle of a write, in the
+  sync after a write and in a flush. Each request must end with
+  `UDI_X_BLK_STAT_MEDIUM` and the right number of blocks, and the next one works.
+* The driver is unloaded and loaded four times. The disks and their contents are
+  back, and the heap has the same size each time.
+* Unbind with five writes sent. The file must contain exactly those that were
+  reported done. Two of them are over before, and the other three reach the
+  driver after the unbind. In `deferred` the unbind comes in the middle of the
+  first write, which must be finished, while the other four wait and must be
+  returned.
+* A table with a bad checksum is refused, also when the driver is loaded again.
+  This does not leak memory either.
 * `unusable`: on x86-64 the module's state says that the firmware could not map
   it. On AArch64 the table's address is not that of the register set, which only
   the platform bus tells the driver.
 
 The device has no interrupt, so there is none to check. PIO is synchronous in
-this host. A request is therefore never half done when the unbind comes, and the
-driver finishes requests faster than they pile up: none of the twelve reads is ever
-refused with `UDI_STAT_BUSY`, so that answer is not tested.
+this host, so that a request is always over before the next one arrives. Only
+`deferred` has requests that wait: there `slow.c` stands between the driver and
+`udi_pio_trans()` and calls it from a timer. The PIO errors are its work too, as
+QEMU's memory has none.
 
 What QEMU cannot show: whether the driver's barrier and sync are needed. The
-test passes without them.
+test passes if that transaction list is empty.

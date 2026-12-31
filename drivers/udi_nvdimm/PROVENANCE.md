@@ -45,8 +45,9 @@ The test does so for its own boot. Left for review:
   index of its own, is not made of 4 KiB pages, has 4 GiB or more, or that the
   firmware could not map.
 * If the bus states the address and size of a register set
-  (`plat_reg1_base`, `plat_reg1_size`), they must agree with the table. The PCI
-  form has no such attributes, and the driver has to trust the host.
+  (`plat_reg1_base`, `plat_reg1_size`), they must agree with the table. If it
+  states only that of the table, the range has no register set and is left out.
+  The PCI form has no such attributes, and the driver has to trust the host.
 * A disk is read-only if a module behind it is not armed, or failed to save,
   restore or flush, or if the table names no module for the range.
 * Blocks have 512 bytes. The driver copies by PIO, in chunks of 2 KiB and up to
@@ -55,6 +56,7 @@ The test does so for its own boot. Left for review:
   failure, as with any persistent memory without a translation table (BTT).
 * After a write has begun it is finished, also during unbind. Requests that wait
   are returned with `UDI_STAT_TERMINATED`.
+* A write that fails reports no blocks as done, although some may have changed.
 
 ### Making stores durable
 
@@ -84,7 +86,7 @@ on x86-64, and `virt` on AArch64. See the
 * No hot-plug, which also needs ACPI methods. The disks never change.
 * No block windows, no health data, no list of bad blocks. A read of memory with
   an error ends with `UDI_X_BLK_STAT_MEDIUM` only if the host survives it and
-  reports it as a PIO failure. Not tested.
+  reports it as a PIO failure. Tested only with failures that the test makes up.
 * No direct access. A client gets copies, not a mapping.
 * Untested: real NVDIMMs, interleaved ranges, more than two modules, cached
   mappings, loss of power, and big-endian CPUs.

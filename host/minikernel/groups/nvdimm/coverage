@@ -1,5 +1,5 @@
 archs     x86_64 arm64
-variants  single bad-table unusable
+variants  single deferred bad-table unusable
 package   udi_nvdimm
 category  Storage
 history   QEMU persistent memory reads and writes
