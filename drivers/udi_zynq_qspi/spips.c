@@ -255,7 +255,8 @@ check(rdata_t *rd)
 	if (rd->op != SPI_GIO_OP_READ_FLASH)
 		return UDI_OK;
 	/* The controller knows the dummy bytes of the commands that it takes. */
-	if (!rd->has_window || (rd->flash_how & SPI_FLASH_ADDR4) || (command != 0x03 && command != 0x0B) ||
+	if (!rd->has_window || (rd->flash_how & SPI_FLASH_ADDR4) ||
+	    (command != 0x03 && command != 0x0B) ||
 	    SPI_FLASH_DUMMIES(rd->flash_how) != (command == 0x0B))
 		return UDI_STAT_NOT_SUPPORTED;
 	return UDI_OK;
