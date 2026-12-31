@@ -659,8 +659,6 @@ flush_done(au_rdata_t *rd)
 	if (rd->clearing & IIR_CLEAR_TX) {
 		while (rd->t_flush > 0)
 			tx_ack_first(rd, UDI_STAT_ABORTED);
-		if (rd->k == K_DRAIN || rd->k == K_BREAK_DRAIN)
-			cur_done(rd, UDI_STAT_ABORTED);
 	}
 	rd->clearing = 0;
 	while (rd->f_run > 0) {
@@ -1090,7 +1088,10 @@ flush_req(au_rdata_t *rd, udi_x_serial_ctrl_cb_t *cb)
 		rd->clear |= IIR_CLEAR_RX;
 	if (cb->arg & UDI_X_SERIAL_FLUSH_TX) {
 		rd->clear |= IIR_CLEAR_TX;
-		rd->t_flush = rd->t_n;	/* not what the client sends later */
+		/* not what the client asks for later */
+		rd->t_flush = rd->t_n;
+		if (rd->k == K_DRAIN || rd->k == K_BREAK_DRAIN)
+			cur_done(rd, UDI_STAT_ABORTED);
 	}
 	rd->flushq[rd->f_n++] = cb;
 	rd->due = TRUE;
