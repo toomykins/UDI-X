@@ -273,6 +273,29 @@ static unsigned complaints(bool any)
 	return n;
 }
 
+static bool stored(unsigned lba, unsigned count, const uint8_t *data)
+{
+	qt_qemu_finish();
+	qt_load("card.img", lba * BLOCK, got, count * BLOCK);
+	return !memcmp(got, data, count * BLOCK);
+}
+
+static void write_errors(void)
+{
+	const struct slot *s = slot();
+	int n;
+
+	qt_inject(s->dev.name, 0, s->srs + STATUS, DATA_CRC, 1);
+	n = writes(5000, 8, want + 8 * BLOCK);
+	qt_check(!qt_injections_left() && (!n || stored(5000, 8, want + 8 * BLOCK)),
+		 "after a CRC error a write is %s", n ? "repeated" : "reported");
+	qt_inject(s->dev.name, 0, s->srs + STATUS, DATA_CRC | NO_ANSWER, ~0u);
+	qt_check(!writes(5000, 8, want), "repeated errors of a write are reported");
+	qt_inject(s->dev.name, 0, s->srs + STATUS, 0, 0);
+	qt_check(writes(5000, 8, want + 16 * BLOCK) && stored(5000, 8, want + 16 * BLOCK),
+		 "the next write is in the image file");
+}
+
 /* Block 4096 on has pattern 3. */
 static void errors(void)
 {
@@ -291,6 +314,7 @@ static void errors(void)
 	qt_check(n < 0, "repeated errors are reported (%d)", n);
 	qt_inject(s->dev.name, 0, s->srs + STATUS, 0, 0);
 	qt_check(reads(4096, 8, want), "the next read works");
+	write_errors();
 
 	/* The driver does not wait for the Transfer Complete of a command with busy
 	 * on these, so the next read can meet it. The model finishes a read too fast to
@@ -315,6 +339,8 @@ static void errors(void)
 static void other_card(void)
 {
 	struct mk_block_info info;
+	uint32_t hz, slowest = ~0u;
+	bool found = false;
 	int n;
 
 	/* While a read is under way. */
@@ -326,9 +352,16 @@ static void other_card(void)
 	qt_check(QT_WAIT(mk_block_info(0, &info) < 0, 2000), "the card is gone");
 	qt_qmp("{\"execute\": \"blockdev-change-medium\", \"arguments\": {\"device\": \"sd0\", "
 	       "\"filename\": \"%s\", \"format\": \"raw\"}}", qt_path("other.img"));
-	if (!qt_check(QT_WAIT(!mk_block_info(0, &info), 5000) && info.blocks_lo == 32 * 2048,
-		      "a card of another size is found"))
+	for (n = 0; n < 50000 && !found; n++) {
+		qt_run(100);
+		hz = card_clock(slot());
+		if (hz && hz < slowest)
+			slowest = hz;
+		found = !mk_block_info(0, &info);
+	}
+	if (!qt_check(found && info.blocks_lo == 32 * 2048, "a card of another size is found"))
 		return;
+	qt_check(slowest >= 100000 && slowest <= 400000, "it is identified at %u Hz", slowest);
 	qt_pattern(want, sizeof want, 11);
 	qt_check(reads(0, 100, want), "read it");
 	qt_check(writes(200, 9, want), "write it");

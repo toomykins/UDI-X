@@ -23,9 +23,13 @@ controllers of ten boards:
   them are untouched.
 * A read ends by interrupt, before the driver's 10 ms poll.
 * The card clock that the registers select is above 12 and at most 50 MHz.
-  `icicle` starts with the PHY in an eMMC mode, which the driver must undo.
-* An injected data CRC error gives no wrong data. Repeated errors are reported. A
-  read whose completion stays hidden is given up and repeated.
+  A card that is inserted later is identified at 100 to 400 kHz. `icicle` starts with
+  the PHY in an eMMC mode, which the driver must undo.
+* An injected data CRC error gives no wrong data, and no write that is reported as done
+  but not in the image file. Repeated errors are reported. A read whose completion
+  stays hidden is given up and repeated.
+* On the uSDHC and `smdkc210`, a Transfer Complete does not end a read while Present
+  State, as injected, shows that the data lines are still in use.
 * Removing the card ends a read, and a card of another size is then found, read and
   written. Not on `raspi2b`, where the driver does not use the card detection.
 * Unbind ends a read that is under way.
