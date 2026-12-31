@@ -19,8 +19,9 @@
  *                             would end the session, or an object of a size
  *                             that the device cannot take, see UMTP_OP_SEND
  *   UDI_STAT_NOT_UNDERSTOOD   a data_buf of the wrong size, an MTP operation
- *                             code above 0xFFFF, or an object whose size is
- *                             not the announced one
+ *                             code above 0xFFFF, an ObjectInfo that is too
+ *                             short for its strings, or an object whose size
+ *                             is not the announced one
  *   UDI_STAT_INVALID_STATE    SendObject without a SendObjectInfo before it
  *   UDI_STAT_BUSY             UMTP_QUEUE requests are waiting
  *   UDI_STAT_DATA_OVERRUN     the device's data did not fit into data_buf

@@ -312,6 +312,16 @@ reading(void)
 	return mk_pass("umtp: 6 files of 0 to 300001 bytes and 8 parts of one");
 }
 
+/* An ObjectInfo of size bytes that promises a name of n characters. */
+static unsigned
+promise(unsigned n, unsigned size)
+{
+	memset(data, 0, size);
+	put32(data, STORAGE);
+	data[52] = (mk_u8)n;
+	return transact(UMTP_OP_SEND, SEND_INFO, STORAGE, 0, 0, size);
+}
+
 /* The device says no, or the driver does. */
 static int
 errors(void)
@@ -338,6 +348,8 @@ errors(void)
 		      UDI_STAT_NOT_UNDERSTOOD) &&
 	       expect("long ObjectInfo", transact(UMTP_OP_SEND, SEND_INFO, 0, 0, 0, 2097),
 		      UDI_STAT_NOT_UNDERSTOOD) &&
+	       expect("name of 2 in 59 bytes", promise(2, 59), UDI_STAT_NOT_UNDERSTOOD) &&
+	       expect("name of 255 in 100 bytes", promise(255, 100), UDI_STAT_NOT_UNDERSTOOD) &&
 	       expect("READ", mk_gio(0, UDI_GIO_OP_READ, 0, buf, 100, MS),
 		      UDI_STAT_NOT_SUPPORTED) &&
 	       expect("no header", mk_gio(0, UMTP_OP_COMMAND, 0, buf, 23, MS),

@@ -80,6 +80,7 @@
 /* the ObjectInfo dataset: 52 bytes and four strings of 0 to 255 characters */
 #define INFO_FORMAT		4
 #define INFO_SIZE		8
+#define INFO_NAME		52	/* its count of characters */
 #define INFO_MIN		56
 #define INFO_MAX		(52 + 4 * (1 + 2 * 255))
 #define SIZE_UNKNOWN		0xFFFFFFFFUL
@@ -885,7 +886,7 @@ request(rdata_t *rd)
 {
 	udi_gio_xfer_cb_t *cb = rd->cur;
 	umtp_gio_params_t *params = cb->tr_params;
-	udi_ubit8_t h[UMTP_HEADER], info[INFO_SIZE + 4];
+	udi_ubit8_t h[UMTP_HEADER], info[INFO_NAME + 1];
 	udi_status_t st = UDI_OK;
 	int i;
 
@@ -918,7 +919,13 @@ request(rdata_t *rd)
 		 rd->code == MTP_RESET_DEVICE || rd->code == MTP_POWER_DOWN)
 		st = UDI_STAT_NOT_SUPPORTED;
 	else if (rd->sending && rd->code == MTP_SEND_OBJECT_INFO) {
-		if (rd->len < INFO_MIN || rd->len > INFO_MAX)
+		if (rd->len >= INFO_MIN)
+			udi_buf_read(cb->data_buf, UMTP_HEADER, sizeof info,
+				     info);
+		/* With the zeros of qemu_info(), QEMU does not notice a name
+		 * that is longer than the dataset, and reads on behind it. */
+		if (rd->len < INFO_MIN || rd->len > INFO_MAX ||
+		    rd->len < INFO_MIN + 2 * (udi_ubit32_t)info[INFO_NAME])
 			st = UDI_STAT_NOT_UNDERSTOOD;
 	} else if (rd->sending && rd->code == MTP_SEND_OBJECT) {
 		/* QEMU stops the machine if it gets another size. */
@@ -940,7 +947,6 @@ request(rdata_t *rd)
 		rd->next_trans = 1;
 	rd->info_ok = FALSE;
 	if (rd->sending && rd->code == MTP_SEND_OBJECT_INFO) {
-		udi_buf_read(cb->data_buf, UMTP_HEADER, sizeof info, info);
 		rd->info_size = get32(info + INFO_SIZE);
 		rd->folder = get16(info + INFO_FORMAT) == FMT_FOLDER;
 		if (rd->qemu)
