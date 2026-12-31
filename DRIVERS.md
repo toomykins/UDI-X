@@ -1,16 +1,16 @@
 # UDI-X driver coverage
 
-This tree has **197 driver packages** and 16 additional property files.
-The public suite runs code from **188 packages**. The scope ranges from
+This tree has **202 driver packages** and 17 additional property files.
+The public suite runs code from **193 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
 | Public suite | Packages |
 |---|---:|
 | QEMU on three architectures | 62 |
-| QEMU on x86-64 only | 20 |
-| QEMU on other architectures | 9 |
-| QEMU device model without a guest CPU (qtest) | 87 |
+| QEMU on x86-64 only | 22 |
+| QEMU on other architectures | 11 |
+| QEMU device model without a guest CPU (qtest) | 88 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -33,7 +33,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  119 packages. QEMU means an emulated device. Model means a synthetic
+  124 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -92,7 +92,7 @@ Draft interfaces can change. Each package remains experimental.
 |---|---|---|---|---|
 | [`udi_ahci`](drivers/udi_ahci/udiprops.txt) · [notes](drivers/udi_ahci/PROVENANCE.md)<br>AHCI SATA host adapter | **QEMU × 3** | QEMU SATA disk I/O | — | — |
 | [`udi_at24`](drivers/udi_at24/udiprops.txt) · [notes](drivers/udi_at24/PROVENANCE.md)<br>I2C EEPROM driver | **QEMU qtest** | QEMU EEPROM reads and page writes | — | — |
-| [`udi_ata`](drivers/udi_ata/udiprops.txt) · [notes](drivers/udi_ata/PROVENANCE.md)<br>PCI IDE ATA/ATAPI host adapter | **QEMU x86-64** | Model ATA and ATAPI reads | 901 SSD reads | — |
+| [`udi_ata`](drivers/udi_ata/udiprops.txt) · [notes](drivers/udi_ata/PROVENANCE.md)<br>IDE ATA/ATAPI host adapter | **QEMU x86-64** | Model ATA and ATAPI reads | 901 SSD reads | — |
 | [`udi_bcm2835_sdhost`](drivers/udi_bcm2835_sdhost/udiprops.txt) · [notes](drivers/udi_bcm2835_sdhost/PROVENANCE.md)<br>Broadcom BCM2835 SDHOST controller | **QEMU qtest** | QEMU Raspberry Pi SD card | — | `udi_x_mmc` |
 | [`udi_blkpart`](drivers/udi_blkpart/udiprops.txt)<br>Partition component (MBR, GPT) | **QEMU × 3** | QEMU USB disk partitions | — | `udi_x_blk` |
 | [`udi_cfiflash`](drivers/udi_cfiflash/udiprops.txt) · [notes](drivers/udi_cfiflash/PROVENANCE.md)<br>CFI parallel NOR flash | **QEMU × 2** | — | — | `udi_x_blk` |
@@ -102,6 +102,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_macio_ide`](drivers/udi_macio_ide/udiprops.txt) · [notes](drivers/udi_macio_ide/PROVENANCE.md)<br>Apple mac-io ATA/ATAPI host adapter | **QEMU qtest** | — | — | — |
 | [`udi_megasas`](drivers/udi_megasas/udiprops.txt) · [notes](drivers/udi_megasas/PROVENANCE.md)<br>LSI MegaRAID SAS (MFI) host adapter driver | **QEMU × 3** | QEMU reads, writes, aborts and firmware resets | — | — |
 | [`udi_mptsas`](drivers/udi_mptsas/udiprops.txt) · [notes](drivers/udi_mptsas/PROVENANCE.md)<br>LSI SAS1068 host adapter driver | **QEMU × 3** | QEMU disks, CD, aborts and resets | — | — |
+| [`udi_nvdimm`](drivers/udi_nvdimm/udiprops.txt) · [notes](drivers/udi_nvdimm/PROVENANCE.md)<br>NVDIMM driver | **QEMU × 2** | QEMU persistent memory reads and writes | — | `udi_x_blk` |
 | [`udi_nvme`](drivers/udi_nvme/udiprops.txt) · [notes](drivers/udi_nvme/PROVENANCE.md)<br>NVM Express controller (PCIe) | **QEMU × 3** | QEMU two namespaces and read-only I/O | — | — |
 | [`udi_pl181`](drivers/udi_pl181/udiprops.txt) · [notes](drivers/udi_pl181/PROVENANCE.md)<br>ARM PrimeCell SD/MMC host controller (PL180, PL181) | **QEMU qtest** | — | — | `udi_x_mmc` |
 | [`udi_pvscsi`](drivers/udi_pvscsi/udiprops.txt) · [notes](drivers/udi_pvscsi/PROVENANCE.md)<br>VMware PVSCSI host adapter driver | **QEMU × 3** | QEMU disks, CD, aborts, resets, hot-plug, two adapters | — | — |
@@ -182,9 +183,11 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_bcm2835_fb`](drivers/udi_bcm2835_fb/udiprops.txt) · [notes](drivers/udi_bcm2835_fb/PROVENANCE.md)<br>Raspberry Pi VideoCore framebuffer (BCM2835 mailbox) | **QEMU qtest** | QEMU Raspberry Pi framebuffer | — | `udi_x_display` |
 | [`udi_bochs_display`](drivers/udi_bochs_display/udiprops.txt) · [notes](drivers/udi_bochs_display/PROVENANCE.md)<br>Bochs DISPI display (QEMU bochs-display, std VGA) | **QEMU × 3** | QEMU display modes | — | `udi_x_display` |
 | [`udi_cirrus`](drivers/udi_cirrus/udiprops.txt) · [notes](drivers/udi_cirrus/PROVENANCE.md)<br>Cirrus Logic GD5446 display (QEMU cirrus-vga) | **QEMU × 3** | QEMU display modes | — | `udi_x_display` |
+| [`udi_cs4231`](drivers/udi_cs4231/udiprops.txt) · [notes](drivers/udi_cs4231/PROVENANCE.md)<br>Crystal CS4231 audio driver | **QEMU x86-64** | QEMU playback | — | `udi_x_audio` |
 | [`udi_es1370`](drivers/udi_es1370/udiprops.txt) · [notes](drivers/udi_es1370/PROVENANCE.md)<br>Ensoniq AudioPCI ES1370 audio driver | **QEMU × 3** | QEMU playback and capture | — | `udi_x_audio` |
 | [`udi_exynos_fimd`](drivers/udi_exynos_fimd/udiprops.txt) · [notes](drivers/udi_exynos_fimd/PROVENANCE.md)<br>Samsung Exynos display controller (FIMD) | **QEMU qtest** | — | — | `udi_x_display` |
 | [`udi_gma950`](drivers/udi_gma950/udiprops.txt) · [notes](drivers/udi_gma950/PROVENANCE.md)<br>Intel GMA 950 display (945G/GM/GSE) | **Compile only** | Model display modes | 901 internal display | `udi_x_display` |
+| [`udi_gus`](drivers/udi_gus/udiprops.txt) · [notes](drivers/udi_gus/PROVENANCE.md)<br>Gravis UltraSound audio driver | **QEMU x86-64** | QEMU playback | — | `udi_x_audio` |
 | [`udi_hda`](drivers/udi_hda/udiprops.txt) · [notes](drivers/udi_hda/PROVENANCE.md)<br>Intel High Definition Audio driver | **QEMU × 3** | QEMU ICH6 duplex and ICH9 output | — | `udi_x_audio` |
 | [`udi_i8042`](drivers/udi_i8042/udiprops.txt) · [notes](drivers/udi_i8042/PROVENANCE.md)<br>PC keyboard controller with PS/2 keyboard and mouse | **QEMU x86-64** | Model PS/2 input | 901 keyboard | `udi_x_input` |
 | [`udi_opl2`](drivers/udi_opl2/udiprops.txt) · [notes](drivers/udi_opl2/PROVENANCE.md)<br>Yamaha YM3812 (OPL2) driver | **QEMU x86-64** | QEMU notes in a WAV file | — | — |
@@ -196,6 +199,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_sb16`](drivers/udi_sb16/udiprops.txt) · [notes](drivers/udi_sb16/PROVENANCE.md)<br>Sound Blaster 16 audio driver | **QEMU x86-64** | QEMU playback | — | `udi_x_audio` |
 | [`udi_sii9022`](drivers/udi_sii9022/udiprops.txt) · [notes](drivers/udi_sii9022/PROVENANCE.md)<br>SiI9022 HDMI transmitter driver | **QEMU qtest** | — | — | — |
 | [`udi_uaudio`](drivers/udi_uaudio/udiprops.txt) · [notes](drivers/udi_uaudio/PROVENANCE.md)<br>USB Audio Class 1.0 playback driver | **QEMU × 3** | QEMU playback on xHCI and UHCI | — | `udi_usbdi`, `udi_x_audio` |
+| [`udi_vga`](drivers/udi_vga/udiprops.txt) · [notes](drivers/udi_vga/PROVENANCE.md)<br>Memory-mapped VGA without extensions (320x200, 256 colours) | **QEMU qtest** | QEMU mode 13h | — | `udi_x_display` |
 | [`udi_via82xx`](drivers/udi_via82xx/udiprops.txt) · [notes](drivers/udi_via82xx/PROVENANCE.md)<br>VIA VT82C686 AC'97 audio driver | **QEMU qtest** | — | — | `udi_x_audio` |
 | [`udi_viogpu`](drivers/udi_viogpu/udiprops.txt) · [notes](drivers/udi_viogpu/PROVENANCE.md)<br>virtio GPU 2D display driver | **QEMU × 3** | — | — | `udi_x_display` |
 | [`udi_vioinput`](drivers/udi_vioinput/udiprops.txt) · [notes](drivers/udi_vioinput/PROVENANCE.md)<br>virtio input device driver | **QEMU × 3** | QEMU keyboard, mouse and tablet | — | `udi_x_input` |
@@ -228,6 +232,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_edu`](drivers/udi_edu/udiprops.txt) · [notes](drivers/udi_edu/PROVENANCE.md)<br>QEMU edu teaching device driver | **QEMU × 3** | QEMU factorials and DMA | — | — |
 | [`udi_erst`](drivers/udi_erst/udiprops.txt) · [notes](drivers/udi_erst/PROVENANCE.md)<br>ACPI error record store driver | **QEMU × 3** | QEMU error record files | — | — |
 | [`udi_fwcfg`](drivers/udi_fwcfg/udiprops.txt) · [notes](drivers/udi_fwcfg/PROVENANCE.md)<br>QEMU fw_cfg device driver | **QEMU × 3** | QEMU fw_cfg, vmcoreinfo and vmgenid | — | — |
+| [`udi_ged`](drivers/udi_ged/udiprops.txt) · [notes](drivers/udi_ged/PROVENANCE.md)<br>ACPI Generic Event Device driver | **QEMU × 2** | QEMU power button, memory slots and power-off | — | — |
 | [`udi_goldfish_rtc`](drivers/udi_goldfish_rtc/udiprops.txt) · [notes](drivers/udi_goldfish_rtc/PROVENANCE.md)<br>Goldfish virtual platform real-time clock | **QEMU RV64** | QEMU virt time and alarms | — | `udi_x_rtc` |
 | [`udi_highbank_regs`](drivers/udi_highbank_regs/udiprops.txt) · [notes](drivers/udi_highbank_regs/PROVENANCE.md)<br>Calxeda system register driver | **QEMU qtest** | — | — | `udi_x_clk` |
 | [`udi_hpet`](drivers/udi_hpet/udiprops.txt) · [notes](drivers/udi_hpet/PROVENANCE.md)<br>High Precision Event Timer driver | **QEMU x86-64** | QEMU one-shot and periodic timers | — | — |
@@ -323,15 +328,18 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`ac97`](host/minikernel/groups/ac97/README.md) | x86-64, RV64, AArch64 | `udi_ac97` |
 | [`acpi-erst`](host/minikernel/groups/acpi-erst/README.md) | x86-64, RV64, AArch64 | `udi_erst` |
 | [`acpi-erst-busy`](host/minikernel/groups/acpi-erst-busy/README.md) | x86-64, RV64, AArch64 | `udi_erst` |
+| [`acpi-ged`](host/minikernel/groups/acpi-ged/README.md) | x86-64, AArch64 | `udi_ged` |
 | [`adlib`](host/minikernel/groups/adlib/README.md) | x86-64 | `udi_opl2` |
 | [`ahci-cf`](host/minikernel/groups/ahci-cf/README.md) | x86-64, RV64, AArch64 | `udi_ahci` |
 | [`applesmc`](host/minikernel/groups/applesmc/README.md) | x86-64 | `udi_applesmc` |
+| [`ata-isa`](host/minikernel/groups/ata-isa/README.md) | x86-64 | `udi_ata` |
 | [`ata-pci`](host/minikernel/groups/ata-pci/README.md) | x86-64 | `udi_ata` |
 | [`ati-vga`](host/minikernel/groups/ati-vga/README.md) | x86-64, RV64, AArch64 | `udi_ati` |
 | [`bochs-vga`](host/minikernel/groups/bochs-vga/README.md) | x86-64, RV64, AArch64 | `udi_bochs_display` |
 | [`can-sja1000`](host/minikernel/groups/can-sja1000/README.md) | x86-64, RV64, AArch64 | `udi_sja1000` |
 | [`cfi-flash`](host/minikernel/groups/cfi-flash/README.md) | RV64, AArch64 | `udi_cfiflash` |
 | [`cirrus`](host/minikernel/groups/cirrus/README.md) | x86-64, RV64, AArch64 | `udi_cirrus` |
+| [`cs4231`](host/minikernel/groups/cs4231/README.md) | x86-64 | `udi_cs4231` |
 | [`ctucan`](host/minikernel/groups/ctucan/README.md) | x86-64, RV64, AArch64 | `udi_ctucan` |
 | [`edu`](host/minikernel/groups/edu/README.md) | x86-64, RV64, AArch64 | `udi_edu` |
 | [`ehci`](host/minikernel/groups/ehci/README.md) | x86-64, RV64, AArch64 | `udi_ehci`, `udi_uhci` |
@@ -343,6 +351,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`fwcfg-fault`](host/minikernel/groups/fwcfg-fault/README.md) | x86-64, RV64, AArch64 | `udi_fwcfg` |
 | [`fwcfg-move`](host/minikernel/groups/fwcfg-move/README.md) | x86-64, AArch64 | `udi_fwcfg` |
 | [`goldfish-rtc`](host/minikernel/groups/goldfish-rtc/README.md) | RV64 | `udi_goldfish_rtc` |
+| [`gus`](host/minikernel/groups/gus/README.md) | x86-64 | `udi_gus` |
 | [`hda-codecs`](host/minikernel/groups/hda-codecs/README.md) | x86-64, RV64, AArch64 | `udi_hda` |
 | [`hpet`](host/minikernel/groups/hpet/README.md) | x86-64 | `udi_hpet` |
 | [`i6300esb`](host/minikernel/groups/i6300esb/README.md) | x86-64, RV64, AArch64 | `udi_i6300esb` |
@@ -361,6 +370,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`megasas`](host/minikernel/groups/megasas/README.md) | x86-64, RV64, AArch64 | `udi_megasas` |
 | [`mptsas`](host/minikernel/groups/mptsas/README.md) | x86-64, RV64, AArch64 | `udi_mptsas` |
 | [`ne2k`](host/minikernel/groups/ne2k/README.md) | x86-64, RV64, AArch64 | [`ne2000`](third_party/acess2/UDI/drivers/net_ne2000/udiprops.txt) |
+| [`nvdimm`](host/minikernel/groups/nvdimm/README.md) | x86-64, AArch64 | `udi_nvdimm` |
 | [`parport`](host/minikernel/groups/parport/README.md) | x86-64 | `udi_parport` |
 | [`pc-testdev`](host/minikernel/groups/pc-testdev/README.md) | x86-64 | `udi_qtestdev` |
 | [`pcnet`](host/minikernel/groups/pcnet/README.md) | x86-64, RV64, AArch64 | `udi_pcnet` |
@@ -398,6 +408,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`usb-hid`](host/minikernel/groups/usb-hid/README.md) | x86-64, RV64, AArch64 | `udi_uhid` |
 | [`usb-uas`](host/minikernel/groups/usb-uas/README.md) | x86-64, RV64, AArch64 | `udi_uas` |
 | [`usb-uas-faults`](host/minikernel/groups/usb-uas-faults/README.md) | x86-64, RV64, AArch64 | `udi_uas` |
+| [`vga-isa`](host/minikernel/groups/vga-isa/README.md) | x86-64 | `udi_bochs_display` |
 | [`vio9p`](host/minikernel/groups/vio9p/README.md) | x86-64, RV64, AArch64 | `udi_vio9p` |
 | [`viogpu-vga`](host/minikernel/groups/viogpu-vga/README.md) | x86-64, RV64 | `udi_viogpu` |
 | [`vioiommu`](host/minikernel/groups/vioiommu/README.md) | x86-64, AArch64 | `udi_vioiommu` |
@@ -424,6 +435,7 @@ Run it with `make check-qtest GROUP=NAME`.
 
 | Test | QEMU machines | Packages |
 |---|---|---|
+| [`acpi-ged`](tests/qtest/acpi-ged/README.md) | microvm, virt | `udi_ged` |
 | [`ahci-platform`](tests/qtest/ahci-platform/README.md) | cubieboard, highbank, midway, sbsa-ref, xlnx-zcu102 | `udi_ahci` |
 | [`arm-sysreg`](tests/qtest/arm-sysreg/README.md) | vexpress-a9, versatilepb, realview-eb, realview-pb-a8, realview-pbx-a9, integratorcp | `udi_versatile_sysreg` |
 | [`aspeed-gpio`](tests/qtest/aspeed-gpio/README.md) | palmetto-bmc, ast2500-evb, ast2600-evb, ast1030-evb | `udi_aspeed_gpio` |
@@ -474,6 +486,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`mcf-sdramc`](tests/qtest/mcf-sdramc/README.md) | mcf5208evb | `udi_mcf_sdramc` |
 | [`mcf-timer`](tests/qtest/mcf-timer/README.md) | mcf5208evb, an5206 | `udi_mcf_timer` |
 | [`mcf-uart`](tests/qtest/mcf-uart/README.md) | mcf5208evb, an5206 | `udi_mcf_uart` |
+| [`mmio-ide`](tests/qtest/mmio-ide/README.md) | r2d | `udi_ata` |
 | [`npcm-emc`](tests/qtest/npcm-emc/README.md) | npcm750-evb, quanta-gsj | `udi_npcm_emc` |
 | [`ohci-platform`](tests/qtest/ohci-platform/README.md) | orangepi-pc, spitz, r2d | `udi_ohci` |
 | [`open-eth`](tests/qtest/open-eth/README.md) | kc705, kc705-nommu, lx60, lx60-nommu, lx200, lx200-nommu, ml605, or1k-sim | `udi_ethoc` |
@@ -510,6 +523,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`syscon-power`](tests/qtest/syscon-power/README.md) | virt | `udi_syscon_power` |
 | [`tpm`](tests/qtest/tpm/README.md) | pc, ast2600-evb | `udi_tpm`, `udi_tpm_i2c` |
 | [`versatile-i2c`](tests/qtest/versatile-i2c/README.md) | vexpress-a9, versatilepb, realview-eb | `udi_versatile_i2c` |
+| [`vga-mmio`](tests/qtest/vga-mmio/README.md) | pica61 | `udi_vga` |
 | [`via-ac97`](tests/qtest/via-ac97/README.md) | amigaone, pegasos2, fuloong2e | `udi_via82xx` |
 | [`via-uhci`](tests/qtest/via-uhci/README.md) | amigaone | `udi_uhci` |
 | [`vioiommu`](tests/qtest/vioiommu/README.md) | virt | `udi_vioiommu` |
@@ -524,6 +538,7 @@ Run it with `make check-qtest GROUP=NAME`.
 These profiles are compile-tested. A result for one profile does not
 establish support for the others.
 
+* [`udi_ata/writable.txt`](drivers/udi_ata/writable.txt)
 * [`udi_ehci/tegra.txt`](drivers/udi_ehci/tegra.txt)
 * [`udi_esp/jazz.txt`](drivers/udi_esp/jazz.txt)
 * [`udi_esp/mac.txt`](drivers/udi_esp/mac.txt)
