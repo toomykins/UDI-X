@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **165 driver packages** and 16 additional property files.
-The public suite runs code from **156 packages**. The scope ranges from
+This tree has **169 driver packages** and 16 additional property files.
+The public suite runs code from **160 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 61 |
 | QEMU on x86-64 only | 11 |
 | QEMU on other architectures | 8 |
-| QEMU device model without a guest CPU (qtest) | 66 |
+| QEMU device model without a guest CPU (qtest) | 70 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -187,6 +187,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_pl11x`](drivers/udi_pl11x/udiprops.txt) · [notes](drivers/udi_pl11x/PROVENANCE.md)<br>Arm PrimeCell colour LCD controller (PL110, PL111) | **QEMU qtest** | — | — | `udi_x_display` |
 | [`udi_qxl`](drivers/udi_qxl/udiprops.txt) · [notes](drivers/udi_qxl/PROVENANCE.md)<br>QXL paravirtual display driver | **QEMU x86-64** | QEMU display modes | — | `udi_x_display` |
 | [`udi_sb16`](drivers/udi_sb16/udiprops.txt) · [notes](drivers/udi_sb16/PROVENANCE.md)<br>Sound Blaster 16 audio driver | **QEMU x86-64** | QEMU playback | — | `udi_x_audio` |
+| [`udi_sii9022`](drivers/udi_sii9022/udiprops.txt) · [notes](drivers/udi_sii9022/PROVENANCE.md)<br>SiI9022 HDMI transmitter driver | **QEMU qtest** | — | — | — |
 | [`udi_uaudio`](drivers/udi_uaudio/udiprops.txt) · [notes](drivers/udi_uaudio/PROVENANCE.md)<br>USB Audio Class 1.0 playback driver | **QEMU × 3** | QEMU playback on xHCI and UHCI | — | `udi_usbdi`, `udi_x_audio` |
 | [`udi_viogpu`](drivers/udi_viogpu/udiprops.txt) · [notes](drivers/udi_viogpu/PROVENANCE.md)<br>virtio GPU 2D display driver | **QEMU × 3** | — | — | `udi_x_display` |
 | [`udi_vioinput`](drivers/udi_vioinput/udiprops.txt) · [notes](drivers/udi_vioinput/PROVENANCE.md)<br>virtio input device driver | **QEMU × 3** | QEMU keyboard, mouse and tablet | — | `udi_x_input` |
@@ -221,6 +222,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_imx_i2c`](drivers/udi_imx_i2c/udiprops.txt) · [notes](drivers/udi_imx_i2c/PROVENANCE.md)<br>Freescale I2C controller driver | **QEMU qtest** | — | — | — |
 | [`udi_imx_spi`](drivers/udi_imx_spi/udiprops.txt) · [notes](drivers/udi_imx_spi/PROVENANCE.md)<br>Freescale/NXP i.MX ECSPI controller driver | **QEMU qtest** | — | — | — |
 | [`udi_imx_uart`](drivers/udi_imx_uart/udiprops.txt) · [notes](drivers/udi_imx_uart/PROVENANCE.md)<br>Freescale/NXP i.MX UART | **QEMU qtest** | — | — | `udi_x_serial` |
+| [`udi_integrator_timer`](drivers/udi_integrator_timer/udiprops.txt) · [notes](drivers/udi_integrator_timer/PROVENANCE.md)<br>Arm Integrator/CP timer driver | **QEMU qtest** | — | — | — |
 | [`udi_ipmi`](drivers/udi_ipmi/udiprops.txt) · [notes](drivers/udi_ipmi/PROVENANCE.md)<br>IPMI system interface driver | **QEMU x86-64** | — | — | — |
 | [`udi_ipoctal`](drivers/udi_ipoctal/udiprops.txt) · [notes](drivers/udi_ipoctal/PROVENANCE.md)<br>IP-Octal 232 serial ports on a TPCI200 carrier | **QEMU × 3** | QEMU TPCI200 with four modules | — | `udi_x_serial` |
 | [`udi_itco`](drivers/udi_itco/udiprops.txt) · [notes](drivers/udi_itco/PROVENANCE.md)<br>Intel ICH9 TCO watchdog | **QEMU x86-64** | QEMU q35 watchdog expiry and reset | — | `udi_x_wdt` |
@@ -258,6 +260,8 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_tpm`](drivers/udi_tpm/udiprops.txt) · [notes](drivers/udi_tpm/PROVENANCE.md)<br>Trusted Platform Module driver | **QEMU × 2** | QEMU TIS and CRB with swtpm | — | — |
 | [`udi_tpm_i2c`](drivers/udi_tpm_i2c/udiprops.txt) · [notes](drivers/udi_tpm_i2c/PROVENANCE.md)<br>Trusted Platform Module on I2C driver | **QEMU qtest** | QEMU tpm-tis-i2c with swtpm | — | — |
 | [`udi_uart16550`](drivers/udi_uart16550/udiprops.txt) · [notes](drivers/udi_uart16550/PROVENANCE.md)<br>PC serial port (16550 family) | **QEMU × 3** | Model UART I/O | — | `udi_x_serial` |
+| [`udi_versatile_i2c`](drivers/udi_versatile_i2c/udiprops.txt) · [notes](drivers/udi_versatile_i2c/PROVENANCE.md)<br>Arm Versatile I2C driver | **QEMU qtest** | — | — | — |
+| [`udi_versatile_sysreg`](drivers/udi_versatile_sysreg/udiprops.txt) · [notes](drivers/udi_versatile_sysreg/PROVENANCE.md)<br>Arm board system registers driver | **QEMU qtest** | — | — | — |
 | [`udi_vioballoon`](drivers/udi_vioballoon/udiprops.txt) · [notes](drivers/udi_vioballoon/PROVENANCE.md)<br>virtio memory balloon driver | **QEMU × 3** | QEMU inflate, deflate and statistics | — | — |
 | [`udi_viocrypto`](drivers/udi_viocrypto/udiprops.txt) · [notes](drivers/udi_viocrypto/PROVENANCE.md)<br>virtio crypto device driver | **QEMU × 3** | QEMU AES-CBC against NIST and OpenSSL | — | — |
 | [`udi_vioiommu`](drivers/udi_vioiommu/udiprops.txt) · [notes](drivers/udi_vioiommu/PROVENANCE.md)<br>virtio IOMMU driver | **QEMU × 2** | QEMU address translation | — | — |
@@ -380,6 +384,7 @@ Run it with `make check-qtest GROUP=NAME`.
 
 | Test | QEMU machines | Packages |
 |---|---|---|
+| [`arm-sysreg`](tests/qtest/arm-sysreg/README.md) | vexpress-a9, versatilepb, realview-eb, realview-pb-a8, realview-pbx-a9, integratorcp | `udi_versatile_sysreg` |
 | [`aspeed-hace`](tests/qtest/aspeed-hace/README.md) | palmetto-bmc, ast2500-evb, ast2600-evb, ast1030-evb | `udi_aspeed_hace` |
 | [`aspeed-i2c`](tests/qtest/aspeed-i2c/README.md) | palmetto-bmc, ast2500-evb, ast2600-evb, ast1030-evb | `udi_aspeed_i2c` |
 | [`aspeed-smc`](tests/qtest/aspeed-smc/README.md) | palmetto-bmc, ast2500-evb, ast2600-evb, ast1030-evb | `udi_aspeed_smc` |
@@ -413,6 +418,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`imx-spi`](tests/qtest/imx-spi/README.md) | sabrelite, mcimx6ul-evk, mcimx7d-sabre | `udi_imx_spi` |
 | [`imx-uart`](tests/qtest/imx-uart/README.md) | sabrelite, mcimx7d-sabre, mcimx6ul-evk, kzm, imx25-pdk | `udi_imx_uart` |
 | [`imx-wdt`](tests/qtest/imx-wdt/README.md) | imx25-pdk, kzm, sabrelite, mcimx6ul-evk, mcimx7d-sabre | `udi_imx2_wdt` |
+| [`integrator-timer`](tests/qtest/integrator-timer/README.md) | integratorcp | `udi_integrator_timer` |
 | [`lan9118`](tests/qtest/lan9118/README.md) | vexpress-a9, vexpress-a15, realview-pb-a8, realview-pbx-a9, kzm, smdkc210, mps2-an385, mps2-an386, mps2-an500, mps2-an511 | `udi_lan9118` |
 | [`lance`](tests/qtest/lance/README.md) | SS-5, SS-20 | `udi_lance` |
 | [`m48t59`](tests/qtest/m48t59/README.md) | sun4u, SS-5, 40p, magnum | `udi_m48t59` |
@@ -435,6 +441,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`pl181-slot`](tests/qtest/pl181-slot/README.md) | versatilepb | `udi_pl181` |
 | [`sdhci-platform`](tests/qtest/sdhci-platform/README.md) | raspi2b, sabrelite, mcimx6ul-evk, mcimx7d-sabre, smdkc210, npcm750-evb, palmetto-bmc, ast2500-evb, ast2600-evb, microchip-icicle-kit | `udi_sdhci` |
 | [`sifive`](tests/qtest/sifive/README.md) | sifive_u, sifive_e, microchip-icicle-kit | `udi_sifive_gpio`, `udi_sifive_otp`, `udi_sifive_pdma`, `udi_sifive_prci`, `udi_sifive_pwm`, `udi_sifive_spi`, `udi_sifive_uart`, `udi_sifive_wdt` |
+| [`sii9022`](tests/qtest/sii9022/README.md) | vexpress-a9, versatilepb | `udi_sii9022` |
 | [`smc91c111`](tests/qtest/smc91c111/README.md) | versatilepb, versatileab, integratorcp, mainstone, realview-eb, realview-eb-mpcore, verdex | `udi_smc91x` |
 | [`spi-nor`](tests/qtest/spi-nor/README.md) | ast2600-evb, sabrelite | `udi_spinor` |
 | [`stm32-usart`](tests/qtest/stm32-usart/README.md) | netduinoplus2, netduino2, stm32vldiscovery | `udi_stm32_usart` |
@@ -449,6 +456,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`sunxi-wdt`](tests/qtest/sunxi-wdt/README.md) | orangepi-pc, cubieboard | `udi_sunxi_wdt` |
 | [`syscon-power`](tests/qtest/syscon-power/README.md) | virt | `udi_syscon_power` |
 | [`tpm`](tests/qtest/tpm/README.md) | pc, ast2600-evb | `udi_tpm`, `udi_tpm_i2c` |
+| [`versatile-i2c`](tests/qtest/versatile-i2c/README.md) | vexpress-a9, versatilepb, realview-eb | `udi_versatile_i2c` |
 | [`via-uhci`](tests/qtest/via-uhci/README.md) | amigaone | `udi_uhci` |
 | [`vioiommu`](tests/qtest/vioiommu/README.md) | virt | `udi_vioiommu` |
 | [`viomultitouch`](tests/qtest/viomultitouch/README.md) | virt | `udi_vioinput` |
