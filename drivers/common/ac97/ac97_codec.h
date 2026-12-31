@@ -4,7 +4,7 @@
 /*
  * drivers/common/ac97/ac97_codec.h -- the primary AC'97 codec behind a
  * udi_x_audio provider: how to bring it up, and its volume, mute and input
- * controls. Shared by drivers/udi_ac97 and drivers/udi_via82xx. Not a UDI
+ * controls. Shared by udi_ac97, udi_via82xx and udi_aaci in drivers/. Not a UDI
  * module: each driver compiles ac97_codec.c into its own. C90, no globals.
  *
  * How a codec register is reached is the controller's business. This code
