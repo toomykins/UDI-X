@@ -43,7 +43,9 @@ project. The modes are VESA DMT timings from `udi_x_display_edid.h`.
   the old picture on the screen. So the picture is lost, and a client that
   draws before its next modeset can be seen.
 * Unbind returns waiting requests with `UDI_STAT_TERMINATED` and leaves the
-  picture on the screen.
+  picture on the screen. If QEMU has not refreshed the display since the
+  modeset, and the screen had the same size before, the old picture remains.
+  Only the driver's second update would change that.
 
 ## Tests
 
@@ -54,9 +56,9 @@ AArch64.
 
 ## Limits
 
-* No cursor. `udi_x_display` 0.91 has no operation for it, and QEMU 8.2.2
-  does not report the capability (its capabilities are 3: rectangle fill and
-  copy). These two are not used either, as the interface has nothing like it.
+* No cursor, fill or copy, as `udi_x_display` 0.91 has no operations for them.
+  QEMU 8.2.2 reports rectangle fill and copy (capabilities 3), and with a VNC
+  display also a cursor (e3).
 * No page flips, as the device always scans out from the start of its memory.
   No padded lines.
 * No DPMS (`UDI_STAT_NOT_SUPPORTED`). The device cannot blank the screen, so
