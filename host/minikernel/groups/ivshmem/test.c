@@ -257,10 +257,13 @@ echo(void)
 {
 	mk_u8 w[4];
 	mk_u32 i, x, before;
+	unsigned long heap = 0;
 
 	if (!mk_host("echo", 0, 0))
 		return 0;
 	for (i = 0; i < ROUNDS; i++) {
+		if (i == 1)
+			heap = mk_udi_heap_used();
 		x = i * 0x10003 + 7;
 		put_le32(w, x);
 		before = mk_gio_events(bell, 0);
@@ -271,6 +274,9 @@ echo(void)
 			return mk_fail("ivshmem-doorbell: round %u: %u, not %u", i, le32(w),
 				       x * x);
 	}
+	if (mk_udi_heap_used() > heap)
+		return mk_fail("ivshmem-doorbell: heap %lu -> %lu in %u rounds", heap,
+			       mk_udi_heap_used(), ROUNDS - 1);
 	return mk_pass("ivshmem-doorbell %u requests answered by the host", ROUNDS);
 }
 
@@ -317,7 +323,7 @@ queue(void)
 	return mk_pass("ivshmem queue of %d requests", IVSHMEM_QUEUE + 1);
 }
 
-/* Unbind both while each has three long writes. */
+/* Unbind both while they have a long write running and others waiting. */
 static int
 unbind(void)
 {
@@ -326,7 +332,8 @@ unbind(void)
 	char line[32] = "unbinding ";
 	unsigned st, off, control;
 	mk_u64 bar1 = d->bar[1].base;
-	int k, u, n = 0;
+	mk_u64 end;
+	int k, u, n[2] = { 0, 0 };
 
 	for (k = 0; k < 8; k++)
 		line[10 + k] = "0123456789abcdef"[bar1 >> (28 - 4 * k) & 15];
@@ -335,29 +342,41 @@ unbind(void)
 		return 0;
 	memset(big, 0x5A, sizeof big);
 	for (u = 0; u < 2; u++)
-		for (k = 0; k < 3; k++)
+		for (k = 0; k < IVSHMEM_QUEUE + 2; k++)
 			if (mk_gio_start(u, k, UDI_GIO_OP_WRITE, 0, big, BIG) != 0)
 				return mk_fail("ivshmem unbind: request %d not sent", k);
+	/* The last one finds the queue full. Then the others are in the driver. */
+	end = mk_ticks + MS;
+	for (u = 0; u < 2; u++) {
+		while (!mk_gio_done(u, IVSHMEM_QUEUE + 1, &st, 0)) {
+			if (mk_ticks > end)
+				return mk_fail("ivshmem unbind: unit %d answers nothing", u);
+			mk_udi_poll();
+		}
+		if (st != UDI_STAT_BUSY)
+			return mk_fail("ivshmem unbind: status %x, not busy", st);
+	}
 	if (!mk_unbind("udi_ivshmem", MS) || !mk_unbind("udi_ivshmem", MS))
 		return mk_fail("ivshmem unbind did not finish");
 	for (u = 0; u < 2; u++)
-		for (k = 0; k < 3; k++) {
+		for (k = 0; k <= IVSHMEM_QUEUE; k++) {
 			if (!mk_gio_done(u, k, &st, 0))
 				return mk_fail("ivshmem unbind: unit %d kept request %d", u, k);
 			if (st == UDI_STAT_TERMINATED)
-				n++;
-			else if (st != UDI_OK)
+				n[u]++;
+			else if (st != UDI_OK || n[u] != 0)
 				return mk_fail("ivshmem unbind: status %x", st);
 		}
 	for (off = mk_pci_read(d->bdf, 0x34, 1); off && mk_pci_read(d->bdf, off, 1) != 0x11;)
 		off = mk_pci_read(d->bdf, off + 1, 1);
 	control = mk_pci_read(d->bdf, off + 2, 2);
-	if (n == 0 || (control & 0xC000) != 0x4000 || mk_bound("udi_ivshmem") ||
+	if (n[0] < 2 || n[1] < 2 || (control & 0xC000) != 0x4000 || mk_bound("udi_ivshmem") ||
 	    mk_bound("giomap") || mk_udi_heap_used() >= heap)
-		return mk_fail("ivshmem unbind: %d terminated, MSI-X %x, %d bound, heap %lu -> %lu",
-			       n, control, mk_bound("udi_ivshmem"), heap, mk_udi_heap_used());
+		return mk_fail("ivshmem unbind: %d and %d terminated, MSI-X %x, %d bound, heap %lu -> %lu",
+			       n[0], n[1], control, mk_bound("udi_ivshmem"), heap, mk_udi_heap_used());
 	return mk_host("unbound", 0, 0) &&
-	       mk_pass("ivshmem unbound, %d of 6 requests terminated", n);
+	       mk_pass("ivshmem unbound, %d and %d of %d requests terminated, heap %lu -> %lu",
+		       n[0], n[1], IVSHMEM_QUEUE + 1, heap, mk_udi_heap_used());
 }
 
 static void

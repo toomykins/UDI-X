@@ -202,7 +202,12 @@ def doorbell(guest):
     guest.request("unbound")
     before = guest.memory(page, 4096)
     server.ring(0)
-    time.sleep(0.3)
+    # QEMU empties the eventfd and sends the message in one step, so once the
+    # eventfd is empty the next monitor command sees the result.
+    end = time.monotonic() + 10
+    while select.select([server.guest[0]], [], [], 0)[0]:
+        guest.require(time.monotonic() < end, "QEMU did not take the ring")
+        time.sleep(0.01)
     guest.require(guest.memory(page, 4096) == before, "a message after unbind")
     guest.passed(f"a ring after unbind leaves the page at {page:#x} alone")
     guest.answer()

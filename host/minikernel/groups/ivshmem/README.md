@@ -20,12 +20,12 @@ over a Unix socket.
   Rings for peers that do not exist reach none.
 * Each ring of the host becomes one event with the right vector.
 * 50 times the guest writes a number and rings, and the host answers with its
-  square and rings back.
+  square and rings back. The heap does not grow meanwhile.
 * A peer leaves and another one comes: the new one hears rings, the old one
   no longer does.
 * Nine requests are accepted and the tenth gets `UDI_STAT_BUSY`.
-* Unbind of both devices during long writes returns the requests and switches
-  MSI-X off. A ring after that leaves the driver's old page alone.
+* Unbind of both devices, each with one long write running and eight waiting,
+  returns the requests and switches MSI-X off. A ring after that leaves the driver's old page alone.
 
 The other boots:
 
