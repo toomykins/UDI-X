@@ -16,16 +16,20 @@ each frame from the host.
 * 90 frames of 60 to 1514 bytes from the host.
 * Filters. The host sends to the adapter's own address, another one, two
   groups and a second address, and one VLAN frame of 1518 bytes. The guest
-  gets exactly the expected ones with no group, one group, all groups and in
-  promiscuous mode, and after each is taken back.
+  gets exactly the expected ones with no group, one group, 64 groups, 65
+  groups (which turn on all), all groups and in promiscuous mode, and after
+  each is taken back.
 * A new station address is used and the old one no longer accepted. A group
   address is refused.
 * Frames of 1600, 2049 and 9000 bytes are dropped and counted. The next good
   one arrives.
 * 100 frames arrive while the driver gets no time. The ring keeps 63, and
   the device's counter reports the other 37.
-* Link down and up, through QMP. Three frames wait for the link.
-* Disable and enable. A frame sent in between does not arrive.
+* Link down and up, through QMP. Three frames wait for the link, and the
+  driver clears the event.
+* Disable and enable. A frame sent in between does not arrive. Promiscuous
+  mode, requested in between, is on afterwards. The count of lost frames
+  survives this and a reset.
 * With INTx disabled in the PCI command register, frames still pass, by the
   driver's timer.
 * A reset on request.
@@ -37,6 +41,9 @@ each frame from the host.
   and five waiting for the link. The memory is freed. Then the host brings
   the link back and sends a frame, and the device leaves the freed memory
   alone.
+
+The launcher compares the interrupts that the two drivers claimed with those
+of the line: neither may claim the other's.
 
 In the `corrupt` boot, `drive.py` changes one bit of a frame. The guest must
 report exactly that byte.

@@ -392,6 +392,23 @@ overrun(void)
 	       mk_pass("vmxnet3 overrun: 63 frames kept, 37 counted as lost");
 }
 
+/* The shared area starts with a magic number on a page boundary. The last
+ * multicast table is still in the one of the wire's adapter. */
+static int
+find_shared(void)
+{
+	mk_u8 *p = (mk_u8 *)((unsigned long)frame & ~4095UL);
+	mk_u8 *end = (mk_u8 *)(((unsigned long)frame | 0xFFFFFFFUL) + 1);
+
+	for (; p < end; p += 4096)
+		if (rd32(p) == DS_MAGIC_VALUE &&
+		    memcmp((mk_u8 *)(unsigned long)rd32(p + DS_MCAST), group_a, 6) == 0) {
+			shared = p;
+			return 1;
+		}
+	return mk_fail("vmxnet3: shared area not found");
+}
+
 /* The device starts to count again whenever the driver starts it. That must
  * not show. */
 static int
@@ -419,7 +436,11 @@ link(void)
 		return 0;
 	if (!mk_wait(link_is_up, MS))
 		return mk_fail("vmxnet3 link: still down");
-	return ping("link", 920) && mk_pass("vmxnet3 link down and up");
+	if (!ping("link", 920))
+		return 0;
+	if (rd32(shared + DS_EVENTS) != 0)
+		return mk_fail("vmxnet3 link: events %x not cleared", rd32(shared + DS_EVENTS));
+	return mk_pass("vmxnet3 link down and up");
 }
 
 static int
@@ -459,23 +480,6 @@ no_interrupt(void)
 }
 
 /* ---- faults ------------------------------------------------------------- */
-
-/* The shared area starts with a magic number on a page boundary. The last
- * multicast table is still in the one of the wire's adapter. */
-static int
-find_shared(void)
-{
-	mk_u8 *p = (mk_u8 *)((unsigned long)frame & ~4095UL);
-	mk_u8 *end = (mk_u8 *)(((unsigned long)frame | 0xFFFFFFFUL) + 1);
-
-	for (; p < end; p += 4096)
-		if (rd32(p) == DS_MAGIC_VALUE &&
-		    memcmp((mk_u8 *)(unsigned long)rd32(p + DS_MCAST), group_a, 6) == 0) {
-			shared = p;
-			return 1;
-		}
-	return mk_fail("vmxnet3: shared area not found");
-}
 
 static mk_u8 *
 queues(void)
@@ -620,8 +624,9 @@ test(void)
 	}
 	regs = mk_mmio_map(dev[1]->bar[1].base, REG_SIZE);
 	(void)(host("own ", mac[1]) && gateway() && transmit() && receives() && filters() &&
-	       address() && bad_frames() && overrun() && link() && disabled() &&
-	       no_interrupt() && reset_request() && stall() && find_shared() &&
+	       address() && bad_frames() && overrun() && find_shared() &&
+	       link() && disabled() &&
+	       no_interrupt() && reset_request() && stall() &&
 	       queue_error() && bad_completion() && unbind());
 }
 

@@ -49,8 +49,11 @@ with QEMU 8.2.2, `-device vmxnet3` with its default properties. See the
   bad completion, into the shared memory instead.
 * QEMU never asks for the receive doorbell (`RQ_USE_PROD`) and always masks
   the interrupt automatically. The code for the other cases has not run.
-* A failed activation has not been tested, nor has any VMware product. This
-  driver has only met QEMU.
+* The test has no failed bind and no failed activation. Both were provoked
+  once by temporary changes to the driver: a refused interrupt, a missing
+  revision and failed DMA memory ended in a clean unbind, and an activation
+  that QEMU refused succeeded five seconds later.
+* No VMware product has been tried. This driver has only met QEMU.
 * While the link state changes, QEMU writes an event to the shared area even
   if the device is stopped. The driver therefore leaves the area known to
   the device until unbind.
