@@ -827,6 +827,7 @@ static void
 look(rdata_t *rd)
 {
 	rd->mem[M_WANT] = rd->up && rd->enabled && rd->rx_head != NULL && rd->rx_left > 0;
+	rd->mem[M_STATUS] = 0;		/* if the list fails */
 	rd->int_on = 0;
 	if (rd->rx_left == 0)
 		rd->want |= WANT_LOOK;
@@ -845,6 +846,11 @@ looked(rdata_t *rd)
 		tx_unsent(rd);
 		if (!rd->enabled)
 			tx_flush(rd);
+		next(rd, ST_IDLE);
+		return;
+	}
+	if (!rd->ok) {
+		restart(rd, "the status was not read");
 		next(rd, ST_IDLE);
 		return;
 	}
@@ -910,6 +916,11 @@ rx_copy(rdata_t *rd)
 	udi_nic_rx_cb_t *cb = rd->rx_head;
 	udi_ubit8_t match;
 
+	if (!rd->ok) {
+		next(rd, ST_IDLE);
+		restart(rd, "a frame was not read");
+		return;
+	}
 	from_words(rd, (rd->rx_len + 3U) / 4);
 	if (!wanted(rd, (const udi_ubit8_t *)(rd->mem + M_DATA), &match)) {
 		next(rd, ST_LOOK);
