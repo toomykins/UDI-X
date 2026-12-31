@@ -3,7 +3,7 @@
 
 /* VMware PVSCSI through udi_pvscsi. The ordinary SCSI disk mapper has four of
  * the targets. pd.c has the slow disk, for commands in parallel, aborts and
- * resets. run.sh lists the targets. */
+ * resets. run.sh lists the targets and the variants. */
 #define UDI_VERSION		0x101
 #define UDI_SCSI_VERSION	0x101
 #include <udi.h>
@@ -606,6 +606,8 @@ refusals(void)
 		{ 0x2A, 10, PD_IN, BLOCK, UDI_STAT_NOT_UNDERSTOOD },
 		{ 0x28, 10, PD_IN | PD_OUT, BLOCK, UDI_STAT_NOT_UNDERSTOOD },
 		{ 0x28, 0, PD_IN, BLOCK, UDI_STAT_NOT_UNDERSTOOD },
+		{ 0x28, 6, PD_IN, BLOCK, UDI_STAT_NOT_UNDERSTOOD },
+		{ 0x88, 10, PD_IN, BLOCK, UDI_STAT_NOT_UNDERSTOOD },
 		{ 0x28, 10, 0, 0, UDI_STAT_NOT_UNDERSTOOD },
 		{ 0x8A, 16, 0, 0, UDI_STAT_NOT_UNDERSTOOD },
 		{ 0x28, 10, PD_IN, SMAP_MAX_XFER + BLOCK, UDI_STAT_NOT_SUPPORTED }
@@ -630,6 +632,7 @@ static int
 hot_plug(void)
 {
 	int k, rounds = strlen(mk_variant()) ? 1 : 2;
+	unsigned long heap = 0;
 	unsigned unit;
 	mk_u64 end;
 
@@ -654,6 +657,11 @@ hot_plug(void)
 				return mk_fail("pvscsi hot-plug: the disk did not go away");
 		if (!read_ok("hot-plug", rd_unit, 1, 1000, CHUNK))
 			return 0;
+		mk_udi_run(20);
+		if (k == 1 && mk_udi_heap_used() != heap)
+			return mk_fail("pvscsi hot-plug: heap %lu -> %lu", heap,
+				       mk_udi_heap_used());
+		heap = mk_udi_heap_used();
 	}
 	return mk_pass(rounds == 1 ? "pvscsi: a plugged disk does no harm without messages" :
 		       "pvscsi: a disk was plugged, read and unplugged twice");
@@ -684,6 +692,103 @@ unbind(void)
 	return mk_pass("pvscsi unbound with %d commands out, %u terminated", PD_SLOTS, ended);
 }
 
+/* ---- the variant "shared": two adapters on one interrupt line ----------------------------- */
+
+/* The slow disk has three commands with the first adapter while the second one
+ * reads. Neither may take the other's interrupts. */
+static int
+shared_line(const mk_pci_dev_t *other, unsigned unit)
+{
+	pd_result_t r;
+	mk_u32 lba;
+	mk_u64 irqs;
+	int k;
+
+	if (!other || other->irq != hba->irq)
+		return mk_fail("pvscsi shared: the adapters do not share a line");
+	for (k = 0; k < 3; k++)
+		if (!start_read(k, (mk_u32)k * 8, 8, 30000))
+			return mk_fail("pvscsi shared: command %d not sent", k);
+	irqs = mk_irq_count(hba->irq);
+	for (lba = 0; lba < SMALL; lba += CHUNK)
+		if (!read_ok("shared", unit, 6, lba, CHUNK))
+			return 0;
+	irqs = mk_irq_count(hba->irq) - irqs;
+	for (k = 0; k < 3; k++)
+		if (!finish(k, &r) || r.status != UDI_OK ||
+		    bad_block(many[k], 3, (mk_u32)k * 8, 8) >= 0)
+			return mk_fail("pvscsi shared: command %d: status %x", k, r.status);
+	if (irqs < SMALL / CHUNK)
+		return mk_fail("pvscsi shared: %lu interrupts for %u commands", irqs,
+			       SMALL / CHUNK);
+	return mk_pass("pvscsi: two adapters work on interrupt line %u", hba->irq);
+}
+
+/* drive.py pulls the slow disk out while it has twelve commands. */
+static int
+removal(void)
+{
+	mk_u64 end = mk_ticks + MS;
+	unsigned ended = 0;
+	pd_result_t r;
+	int k;
+
+	if (!start_many(1200, 8) || !mk_host("pull", 0, 0))
+		return 0;
+	while (mk_bound("pvscsi_pd")) {
+		if (mk_ticks > end)
+			return mk_fail("pvscsi removal: the client is still bound");
+		mk_udi_run(1);
+	}
+	for (k = 0; k < PD_SLOTS; k++) {
+		if (!pd_done(k, &r) ||
+		    (r.status != UDI_SCSI_STAT_NOT_PRESENT && r.status != UDI_OK))
+			return mk_fail("pvscsi removal: command %d: status %x", k, r.status);
+		ended += r.status == UDI_SCSI_STAT_NOT_PRESENT;
+	}
+	if (ended <= PD_SLOTS - 8)
+		return mk_fail("pvscsi removal: only %u commands ended by it", ended);
+	return read_ok("removal", rd_unit, 1, 0, CHUNK) &&
+	       mk_pass("pvscsi: a disk with %d commands was removed", PD_SLOTS);
+}
+
+/* Unbind one adapter: the other goes on with the line. Then that one too. */
+static int
+unbind_both(unsigned unit)
+{
+	unsigned left;
+	mk_u64 irqs;
+
+	if (!mk_unbind("udi_pvscsi", MS) || mk_bound("udi_pvscsi") != 1 ||
+	    smap_ready(rd_unit) == smap_ready(unit))
+		return mk_fail("pvscsi shared: unbinding one adapter");
+	left = smap_ready(unit);
+	irqs = mk_irq_count(hba->irq);
+	if (!read_ok("one left", left ? unit : rd_unit, left ? 6 : 1, 0, CHUNK))
+		return 0;
+	if (mk_irq_count(hba->irq) == irqs)
+		return mk_fail("pvscsi shared: no interrupt for the adapter that is left");
+	if (!mk_unbind("udi_pvscsi", MS) || mk_bound("udi_pvscsi") || mk_bound("scsimap") ||
+	    smap_ready(rd_unit) || smap_ready(unit))
+		return mk_fail("pvscsi shared: unbinding the other adapter");
+	return mk_pass("pvscsi: unbound one adapter, used the other, unbound that");
+}
+
+static void
+shared(void)
+{
+	unsigned unit;
+
+	if (!targets())
+		return;
+	if (!find("PVOTHER", &unit)) {
+		mk_fail("pvscsi shared: no disk at the second adapter");
+		return;
+	}
+	(void)(shared_line(mk_pci_by_id(0x15ad, 0x07c0, 1), unit) && removal() &&
+	       unbind_both(unit));
+}
+
 static void
 test(void)
 {
@@ -691,6 +796,10 @@ test(void)
 	hba = mk_pci_by_id(0x15ad, 0x07c0, 0);
 	if (!hba) {
 		mk_fail("pvscsi: no adapter");
+		return;
+	}
+	if (udi_strcmp(mk_variant(), "shared") == 0) {
+		shared();
 		return;
 	}
 	(void)(targets() && read_all() && lengths() && cd() && write_disk() &&

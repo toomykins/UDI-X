@@ -6,13 +6,17 @@
 # "plug" waits for drive.py.
 case $MACHINE in virt*) BUS=pcie.0 ;; *) BUS=pci.0 ;; esac
 HBA=pvscsi,id=hba,bus=$BUS
+# Four slots apart, two adapters have the same interrupt line. The slow disk
+# has to be slow enough for the test to pull it out with commands outstanding.
+IOPS=10
+[ "$VARIANT" != shared ] || HBA=$HBA,addr=4 IOPS=1
 # An adapter without hot-plug messages, with the older IDs and as a
 # conventional PCI device.
 [ "$VARIANT" != old ] ||
   HBA=$HBA,use_msg=0,x-old-pci-configuration=on,x-disable-pcie=on
 
 # hd <target> <product> <options>
-hd() { DEV="$DEV -device scsi-hd,bus=hba.0,scsi-id=$1,vendor=UDI-X,product=$2,ver=1.0,$3"; }
+hd() { DEV="$DEV -device scsi-hd,id=t$1,bus=hba.0,scsi-id=$1,vendor=UDI-X,product=$2,ver=1.0,$3"; }
 DEV="-device $HBA"
 hd 0 PVREAD drive=read,serial=PV0001
 hd 1 PVWRITE drive=write
@@ -22,13 +26,16 @@ DEV="$DEV -device scsi-cd,bus=hba.0,scsi-id=63,vendor=UDI-X,product=PVCD,ver=1.0
 RAW=if=none,format=raw,file=$RUN
 DEV="$DEV -drive id=read,readonly=on,$RAW/disk1.img"
 DEV="$DEV -drive id=write,$RAW/disk2.img"
-DEV="$DEV -drive id=slow,readonly=on,throttling.iops-total=10,$RAW/disk3.img"
+DEV="$DEV -drive id=slow,readonly=on,throttling.iops-total=$IOPS,$RAW/disk3.img"
 DEV="$DEV -drive id=cd,readonly=on,$RAW/disk5.img"
 DEV="$DEV -blockdev driver=blkdebug,node-name=bad,read-only=on,image.driver=file"
 DEV="$DEV,image.read-only=on,image.filename=$RUN/disk4.img"
 DEV="$DEV,inject-error.0.event=none,inject-error.0.iotype=read"
 DEV="$DEV,inject-error.0.sector=100,inject-error.0.errno=5"
 DEV="$DEV -blockdev driver=file,node-name=plug,read-only=on,filename=$RUN/disk6.img"
+[ "$VARIANT" != shared ] ||
+  DEV="$DEV -device pvscsi,id=hba2,bus=$BUS,addr=8
+    -device scsi-hd,bus=hba2.0,scsi-id=2,vendor=UDI-X,product=PVOTHER,ver=1.0,drive=plug"
 DRIVE=drive.py
 [ "$VARIANT" != corrupt ] || GUEST_FAILS=1
 
@@ -43,7 +50,19 @@ prepare() {
   for n in 1 2 3 4 5 6; do keep "$RUN/disk$n.img"; done
 }
 
+verify_shared() {
+  for n in 1 2 3 4 5 6; do unchanged "$RUN/disk$n.img"; done
+  bindings udi_pvscsi 2
+  bindings pvscsi_pd 1
+  bindings scsimap 4
+  count "^udi_pvscsi: target 5 removed\$" 1 "removals"
+  reject "^udi_pvscsi: finished without an interrupt" "lost interrupt"
+  count "^udi_pvscsi: unbound: .* 0 resets, [1-9][0-9]* interrupts\$" 2 "driver unbinds"
+  result 4
+}
+
 verify() {
+  [ "$VARIANT" != shared ] || { verify_shared; return; }
   bindings udi_pvscsi 1
   bindings scsimap 3
   bindings scsimap_cd 1

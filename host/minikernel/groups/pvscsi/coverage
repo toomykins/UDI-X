@@ -1,6 +1,6 @@
 # The format is in groups/README.md.
 archs     x86_64 rv64 arm64
-variants  old corrupt
+variants  old shared corrupt
 package   udi_pvscsi
 category  Storage
-history   QEMU disks, CD, aborts, resets and hot-plug
+history   QEMU disks, CD, aborts, resets, hot-plug, two adapters

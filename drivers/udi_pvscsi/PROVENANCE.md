@@ -22,7 +22,8 @@ Later the adapter's hot-plug messages add and remove children.
   gets `UDI_STAT_BUSY`. A command moves up to 64 KiB through a bounce buffer.
   A longer one gets `UDI_STAT_NOT_SUPPORTED`.
 * The adapter has to know the direction of a transfer. A command with the
-  wrong one, or a READ or WRITE without a buffer, gets
+  wrong one, a CDB shorter than its opcode's group has, or a READ or WRITE
+  without a buffer gets
   `UDI_STAT_NOT_UNDERSTOOD`: QEMU would never complete it, and the abort or
   reset that follows would stop or crash QEMU.
 * Control requests: abort and clear task set, LUN, target and bus reset.
@@ -41,6 +42,8 @@ Later the adapter's hot-plug messages add and remove children.
   adapter first. Both return the commands with `UDI_STAT_TERMINATED`. One
   that finishes before the abort succeeds.
 * A timer finds completions that had no interrupt, within 200 ms.
+* The commands of a target that is unplugged end with
+  `UDI_SCSI_STAT_NOT_PRESENT`.
 * If a reset fails, the driver takes the adapter out of service and fails all
   commands.
 
@@ -51,9 +54,16 @@ header and the CDB. For others it reports `UDI_STAT_DATA_OVERRUN`.
 ## Tests
 
 `make check-pvscsi`, `make check-pvscsi-rv64` and `make check-pvscsi-arm64`
-with QEMU 8.2.2: the default device, and `use_msg=0` with
-`x-old-pci-configuration=on` and `x-disable-pcie=on`. See the
-[test](../../host/minikernel/groups/pvscsi/README.md).
+with QEMU 8.2.2: the default device, two of them on one interrupt line, and
+`use_msg=0` with `x-old-pci-configuration=on` and `x-disable-pcie=on`. See
+the [test](../../host/minikernel/groups/pvscsi/README.md).
+
+QEMU cannot be made to fail in some ways. These were tried once on x86-64
+with temporary changes to the driver or the host environment: failures at
+five points of the bind (no memory BAR, DMA memory, interrupt, rings, a
+target without an answer), a bad completion index, a reset that fails, and
+more targets than children. The driver released what it had and, where it
+could, went on.
 
 ## Limits
 
@@ -70,5 +80,7 @@ with QEMU 8.2.2: the default device, and `use_msg=0` with
   ignored.
 * A target that is plugged in or removed in the instant of an adapter reset
   can go unnoticed: the adapter has no message ring then.
-* Untested: a failed reset, broken ring indices, failed allocations, a
-  shared interrupt, and removal of a target with commands outstanding.
+* If a target does not answer the first INQUIRY and the abort does not end
+  it either, the whole bind fails.
+* Untested: a bad message index, and an unplugged target whose INQUIRY is
+  still under way.

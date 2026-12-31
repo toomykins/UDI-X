@@ -9,7 +9,7 @@ one limited to ten requests a second (5), one with a bad sector (6) and a CD
 (63). The ordinary SCSI mapper has all but the slow disk. That one has a
 client of its own, `pd.c`, which sends twelve commands at a time.
 
-`make check-pvscsi` boots three times. The first boot has 16 checks:
+`make check-pvscsi` boots four times. The first boot has 16 checks:
 
 * All targets are found, with the right sizes.
 * All 4096 blocks of disk 0 match, in transfers of 1 to 128 blocks and with
@@ -31,8 +31,9 @@ client of its own, `pd.c`, which sends twelve commands at a time.
 * Without bus mastering the adapter ignores new commands. The driver has to
   reset it, and all targets work afterwards.
 * With INTx disabled a command still finishes, by the driver's timer.
-* Wrong directions and lengths and missing buffers are refused.
-* `drive.py` plugs a sixth disk into the adapter and removes it, twice.
+* Wrong directions and lengths, short CDBs and missing buffers are refused.
+* `drive.py` plugs a sixth disk into the adapter and removes it, twice. The
+  second round must leave as much heap in use as the first.
 * Unbind with twelve commands outstanding returns all of them and frees the
   DMA memory.
 
@@ -42,6 +43,12 @@ that the read-only images did not change.
 The `old` boot repeats this with an adapter that has no hot-plug messages,
 the older subsystem ID and no PCI Express capability. The plugged disk must
 not appear.
+
+The `shared` boot has two adapters on one interrupt line. One reads a disk
+while the other has commands outstanding. Then `drive.py` removes the slow
+disk while it has twelve commands. More than four have to end as "not
+present", the others may succeed, and the disk's client must go away. Last,
+one adapter is unbound, the other still reads, and is unbound too.
 
 The `corrupt` boot shows that the data comparison can fail. One byte of disk 0
 is wrong, and the guest must report that block and nothing else.
