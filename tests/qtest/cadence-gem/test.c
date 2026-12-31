@@ -478,6 +478,7 @@ static void binding(void)
 
 const struct qt_case qt_cases[] = {
 	CASE("zynq", zynq, zynq_gem0, ethernet),
+	CASE("zynq-a64", zynq_a64, zynq_gem0, ethernet),
 	CASE("zcu102", zcu102, zynqmp_gem0, ethernet),
 	CASE("versal", versal, versal_gem0, ethernet),
 	CASE("fu540", sifive_u, fu540_gem, ethernet),

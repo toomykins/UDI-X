@@ -32,6 +32,13 @@ static const struct qt_board zynq = {
 	.intercept = { .path = "/machine/unattached/device[3]/gic" },
 };
 
+/* The 64-bit QEMU has the same board. */
+static const struct qt_board zynq_a64 = {
+	.name = "xilinx-zynq-a9", .qemu = "aarch64", .machine = "xilinx-zynq-a9",
+	.ram_base = 0, .ram_size = 128 << 20,
+	.intercept = { .path = "/machine/unattached/device[3]/gic" },
+};
+
 static const struct qt_board zcu102 = {
 	.name = "xlnx-zcu102", .qemu = "aarch64", .machine = "xlnx-zcu102",
 	.args = QT_LIST("-audio", "none"),

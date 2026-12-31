@@ -1,10 +1,11 @@
 # cadence-gem
 
-[`udi_cadence_gem`](../../../drivers/udi_cadence_gem/PROVENANCE.md) on `xilinx-zynq-a9`,
-`xlnx-zcu102`, `xlnx-versal-virt`, `sifive_u` (64 and 32 bits) and
-`microchip-icicle-kit`, with the test at the other end of each wire. It uses
-the common NIC checks in [`checks/nic.h`](../../../host/qtest/checks/nic.h) and the
-control requests of [`qt_nic.h`](../../../host/qtest/mapper/qt_nic.h).
+[`udi_cadence_gem`](../../../drivers/udi_cadence_gem/PROVENANCE.md) on
+`xilinx-zynq-a9` (in `qemu-system-arm` and `qemu-system-aarch64`), `xlnx-zcu102`,
+`xlnx-versal-virt`, `sifive_u` (64 and 32 bits) and `microchip-icicle-kit`, with
+the test at the other end of each wire. It uses the common NIC checks in
+[`checks/nic.h`](../../../host/qtest/checks/nic.h) and the control requests of
+[`qt_nic.h`](../../../host/qtest/mapper/qt_nic.h).
 
     make check-qtest GROUP=cadence-gem
 
