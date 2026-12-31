@@ -69,4 +69,7 @@ starts a timer that may have been off.
 * Timeouts of 2 s and 4 s were waited for. For the others the test only
   compares the value written.
 * A write that fails is reported as `UDI_STAT_HW_PROBLEM`. The emulated bus
-  never does this, so it is not part of the test.
+  never does this, so it is not part of the test. For one run each, a failed
+  write, a refused mapping and a refused bus bind were forced by hand: the
+  first was reported, the others failed the bind. Whether all memory was
+  returned after such a bind was not measured.

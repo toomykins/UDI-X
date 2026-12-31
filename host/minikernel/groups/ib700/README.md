@@ -10,7 +10,9 @@ shows them instead, with the time: `memory_region_ops_write` for each write to
 the device, `watchdog_perform_action` for each expiry. `drive.py` has its own
 copy of the card's timeout table and compares
 
-* the writes of a step: port, value, size, number and order,
+* the writes of a step: port, value, size, number and order. The steps that
+  wait for an expiry, ping or change a running timeout are judged by the
+  expiries alone,
 * each expiry: exactly one, not more than 2 ms before the timeout after the
   last start, and less than 1.9 s after it, as the next timeout is 2 s longer.
 
