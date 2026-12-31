@@ -21,16 +21,16 @@
 
 /* ---- the devices --------------------------------------------------------------- */
 
-static void unbind_in_a_flush(uint32_t offset, uint8_t *b, unsigned width_, bool write);
+static void watch(uint32_t offset, uint8_t *b, unsigned width_, bool write);
 
 /* The register sets of the PROM's "reg" property, where QEMU has them. */
 #define TCX_REGS(base_, thc) { \
-	{ .base = (base_) + 0x00800000, .size = 0x100000, .extra = unbind_in_a_flush },	/* DFB8 */ \
-	{ .base = (base_) + 0x02000000, .size = 0x400000 },		/* DFB24 */ \
-	{ .base = (base_) + 0x04000000, .size = 0x800000, .widths = 8 },	/* STIP */ \
+	{ .base = (base_) + 0x00800000, .size = 0x100000, .extra = watch },	/* DFB8 */ \
+	{ .base = (base_) + 0x02000000, .size = 0x400000, .extra = watch },	/* DFB24 */ \
+	{ .base = (base_) + 0x04000000, .size = 0x800000, .widths = 8, .extra = watch },	/* STIP */ \
 	{ .base = (base_) + 0x06000000, .size = 0x800000, .widths = 8 },	/* BLIT */ \
 	{ .base = (base_) + 0x0a000000, .size = 0x400000 },		/* RDFB32 */ \
-	{ .base = (base_) + 0x0c000000, .size = 0x800000, .widths = 8 },	/* RSTIP */ \
+	{ .base = (base_) + 0x0c000000, .size = 0x800000, .widths = 8, .extra = watch },	/* RSTIP */ \
 	{ .base = (base_) + 0x0e000000, .size = 0x800000, .widths = 8 },	/* RBLIT */ \
 	{ .base = (base_) + 0x00700000, .size = 0x1000, .widths = 4 },	/* TEC */ \
 	{ .base = (base_) + 0x00200000, .size = 0x10, .widths = 4 },	/* CMAP */ \
@@ -55,7 +55,7 @@ static const struct qt_device s24 = {
 	.name = "fb", .compatible = { "SUNW,tcx" }, .regs = TCX_REGS(SS5_FB, 0x301000),
 	.irqs = { QT_LINE(11) }, .attrs = { SIZE(1024, 768, 1024) },
 };
-#define CG3_REGS	{ { .base = SS5_FB, .size = 0x1000000 } }
+#define CG3_REGS	{ { .base = SS5_FB, .size = 0x1000000, .extra = watch } }
 static const struct qt_device cg3 = {
 	.name = "fb", .compatible = { "cgthree" }, .regs = CG3_REGS,
 	.irqs = { QT_LINE(11) }, .attrs = { SIZE(1024, 768, 1024) },
@@ -649,14 +649,22 @@ static void errors(void)
 }
 
 static unsigned unbind_after;			/* so many writes to the picture */
+static unsigned long watched, misaligned;
 
-static void unbind_in_a_flush(uint32_t offset, uint8_t *b, unsigned width_, bool write)
+/* Each access of the driver to the picture. A SPARC traps on one that is not
+ * aligned. QEMU's qtest takes it. */
+static void watch(uint32_t offset, uint8_t *b, unsigned width_, bool write)
 {
-	(void)offset;
 	(void)b;
-	(void)width_;
+	watched++;
+	misaligned += offset % width_ != 0;
 	if (write && unbind_after && !--unbind_after)
 		qt_unbind_start("sunfb");
+}
+
+static void expect_aligned(void)
+{
+	qt_check(watched > 100000 && !misaligned, "%lu of %lu accesses to the picture are misaligned", misaligned, watched);
 }
 
 /* Unbind right behind four flushes, or while they wait for a resume. The picture
@@ -706,6 +714,7 @@ static void unbind(bool suspended)
 	qt_check(ended == 4, "the four flushes end as %s", suspended ? "terminated" : "done");
 	qt_check(video() == !suspended && !interrupts_on(), "the screen stays as it was");
 	expect_screen("unbound");
+	expect_aligned();
 }
 
 /* The unbind starts in the middle of a flush. This environment finishes the flush
@@ -724,6 +733,7 @@ static void leave_in_a_flush(void)
 	qt_check(qt_display_done(0, 0, &st) && st == UDI_OK && video(), "which is done before (0x%x)", st);
 	free(pixels);
 	expect_screen("all of the flush");
+	expect_aligned();
 }
 
 /* What the PROM shows is not the driver's until the first modeset. */
@@ -840,9 +850,33 @@ static const struct qt_device not_a_cg3 = {		/* only RAM */
 	.attrs = { SIZE(1024, 768, 1024) },
 };
 
+#define TCX_SIZES(dfb8, dfb24, stip, rstip) { \
+	{ .base = SS5_FB + 0x00800000, .size = (dfb8) }, { .base = SS5_FB + 0x02000000, .size = (dfb24) }, \
+	{ .base = SS5_FB + 0x04000000, .size = (stip), .widths = 8 }, \
+	{ .base = SS5_FB + 0x06000000, .size = 0x800000, .widths = 8 }, { .base = SS5_FB + 0x0a000000, .size = 0x400000 }, \
+	{ .base = SS5_FB + 0x0c000000, .size = (rstip), .widths = 8 }, \
+	{ .base = SS5_FB + 0x0e000000, .size = 0x800000, .widths = 8 }, \
+	{ .base = SS5_FB + 0x00700000, .size = 0x1000, .widths = 4 }, { .base = SS5_FB + 0x00200000, .size = 0x10, .widths = 4 }, \
+	{ .base = SS5_FB + 0x00300000, .size = 0x1000, .widths = 4 } }
+/* Each has one register set that is 4 bytes too short for the picture, or for the
+ * driver's mark behind it. The others are large enough. */
+#define SHORT(id, bits8, ...) \
+	static const struct qt_device id = { \
+		.name = #id, .compatible = { "SUNW,tcx" }, .regs = TCX_SIZES(__VA_ARGS__), \
+		.attrs = { SIZE(1024, 768, 1024), QT_BOOL("tcx-8-bit", bits8) }, \
+	}
+SHORT(short_dfb8, 1, 0xc0000, 0x400000, 0x800000, 0x800000);
+SHORT(short_stip, 1, 0x100000, 0x400000, 0x5ffffc, 0x800000);
+SHORT(short_dfb24, 0, 0x100000, 0x300000, 0x800000, 0x800000);
+SHORT(short_rstip, 0, 0x100000, 0x400000, 0x800000, 0x5ffffc);
+static const struct qt_device short_cg3 = {
+	.name = "short-cg3", .compatible = { "cgthree" }, .regs = { { .base = SS5_FB, .size = 0x8c0000 } },
+	.attrs = { SIZE(1024, 768, 1024) },
+};
+
 static void run_refused(void)
 {
-	qt_check(!qt_bound("sunfb"), "none of the six is bound");
+	qt_check(!qt_bound("sunfb"), "none of them is bound");
 }
 
 #define TCX(depth)	QT_LIST("-vga", "tcx", "-g", "1024x768x" depth)
@@ -857,5 +891,7 @@ const struct qt_case qt_cases[] = {
 	{ .name = "tcx-ss20", .board = &ss20, .devices = QT_DEVICES(&ss20_tcx), .args = TCX("8"), .run = run_short },
 	{ .name = "refused", .board = &ss5, .args = TCX("8"), .run = run_refused,
 	  .devices = QT_DEVICES(&no_size, &too_large, &short_line, &few_registers, &half_a_cg3, &not_a_cg3) },
+	{ .name = "short", .board = &ss5, .args = TCX("8"), .run = run_refused,
+	  .devices = QT_DEVICES(&short_dfb8, &short_stip, &short_dfb24, &short_rstip, &short_cg3) },
 	{0}
 };

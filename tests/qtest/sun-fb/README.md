@@ -14,6 +14,7 @@ bits, and on `cgthree`.
 | `cg3-polled` | `SS-5` | `cgthree` without an interrupt: the same |
 | `tcx-ss20` | `SS-20` | `sun-tcx` above 4 GiB: the same, and an unbind that starts during a flush |
 | `refused` | `SS-5` | No size, a size larger than the memory, short lines, missing register sets, half a cgthree, and RAM in place of one |
+| `short` | `SS-5` | One register set at a time that is four bytes too short for the picture |
 
 The test works out every pixel itself, for 8 bits by a search for the nearest colour, and
 compares whole screens with QEMU's screendump.
@@ -31,6 +32,7 @@ compares whole screens with QEMU's screendump.
   that is pending, and so does the S24's hardware cursor.
 * Vertical blanks: one interrupt and event for each, also with a client that keeps the events,
   and none while the display is off. An interrupt of another device is left alone.
+* Every access to the picture is aligned, as a SPARC needs it. QEMU would take others.
 * Unbind right behind four flushes, with four that wait for a resume, and with events that the
   client keeps. The picture stays.
 
