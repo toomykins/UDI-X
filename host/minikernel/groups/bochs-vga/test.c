@@ -30,6 +30,10 @@ open_display(scene_t *s, unsigned slot)
 		return mk_fail("%s: class %x %x, caps %x, formats %x, %u bytes of %lu", s->id,
 			       s->pci->cls, s->pci->sub, i->caps, i->formats, i->fb_size,
 			       s->pci->bar[0].size);
+	/* bochs-display cannot tell its limit */
+	if (i->max_width != (slot == 18 ? 2560 : 16000) ||
+	    i->max_height != (slot == 18 ? 1600 : 12000))
+		return mk_fail("%s: modes up to %ux%u", s->id, i->max_width, i->max_height);
 	return mk_pass("%s bound: class 03%02x, %u KiB, max %ux%u", s->id, s->pci->sub,
 		       i->fb_size >> 10, i->max_width, i->max_height);
 }
@@ -220,20 +224,33 @@ power(scene_t *s)
 	       mk_pass("%s: DPMS off is black, on is the same picture", s->id);
 }
 
+/* Columns of single pixels: each row is a register script entry of its own, so
+ * a flush takes more of the driver's steps than UDI runs without a break. Then
+ * the driver sees the requests behind it, which screen_hold() has collected. */
+#define COLUMNS	4
+static const udi_x_display_rect_t columns[COLUMNS] = {
+	{ 8, 0, 1, 768 }, { 10, 0, 1, 768 }, { 500, 0, 1, 768 }, { 1023, 0, 1, 768 }
+};
+
 /* The queue takes max_req requests in order. More are turned away. */
 static int
 queue(scene_t *s)
 {
 	unsigned ok, busy;
 
-	if (!burst(s, QUEUE, 200, 40, 40))
+	if (!picture(s, 1024, 768, XRGB, 39))
+		return 0;
+	if (!screen_hold(s->unit) || !burst(s, QUEUE + 3, COLUMNS, columns, 40))
 		return mk_fail("%s: queue: not sent", s->id);
-	if (!collect(s, QUEUE, UDI_STAT_BUSY, &ok, &busy))
+	mk_udi_run(20);
+	screen_release();
+	if (!collect(s, QUEUE + 3, UDI_STAT_BUSY, &ok, &busy))
 		return 0;
 	if (ok != QUEUE)
-		return mk_fail("%s: %u of %u queued requests turned away", s->id, busy, QUEUE);
-	mk_printf("DRAW: %s rect 8 9 200 40 %u\n", s->id, 40 + QUEUE - 1);
-	return screen_is(s, "shows") && mk_pass("%s: %u flushes at once, in order", s->id, QUEUE);
+		return mk_fail("%s: queue: %u requests done, %u turned away", s->id, ok, busy);
+	burst_shows(s, QUEUE - 1, COLUMNS, columns, 40);
+	return screen_is(s, "shows") &&
+	       mk_pass("%s: %u flushes at once in order, %u turned away", s->id, ok, busy);
 }
 
 static int
@@ -247,10 +264,8 @@ off(scene_t *s)
 	       mk_pass("%s: the screen is off", s->id);
 }
 
-/* Unbind right after a burst. Register access is synchronous in this host, so
- * the driver has normally done every flush before the unbind reaches it. What
- * counts is that each request is answered, once. The picture stays, for the
- * next console. */
+/* Unbind with a full queue. The flush in progress ends, the others are
+ * terminated. The picture stays, for the next console. */
 static int
 unbind(scene_t *s, unsigned seed)
 {
@@ -258,23 +273,82 @@ unbind(scene_t *s, unsigned seed)
 	unsigned ok, stopped;
 	int before = mk_bound("bochsfb");
 
-	if (!picture(s, 640, 480, XRGB, seed))
+	if (!picture(s, 1024, 768, XRGB, seed))
 		return 0;
-	if (!burst(s, 6, 100, 100, seed) || !mk_unbind_start("bochsfb"))
+	if (!screen_hold(s->unit) || !burst(s, QUEUE, COLUMNS, columns, seed))
+		return mk_fail("%s: unbind: not sent", s->id);
+	mk_udi_run(20);
+	if (!mk_unbind_start("bochsfb"))
 		return mk_fail("%s: unbind did not start", s->id);
+	mk_udi_run(20);
+	screen_release();
 	if (!mk_wait(mk_unbind_done, 5000) || mk_bound("bochsfb") != before - 1)
 		return mk_fail("%s: unbind did not finish", s->id);
-	if (!collect(s, 6, UDI_STAT_TERMINATED, &ok, &stopped))
+	if (!collect(s, QUEUE, UDI_STAT_TERMINATED, &ok, &stopped))
 		return 0;
+	if (ok != 1)
+		return mk_fail("%s: unbind: %u flushes done, %u terminated", s->id, ok, stopped);
 	if (mk_udi_heap_used() + 16384 > heap)
 		return mk_fail("%s: unbind: heap %lu -> %lu", s->id, heap,
 			       mk_udi_heap_used());
-	/* What was drawn before the unbind is there, so repeat it. */
-	if (ok != 0)
-		mk_printf("DRAW: %s rect 8 9 100 100 %u\n", s->id, seed + ok - 1);
+	burst_shows(s, 0, COLUMNS, columns, seed);
 	return screen_is(s, "shows") &&
-	       mk_pass("%s unbound: %u flushes done, %u terminated, the picture stays", s->id, ok,
+	       mk_pass("%s unbound: %u flush done, %u terminated, the picture stays", s->id, ok,
 		       stopped);
+}
+
+/* The DISPI registers, behind the driver's back. */
+static volatile mk_u16 *
+dispi_of(const mk_pci_dev_t *pci)
+{
+	return (volatile mk_u16 *)((char *)mk_mmio_map(pci->bar[2].base, 4096) + 0x500);
+}
+
+/* QEMU's byte order register. The big-endian-framebuffer property would do the
+ * same, but QEMU forgets it when -device sets it. */
+static volatile mk_u32 *
+order_of(const mk_pci_dev_t *pci)
+{
+	return (volatile mk_u32 *)((char *)mk_mmio_map(pci->bar[2].base, 4096) + 0x604);
+}
+#define BIG	0xbebebebeU
+
+/* A display as firmware or an earlier driver leaves it. */
+static void
+leave(unsigned slot, unsigned w, unsigned h, unsigned enable)
+{
+	const mk_pci_dev_t *pci = mk_pci_find(slot << 3);
+	volatile mk_u16 *dispi;
+
+	if (!pci)
+		return;			/* open_display() reports it */
+	mk_pci_write(pci->bdf, 4, 2, mk_pci_read(pci->bdf, 4, 2) | 2);
+	dispi = dispi_of(pci);
+	dispi[1] = (mk_u16)w;
+	dispi[2] = (mk_u16)h;
+	dispi[3] = 32;
+	dispi[4] = (mk_u16)enable;
+}
+
+#define LIT	0x41			/* DISPI enabled, linear framebuffer */
+
+/* three: one screen is lit already, and one had a mode that is off again.
+ * Neither may be taken for the largest mode of the device, and the first stays
+ * lit until the client sets a mode.
+ * secondary: the framebuffer is big-endian until then. */
+static void
+setup(void)
+{
+	const mk_pci_dev_t *pci = mk_pci_find(17 << 3);
+
+	if (is(mk_variant(), "secondary") && pci) {
+		mk_pci_write(pci->bdf, 4, 2, mk_pci_read(pci->bdf, 4, 2) | 2);
+		*order_of(pci) = BIG;
+	}
+	if (!is(mk_variant(), "three"))
+		return;
+	leave(17, 640, 480, LIT);
+	leave(18, 800, 600, 0);
 }
 
 /* Three devices and three modes at the same time. */
@@ -287,6 +361,10 @@ three(void)
 	for (k = 0; k < 3; k++)
 		if (!open_display(&s[k], 16 + (unsigned)k))
 			return;
+	if (dispi_of(s[1].pci)[4] != LIT || dispi_of(s[1].pci)[1] != 640) {
+		mk_fail("secondary: the driver changed the firmware's screen");
+		return;
+	}
 	if (!picture(&s[0], 800, 600, XRGB, 1) || !picture(&s[1], 640, 480, R565, 2) ||
 	    !picture(&s[2], 1024, 768, XRGB, 3))
 		return;
@@ -335,6 +413,10 @@ test(void)
 	if (!second && !bare && !screen_is(&s, "text"))
 		return;
 #endif
+	if (second && *order_of(s.pci) != BIG) {
+		mk_fail("secondary: the framebuffer is not big-endian at the start");
+		return;
+	}
 	if (!still_dark(&s) || (second && !wide(&s)))
 		return;
 	if (second || bare)
@@ -347,4 +429,5 @@ test(void)
 	       power(&s) && queue(&s) && off(&s) && unbind(&s, 30));
 }
 
-MK_GROUP = { .name = "bochs-vga", .test = test, .use = "bochsfb", .skip = "displaymap" };
+MK_GROUP = { .name = "bochs-vga", .test = test, .setup = setup,
+	 .use = "bochsfb", .skip = "displaymap" };

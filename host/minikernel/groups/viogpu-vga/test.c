@@ -12,6 +12,7 @@
 #define QUEUE	4			/* the driver's max_req */
 
 static scene_t s = { .id = "gpu" };
+static const udi_x_display_rect_t one[1] = { { 8, 9, 90, 60 } };
 
 static int
 open_display(void)
@@ -138,13 +139,13 @@ queue(void)
 
 	if (!picture(&s, WIDTH, HEIGHT, XRGB, 10))
 		return 0;
-	if (!burst(&s, QUEUE + 3, 90, 60, 40))
+	if (!burst(&s, QUEUE + 3, 1, one, 40))
 		return mk_fail("gpu: queue: not sent");
 	if (!collect(&s, QUEUE + 3, UDI_STAT_BUSY, &ok, &busy))
 		return 0;
 	if (ok != QUEUE)
 		return mk_fail("gpu: queue: %u requests done, %u turned away", ok, busy);
-	mk_printf("DRAW: gpu rect 8 9 90 60 %u\n", 40 + QUEUE - 1);
+	burst_shows(&s, QUEUE - 1, 1, one, 40);
 	return screen_is(&s, "shows") &&
 	       mk_pass("gpu: %u flushes at once in order, %u turned away", ok, busy);
 }
@@ -168,7 +169,7 @@ unbind_busy(void)
 {
 	unsigned ok, stopped;
 
-	if (!burst(&s, QUEUE, 90, 60, 50))
+	if (!burst(&s, QUEUE, 1, one, 50))
 		return mk_fail("gpu: unbind: not sent");
 	if (!unbind() || !collect(&s, QUEUE, UDI_STAT_TERMINATED, &ok, &stopped))
 		return 0;

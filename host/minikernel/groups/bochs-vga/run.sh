@@ -8,7 +8,7 @@ SECOND="-device secondary-vga,id=secondary,addr=11"
 DRIVE=drive.py
 case $VARIANT in
   "")        DEV="$VGA,xres=1152,yres=864" ;;
-  secondary) DEV="$SECOND,vgamem_mb=64,big-endian-framebuffer=on,xres=3840,yres=2160,refresh_rate=30000" ;;
+  secondary) DEV="$SECOND,vgamem_mb=64,xres=3840,yres=2160,refresh_rate=30000" ;;
   bare)      DEV="$VGA,romfile=,edid=off,qemu-extended-regs=off,vgamem_mb=4" ;;
   three)     DEV="$VGA $SECOND -device bochs-display,id=bochs,addr=12"
              [ "$ARCH" != x86_64 ] || MACHINE=q35 ;;

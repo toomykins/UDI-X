@@ -214,6 +214,32 @@ screen_done(int unit, int slot, unsigned *status, screen_cb_t *cb, unsigned long
 	return 1;
 }
 
+static _udi_region_t *held;
+
+int
+screen_hold(int unit)
+{
+	_udi_channel_t *channel;
+
+	if (held != NULL || unit < 0 || unit >= SCREENS || !units[unit].bound)
+		return 0;
+	channel = units[unit].slot[0].gcb->channel;
+	held = channel->other_end->chan_region;
+	if (_udi_set_region_active(held))
+		return 1;
+	held = NULL;
+	return 0;
+}
+
+void
+screen_release(void)
+{
+	held->reg_active = FALSE;
+	REGION_LOCK(held);
+	osdep_region_schedule(held);		/* unlocks */
+	held = NULL;
+}
+
 unsigned
 screen_request(int unit, unsigned kind, screen_cb_t *cb, void *data, unsigned long size)
 {

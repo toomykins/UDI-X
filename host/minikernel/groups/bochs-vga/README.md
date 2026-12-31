@@ -10,7 +10,7 @@ which has no VGA core.
 | Boot | Devices |
 |---|---|
 | plain | `VGA`, which prefers 1152x864 by its EDID |
-| `secondary` | `secondary-vga` with 64 MiB, 3840x2160, and set to big-endian at start |
+| `secondary` | `secondary-vga` with 64 MiB and 3840x2160. The guest makes the framebuffer big-endian before the driver starts |
 | `bare` | `VGA` with 4 MiB, no ROM, no EDID and no extended registers |
 | `three` | `VGA`, `secondary-vga` and `bochs-display` together, on q35 on x86-64 |
 | `nommio` | `VGA` without its register BAR |
@@ -20,9 +20,9 @@ into its own picture and compares every pixel with a screendump.
 
 The first three boots check:
 
-* The driver reports the device and its video memory. The EDID equals the
-  registers, and the preferred mode comes first. On x86-64 the plain boot
-  starts from the text screen of the VGA BIOS.
+* The driver reports the device, its video memory and its largest mode. The
+  EDID equals the registers, and the preferred mode comes first. On x86-64 the
+  plain boot starts from the text screen of the VGA BIOS.
 * Flush, flip and DPMS are refused without a mode.
 * Full pictures in 32 and 16 bits, single pixels, and four rectangles in one
   request. In each mode one pixel gets a wrong bit, and the host must find
@@ -35,18 +35,21 @@ The first three boots check:
 * Flips out of bounds are refused, and the picture stays. With 64 MiB this
   includes offsets and pitches that the device would silently change.
 * DPMS off is black, and on shows the old picture. Mode off is black.
-* Eight flushes of one rectangle at once end in order.
-* Unbind right after a burst of flushes answers each of them, frees the
-  memory and leaves the picture on the screen.
+* Of eleven flushes at once eight are done in order and three are turned away.
+* Unbind with eight flushes outstanding: the one in progress ends, the others
+  are terminated, the memory is free and the picture stays on the screen.
 
-`three` shows three modes at the same time. After one driver instance is
+`three` shows three modes at the same time. Before the driver starts, the
+guest lights one screen as firmware would, and leaves the size of an earlier
+mode in the registers of another. The driver must leave the first alone and
+not take the second for the largest mode. After one driver instance is
 unbound, the others still draw. `nommio` checks that the driver refuses the
 device and that the machine goes on.
 
-Not checked: the device has no interrupts. Register access is synchronous in
-this host, so the driver never has a flush outstanding when it is unbound, and
-its queue never fills. The [`viogpu-vga`](../viogpu-vga/README.md) group does
-both with the other driver.
+The device has no interrupts, so none are checked. Register access is
+synchronous in this host, and the driver would finish each flush before it
+sees the next. `screen_hold()` therefore keeps the driver from running while
+requests, and the unbind, pile up in front of it.
 
 `screenmap.c` is a display client for several displays and requests at a time.
 `viogpu-vga` uses it too, along with `scene.h` and `scene.py`.

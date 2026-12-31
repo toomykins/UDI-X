@@ -242,28 +242,43 @@ rectangles(scene_t *s, unsigned seed)
 	       mk_fail("%s: four rectangles: status %x", s->id, st);
 }
 
-/* n flushes of the same rectangle at once, from slot 0 on. The pixels of
- * number k start at scene_buf + k * size. */
-static unsigned long
-burst(scene_t *s, unsigned n, unsigned w, unsigned h, unsigned seed)
+/* n flushes at once of the same rectangles, from slot 0 on. scene_buf has the
+ * pixels of all, each rectangle of each flush with the next seed. */
+static int
+burst(scene_t *s, unsigned n, unsigned n_rects, const udi_x_display_rect_t *rect,
+      unsigned seed)
 {
-	const unsigned long size = (unsigned long)w * h * s->bpp;
+	unsigned long at = 0, size, one;
 	screen_cb_t cb;
-	unsigned k;
+	unsigned i, k;
 
 	memset(&cb, 0, sizeof cb);
-	cb.flush.n_rects = 1;
-	cb.flush.rect[0].x = 8;
-	cb.flush.rect[0].y = 9;
-	cb.flush.rect[0].w = (udi_ubit16_t)w;
-	cb.flush.rect[0].h = (udi_ubit16_t)h;
-	for (k = 0; k < n; k++) {
-		scene_fill(scene_buf + k * size, seed + k, 0, size);
+	cb.flush.n_rects = (udi_ubit8_t)n_rects;
+	for (k = 0; k < n; k++, at += size) {
+		for (i = 0, size = 0; i < n_rects; i++, size += one) {
+			cb.flush.rect[i] = rect[i];
+			one = (unsigned long)rect[i].w * rect[i].h * s->bpp;
+			if (at + size + one > BANDS)
+				return 0;
+			scene_fill(scene_buf + at + size, seed++, 0, one);
+		}
 		if (screen_start(s->unit, (int)k, UDI_X_DISPLAY_FLUSH_CB_NUM, &cb,
-				 scene_buf + k * size, size) != 0)
+				 scene_buf + at, size) != 0)
 			return 0;
 	}
-	return size;
+	return 1;
+}
+
+/* Number k of a burst is the last one that was done. */
+static void
+burst_shows(scene_t *s, unsigned k, unsigned n_rects, const udi_x_display_rect_t *rect,
+	    unsigned seed)
+{
+	unsigned i;
+
+	for (i = 0; i < n_rects; i++)
+		mk_printf("DRAW: %s rect %u %u %u %u %u\n", s->id, rect[i].x, rect[i].y,
+			  rect[i].w, rect[i].h, seed + k * n_rects + i);
 }
 
 /* All slots of a burst: how many ended with UDI_OK, and how many with st. */

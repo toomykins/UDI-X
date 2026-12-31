@@ -45,6 +45,15 @@ int	screen_start(int unit, int slot, unsigned kind, const screen_cb_t *cb,
 int	screen_done(int unit, int slot, unsigned *status, screen_cb_t *cb,
 		    unsigned long *size);
 
+/*
+ * Between these two the driver does not run, as if it were busy on another
+ * processor. What others send to it waits, and arrives at once afterwards.
+ * The kernel has one thread, so a driver without interrupts would otherwise
+ * finish each request before it sees the next. One display at a time.
+ */
+int	screen_hold(int unit);
+void	screen_release(void);
+
 /* One request in slot 0, start to end: the UDI status, or one of these. */
 #define SCREEN_FAILED	0xFFFFFFFFU	/* not accepted */
 #define SCREEN_TIMEOUT	0xFFFFFFFEU	/* no answer within 20 s */
