@@ -28,8 +28,9 @@ twelve checks:
   trace shows that the latter never reach the device.
 * Endpoints without a domain are free with bypass on and locked out with
   bypass off. A bypass domain frees one of them.
-* A transfer that faults 512 times gives the first 16 faults and a count of
-  lost ones. A second one does the same, so the device got its buffers back.
+* A transfer of 4096 bytes faults more often than the device has buffers. The
+  driver keeps the first 16 faults and counts the other 16 that it was told.
+  A second transfer does the same, so the device got its buffers back.
 * With INTx disabled, eight requests run, the ninth gets `UDI_STAT_BUSY` and
   the driver's timer completes the eight.
 * Unbind returns three requests as terminated and resets the device. The
