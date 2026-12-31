@@ -1,0 +1,8 @@
+# Read by the Makefile, build.sh, run-group.sh, tools/driver_matrix.py and
+# tools/export_source.py. The format is in groups/README.md.
+# The HPET is part of QEMU's PC boards and of no other architecture.
+archs     x86_64
+variants  eight pc noline legacy absent
+package   udi_hpet
+category  Platform, serial and time
+history   QEMU one-shot and periodic timers
