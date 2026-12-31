@@ -994,7 +994,8 @@ service_done(port_t *p)
 			p->peer_xoff = ch == p->xoff_c;
 			continue;
 		}
-		ring_put(p, ch, f);
+		if (!(p->pending & P_FLUSH_RX))	/* flushed meanwhile */
+			ring_put(p, ch, f);
 	}
 	/* the pin is low while CTS is asserted */
 	cts = !(mget(m, M_IPR) & (p->index & 1 ? IPR_CTSN_B : IPR_CTSN_A));
@@ -1332,8 +1333,11 @@ ctrl_next(port_t *p)
 			continue;
 		case K_LINE_DRAIN:
 			/* new settings must not hit a character on its way:
-			 * the transmitter stops first, the queue waits */
-			if (p->tx_hw && p->card->ticks - p->t0 < LINE_WAIT)
+			 * the transmitter stops first, the queue waits. And
+			 * L_LINE resets the receiver, so the service that is
+			 * due empties it. */
+			if ((p->tx_hw || p->svc_due || p->busy) &&
+			    p->card->ticks - p->t0 < LINE_WAIT)
 				return;
 			p->k = K_LINE;
 			/* FALLTHROUGH */
