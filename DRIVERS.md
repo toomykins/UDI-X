@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **68 driver packages** and 11 additional property files.
-The public suite runs code from **58 packages**. The scope ranges from
+This tree has **69 driver packages** and 11 additional property files.
+The public suite runs code from **59 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -9,7 +9,7 @@ appears once under its most extensive public check.
 |---|---:|
 | QEMU on three architectures | 29 |
 | QEMU on x86-64 only | 4 |
-| QEMU device model without a guest CPU (qtest) | 15 |
+| QEMU device model without a guest CPU (qtest) | 16 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -32,7 +32,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  59 packages. QEMU means an emulated device. Model means a synthetic
+  60 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -91,6 +91,7 @@ Draft interfaces can change. Each package remains experimental.
 |---|---|---|---|---|
 | [`udi_ahci`](drivers/udi_ahci/udiprops.txt) · [notes](drivers/udi_ahci/PROVENANCE.md)<br>AHCI SATA host adapter | **QEMU × 3** | QEMU SATA disk I/O | — | — |
 | [`udi_ata`](drivers/udi_ata/udiprops.txt) · [notes](drivers/udi_ata/PROVENANCE.md)<br>PCI IDE ATA/ATAPI host adapter | **QEMU x86-64** | Model ATA and ATAPI reads | 901 SSD reads | — |
+| [`udi_bcm2835_sdhost`](drivers/udi_bcm2835_sdhost/udiprops.txt) · [notes](drivers/udi_bcm2835_sdhost/PROVENANCE.md)<br>Broadcom BCM2835 SDHOST controller | **QEMU qtest** | QEMU Raspberry Pi SD card | — | `udi_x_mmc` |
 | [`udi_blkpart`](drivers/udi_blkpart/udiprops.txt)<br>Partition component (MBR, GPT) | **QEMU × 3** | QEMU USB disk partitions | — | `udi_x_blk` |
 | [`udi_esp`](drivers/udi_esp/udiprops.txt) · [notes](drivers/udi_esp/PROVENANCE.md)<br>AMD Am53C974 SCSI host adapter driver | **QEMU × 3** | QEMU SCSI disks and CD | — | — |
 | [`udi_nvme`](drivers/udi_nvme/udiprops.txt) · [notes](drivers/udi_nvme/PROVENANCE.md)<br>NVM Express controller (PCIe) | **QEMU × 3** | QEMU two namespaces and read-only I/O | — | — |
@@ -207,6 +208,8 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`bcm2835-aux`](tests/qtest/bcm2835-aux/README.md) | raspi0, raspi2b | `udi_bcm2835_aux` |
 | [`bcm2835-fb`](tests/qtest/bcm2835-fb/README.md) | raspi0, raspi2b | `udi_bcm2835_fb` |
 | [`bcm2835-rng`](tests/qtest/bcm2835-rng/README.md) | raspi0 | `udi_bcm2835_rng` |
+| [`bcm2835-sdhost`](tests/qtest/bcm2835-sdhost/README.md) | raspi0, raspi2b, raspi3b | `udi_bcm2835_sdhost` |
+| [`bcm2835-sdhost-commands`](tests/qtest/bcm2835-sdhost-commands/README.md) | raspi2b | `udi_bcm2835_sdhost` |
 | [`bcm2835-wdt`](tests/qtest/bcm2835-wdt/README.md) | raspi0 | `udi_bcm2835_wdt` |
 | [`cadence-gem`](tests/qtest/cadence-gem/README.md) | xilinx-zynq-a9, xlnx-zcu102, xlnx-versal-virt, sifive_u, microchip-icicle-kit | `udi_cadence_gem` |
 | [`cadence-uart`](tests/qtest/cadence-uart/README.md) | xilinx-zynq-a9, xlnx-zcu102 | `udi_cadence_uart` |
