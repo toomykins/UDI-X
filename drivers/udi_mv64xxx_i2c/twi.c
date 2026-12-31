@@ -519,6 +519,8 @@ step(rdata_t *rd)
 	int phase = rd->phase;
 	udi_ubit8_t stat = rd->stat;
 
+	if (rd->expired)		/* just in time, but the timer is off */
+		start_timer(rd, PERIOD_MS);
 	rd->have_event = rd->expired = FALSE;
 	rd->progress = TRUE;
 	if (stat == STAT_LOST) {
