@@ -422,8 +422,8 @@ rx_process(void)
 	for (guard = 0; guard < FIFO_N && rxq_tail != rxq_head; guard++) {
 		frame_t *f = &rxq[rxq_tail % FIFO_N];
 		uint32_t *d = bus_va(rx_cur, 16);
-		uint32_t l1, flen, crc;
-		uint8_t *b;
+		uint32_t l1, l2, flen, crc;
+		uint8_t *b, *b2 = NULL, whole[FRAME_MAX];
 
 		if (d == NULL)
 			return;
@@ -432,20 +432,28 @@ rx_process(void)
 			return;
 		}
 		l1 = d[1] & 0x7ff;
+		l2 = (d[1] & T_CH) ? 0 : (d[1] >> 11) & 0x7ff;
 		flen = f->len + 4;		/* + CRC */
-		if (flen > l1) {
+		if (flen > l1 + l2) {
 			/* multi-descriptor frames not modelled: drop */
-			fprintf(stderr, "[tulip] rx frame %u > buffer %u: "
-				"dropped\n", flen, l1);
+			fprintf(stderr, "[tulip] rx frame %u > buffers %u: "
+				"dropped\n", flen, l1 + l2);
 			rxq_tail++;
 			continue;
 		}
-		b = bus_va(d[2], flen);
-		if (b == NULL)
+		if (l1 > flen)
+			l1 = flen;
+		b = bus_va(d[2], l1);
+		if (b != NULL && flen > l1)
+			b2 = bus_va(d[3], flen - l1);
+		if (b == NULL || (flen > l1 && b2 == NULL))
 			return;
-		memcpy(b, f->data, f->len);
+		memcpy(whole, f->data, f->len);
 		crc = crc32_le(f->data, f->len);
-		memcpy(b + f->len, &crc, 4);
+		memcpy(whole + f->len, &crc, 4);
+		memcpy(b, whole, l1);
+		if (flen > l1)			/* then the second buffer */
+			memcpy(b2, whole + l1, flen - l1);
 		d[0] = (flen << 16) | R_FS | R_LS |
 		       ((f->data[0] & 1) ? R_MF : 0);	/* OWN cleared */
 		csr[5] |= ST_RI;
