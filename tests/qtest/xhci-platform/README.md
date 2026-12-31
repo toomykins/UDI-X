@@ -26,6 +26,8 @@ board instead of PCI, and [`udi_versal_usb2`](../../../drivers/udi_versal_usb2/P
   ID, one that is only a device, one that does not become a host, and nodes with too few
   registers (`*-window`, `*-doorbells`, `*-small`).
 * On the Versal a third device finds no slot, and the disk works on.
+* `sbsa-ref-ports` has 30 ports, the most in QEMU. The disk also works when the
+  capability registers say that port power is switched, which the model never does.
 * The wrapper gets its settings, reports an error, refuses bad requests, and is refused
   if it does not take the settings.
 * Unbind during a read leaves the controllers halted and nothing allocated.

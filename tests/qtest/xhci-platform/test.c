@@ -13,7 +13,8 @@
 #include "mk_gio.h"
 
 /* From the start of the registers. xHCI 1.2, chapter 5. */
-#define HCSPARAMS1	0x04		/* bits 24-31: ports */
+#define HCSPARAMS1	0x04		/* bits 0-7: device slots, 24-31: ports */
+#define HCCPARAMS1	0x10		/* bit 3: port power is switched */
 /* From the operational registers, which follow the capability registers. */
 #define USBCMD		0x00		/* bit 0: run */
 #define USBSTS		0x04		/* bit 0: halted */
@@ -260,7 +261,9 @@ static void too_many(void)
 	qt_qmp("{\"execute\": \"device_add\", \"arguments\": {\"driver\": \"usb-tablet\", \"id\": \"third\", "
 	       "\"bus\": \"usb-bus.0\"}}");
 	qt_run(1000000);
-	qt_check(qt_bound("udi_uhid") == inputs && usb_disk_works(), "a third device is left out, the disk works");
+	qt_check(at_speed(HIGH_SPEED) == 2 && (reg(0, HCSPARAMS1) & 0xff) == 2,
+		 "a third device is on a port, and there are 2 slots");
+	qt_check(qt_bound("udi_uhid") == inputs && usb_disk_works(), "it is left out, the disk works");
 	qt_qmp("{\"execute\": \"device_del\", \"arguments\": {\"id\": \"third\"}}");
 	qt_check(QT_WAIT(usb_unplugged("third"), 1000), "it is unplugged");
 }
@@ -343,6 +346,19 @@ static void hub(void)
 	usb_plug("usb-bus.0", NULL);
 }
 
+/* As many ports as QEMU can have, and their power is switched, which the model
+ * never says. */
+static void ports(void)
+{
+	if (!all_bound())
+		return;
+	qt_check(reg(0, HCSPARAMS1) >> 24 == 30, "the controller has %u ports", reg(0, HCSPARAMS1) >> 24);
+	qt_unbind("udi_xhci");
+	qt_inject("xhci0", 0, HCCPARAMS1, reg(0, HCCPARAMS1) | 8, 1);
+	qt_rescan();
+	qt_check(usb_disk_ready() && !qt_injections_left() && usb_disk_works(), "the disk works with switched ports");
+}
+
 /* The first node has fewer registers than it needs. */
 static void small(void)
 {
@@ -363,6 +379,8 @@ const struct qt_case qt_cases[] = {
 	CASE("versal", versal, xhci, DEVICES("usb-bus.0"), &versal_usb, &versal_wrapper),
 	CASE("microvm-hub", microvm, hub, QT_LIST(USB_DRIVE, "-device", "usb-hub,id=hub,bus=usb-bus.0,port=1",
 		"-device", USB_STICK "usb-bus.0,port=1.1", "-device", "usb-kbd,bus=usb-bus.0,port=1.2"), &microvm_xhci),
+	CASE("sbsa-ref-ports", sbsa_ref, ports, QT_LIST("-global", "sysbus-xhci.p2=15", "-global", "sysbus-xhci.p3=15",
+		USB_DRIVE, "-device", USB_STICK "usb-bus.0"), &sbsa_xhci),
 	{ .name = "microvm-window", .board = &microvm, .run = small, .devices = QT_DEVICES(&small_window) },
 	{ .name = "microvm-doorbells", .board = &microvm, .run = small, .devices = QT_DEVICES(&small_doorbells) },
 	{ .name = "zcu102-small", .board = &zcu102, .run = small, .devices = QT_DEVICES(&small_dwc3, &zcu102_usb1) },
