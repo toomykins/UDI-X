@@ -75,3 +75,4 @@ Not tested, as QEMU's model does not have it:
 - changes of CTS, DSR, RI and DCD; parity, framing and overrun errors
 - flow control by the chip. The model only takes the setting.
 - mark and space parity. The model refuses them.
+- an XOFF for a slow reader that becomes due just as a break starts
