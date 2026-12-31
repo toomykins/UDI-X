@@ -24,7 +24,7 @@ struct timer_hw {
 	const char *driver;		/* its shortname */
 	unsigned timers;		/* of a unit */
 	uint32_t hz;			/* before the prescaler */
-	unsigned divisors[8];		/* the prescaler's, rising, up to 0, or */
+	unsigned divisors[12];		/* the prescaler's, rising, up to 0, or */
 	unsigned any_divisor;		/* all up to this one */
 	unsigned short_by;		/* a period of a repeating timer has so many
 					 * ticks less in QEMU than in the manual */
