@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    SS-5 LX mac99 g3beige q800 next-cube
+package   udi_z8530
+category  Platform, serial and time
