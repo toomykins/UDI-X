@@ -864,9 +864,11 @@ rx_poll(rdata_t *rd)
 	while (rd->up && !rd->rx_copying) {
 		udi_dma_mem_barrier(rd->page[0].dmah);
 		d = rxd(rd, rd->rx_next);
-		status = get32(d + 8);
-		if (!(status & RXD_DD))
+		if (!(get32(d + 8) & RXD_DD))
 			break;
+		/* The rest is valid only if it is read after DD. */
+		udi_dma_mem_barrier(rd->page[0].dmah);
+		status = get32(d + 8);
 		len = get32(d + 12) & 0xFFFF;
 		if (!(status & RXD_EOP) || (status & RXD_ERRORS) ||
 		    len < MIN_FRAME || len > MAX_RX_FRAME) {
