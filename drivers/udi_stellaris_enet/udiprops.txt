@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# The 10/100 Ethernet controller with PHY of TI (Luminary Micro) Stellaris
+# LM3S microcontrollers, on the platform bus: register set 0 is the controller,
+# interrupt 0 its interrupt, and register set 1, if there is one, the two user
+# registers of the flash controller with the station address.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Stellaris Ethernet driver
+supplier 1
+contact 2
+name 3
+shortname udi_stellaris_enet
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_nic 0x101
+
+meta 1 udi_bridge
+meta 2 udi_nic
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# NIC control (Tx and Rx are spawned from it)
+
+message 101 Stellaris LM3S Ethernet
+device 101 1 bus_type string platform compatible string ti,lm3s6965-enet
+
+module udi_stellaris_enet
+region 0
+
+source_files stellaris_enet.c stellaris_enet_hw.h
