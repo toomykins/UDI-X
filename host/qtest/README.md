@@ -305,7 +305,9 @@ on `raspi0`. The PCI bus has its own.
 other PXA2xx boards, `smdkc210`, `nuri`, most Cortex-M boards, the AVR and TriCore
 boards and `10m50-ghrd`. The host stops with "is not shared" if you
 forget it. The machines that need nothing report a `default-ram-id` in the
-QMP command `query-machines`.
+QMP command `query-machines`. If a device has a link of its own to the private RAM, as
+the DMA engines of `ast1030-evb` do, also name that RAM's memory region in
+`.ram_region`, by its path in `info qom-tree`.
 
 Leave `.ram_size` 0 if no driver needs DMA memory. No driver in the tree uses
 `udi_dma_buf_map` yet, so this host's version of it is untested.

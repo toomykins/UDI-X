@@ -13,6 +13,7 @@
  * ../run.py builds it for one QEMU build: STAMP is the symbol by which that
  * build recognizes its own modules.
  */
+#include <stdio.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -71,20 +72,29 @@ struct notifier {
 void qemu_add_machine_init_done_notifier(struct notifier *n);
 void *object_get_objects_root(void);
 void *object_resolve_path_component(void *parent, const char *part);
+void *object_resolve_path(const char *path, bool *ambiguous);
 void *host_memory_backend_get_memory(void *backend);
 void *get_system_memory(void);
 void memory_region_add_subregion_overlap(void *region, uint64_t offset, void *subregion, int priority);
 
 /* Some machines, such as sun4u, ignore memory-backend= and allocate private
- * RAM. For them the host asks to have the shared memory laid over it. */
+ * RAM. For them the host asks to have the shared memory laid over it: over an
+ * address, or over the RAM's own region, for devices that do not reach it
+ * through the address space of the CPU. */
 static void overlay_ram(struct notifier *n, void *data)
 {
 	void *backend = object_resolve_path_component(object_get_objects_root(), "guest-ram");
+	const char *path = getenv("QT_OVERLAY_REGION");
+	void *region = path ? object_resolve_path(path, NULL) : get_system_memory();
+	uint64_t offset = path ? 0 : strtoull(getenv("QT_OVERLAY_RAM"), NULL, 0);
 
 	(void)n, (void)data;
+	if (!region) {
+		fprintf(stderr, "no memory region %s\n", path);
+		exit(1);
+	}
 	if (backend)
-		memory_region_add_subregion_overlap(get_system_memory(), strtoull(getenv("QT_OVERLAY_RAM"), NULL, 0),
-						    host_memory_backend_get_memory(backend), 1);
+		memory_region_add_subregion_overlap(region, offset, host_memory_backend_get_memory(backend), 1);
 }
 
 static int init_machine(void *machine)

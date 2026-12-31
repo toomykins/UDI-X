@@ -613,6 +613,10 @@ void qt_qemu_start(void)
 			setenv("QT_OVERLAY_RAM", text("0x%llx", (unsigned long long)BOARD->ram_base), 1);
 		else
 			unsetenv("QT_OVERLAY_RAM");
+		if (BOARD->private_ram && BOARD->ram_region)
+			setenv("QT_OVERLAY_REGION", BOARD->ram_region, 1);
+		else
+			unsetenv("QT_OVERLAY_REGION");
 		dup2(null, 0);
 		dup2(log, 1);
 		dup2(log, 2);

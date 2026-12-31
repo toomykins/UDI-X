@@ -132,6 +132,8 @@ struct qt_board {
 	uint64_t ram_base, ram_size;		/* shared with this process; size 0: no DMA */
 	bool private_ram;			/* the machine ignores memory-backend=: lay the
 						 * shared RAM over its own */
+	const char *ram_region;			/* private_ram: the QOM path of its own, if a device
+						 * reaches that past the CPU's address space */
 	uint64_t dma_base, dma_size;		/* DMA memory in it; 0: 16 MiB at 16 MiB */
 	int64_t dma_offset;			/* bus address - RAM address */
 	struct qt_intercept intercept;
