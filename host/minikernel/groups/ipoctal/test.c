@@ -23,6 +23,7 @@
 #define ALL	4096UL	/* on every port at once */
 #define POLLED	160UL	/* without interrupts */
 #define PAUSED	500UL	/* held back by XOFF */
+#define BURST	3UL	/* fills the receiver */
 
 #define TIMEOUT	10000	/* ms, per step */
 
@@ -41,6 +42,8 @@
 #define ENABLED	0xC0		/* both interrupts of a slot */
 /* UART registers at a channel */
 #define MR	1
+#define SR	3		/* read */
+#define SR_RXRDY 0x01
 #define CR	5
 #define RESET_MR_POINTER 0x10
 #define MR1_8N	0x13
@@ -276,6 +279,36 @@ hold(unsigned p, unsigned long n)
 	return 1;
 }
 
+/* A second control request, number 1, while control() uses number 0. */
+static int
+drain(unsigned p, unsigned long limit)
+{
+	struct port_ctrl req = { 0 };
+
+	req.op = UDI_X_SERIAL_CTRL_DRAIN;
+	req.arg = limit;
+	if (ports_ctrl(port[p].unit, 1, &req) != 0)
+		return mk_fail("port %u: drain not queued", p);
+	mk_udi_run(30);
+	return 1;
+}
+
+static int
+drained(unsigned p, unsigned want)
+{
+	mk_u64 until = mk_ticks + TIMEOUT;
+	unsigned status, modem;
+
+	while (!ports_ctrl_done(port[p].unit, 1, &status, &modem)) {
+		if (mk_ticks >= until)
+			return mk_fail("port %u: no answer to the drain", p);
+		mk_udi_run(1);
+	}
+	if (status != want)
+		return mk_fail("port %u: drain status %x, not %x", p, status, want);
+	return 1;
+}
+
 /* ---- the checks, in order --------------------------------------------------------- */
 
 /* Before UDI starts: the carriers with the opposite byte order, so that the
@@ -390,6 +423,14 @@ settings(void)
 	line.stop_bits = UDI_X_SERIAL_STOP_1_5;		/* with 5 data bits only */
 	if (!control(0, &line, UDI_STAT_INVALID_STATE, 0))
 		return 0;
+	line = fast;
+	line.data_bits = 9;
+	if (!control(0, &line, UDI_STAT_NOT_SUPPORTED, 0))
+		return 0;
+	line = fast;
+	line.flow = UDI_X_SERIAL_FLOW_DTR_DSR;
+	if (!control(0, &line, UDI_STAT_NOT_SUPPORTED, 0))
+		return 0;
 	mk_udi_run(5);
 	for (p = 0; p < NPORTS; p++)
 		if (!registers(p, mr1[p % 5] | p % 4, (p & 4 ? 0x0F : p % 4 ? 0x07 : 0x00) |
@@ -443,6 +484,25 @@ data(void)
 		       before);
 }
 
+/* The driver knows nothing yet of the bytes in the receiver when it gets a
+ * SET_LINE, which resets the receiver. Without an interrupt, only its timer
+ * can hide a loss, so this takes several ports. */
+static int
+burst(unsigned p)
+{
+	mk_u64 until = mk_ticks + TIMEOUT;
+
+	if (!ask("burst %u", p))
+		return 0;
+	/* the timer may have been first */
+	while (!(port[p].regs[SR] & SR_RXRDY) && !ports_readable(port[p].unit)) {
+		if (mk_ticks >= until)
+			return mk_fail("port %u: the burst did not arrive", p);
+		mk_idle();
+	}
+	return control(p, &fast, UDI_OK, 0) && transfer(1U << p, 0, BURST);
+}
+
 /* With INTx off in the first carrier's command register, only the timer is
  * left. */
 static int
@@ -451,10 +511,13 @@ no_interrupt(void)
 	mk_u32 bdf = card[0].pci->bdf;
 	mk_u32 cmd = mk_pci_read(bdf, 4, 2);
 	mk_u64 before = mk_irq_count(irq);
+	unsigned p;
 	int ok;
 
 	mk_pci_write(bdf, 4, 2, cmd | 0x400);
 	ok = mk_host("polled", 0, 0) && transfer(FIRST_24, POLLED, POLLED);
+	for (p = 0; ok && p < 8; p++)
+		ok = burst(p);
 	before = mk_irq_count(irq) - before;
 	mk_pci_write(bdf, 4, 2, cmd);
 	if (!ok)
@@ -463,8 +526,8 @@ no_interrupt(void)
 		return mk_fail("%lu interrupts with INTx off", before);
 	if (!alone(3))
 		return 0;
-	return mk_pass("INTx off: %lu bytes each way on %u ports by the timer, then interrupts again",
-		       POLLED, FIRST);
+	return mk_pass("INTx off: %lu bytes each way on %u ports by the timer, none lost by "
+		       "SET_LINE, then interrupts again", POLLED, FIRST);
 }
 
 /* XOFF stops port 1. The others go on, its neighbour in the block included. */
@@ -485,11 +548,12 @@ flow_out(void)
 	return mk_pass("XOFF held port 1 alone, XON released its %lu bytes", PAUSED);
 }
 
-/* Nobody reads port 9: the driver has to stop the host, and lose nothing. */
+/* Nobody reads port 9: the driver has to stop the host, and lose nothing. The
+ * XON has to wait for the end of a break, and a flush must not drop it. */
 static int
 flow_in(void)
 {
-	struct port_ctrl line = fast;
+	struct port_ctrl line = fast, brk = { UDI_X_SERIAL_CTRL_BREAK, 10000, 0, 0, 0, 0, 0 };
 	struct port_counters c;
 	unsigned long n = 0;
 	char reply[16], *s;
@@ -499,13 +563,18 @@ flow_in(void)
 		return 0;
 	for (s = reply; *s >= '0' && *s <= '9'; s++)
 		n = 10 * n + (unsigned long)(*s - '0');
-	if (n < 4096 || !transfer(1U << 9, 0, n))
+	if (n < 4096 || ports_ctrl(port[9].unit, 1, &brk) != 0)
 		return mk_fail("port 9: flood of %lu bytes", n);
+	mk_udi_run(30);
+	if (!transfer(1U << 9, 0, n) ||
+	    !simple(9, UDI_X_SERIAL_CTRL_FLUSH, UDI_X_SERIAL_FLUSH_TX, 0) ||
+	    ports_ctrl_abort(port[9].unit, 1) != 0 || !drained(9, UDI_STAT_ABORTED))
+		return mk_fail("port 9: %lu bytes during a break", n);
 	if (!get_counters(9, &c) || !control(9, &fast, UDI_OK, 0) || !alone(9))
 		return 0;
 	if (c.errors)
 		return mk_fail("port 9: %lu errors", c.errors);
-	return mk_pass("port 9 stopped the host, all %lu bytes arrived", n);
+	return mk_pass("port 9 stopped the host, all %lu bytes arrived, XON after a break and a flush", n);
 }
 
 static int
@@ -543,36 +612,6 @@ breaks(void)
 	return mk_pass("one break received, on port 26 alone, and data after it");
 }
 
-/* A second control request, number 1, while control() uses number 0. */
-static int
-drain(unsigned p, unsigned long limit)
-{
-	struct port_ctrl req = { 0 };
-
-	req.op = UDI_X_SERIAL_CTRL_DRAIN;
-	req.arg = limit;
-	if (ports_ctrl(port[p].unit, 1, &req) != 0)
-		return mk_fail("port %u: drain not queued", p);
-	mk_udi_run(30);
-	return 1;
-}
-
-static int
-drained(unsigned p, unsigned want)
-{
-	mk_u64 until = mk_ticks + TIMEOUT;
-	unsigned status, modem;
-
-	while (!ports_ctrl_done(port[p].unit, 1, &status, &modem)) {
-		if (mk_ticks >= until)
-			return mk_fail("port %u: no answer to the drain", p);
-		mk_udi_run(1);
-	}
-	if (status != want)
-		return mk_fail("port %u: drain status %x, not %x", p, status, want);
-	return 1;
-}
-
 /* A drain of a held port ends by its limit, by an abort or by a flush. */
 static int
 cancel(void)
@@ -602,7 +641,11 @@ cancel(void)
 	return mk_pass("a drain timed out, one was aborted, a flush ended one and %u requests", n);
 }
 
-/* The first carrier sleeps and loses its registers, while the other goes on. */
+static int left(void) { return ports_unbound(port[2].unit); }
+static int back(void) { return ports_bound(port[2].unit); }
+
+/* The first carrier sleeps and loses its registers, while the other goes on.
+ * Port 2's client leaves meanwhile. */
 static int
 suspend(void)
 {
@@ -622,6 +665,8 @@ suspend(void)
 	card[0].bridge[LAS1BRD] &= ~BIG_ENDIAN_BIT;
 	if (put(1, PAUSED) != PAUSED)
 		return mk_fail("port 1: data not queued");
+	if (ports_unbind(port[2].unit) != 0 || !mk_wait(left, TIMEOUT))
+		return mk_fail("port 2: unbind while suspended");
 	if (!alone(FIRST) || !alone(31))
 		return 0;
 	if (totals(1)->tx_bytes != bytes || !totals(1)->waiting)
@@ -634,16 +679,20 @@ suspend(void)
 	for (p = 0; p < NPORTS; p++) {
 		if (!registers(p, MR1_8N, MR2_ONE))
 			return 0;
-		if (!(totals(p)->rx_flags & UDI_X_SERIAL_RX_STATE_LOST) != (p >= FIRST))
+		if (!(totals(p)->rx_flags & UDI_X_SERIAL_RX_STATE_LOST) !=
+		    (p >= FIRST || p == 2))
 			return mk_fail("port %u: flags %x", p, totals(p)->rx_flags);
 	}
+	if (ports_bind(port[2].unit) != 0 || !mk_wait(back, TIMEOUT) || !alone(2) ||
+	    !control(2, &fast, UDI_OK, 0))
+		return mk_fail("port 2: bind after the resume");
 	if (!slots_on(0, card[0].slots) || !alone(0) || !alone(23))
 		return 0;
 	return mk_pass("a carrier suspended and resumed, its %lu held bytes sent", PAUSED);
 }
 
 static int rebound(void) { return ports_bound(port[0].unit); }
-static int let_go(void) { return !ports_bound(port[0].unit) && !totals(0)->waiting; }
+static int let_go(void) { return ports_unbound(port[0].unit) && !totals(0)->waiting; }
 
 /* Port 0's client leaves with requests queued and comes back. */
 static int

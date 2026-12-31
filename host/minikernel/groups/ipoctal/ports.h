@@ -37,12 +37,14 @@ struct port_ctrl {			/* a UDI_X_SERIAL_CTRL_* request */
  * "slot.channel" (its address_locator), and <port> is 8 * slot + channel. */
 int	ports_find(int bdf, unsigned port);
 int	ports_bound(int unit);
+int	ports_unbound(int unit);	/* and the driver has answered */
 const struct port_info *ports_info(int unit);
 const struct port_totals *ports_totals(int unit);
 
 /* Queue up to len bytes, or take up to len received ones. The count. */
 unsigned long ports_write(int unit, const void *p, unsigned long len);
 unsigned long ports_read(int unit, void *p, unsigned long len);
+int	ports_readable(int unit);
 
 /* PORTS_CTRL requests per unit, numbered by <n>: 0 if queued. done: 1 once it
  * was answered, with the udi_status_t and the modem lines from the answer.

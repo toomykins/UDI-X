@@ -58,4 +58,8 @@ slots, on x86-64 (`pc` and `q35`), RV64 `virt` and AArch64 `virt`, by
 * The model does not store the rate, RTS or the output configuration in a
   readable place, so the tests cannot check these writes.
 * Modules with a wrong CRC or another ID: QEMU has none.
+* What needs register accesses that take time or fail. This host finishes each
+  one at once and reports no failures. The same goes for requests that meet a
+  service under way, a refused interrupt attach, and a client that goes
+  without an unbind request.
 * The IP-Octal 422 and 485, which have other model numbers, are not matched.

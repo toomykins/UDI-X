@@ -17,26 +17,30 @@ own data stream in each direction, so bytes on a wrong port do not match.
 * Every port's mode registers hold 8N1. Interrupts are on for the slots with
   a module only.
 * Each port gets one of 32 line settings, and its own mode registers hold it.
-  Rates that the chip cannot do are refused. QEMU's rate register cannot be
-  read, so the accepted rates are not checked.
+  Rates that the chip cannot do, 9 data bits and DTR/DSR flow control are
+  refused. QEMU's rate register cannot be read, so the accepted rates are not
+  checked.
 * RTS is reported as set for each port. This is the driver's own word.
 * 200 bytes go each way on one port after the other. The host sees no byte on
   the other sockets, and the guest none on the other ports.
 * 4096 bytes go each way on all ports at once, with interrupts. The driver's
   counters agree.
 * With INTx disabled in the first carrier's PCI command register, its ports
-  still work by the driver's timer. Afterwards interrupts arrive again.
+  still work by the driver's timer. Characters that wait in the receiver when
+  the line settings change are not lost. Afterwards interrupts arrive again.
 * XOFF from the host stops one port while others, one of them in the same
   UART block, carry data. The host gets the held bytes after XON.
-* The guest does not read one port. The driver sends XOFF, then XON once the
-  guest reads, and no byte is lost.
+* The guest does not read one port. The driver sends XOFF, and no byte is lost
+  when the guest reads. It reads during a break, and flushes the output, so
+  the XON has to survive that and follows after the break.
 * A break from the host is reported by one port alone. A sent break takes its
   time, but QEMU does not pass it on.
 * A drain of a held port ends by its limit, by an abort, and by a flush that
   also ends the queued requests.
 * The first carrier suspends. The test overwrites its registers and queues
-  data, while the other carrier works. After the resume the registers are
-  back, the data arrives, and only this carrier's ports report lost state.
+  data, and one client unbinds, while the other carrier works. After the
+  resume the registers are back, the data arrives, and only this carrier's
+  ports report lost state. The client binds again.
 * A client unbinds with 32 requests queued, which all return
   `UDI_STAT_TERMINATED`. It binds again and the port works.
 * The first carrier unbinds with requests queued on two ports. All are

@@ -79,6 +79,12 @@ ports_bound(int unit)
 	return units[unit].r != NULL && units[unit].bound && !units[unit].r->busy;
 }
 
+int
+ports_unbound(int unit)
+{
+	return units[unit].r == NULL || (!units[unit].bound && !units[unit].r->busy);
+}
+
 const struct port_info *ports_info(int unit) { return &units[unit].info; }
 const struct port_totals *ports_totals(int unit) { return &units[unit].total; }
 
@@ -129,6 +135,8 @@ store(unit_t *u, const udi_x_serial_data_cb_t *cb)
 		u->ring[u->tail++ % RING] = cb->data[i];
 	return 1;
 }
+
+int ports_readable(int unit) { return units[unit].head != units[unit].tail; }
 
 unsigned long
 ports_read(int unit, void *p, unsigned long len)

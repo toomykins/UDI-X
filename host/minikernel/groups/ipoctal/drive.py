@@ -10,7 +10,7 @@ import time
 
 TX_SEED, RX_SEED = 40, 80
 PORTS = 32
-ALONE, ALL, POLLED = 200, 4096, 160
+ALONE, ALL, POLLED, BURST = 200, 4096, 160, 3
 XON, XOFF = b"\x11", b"\x13"
 TIMEOUT = 25
 
@@ -118,6 +118,9 @@ def drive(guest):
         elif what == "polled":
             guest.answer()
             transfer(guest, ports[:24], receive=POLLED, send=POLLED)
+        elif what == "burst":       # after the answer, for which the driver runs
+            guest.answer()
+            port.sock.sendall(port.outgoing(BURST))
         elif what == "xoff":
             port.sock.sendall(XOFF + port.outgoing(1))
             guest.answer()
