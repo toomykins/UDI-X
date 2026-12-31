@@ -364,6 +364,8 @@ static bool described(const struct mode *const *modes, unsigned n, bool interrup
 /* The first modeset shows where the driver has its memory. */
 static void find_memory(const struct mode *m)
 {
+	if (!qt_display_bound(unit))
+		qt_fatal("the driver is not bound");
 	qt_check(modeset(m, XRGB, 0) == UDI_OK, "the first modeset");
 	memory = reg(START(0));
 	/* or this process has no such memory, and it ends here */
@@ -671,6 +673,7 @@ static void late_interrupt(const struct mode *m)
 	qt_run(FRAME);
 	qt_check(!qt_injections_left() && e->vblanks == n + 1 && qt_interrupts("fimd") == interrupts + 1 &&
 		 !qt_display_done(unit, 1, &st), "an interrupt from before the flip counts, but does not end it");
+	qt_inject("fimd", 0, VIDINTCON0, 0, 0);		/* nothing may be left if none came */
 	qt_check(QT_WAIT(qt_display_done(unit, 1, &st), 40) && st == UDI_OK, "the next one does");
 	us = (unsigned)((qt_now() - start) / 1000);
 	qt_check(us > 2 * FRAME - 1500 && us < 2 * FRAME + 1500 && e->vblanks == n + 2, "after two frames (%u us)", us);
