@@ -47,7 +47,8 @@ out. Tagged frames keep their tag.
   moment. So does `UDI_NIC_HW_RESET` on any port. If the switch does not come
   back, the driver tries again each second.
 * **Unbind** resets the switch before it frees memory. If the switch does
-  not confirm the reset within 100 ms, the memory is not freed.
+  not confirm the reset within 100 ms, the memory is not freed. That is also
+  so if the switch has been unplugged.
 * **Memory.** A port has 64 receive and 16 transmit buffers, 164 KiB in all.
   If the switch has more than 16 ports, each has half as many.
 
@@ -69,6 +70,6 @@ q35 (62 ports), riscv64 virt and aarch64 virt. See the
   bytes, or 1518 with a tag.
 * Frames that the switch loses because a ring is full are not counted: it
   does not tell.
-* Untested: a switch that refuses a command or frame, a switch that does not
-  finish a reset, unplugging, and an IOMMU.
+* Untested: a switch that refuses a command or frame, a switch that
+  answers but does not finish a reset, unplugging, and an IOMMU.
   There is no real hardware.

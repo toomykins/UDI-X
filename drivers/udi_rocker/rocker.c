@@ -135,7 +135,6 @@ static udi_pio_trans_t script_list[] = {
 };
 
 #define NELEM(a)	(sizeof (a) / sizeof ((a)[0]))
-#define ALL_ONES	0xFFFFFFFFUL
 #define TEST_VALUE	0x12345678UL
 
 /* ---- state --------------------------------------------------------------- */
@@ -1123,9 +1122,10 @@ reset_looked(rdata_t *rd)
 	udi_boolean_t done = size == 0 && bogus == BOGUS_VALUE;
 
 	if (rd->state == ST_QUIETING) {
-		/* All ones: the switch itself has gone. */
-		if (done || bogus == ALL_ONES || rd->left == 0) {
-			rd->unsafe = !done && bogus != ALL_ONES;
+		/* All ones can mean that the switch has gone, but also that
+		 * only its registers have. It could still write then. */
+		if (done || rd->left == 0) {
+			rd->unsafe = !done;
 			rd->state = ST_GONE;
 			return;
 		}
