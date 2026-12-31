@@ -66,9 +66,15 @@
 					   collects before it returns any */
 #define OBJ_MONITORS	(OBJECTS * OBJ_SIZE)
 
-/* A SPICE server gives up on a stalled client after 30 s, and commands can
- * wait for that. */
-#define TICKS_MAX	40		/* seconds */
+/*
+ * A SPICE server gives up on a stalled client after 30 s, and commands can
+ * wait for that. The timer looks for lost interrupts once a second. But the
+ * device keeps released commands to itself until it has 32 or is asked again,
+ * so while the driver needs one it asks more often.
+ */
+#define WAIT_MAX	40000		/* ms */
+#define WAIT_EVENT	1000
+#define WAIT_RELEASE	20
 
 /* ---- PIO -------------------------------------------------------------------- */
 
@@ -222,7 +228,7 @@ typedef struct rdata {
 	udi_ubit32_t	wait;			/* INT_*: the device works */
 	step_t		*then;			/* when it is done */
 	udi_boolean_t	event, expired, late, timer_on;
-	udi_ubit8_t	ticks;
+	udi_ubit16_t	waited;			/* ms */
 	udi_ubit32_t	seen;
 	udi_boolean_t	muted;
 	udi_ubit32_t	n_intr, n_late;
@@ -427,10 +433,12 @@ tick(udi_cb_t *gcb)
 static void
 start_timer(rdata_t *rd)
 {
+	udi_ubit32_t ms = rd->wait == INT_DISPLAY ? WAIT_RELEASE : WAIT_EVENT;
 	udi_time_t t;
 
-	t.seconds = 1;
-	t.nanoseconds = 0;
+	rd->waited += (udi_ubit16_t)ms;
+	t.seconds = ms / 1000;
+	t.nanoseconds = ms % 1000 * 1000000;
 	rd->timer_on = TRUE;
 	udi_timer_start(tick, rd->timer_gcb, t);
 }
@@ -450,7 +458,7 @@ start(rdata_t *rd, udi_ubit32_t events, step_t *then)
 {
 	rd->wait = events;
 	rd->then = then;
-	rd->ticks = 0;
+	rd->waited = 0;
 	start_timer(rd);
 	run(rd, rd->io, NULL);
 }
@@ -465,7 +473,7 @@ command(rdata_t *rd, udi_ubit32_t port, udi_ubit32_t value, step_t *then)
 }
 
 /*
- * An interrupt, or a second has passed: look at the pending bits. The device
+ * An interrupt, or the timer: look at the pending bits. The device
  * sets them at any time and there is no atomic way to clear them. So they are
  * only cleared when no command is running. A new window size can still come
  * just then, so the driver compares ROM_MONITORS after each time.
@@ -494,7 +502,7 @@ act(rdata_t *rd)
 	} else if (p & INT_ERROR) {
 		trouble(rd, "the device reports an error");
 	} else if (p & rd->wait) {
-		if (late) {
+		if (late && rd->wait != INT_DISPLAY) {
 			rd->n_late++;
 			udi_debug_printf("udi_qxl: done, but no interrupt came\n");
 		}
@@ -502,7 +510,7 @@ act(rdata_t *rd)
 		rd->wait = 0;
 		rd->step = rd->then;
 	} else if (late) {
-		if (++rd->ticks >= TICKS_MAX) {
+		if (rd->waited >= WAIT_MAX) {
 			trouble(rd, "the device does not answer");
 			return;
 		}
