@@ -661,11 +661,11 @@ vs_queue_intr(vio_dev_t *v)
 	vs_rdata_t *rd = RD(v);
 	udi_ubit32_t used;
 
-	if (!rd->in_flight)
-		return;
-	if (vio_vq_used(v, &v->vq[VS_VQ_REQUEST], &used) != NULL)
+	/* also with nothing in flight: a used entry is then an error, which
+	 * vio_vq_used notices */
+	while (vio_vq_used(v, &v->vq[VS_VQ_REQUEST], &used) != NULL)
 		command_done(rd, used);
-	else if (v->broken)
+	if (v->broken)
 		command_lost(rd, UDI_STAT_HW_PROBLEM);
 }
 
