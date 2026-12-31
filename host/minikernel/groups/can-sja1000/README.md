@@ -35,8 +35,9 @@ All boots but the last make these checks:
 * A frame is sent without its interrupt, by the driver's timer.
 * Nine writes and eight reads are queued and the next ones refused.
 * A stopped controller receives nothing. A waiting READ survives.
-* The card stops answering, and a chip falls back into reset mode. Both are
-  reported, and both chips work again after STOP and START.
+* The card stops answering, and a chip falls back into reset mode while the
+  card's interrupt enable is lost. Both are reported, and both chips work
+  again, by interrupt, after STOP and START.
 * Unbind returns three READs and two writes, one of them in the chip, and
   leaves the chips in reset mode with the interrupt as it was. The other card
   still sends.

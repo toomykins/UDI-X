@@ -828,6 +828,8 @@ todo_done(rdata_t *rd, can_t *ch, udi_boolean_t ok)
 	case TO_START:
 		ch->control = NULL;
 		ch->ring_n = 0;
+		/* A card that was gone for a while may have lost it. */
+		rd->gate_shut = TRUE;
 		ch->sr = ch->rx_err = ch->tx_err = 0;
 		ch->state = ok ? CAN_STATE_ACTIVE : CAN_STATE_FAULT;
 		if (ok)

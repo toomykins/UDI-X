@@ -685,7 +685,9 @@ faults(void)
 		return 0;
 	mk_pass("can fault: a dead card is noticed and comes back");
 
+	/* This time the card has lost its interrupt enable as well. */
 	poke(0, MOD, 0x01);
+	interrupts(0, 0);
 	st = write(0, rec);
 	state = status(0, CAN_T_STATE);
 	if (st != UDI_STAT_HW_PROBLEM || state != CAN_STATE_FAULT)
