@@ -1436,14 +1436,15 @@ probed(rdata_t *rd)
 		      (IRQ_HIGH | IRQ_PUSH_PULL);
 
 	/* The address comes from an EEPROM, or firmware has set it. A PHY without
-	 * power would block the soft reset. */
+	 * power would block the soft reset. Any chip can come out of its sleep
+	 * with PHY_EDPWRDOWN set. */
 	stop(rd);
 	wr(rd, INT_STS, 0xFFFFFFFFUL);
 	add(rd, S_POLL, E2P_CMD, E2P_BUSY, 0);
 	rd->at_high = mac_rd(rd, MAC_ADDRH);
 	rd->at_low = mac_rd(rd, MAC_ADDRL);
 	phy_wr(rd, PHY_BMCR, BMCR_ANENABLE);
-	if (rd->edpd)
+	if (rd->edpd || rd->woken)
 		phy_wr(rd, PHY_MODE, 0);
 	add(rd, S_PAUSE, 0, 0, 0);
 	phy_wr(rd, PHY_ANAR, AN_ALL);

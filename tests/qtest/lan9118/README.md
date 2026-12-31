@@ -27,11 +27,11 @@ There the driver reads and writes halfwords. `smdkc210-32` is the same chip with
 | Case | What it does |
 |---|---|
 | `control`, `control-smdkc210` | Multicast hash, all multicasts, promiscuous mode, another station address, also after a reset, four bad requests, link speed, a damaged frame, counters, and 10 times disable and enable with work outstanding |
-| `link` | QEMU takes the link down and up. Frames wait and follow in order. Then the PHY reports 10 Mbit/s, half duplex |
+| `link` | QEMU takes the link down and up. Frames wait and follow in order. Then the PHY reports 10 Mbit/s, half duplex, and the MAC no longer receives its own frames |
 | `recovery` | An underrun of the receive FIFO, a transmitter error, a receive status that does not fit the FIFO, the status of an unknown frame, a MAC that someone else has switched off, a stuck transmitter, lost interrupts, a reset that never ends, and a reset with frames that nobody has taken. Frames pass after each. A mark in a register shows that the chip was reset, and that nothing else resets it |
 | `transmit-error` | A frame whose status has the error bit and three collisions |
 | `oversize` | Frames of 1519 and 2000 bytes do not arrive and do not disturb the next ones. One of 1518 bytes does |
-| `bind` | The driver refuses an 8-bit bus, shifted registers, a missing station address, another chip, another byte order, an empty bus and a chip that does not wake up. It wakes one that sleeps, binds as a LAN9220, and binds after firmware has left the MAC running with frames received and the interrupt asserted |
+| `bind` | The driver refuses an 8-bit bus, shifted registers, a missing station address, another chip, another byte order, an empty bus, a MAC that does not answer, whose address must stay as it is, and a chip that does not wake up. It wakes one that sleeps, binds as a LAN9220, and binds after firmware has left the MAC running with frames received and the interrupt asserted |
 
 `make check-qtest-faults GROUP=lan9118` changes a bit on the wire in each direction,
 withholds the interrupts, leaves the filter open, and leaves the link down. Each
