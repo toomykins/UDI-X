@@ -285,7 +285,7 @@ stream_segment(const pcm_card_t *c, const pcm_segment_t *s, struct mk_audio_stre
 				return 0;
 			started = 1;
 			until = mk_ticks + s->count * s->period * 1000UL / s->rate + PCM_TIMEOUT;
-			if (!c->running())
+			if (c->running() != 1)
 				return mk_fail("%s %s: does not run", c->name, s->name);
 		}
 		if (sent == s->count && !draining) {
@@ -622,7 +622,7 @@ pcm_unbind(const pcm_card_t *c)
 		return mk_fail("%s unbind: the drain did not come back as terminated", c->name);
 	for (i = 0; mk_audio_returned(&a); i++)
 		n += a.status == MK_AUDIO_TERMINATED;
-	if (i != 10 || n < 7 || !running || c->running() || mk_bound(c->driver) ||
+	if (i != 10 || n < 7 || running != 1 || c->running() || mk_bound(c->driver) ||
 	    mk_bound("audiomap") || mk_udi_heap_used() + c->memory > heap)
 		return mk_fail("%s unbind: %u buffers, %u terminated, running %d -> %d, "
 			       "heap %lu -> %lu", c->name, i, n, running, c->running(), heap,

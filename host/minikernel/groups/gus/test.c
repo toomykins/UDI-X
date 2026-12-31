@@ -47,7 +47,9 @@ stopped(unsigned voice)
 static int
 running(void)
 {
-	return !stopped(0) || !stopped(1) || !stopped(2);
+	int n = !stopped(0) + !stopped(1) + !stopped(2);
+
+	return n == 3 ? 1 : n != 0 ? 2 : 0;
 }
 
 /* the voices' bit of the status that acknowledges nothing */

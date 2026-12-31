@@ -26,7 +26,8 @@ typedef struct {
 	unsigned bad_rate;
 	int uploads;			/* an interrupt per period and channel more */
 	unsigned long memory;		/* DMA memory that unbind gives back */
-	int (*running)(void);		/* read from the hardware */
+	int (*running)(void);		/* read from the hardware. 0: all of it is
+					 * stopped, 1: all runs, 2: neither */
 	int (*pending)(void);		/* an interrupt of a running stream */
 } pcm_card_t;
 

@@ -37,7 +37,9 @@ put(unsigned reg, unsigned value)
 static int
 running(void)
 {
-	return (get(I_CONFIG) & CONFIG_PEN) && pcm_dma_open(channel);
+	int codec = get(I_CONFIG) & CONFIG_PEN, dma = pcm_dma_open(channel);
+
+	return codec && dma ? 1 : codec || dma ? 2 : 0;
 }
 
 static int
