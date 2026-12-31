@@ -50,7 +50,7 @@ def group_folders():
 def selection(full):
     """Select source directories explicitly. Leave all downstream trees out."""
     files = {
-        "LICENSE", "LICENSES/BSD-2-Clause.txt", "THIRD_PARTY.md",
+        "LICENSE", "THIRD_PARTY.md",
         "Makefile", "tools/gen_sprops.py", f"{REF}/tools/copyrights/msgs/udi_reference",
         "host/minikernel/build.sh", "host/minikernel/run-qemu.sh",
         "host/minikernel/disk_image.py", "host/minikernel/hda_wave.py",

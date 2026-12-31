@@ -96,7 +96,8 @@ transmit DMA and queues, automatic replies and the power amplifier pins
 stay off; the pins are cleared and read back before the calibration tone.
 The receive settings (LNA pins, band select, BBP 62-64, 66, 75 and 82 by
 the EEPROM's LNA gain, RF 17 and 27) follow OpenBSD sys/dev/usb/if_run.c
-rev 1.141 (ISC licence). The mapper leaves the adapter's address out of
+rev 1.141 (ISC licence, its notice is in `boot.c`, `filter.h`,
+`queues.h` and `station.h`). The mapper leaves the adapter's address out of
 its log. Only the radio switch and SET_CHANNEL are
 accepted. The model aborts on any write that would enable the transmitter.
 
