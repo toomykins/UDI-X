@@ -28,6 +28,8 @@ const struct qt_case qt_cases[] = {
 	  .args = QT_LIST("-seed", "0x1234567") },
 	{ .name = "rng-errors", .board = &microbit, .devices = QT_DEVICES(&microbit_rng), .run = rng_errors,
 	  .args = QT_LIST("-seed", "0x1234567") },
+	{ .name = "rng-queue", .board = &microbit, .devices = QT_DEVICES(&microbit_rng), .run = rng_queue,
+	  .args = QT_LIST("-seed", "0x1234567") },
 	{ .name = "rng-choice", .board = &microbit, .devices = QT_DEVICES(&rng_cut, &rng_deaf, &microbit_rng),
 	  .run = rng_choice },
 	{ .name = "twi", .board = &microbit, .devices = QT_DEVICES(&microbit_twi), .run = twi_board },

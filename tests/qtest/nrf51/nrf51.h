@@ -19,7 +19,7 @@ extern struct qt_device timer_fickle;
 extern const struct qt_device timer_on_shared_line;
 
 /* rng.c */
-void rng_run(void), rng_errors(void), rng_choice(void);
+void rng_run(void), rng_errors(void), rng_queue(void), rng_choice(void);
 extern const struct qt_device rng_cut, rng_deaf;
 
 /* twi.c */

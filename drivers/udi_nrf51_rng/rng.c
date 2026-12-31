@@ -238,14 +238,23 @@ plat_dev_intr(plat_dev_t *d, udi_ubit16_t result)
 static void
 ticked(rdata_t *rd)
 {
+	udi_boolean_t silent = FALSE;
+
+	/* The end of a request begins the next one, which must not start the
+	 * generator: that is done below. */
+	rd->doing = TICKING;
 	if (rd->collecting && rd->child[0].unbind != NULL)
 		finish(rd, UDI_STAT_TERMINATED);
 	rd->quiet = rd->arrived ? 0 : rd->quiet + 1;
 	rd->arrived = FALSE;
-	if (rd->collecting && rd->quiet == QUIET_MAX)
+	if (rd->collecting && rd->quiet >= QUIET_MAX) {
+		silent = TRUE;
 		finish(rd, UDI_STAT_TIMEOUT);
+	}
 	if (rd->g.req == NULL)
 		io(rd, STOPPING, L_STOP);
+	else if (silent)
+		io(rd, STARTING, L_START);	/* once more, for the next one */
 	else
 		tick(rd);
 }
