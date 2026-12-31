@@ -141,6 +141,13 @@ static void max7310(void)
 	qt_check(pin_op(u, GPIO_GIO_OP_LEVELS, 0, 0, &wrong, 4) == UDI_STAT_HW_PROBLEM, "nor to a read");
 	qt_check(write_pins(u, 1, 1) == UDI_OK && lines(8) == (was | 1) && levels(u) == (was | 1 | 0x40),
 		 "the next request finds the pins as they were");
+	/* Pin 6 is made an output in three writes of four steps. The last fails,
+	 * so the chip has an output that the driver does not know of. */
+	mk_gio_start(u, 1, GPIO_GIO_OP_SET_FUNCTION, (unsigned long)GPIO_GIO_OUTPUT << 32 | 6, NULL, 0);
+	i2c_refuse_after(8);
+	qt_check(QT_WAIT(mk_gio_done(u, 1, &i, NULL), 1000) && i == UDI_STAT_HW_PROBLEM && i2c_peek(0x20, 3) == 0 &&
+		 function(u, 6) == GPIO_GIO_INPUT, "a change that fails half-way");
+	qt_check(write_pins(u, 1, 1) == UDI_OK && i2c_peek(0x20, 3) == 0x40, "the next write puts that pin right too");
 
 	i2c_unbind_busy("pca95xx", u, GPIO_GIO_OP_LEVELS, 0, 4);
 	qt_check(lines(8) == (was | 1), "the pins keep their levels");
@@ -211,6 +218,7 @@ static void leds(int u)
 static void pca9552(void)
 {
 	static const uint8_t blinkers[4] = { 43, 128, 0, 230 };
+	uint8_t swap[8] = { 0x80, 1, 0, 0, 0, 1, 0, 0 };	/* pins 7 and 8, 8 high */
 	unsigned i, wrong;
 	int u = chip(16);
 
@@ -236,10 +244,14 @@ static void pca9552(void)
 
 	qt_check(write_pins(u, 0xffff, 0) == UDI_OK && set_function(u, 7, GPIO_GIO_OUTPUT) == UDI_OK && led_is(7, "on"),
 		 "one LED is on");
-	/* The first of the two writes gets through. */
 	qt_check(write_pins(u, 0x80, 0x80) == UDI_OK && set_function(u, 8, GPIO_GIO_OUTPUT) == UDI_OK, "two outputs");
 	qt_inject("i2c", 0, 0x10, 2, 1);
 	qt_check(write_pins(u, 0x180, 0x100) == UDI_STAT_HW_PROBLEM && leds_lit() == 0x100, "a chip that does not answer");
+	/* Two writes of seven steps, the pins that go low first. */
+	mk_gio_start(u, 1, GPIO_GIO_OP_WRITE, 0, swap, 8);
+	i2c_refuse_after(7);
+	qt_check(QT_WAIT(mk_gio_done(u, 1, &i, NULL), 1000) && i == UDI_STAT_HW_PROBLEM && leds_lit() == 0x180,
+		 "nor to the second write: one pin is low already, the other still");
 	qt_check(write_pins(u, 0x180, 0x100) == UDI_OK && leds_lit() == 0x80, "the same request again");
 
 	i2c_unbind_busy("pca95xx", u, GPIO_GIO_OP_LEVELS, 0, 4);
@@ -318,6 +330,26 @@ static unsigned which(int unit, unsigned address)
 	return i;
 }
 
+/* A read of 40 bytes behind one multiplexer. It has 48 steps until the channel
+ * is disconnected: three to connect it, and 45 to read. */
+#define READ_STEPS	48
+
+/* The multiplexer refuses so often to disconnect a channel. */
+static bool stuck(int unit, unsigned number, unsigned mux, unsigned times)
+{
+	static struct i2c_xfer x;
+	unsigned long before = qt_interrupts("i2c");
+	unsigned i;
+
+	ask(unit, 0, 0x50, 0x300, &x, 40);
+	for (i = 0; i < times; i++)
+		i2c_refuse_after(i ? 2 : READ_STEPS);
+	i2c_finish(unit, 0, &x);
+	return x.status == UDI_OK && !memcmp(x.data + 2, rom[number] + 0x300, 40) &&
+	       qt_interrupts("i2c") == before + READ_STEPS + 2 * times + (times < 3 ? 3 : 0) &&
+	       (connected(mux) != 0) == (times == 3);
+}
+
 /* A multiplexer with an EEPROM at 0x50 behind four of its channels. */
 static void channels(unsigned mux)
 {
@@ -367,6 +399,9 @@ static void channels(unsigned mux)
 	qt_check(i2c_transfer(0, 0x50, "\0", 2, 4)->status == UDI_STAT_HW_PROBLEM && connected(mux) == 0,
 		 "a multiplexer that does not answer");
 	qt_check(which(0, 0x50) == 0 && which(3, 0x50) == 3, "and then does");
+	qt_check(stuck(1, 1, mux, 1) && stuck(2, 2, mux, 2), "a channel is disconnected at the second or third try");
+	qt_check(stuck(3, 3, mux, 3) && which(0, 0x50) == 0 && connected(mux) == 0,
+		 "or stays connected until the next request");
 
 	i2c_unbind_busy("pca954x", 1, I2C_GIO_OP_XFER, 2ul << 32 | 0x50, 40);
 	qt_check(connected(mux) == 0, "no channel is left connected");
@@ -383,11 +418,27 @@ static void channels(unsigned mux)
 static void pca9548(void) { channels(0x70); }
 static void pca9546(void) { channels(0x77); }
 
+/* Two multiplexers have an EEPROM with the same address. While the first cannot
+ * disconnect its own, nobody may connect the other. */
+static bool apart(int first, int second)
+{
+	static struct i2c_xfer a, b;
+	unsigned a_rom = which(first, 0x50), b_rom = which(second, 0x50);
+
+	ask(first, 0, 0x50, 0x400, &a, 40);
+	ask(second, 0, 0x50, 0x400, &b, 40);
+	i2c_refuse_after(READ_STEPS);
+	i2c_finish(first, 0, &a);
+	i2c_finish(second, 0, &b);
+	return a_rom < ROMS && b_rom < ROMS && a_rom != b_rom && a.status == UDI_OK && b.status == UDI_OK &&
+	       !memcmp(a.data + 2, rom[a_rom] + 0x400, 40) && !memcmp(b.data + 2, rom[b_rom] + 0x400, 40);
+}
+
 /* Multiplexers behind and beside each other, and other drivers behind them. */
 static void nested(void)
 {
-	unsigned i, seen = 0, wrong = 0;
-	int u = -1;
+	unsigned i, k, seen = 0, wrong = 0;
+	int u = -1, at[ROMS + 1] = { 0 };
 
 	qt_check(qt_bound("pca954x") == 3 && qt_bound("pca95xx") == 1 && mk_gio_units() == 4,
 		 "three multiplexers, three EEPROMs and an expander");
@@ -399,11 +450,15 @@ static void nested(void)
 	for (i = 0; i < 4; i++) {
 		if ((int)i == u)
 			continue;
-		seen |= 1u << (which((int)i, 0x50) & 7);
+		k = which((int)i, 0x50);
+		at[k] = (int)i;
+		seen |= 1u << k;
 		wrong += connected(0x70) || connected(0x72);
 	}
 	qt_check(seen == 7, "each EEPROM is reached: one behind two multiplexers, two behind one");
 	qt_check(!wrong, "afterwards nothing is connected");
+	qt_check(apart(at[1], at[2]) && apart(at[2], at[1]) && !connected(0x70) && !connected(0x72),
+		 "a channel that is slow to disconnect does not mix with another");
 	for (i = wrong = 0; i < 8; i++)
 		wrong += set_function(u, i, GPIO_GIO_OUTPUT | GPIO_GIO_HIGH) != UDI_OK || lines(8) != (2u << i) - 1;
 	qt_check(!wrong, "the expander drives its lines");

@@ -116,6 +116,18 @@ static inline void i2c_poke(unsigned address, unsigned reg, unsigned value)
 	i2c_step(0x20, 0);
 }
 
+/* The slave does not acknowledge its address in the transfer that begins after
+ * so many more interrupts. Each step on the bus of ast2600-evb has one, and so
+ * has the STOP. Requests must be on their way already. */
+static inline void i2c_refuse_after(unsigned interrupts)
+{
+	unsigned long at = qt_interrupts("i2c") + interrupts;
+
+	if (!QT_WAIT(qt_interrupts("i2c") >= at, 1000) || qt_interrupts("i2c") != at)
+		qt_fatal("the test has missed the start of a transfer");
+	qt_inject("i2c", 0, 0x10, 2, 1);
+}
+
 /* ---- unbind a driver above the bus, or the bus, with work outstanding ------------- */
 
 /* Twelve requests when only eight fit, and unbind with the bus standing still. A
