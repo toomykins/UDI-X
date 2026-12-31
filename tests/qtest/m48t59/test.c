@@ -8,6 +8,7 @@
  * Magnum (ds1225y). QEMU puts data that this test knows into each of them.
  */
 #include <string.h>
+#include <time.h>
 #include <udi.h>
 #include "qtest.h"
 #include "mk_rtc.h"
@@ -118,7 +119,23 @@ static bool holds(const struct mk_rtc_time *t, unsigned year_register)
 	       peek(0x1ffd) == bcd(t->day) && peek(MONTH) == bcd(t->month) && peek(YEAR) == bcd(year_register);
 }
 
-static void clock(void)
+/* The model's clock goes on between the writes to its registers. For three
+ * seconds of the host's clock, set the last second of a year, so that some of
+ * the carries fall in between. */
+static void last_second(void)
+{
+	const struct mk_rtc_time t = { 2027, 12, 31, 23, 59, 59, 5 };
+	const time_t end = time(NULL) + 4;
+	unsigned n = 0, bad = 0;
+
+	while (time(NULL) < end) {
+		bad += !request(MK_RTC_SET, &t).ok;
+		n++;
+	}
+	qt_check(!bad, "the last second of a year is set %u times, %u of them wrong", n, bad);
+}
+
+static void times(void)
 {
 	const unsigned first = behind_ports() ? 1970 : 1968;
 	/* No second is above 59 - SLACK. The 31st and the leap day show whether
@@ -153,6 +170,13 @@ static void clock(void)
 		refused += request(MK_RTC_SET, &bad[i]).status == UDI_STAT_INVALID_STATE;
 	qt_check(refused == i && reads(set[2], SLACK), "%u impossible times are refused", refused);
 	qt_check(request(MK_RTC_SET_ALARM, &set[0]).status == UDI_STAT_NOT_SUPPORTED, "so is an alarm");
+
+	last_second();
+	/* The model keeps the lower five bits, and always sets the highest of them. */
+	poke(CONTROL, 0x0a);
+	r = request(MK_RTC_SET, &set[1]);
+	qt_check(r.ok && (peek(CONTROL) & 0x1f) == 0x1a && reads(set[1], SLACK) && (peek(CONTROL) & 0x1f) == 0x1a,
+		 "the calibration is kept");
 
 	poke(SECONDS, 0x80);
 	r = request(MK_RTC_GET, NULL);
@@ -337,6 +361,16 @@ static void unbind(unsigned size, bool has_clock)
 	qt_check(first && ended == 5 && !read, "the first is complete, unbinding ends the other %u", ended);
 	qt_check(!qt_bound("udi_m48t59") && !mk_gio_units(), "nothing is bound");
 
+	if (has_clock) {
+		struct mk_rtc_result r = { 0 };
+
+		qt_rescan();
+		qt_check(start_reads(1) == 1 && !mk_rtc_start(MK_RTC_GET, NULL), "a read is started, and one of the clock");
+		/* The clock's gets to the driver after its client's unbind. */
+		qt_unbind("udi_m48t59");
+		qt_check(mk_rtc_done(&r) && r.status == UDI_STAT_TERMINATED &&
+			 mk_gio_done(0, 0, &status, &actual) && status == UDI_STAT_TERMINATED, "unbinding ends the read, and refuses the late request of the clock");
+	}
 	qt_rescan();
 	qt_check(qt_bound("udi_m48t59") == 1 && QT_WAIT(mk_gio_units() == 1, 1000) && same(size),
 		 "bound again, it finds the same data");
@@ -345,7 +379,7 @@ static void unbind(unsigned size, bool has_clock)
 static void bound(void)
 {
 	qt_check(qt_bound("udi_m48t59") == 1 && mk_rtc_ready(), "the driver and the clock's client are bound");
-	clock();
+	times();
 }
 
 /* The identity at the end of a Sun's RAM: format, machine, MAC address, date,
