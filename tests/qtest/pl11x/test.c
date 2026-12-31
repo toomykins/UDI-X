@@ -446,6 +446,22 @@ static void refusals(const struct mode *m)
 	memset(&r, 0, sizeof r);
 	r.conn.connector = 1;
 	REFUSED(UDI_STAT_NOT_UNDERSTOOD, qt_display_call(unit, UDI_X_DISPLAY_CONN_CB_NUM, &r, NULL, 0), "another connector");
+	memset(&r, 0, sizeof r);
+	r.flip.flags = 0x80;
+	REFUSED(UDI_STAT_NOT_UNDERSTOOD, qt_display_call(unit, UDI_X_DISPLAY_FLIP_CB_NUM, &r, NULL, 0), "an unknown kind of flip");
+	/* Switching off what is not there must leave the screen on. */
+	for (i = 0; i < 2; i++) {
+		memset(&r, 0, sizeof r);
+		r.modeset.connector = i == 0;
+		r.modeset.flags = UDI_X_DISPLAY_MODESET_OFF | (i ? 0x80 : 0);
+		REFUSED(UDI_STAT_NOT_UNDERSTOOD, qt_display_call(unit, UDI_X_DISPLAY_MODESET_CB_NUM, &r, NULL, 0),
+			i ? "an unknown kind of modeset" : "a modeset of another connector");
+	}
+	memset(&r, 0, sizeof r);
+	r.ctrl.connector = 1;
+	r.ctrl.op = UDI_X_DISPLAY_CTRL_DPMS;
+	r.ctrl.value = 3;
+	REFUSED(UDI_STAT_NOT_UNDERSTOOD, qt_display_call(unit, UDI_X_DISPLAY_CTRL_CB_NUM, &r, NULL, 0), "to switch off another connector");
 	REFUSED(UDI_STAT_NOT_SUPPORTED, ctrl(UDI_X_DISPLAY_CTRL_SET_BACKLIGHT, 1), "a backlight");
 	REFUSED(UDI_STAT_NOT_SUPPORTED, ctrl(99, 0), "an unknown control");
 	REFUSED(UDI_STAT_NOT_UNDERSTOOD, ctrl(UDI_X_DISPLAY_CTRL_DPMS, 4), "an unknown power state");
