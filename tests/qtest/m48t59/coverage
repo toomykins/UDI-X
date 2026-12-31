@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    sun4u SS-5 40p magnum
+package   udi_m48t59
+category  Platform, serial and time
