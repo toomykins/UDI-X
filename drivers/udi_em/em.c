@@ -2225,8 +2225,11 @@ teardown_step(em_rdata_t *rd)
 		if (rd->have_path)
 			udi_buf_path_free(rd->buf_path);
 		rd->have_path = FALSE;
-		/* (the preprocessing handle went to the bridge with
-		 * udi_intr_attach_req: not ours to unmap) */
+		/* (both null unless the bind failed on the way) */
+		if (rd->intr_channel != UDI_NULL_CHANNEL)
+			udi_channel_close(rd->intr_channel);
+		rd->intr_channel = UDI_NULL_CHANNEL;
+		udi_pio_unmap(rd->isr);
 		udi_pio_unmap(rd->vm);
 		udi_pio_unmap(rd->cfg);
 		udi_dma_constraints_free(rd->constraints);
@@ -2287,8 +2290,6 @@ em_intr_detach_ack(udi_intr_detach_cb_t *cb)
 
 	udi_cb_free(UDI_GCB(cb));
 	rd->intr_attached = FALSE;
-	udi_channel_close(rd->intr_channel);
-	rd->intr_channel = UDI_NULL_CHANNEL;
 	rd->td_step = TD_UNBIND;
 	teardown_step(rd);
 }
@@ -2361,6 +2362,9 @@ em_bus_channel_event_ind(udi_channel_event_cb_t *cb)
 	switch (cb->event) {
 	case UDI_CHANNEL_BOUND:
 		rd->active_cb = UDI_GCB(cb);
+		rd->isr = UDI_NULL_PIO_HANDLE;
+		rd->intr_channel = rd->tx_channel = rd->rx_channel =
+			UDI_NULL_CHANNEL;
 		udi_bus_bind_req(UDI_MCB(cb->params.parent_bound.bind_cb,
 					 udi_bus_bind_cb_t));
 		break;
@@ -2378,6 +2382,7 @@ em_bus_bind_ack(udi_bus_bind_cb_t *cb, udi_dma_constraints_t constraints,
 
 	(void)endianness;
 	if (st != UDI_OK) {
+		udi_cb_free(UDI_GCB(cb));
 		bind_fail(rd, st);
 		return;
 	}
@@ -2552,6 +2557,7 @@ em_intr_attach_ack(udi_intr_attach_cb_t *cb, udi_status_t st)
 		return;
 	}
 	rd->intr_attached = TRUE;
+	rd->isr = UDI_NULL_PIO_HANDLE;	/* the bridge's now */
 	rd->n_intr_event_cb = 0;
 	udi_cb_alloc(bind_event_cb, rd->bind_gcb, EM_CB_INTR_EVENT,
 		     rd->intr_channel);
