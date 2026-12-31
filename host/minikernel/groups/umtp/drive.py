@@ -25,6 +25,16 @@ class Test:
         self.guest.require(n_in == n and n_out >= n,
                            f"{n} cancel requests, but {n_in} and {n_out} endpoints cleared")
 
+    def in_data(self, what):
+        """Did the transaction that timed out last get as far as its data?"""
+        code, endpoint = {"SEND": (0x100D, 0x02), "GET": (0x1009, 0x81)}[what]
+        wire = self._wire()
+        last = max(i for i in range(len(wire)) if containers(wire[i:i + 1]))
+        reached = (containers(wire[last:last + 1])[0][:2] == (COMMAND, code) and
+                   any(p[1] == 3 and p[2] == endpoint for p in wire[last + 1:]
+                       if p[0] == "S"))
+        return "yes" if reached else "no"
+
     # ---- what the guest did ----
 
     def written(self, name, seed, size):

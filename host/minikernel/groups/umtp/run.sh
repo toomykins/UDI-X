@@ -59,8 +59,9 @@ verify() {
       want "^FAIL: umtp: large.bin: byte 299999 is ff, not " "report of the wrong byte" ;;
     slow)
       result 3
-      count "^umtp: bulk out failed \(usb result 2\)\$" 1 "timeouts of data for the device"
-      count "^umtp: bulk in failed \(usb result 2\)\$" 1 "timeouts of data from it" ;;
+      # More than one if a command timed out too. The capture tells them apart.
+      want "^umtp: bulk out failed \(usb result 2\)\$" "timeout of data for the device"
+      want "^umtp: bulk in failed \(usb result 2\)\$" "timeout of data from it" ;;
     readonly)
       result 4
       diff -r "$RUN/before" "$RUN/files" || fail "the guest changed a file" ;;

@@ -416,33 +416,60 @@ store(unsigned seed, unsigned size)
  * In the slow boot 4 KiB take 64 ms and a packet takes 1 ms. The controller's
  * driver makes 30 to 40 ms of a timeout of 30 ms. So a command gets through and
  * 4 KiB of data do not, in either direction. If the host is so busy that some
- * do, more follow.
+ * do, more follow. If it is so busy that the command does not get through, the
+ * capture shows no data, and the transaction is tried again.
  */
+#define TRIES	20
+
+static int
+in_data(const char *request)
+{
+	char reply[8];
+
+	cancels++;
+	return mk_host(request, reply, sizeof reply) && same(reply, "yes");
+}
+
 static int
 late(void)
 {
-	unsigned out, in;
+	unsigned out, in, i;
 
-	if (!expect("ObjectInfo", announce(0, "late.bin", UNDEFINED, 60000), OK))
-		return 0;
-	timeout = 30;
-	out = store(1, 60000);
-	timeout = 300;
-	if (!expect("SendObject in 30 ms", out, UDI_STAT_TIMEOUT) ||
-	    !expect("reading after it", command(GET_OBJECT, NESTED->handle, 0, 0), OK) ||
+	for (i = 0; i < TRIES; i++) {
+		timeout = 0;
+		if (!expect("ObjectInfo", announce(0, "late.bin", UNDEFINED, 60000), OK))
+			return 0;
+		timeout = 30;
+		out = store(1, 60000);
+		timeout = 300;
+		if (!expect("SendObject in 30 ms", out, UDI_STAT_TIMEOUT))
+			return 0;
+		if (in_data("in_data SEND"))
+			break;
+	}
+	if (i == TRIES)
+		return mk_fail("umtp: no SendObject timed out in its data");
+	if (!expect("reading after it", command(GET_OBJECT, NESTED->handle, 0, 0), OK) ||
 	    !content("nested.bin", NESTED->seed, 0, NESTED->size))
 		return 0;
-	timeout = 30;
-	in = command(GET_OBJECT, LARGE->handle, 0, 0);
-	timeout = 0;
-	return expect("GetObject in 30 ms", in, UDI_STAT_TIMEOUT) &&
-	       expect("reading after it", command(GET_OBJECT, NESTED->handle, 0, 0), OK) &&
+	for (i = 0; i < TRIES; i++) {
+		timeout = 30;
+		in = command(GET_OBJECT, LARGE->handle, 0, 0);
+		timeout = 0;
+		if (!expect("GetObject in 30 ms", in, UDI_STAT_TIMEOUT))
+			return 0;
+		if (in_data("in_data GET"))
+			break;
+	}
+	if (i == TRIES)
+		return mk_fail("umtp: no GetObject timed out in its data");
+	return expect("reading after it", command(GET_OBJECT, NESTED->handle, 0, 0), OK) &&
 	       content("nested.bin", NESTED->seed, 0, NESTED->size) &&
 	       expect("the object again", store(1, 60000), UDI_STAT_INVALID_STATE) &&
 	       host("missing late.bin") &&
 	       expect("ObjectInfo", announce(0, "late.bin", UNDEFINED, 5000), OK) &&
 	       expect("SendObject", store(1, 5000), OK) && host("written late.bin 1 5000") &&
-	       host("cancelled %u", cancels += 2) &&
+	       host("cancelled %u", cancels) &&
 	       mk_pass("umtp: two transactions timed out, the next ones are fine");
 }
 

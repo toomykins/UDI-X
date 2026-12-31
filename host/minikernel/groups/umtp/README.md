@@ -39,7 +39,9 @@ speed, eight of the 27 sizes are refused. `run.sh` checks that the driver
 replaces waiting interrupt transfers behind xHCI and nowhere else.
 
 In the `slow` boot a UHCI controller moves one packet per millisecond. Data in
-each direction runs into a short timeout, and the next transactions work.
+each direction runs into a short timeout, and the next transactions work. On a
+busy host the command itself can time out. The USB recording shows this, and the
+transaction is tried again, up to 20 times.
 
 In the `readonly` boot QEMU refuses to write, and the host checks that the
 directory is unchanged.
