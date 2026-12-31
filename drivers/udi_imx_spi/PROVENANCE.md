@@ -6,7 +6,7 @@ i.MX chips as an SPI master.
 ## Sources
 
 The frame of the driver (bind, queues, unbind, `udi_gio` provider) is that of
-[`udi_pl022`](../udi_pl022/pl022.c), by the same authors. The rest is original.
+the `udi_pl022` package, by the same authors. The rest is original.
 The hardware facts come from
 
 * Linux 6.17's `drivers/spi/spi-imx.c` and the i.MX6, i.MX6UL and i.MX7 device
