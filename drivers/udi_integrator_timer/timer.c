@@ -10,8 +10,11 @@
  * The counter has 32 bits, counts down and can start again or stop by itself.
  * The interrupt handler clears the flag and the region counts. The environment
  * hands an interrupt to the region before the completion of a register access
- * that came after it. So an interrupt that arrives during a START belongs to
- * the run before it, and what READ finds flagged is not counted yet.
+ * that came after it, but one that came after the access can be earlier too.
+ * So START has two steps. The first stops the counter, and an interrupt during
+ * it belongs to the run before. The second lets it go, and an interrupt during
+ * it belongs to the new one. What READ finds flagged is not counted yet, unless
+ * an interrupt arrives during the READ, which is then repeated.
  */
 
 #define UDI_VERSION		0x101
@@ -54,7 +57,7 @@
 
 typedef struct {
 	udi_ubit32_t	load;		/* L_START */
-	udi_ubit32_t	control;
+	udi_ubit32_t	control;	/* L_GO */
 	udi_ubit32_t	value;		/* L_READ */
 	udi_ubit32_t	flag;
 } mem_t;
@@ -89,6 +92,8 @@ typedef struct {
 #define L_STOP		2
 #define L_READ		3
 #define L_PROBE		4
+#define L_GO		5
+#define READ_TRIES	4
 
 /* The bus may read all ones where nothing answers. */
 #define CHECK	IN(R0, R_CTRL), ANDI(R0, CTRL_RSVD), SKIPZ(R0), ENDI(1)
@@ -98,6 +103,10 @@ static udi_pio_trans_t reg_list[] = {
 	LABEL(L_START),
 	CHECK, STOP,
 	LOAD(R1, M_LOAD), OUT(R1, R_LOAD),
+	ENDI(0),
+
+	LABEL(L_GO),
+	CHECK,
 	LOAD(R1, M_CONTROL), OUT(R1, R_CTRL),
 	ENDI(0),
 
@@ -149,7 +158,7 @@ static const plat_dev_kind_t kind = {
 
 /* ---- state ------------------------------------------------------------------- */
 
-enum { NOTHING, PROBE, START, STOPPING, READ, QUIET };
+enum { NOTHING, PROBE, START, GO, STOPPING, READ, QUIET };
 
 typedef struct {
 	plat_dev_t	d;		/* first: plat_dev.h */
@@ -162,6 +171,8 @@ typedef struct {
 	udi_ubit32_t	new_mode;	/* of the START that runs */
 	udi_ubit32_t	period;		/* in ticks */
 	udi_ubit32_t	expired;
+	udi_ubit32_t	seen;		/* expired, when READ began */
+	udi_ubit32_t	tries;		/* of READ, left */
 	udi_ubit8_t	bytes[TIMER_GIO_READ_SIZE];
 } rdata_t;
 
@@ -170,6 +181,14 @@ io(rdata_t *rd, int what, udi_index_t label)
 {
 	rd->io = what;
 	plat_dev_io(&rd->d, label);
+}
+
+static void
+read_counter(rdata_t *rd)
+{
+	rd->seen = rd->expired;
+	rd->tries--;
+	io(rd, READ, L_READ);
 }
 
 /* ---- times ----------------------------------------------------------------------- */
@@ -319,7 +338,8 @@ gio_children_start(void *rdata)
 		io(rd, STOPPING, L_STOP);
 		return;
 	default:
-		io(rd, READ, L_READ);
+		rd->tries = READ_TRIES;
+		read_counter(rd);
 	}
 }
 
@@ -364,8 +384,20 @@ plat_dev_done(plat_dev_t *d, udi_status_t st, udi_ubit16_t result)
 		rd->mode = st == UDI_OK ? rd->new_mode : TIMER_GIO_STOPPED;
 		rd->period = st == UDI_OK ? mem->load : 0;
 		rd->expired = 0;
+		if (st == UDI_OK) {
+			io(rd, GO, L_GO);
+			return;
+		}
+		break;
+	case GO:
+		if (st != UDI_OK)
+			rd->mode = TIMER_GIO_STOPPED;
 		break;
 	case READ:
+		if (st == UDI_OK && rd->expired != rd->seen && rd->tries != 0) {
+			read_counter(rd);
+			return;
+		}
 		if (st == UDI_OK) {
 			have_read(rd);
 			return;
