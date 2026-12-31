@@ -160,6 +160,11 @@ static void ethernet(void)
 		 "the PHY offers 1000 Mbit/s full duplex: %u, %u", i.link_mbps, i.is_full_duplex);
 	qt_check((reg(d, FT_MACCR) & (FT_MACCR_GIGA | FT_MACCR_FAST | FT_MACCR_FULL_DUPLEX)) ==
 		 (FT_MACCR_GIGA | FT_MACCR_FULL_DUPLEX), "and the MAC is set to it");
+	/* Without interrupts everything waits for the tick: too slow to go on. */
+	interrupts = qt_interrupts(d->name);
+	qt_check(nic_out(wire, mac, 100, 302), "a frame sent");
+	if (!qt_check(QT_WAIT(qt_interrupts(d->name) > interrupts, 100), "with an interrupt"))
+		return;
 	interrupts = qt_interrupts(d->name);
 	nic_exchange(wire, mac, 0);
 	interrupts = qt_interrupts(d->name) - interrupts;
@@ -182,7 +187,7 @@ static void ethernet(void)
 	qt_check(len == sizeof f && !memcmp(f, got, sizeof f), "a tagged frame of 1518 bytes received: %d", len);
 
 	i = info_of(0);
-	qt_check(i.tx_packets == 25 + 400 + 1 && i.rx_packets == 23 + 1 + 1 + 400 + 1 && !i.tx_errors && !i.rx_errors &&
+	qt_check(i.tx_packets == 1 + 25 + 400 + 1 && i.rx_packets == 23 + 1 + 1 + 400 + 1 && !i.tx_errors && !i.rx_errors &&
 		 !i.tx_discards, "the driver counts %u sent, %u received and no error", i.tx_packets, i.rx_packets);
 	nic_flood(wire, mac, 0);
 	nic_unbind("ftgmac100", wire, mac);
