@@ -16,7 +16,7 @@
 #define KIB	1024U
 static unsigned char heap[2048 * KIB] ALIGNED(4096);
 static unsigned char dma[1024 * KIB] ALIGNED(4096);
-static unsigned char data[200 * KIB + 1];
+static unsigned char data[200 * KIB + 2];
 
 static void
 say(const char *text, unsigned long n)
@@ -71,7 +71,7 @@ static unsigned switched_on;
 int
 host_irq_on(unsigned irq, int level)
 {
-	(void)level;
+	must(level == (irq > 4), "host_irq_on() for the interrupt", (long)irq);	/* COM2, or PCI */
 	switched_on |= 1U << irq;
 	irq_mask(irq, 0);
 	return 1;
@@ -177,8 +177,10 @@ write_and_read(int disk, const struct kit_disk *info, uint32_t block, uint32_t c
 	must(result == 0, "a disk did not write", result);
 	for (i = 0; i < size; i++)
 		p[i] = 0;
+	p[size] = 0x5A;
 	result = kit_disk_read(disk, block, count, p);
 	must(result == 0, "a disk did not read", result);
+	must(p[size] == 0x5A, "a disk wrote behind the buffer, blocks", (long)count);
 	for (i = 0; i < size; i++)
 		must(p[i] == disk_byte(disk, start + i), "a disk returned other data, at byte", (long)(start + i));
 }
@@ -194,6 +196,32 @@ test_disk(int disk)
 	must(!info.writable, "a disk can be written to at the start", 0);
 	blocks = (uint32_t)info.blocks;
 	last = blocks - 1;
+
+#ifdef DISK_FAR					/* a number of a block needs more than 32 bits */
+	{
+		const uint64_t far = ((uint64_t)1 << 32) + 5;
+		uint32_t i, any = 0;
+
+		must(info.blocks == (uint64_t)DISK_FAR << 21, "another size, in GiB", (long)(info.blocks >> 21));
+		result = kit_disk_allow_writes(disk);
+		must(result == 0, "kit_disk_allow_writes()", result);
+		for (i = 0; i < 512; i++)
+			data[i] = disk_byte(disk, i);
+		result = kit_disk_write(disk, far, 1, data);
+		must(result == 0, "a disk did not write", result);
+		result = kit_disk_read(disk, 5, 1, data);
+		for (i = 0; i < 512; i++)
+			any |= data[i];
+		must(result == 0 && any == 0, "block 5 changed", result);
+		result = kit_disk_read(disk, far, 1, data);
+		for (i = 0; i < 512; i++)
+			must(data[i] == disk_byte(disk, i), "a disk returned other data, at byte", (long)i);
+		must(result == 0, "a disk did not read", result);
+		result = kit_disk_read(disk, info.blocks, 1, data);
+		must(result == KIT_BAD, "a read behind the end", result);
+		return;
+	}
+#endif
 
 #ifdef DISK_ERROR
 	_Static_assert((DISK_ERROR + 10) * 512 < sizeof data, "the buffer is too small");
@@ -239,6 +267,13 @@ test_disk(int disk)
 	must(result == 0, "kit_disk_allow_writes()", result);
 	result = kit_disk_info(disk, &info);
 	must(result == 0 && info.writable, "a disk stays read-only", result);
+#ifdef DISK_NO_FLUSH
+	result = kit_disk_write(disk, 0, 1, data);
+	must(result == 0, "a disk did not write", result);
+	result = kit_disk_flush(disk);
+	must(result == KIT_FAILED, "a flush that the disk refuses", result);
+	return;
+#endif
 	result = kit_disk_write(disk, last, 2, data);
 	must(result == KIT_BAD, "a write past the end", result);
 	result = kit_disk_write(disk, blocks - 150 * KIB / info.block_size, 200 * KIB / info.block_size, data);
@@ -259,6 +294,10 @@ test_disk(int disk)
 	write_and_read(disk, &info, last, 1);
 	write_and_read(disk, &info, 7, 1);
 	write_and_read(disk, &info, 100, 160 * KIB / info.block_size + 1);
+	/* one block less than it takes, all it takes, and one more */
+	write_and_read(disk, &info, blocks / 2, 64 * KIB / info.block_size - 1);
+	write_and_read(disk, &info, blocks / 2 + blocks / 16, 64 * KIB / info.block_size);
+	write_and_read(disk, &info, blocks / 2 + blocks / 8, 64 * KIB / info.block_size + 1);
 	result = kit_disk_flush(disk);
 	must(result == 0, "kit_disk_flush()", result);
 	line("test: written to disk ", (unsigned long)disk);

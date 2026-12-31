@@ -57,6 +57,10 @@ class Disk:
     def options(self):
         name = f"disk{self.number}"
         drive, _, device = self.device.rpartition(" ")
+        if drive == "noflush":			# QEMU reports an error for each flush
+            return ["-drive", f"if=none,id={name},driver=blkdebug,image.driver=raw,image.file.driver=file,"
+                    f"image.file.filename={self.path},inject-error.0.event=none,inject-error.0.iotype=flush,"
+                    "inject-error.0.errno=5", "-device", device.replace("DISK", name)]
         if drive.startswith("bad="):		# QEMU reports an error for this block
             return ["-drive", f"if=none,id={name},driver=blkdebug,image.driver=raw,image.file.driver=file,"
                     f"image.file.filename={self.path},inject-error.0.event=none,inject-error.0.iotype=read,"
@@ -67,11 +71,16 @@ class Disk:
         return ["-drive", f"if=none,id={name},format=raw,cache=unsafe,file={self.path}"
                 + (",readonly=on" if drive == "readonly" else ""), "-device", device.replace("DISK", name) + size]
 
+    def pieces(self):
+        """What traffic.c writes, in blocks: the first and how many"""
+        blocks, whole = SIZE // self.block, 64 * KIB // self.block
+        return ((0, 1), (blocks - 1, 1), (7, 1), (100, 160 * KIB // self.block + 1), (blocks // 2, whole - 1),
+                (blocks // 2 + blocks // 16, whole), (blocks // 2 + blocks // 8, whole + 1))
+
     def after(self):
         image = bytearray(self.before)
         if self.written:
-            blocks = SIZE // self.block
-            for first, count in (0, 1), (blocks - 1, 1), (7, 1), (100, 160 * KIB // self.block + 1):
+            for first, count in self.pieces():
                 for at in range(first * self.block, (first + count) * self.block):
                     image[at] = disk_byte(self.number, at)
         return bytes(image)
@@ -96,6 +105,26 @@ class Disk:
                          rf"bytes, checksum {sum_:08x}\n", text):
             raise Wrong(f"it did not print the checksum {sum_:08x} of disk {self.number}")
         self.check_image()
+
+
+class FarDisk(Disk):
+    """A disk of more than 2^32 blocks. The file has holes, and takes next to no room."""
+    GIB = 2560
+
+    def __init__(self, number, device, where):
+        self.number, self.block, self.written, self.device = number, 512, True, device
+        self.path = where / f"far{number}.img"
+        with open(self.path, "wb") as image:
+            image.truncate(self.GIB << 30)
+
+    def check_image(self):
+        """Only block 5 behind 2^32 has data. All else is as it was: holes."""
+        with open(self.path, "rb") as image:
+            image.seek((2 ** 32 + 5) * 512)
+            if image.read(512) != bytes(disk_byte(self.number, i) for i in range(512)):
+                raise Wrong("the block is not where it must be")
+        if self.path.stat().st_blocks * 512 > 1 << 20:
+            raise Wrong("there is data in other places, too")
 
 
 # ---- the network ----

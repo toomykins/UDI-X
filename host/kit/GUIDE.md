@@ -7,7 +7,7 @@ object, `udi.o`, link it, and write three short functions.
 **All of this was tried only in QEMU 8.2.2, on 64-bit and 32-bit x86.** Nobody has run the kit
 on real hardware. Try it with disk images that you can lose.
 
-You need Python 3, GCC or Clang, `ld` and `objcopy`, and QEMU for the example. Run the commands
+You need Python 3.9 or later, GCC or Clang, `ld` and `objcopy`, and QEMU for the example. Run the commands
 of this guide in the top directory of UDI-X. `udi.o` with a driver for a serial port, a disk and a
 network card makes a kernel about 330 KiB larger, with its cleared memory.
 

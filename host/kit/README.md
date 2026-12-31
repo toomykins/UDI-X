@@ -25,7 +25,7 @@ its tests, its limits and its files. **It was tested only in QEMU, on 64-bit and
     make check-kit-adapter      the two examples of adapters, a clock and a keyboard
     make check-kit-template     host.c as it is and filled in, and the names in udi.o
     make check-kit-guide        run the guide's commands, and boot its code stage by stage
-    make check-kit-build        clang, AArch64 and RV64, build only
+    make check-kit-build        other compilers, flags and processors, build only
     make check-kit-faults       break the kit in many places: the tests must see it
     make check-kit-cost         only measures: how many instructions some calls take
 
@@ -46,7 +46,11 @@ The traffic test runs the same kernel each time, with one thing changed:
 | `host_more_memory()`, or the kernel's own PCI functions | virtio and `udi_em` |
 | All six devices at once, with nothing and with everything replaced | All |
 
-It also has a disk that is write-protected and one with a block that cannot be read.
+It also has a disk that is write-protected, one with a block that cannot be read, one that cannot
+flush, and disks of 2.5 TiB, whose files take almost no room.
+
+Nine of the kernels also run with a `udi.o` made by clang. Four are held up again and again
+while they start, as QEMU is on a busy machine.
 
 One kernel of `check-kit-replaced` is linked to the top of the addresses, with `-mcmodel=kernel` and
 nothing at the low ones, so that a physical address in place of the CPU's stops it. It passes stages
@@ -70,8 +74,9 @@ nothing at the low ones, so that a physical address in place of the CPU's stops 
   guide names as tried moved data.
 * Interrupts were tried with the two 8259 of a PC: PCI interrupts, two of them shared, and those
   of COM2 and the keyboard. With an I/O APIC only the keyboard's was tried. MSI is not supported.
-* `kit_cpu_halt()` halts x86 CPUs only. That it never misses an interrupt follows from its code. The
-  tests see that the CPU halts and that all data arrives, but they cannot force that moment.
+* `kit_cpu_halt()` halts x86 CPUs only. The tests see that it does not halt when an
+  interrupt has just come. One that comes in its last few instructions cannot be forced: that it is
+  not missed follows from the code.
 * The keyboard's lights and the mouse have no adapter.
 * Kernels with threads or several CPUs were not tried.
 * A write to a wrong address by your kernel can still end in anything. The kit looks at the

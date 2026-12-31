@@ -99,6 +99,12 @@ host_map(uint64_t physical, size_t size)
 	(void)size;
 	return (char *)(uintptr_t)physical + 16;
 }
+#elif defined(CASE_map_far)		/* as in the guide */
+void *
+host_map(uint64_t physical, size_t size)
+{
+	return physical + size > 0x100000000 ? NULL : (void *)(uintptr_t)physical;
+}
 #elif !defined(CASE_no_map)
 void *host_map(uint64_t physical, size_t size) { (void)size; return (void *)(uintptr_t)physical; }
 #endif
@@ -113,6 +119,21 @@ void *host_more_memory(size_t size, size_t *got) { *got = size / 2; return spare
 void *host_more_memory(size_t size, size_t *got) { (void)size; (void)got; return spare; }
 #elif defined(CASE_more_twice)
 void *host_more_memory(size_t size, size_t *got) { *got = size; return spare; }
+#elif defined(CASE_more_ends)		/* there is enough for the start, and then none */
+static int no_more;
+void *
+host_more_memory(size_t size, size_t *got)
+{
+	static size_t used;
+	void *p = heap + 512 * 1024 + used;
+
+	size = (size + 15) & ~(size_t)15;
+	if (no_more || used + size > 512 * 1024)
+		return NULL;
+	used += size;
+	*got = size;
+	return p;
+}
 #elif defined(CASE_more)
 static unsigned more_calls;
 void *
@@ -131,9 +152,7 @@ host_more_memory(size_t size, size_t *got)
 }
 #endif
 
-#if defined(CASE_pci_zero) || defined(CASE_pci_width) || defined(CASE_pci_address) || \
-	defined(CASE_pci_half) || defined(CASE_pci_own)
-static uint32_t
+static __attribute__((unused)) uint32_t
 in32(uint16_t port)
 {
 	uint32_t v;
@@ -142,11 +161,29 @@ in32(uint16_t port)
 	return v;
 }
 
-static void
+static __attribute__((unused)) void
 out32(uint16_t port, uint32_t v)
 {
 	__asm__ __volatile__("outl %0, %1" : : "a"(v), "Nd"(port));
 }
+
+/* PCI configuration space of a slot on bus 0, past the kit. `at' is a multiple of 4. */
+static __attribute__((unused)) uint32_t
+config(unsigned slot, unsigned at)
+{
+	out32(0xCF8, 0x80000000U | slot << 11 | at);
+	return in32(0xCFC);
+}
+
+static __attribute__((unused)) void
+set_config(unsigned slot, unsigned at, uint32_t v)
+{
+	out32(0xCF8, 0x80000000U | slot << 11 | at);
+	out32(0xCFC, v);
+}
+
+#if defined(CASE_pci_zero) || defined(CASE_pci_width) || defined(CASE_pci_address) || \
+	defined(CASE_pci_half) || defined(CASE_pci_own)
 
 static unsigned pci_calls;
 
@@ -181,6 +218,8 @@ host_pci_write(unsigned address, unsigned offset, unsigned width, uint32_t value
 	unsigned shift = 8 * (offset & 3);
 	uint32_t mask = 0xFFFFFFFFU >> (32 - 8 * width) << shift;
 
+	if (address == 0)			/* the bridge to the CPU and its memory */
+		print("test: FAIL: a write to the host bridge\n");
 	out32(0xCF8, 0x80000000U | address << 8 | (offset & 0xFC));
 	out32(0xCFC, (in32(0xCFC) & ~mask) | (value << shift & mask));
 }
@@ -207,7 +246,8 @@ void host_irq_off(unsigned irq) { say("test: host_irq_off ", irq); }
 int
 host_irq_on(unsigned irq, int level)
 {
-	(void)level;
+	if (level != 1)				/* these are all PCI devices */
+		say("test: FAIL: a PCI interrupt with level ", (unsigned long)level);
 #ifdef CASE_irq_masked
 	(void)irq;
 #else
@@ -229,6 +269,26 @@ void host_idle(uint64_t until) { kit_cpu_halt(until, 0); }
 void host_idle(uint64_t until) { kit_cpu_halt(until, 10); }
 #elif defined(CASE_halt_polled)
 void host_idle(uint64_t until) { kit_cpu_halt(until, 10000); }
+#endif
+
+/* An interrupt of COM2 comes just before each halt. The CPU must not halt then. */
+#if defined(CASE_halt_waits)
+static unsigned long halts, slept;
+int host_irq_on(unsigned irq, int level) { (void)irq; (void)level; return 1; }
+void host_irq_off(unsigned irq) { (void)irq; }
+void
+host_idle(uint64_t until)
+{
+	uint64_t now;
+
+	if (until < host_time_us() + 10000)
+		return;
+	kit_irq(3);
+	now = host_time_us();
+	kit_cpu_halt(until, 10000);
+	halts++;
+	slept += (unsigned long)(host_time_us() - now);
+}
 #endif
 
 #if defined(CASE_idle) || defined(CASE_idle_loop)
@@ -305,7 +365,8 @@ kernel_main(void)
 	memory = (void *)0x20000000;		/* QEMU has 64 MiB */
 #endif
 #if defined(CASE_more_null) || defined(CASE_more_unaligned) || defined(CASE_more_too_little) || \
-	defined(CASE_more_no_size) || defined(CASE_more_twice) || defined(CASE_more) || defined(CASE_heap_full)
+	defined(CASE_more_no_size) || defined(CASE_more_twice) || defined(CASE_more) || defined(CASE_heap_full) || \
+	defined(CASE_more_ends)
 	size = 128 * 1024;
 #endif
 #ifdef CASE_dma_null
@@ -364,6 +425,19 @@ kernel_main(void)
 #ifdef CASE_stuck
 	add_port(0x300, 8, 1, 0x0999);
 #endif
+#ifdef CASE_registers				/* the device is memory, with 11 22 33 44 at 16 and at 48 */
+	static unsigned char device[96] ALIGNED(8);
+	uint64_t start_time;
+
+	for (unsigned i = 0; i < 4; i++)
+		device[16 + i] = device[48 + i] = (unsigned char)(0x11 * (i + 1));
+	{
+		struct kit_device d = { .vendor = 0x5043, .device = 0x0996,
+					.reg = { { .base = (uintptr_t)device, .size = sizeof device } } };
+		kit_add_device(&d);
+	}
+	start_time = host_time_us();
+#endif
 #ifdef CASE_stuck_interrupt
 	add_port(0x300, 8, 1, 0x0997);
 #endif
@@ -385,7 +459,7 @@ kernel_main(void)
 #ifdef DEVICE_IRQS
 	irq_start(0);
 #endif
-#if defined(CASE_halt_zero) || defined(CASE_halt_unit) || defined(CASE_halt_polled)
+#if defined(CASE_halt_zero) || defined(CASE_halt_unit) || defined(CASE_halt_polled) || defined(CASE_halt_waits)
 	irq_start(10000);
 #endif
 #ifdef CASE_irq_silent
@@ -396,6 +470,27 @@ kernel_main(void)
 #endif
 #if defined(CASE_ticks_off) || defined(CASE_irq_cli)
 	__asm__ __volatile__("cli");
+#endif
+#ifdef CASE_dma_choice				/* only the last one is right for this card */
+	kit_dma_memory(spare, 0x200000000, 65536);
+	kit_dma_memory(spare + 65536, (uintptr_t)spare + 65536, 4096);
+	kit_dma_memory(spare + 131072, (uintptr_t)spare + 131072, 131072);
+#endif
+#ifdef CASE_map_far				/* the registers of slot 8 are above 4 GiB now */
+	set_config(8, 0x10, 0);
+	set_config(8, 0x14, 8);
+#endif
+#ifdef CASE_irq_some				/* both devices may not pull their line, or both may */
+	set_config(5, 4, config(5, 4) | 0x400);
+	set_config(7, 4, config(7, 4) & ~0x400U);
+#endif
+#ifdef CASE_pci_left				/* slot 2 has no driver, and slot 6 has one */
+	static uint32_t before[2][16];
+	unsigned slot, at;
+
+	for (slot = 0; slot < 2; slot++)
+		for (at = 0; at < 16; at++)
+			before[slot][at] = config(slot ? 6 : 2, 4 * at);
 #endif
 	kit_start(memory, size);
 
@@ -423,6 +518,11 @@ kernel_main(void)
 #endif
 #if defined(CASE_halt_zero) || defined(CASE_halt_unit) || defined(CASE_halt_polled)
 	kit_run(500);
+#endif
+#ifdef CASE_halt_waits
+	kit_run(500);
+	say("test: halts ", halts);
+	say("test: us in each ", slept / (halts != 0 ? halts : 1));
 #endif
 #ifdef CASE_idle_loop
 	{
@@ -462,6 +562,58 @@ kernel_main(void)
 #endif
 #ifdef CHECK
 	failed = kit_check(CHECK);
+#endif
+#ifdef CASE_irq_some
+	if ((config(5, 4) & 0x400) != 0 || (config(7, 4) & 0x400) == 0)
+		print("test: FAIL: bit 10 of the command registers\n");
+#endif
+#ifdef CASE_pci_left
+	for (slot = 0; slot < 2; slot++)
+		for (at = 0; at < 16; at++)
+			if (config(slot ? 6 : 2, 4 * at) != before[slot][at] && !(slot == 1 && at == 1))
+				say("test: FAIL: PCI configuration space changed at ", 1000 * slot + 4 * at);
+	if ((config(6, 4) & 7) != 7)		/* ports, memory and DMA: this driver uses all three */
+		say("test: FAIL: the command register of the card is ", config(6, 4) & 0xFFFF);
+#endif
+#ifdef CASE_more_ends
+	no_more = 1;
+	(void)kit_disk_read(0, 0, 128, heap + 256 * 1024);	/* that needs a piece of 64 KiB */
+#endif
+#ifdef CASE_serial				/* past the kit: which speed does the port have? */
+	{
+		static const unsigned speeds[] = { 9600, 115200, 38400 };
+		static const char text[] = "What the kernel wrote just before its end. It is longer than the 16 bytes that "
+					   "the port keeps itself, and nothing of it may be missing.";
+
+		for (unsigned i = 0; i < 3; i++) {
+			if (kit_serial_speed(0, speeds[i]) != 0)
+				failed = 1;
+			out8(0x2FB, in8(0x2FB) | 0x80);
+			say("test: divisor ", in8(0x2F8) | (unsigned)in8(0x2F9) << 8);
+			out8(0x2FB, in8(0x2FB) & 0x7F);
+		}
+		if (kit_serial_speed(0, 0) != KIT_BAD || kit_serial_speed(0, 230400) != KIT_BAD)
+			print("test: FAIL: a speed that no PC has\n");
+		if (kit_serial_write(0, text, sizeof text - 1) != sizeof text - 1)
+			failed = 1;
+	}
+#endif
+#ifdef CASE_idle				/* the shortest of these five is not disturbed */
+	for (int i = 0; i < 4; i++)
+		failed += kit_check(2);
+#endif
+#ifdef CASE_registers				/* four accesses with 25 ms before each, and 100 ms */
+	say("test: us ", (unsigned long)(host_time_us() - start_time));
+	for (unsigned at = 0; at < 64; at++) {
+		static const unsigned char wanted[] = {
+			1, 0, 1, 2, 1, 2, 3, 4, 1, 2, 3, 4, 5, 6, 7, 8, 0x11, 0x22, 0x33, 0x44, 0x11, 0x11,
+			0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+			1, 0, 2, 1, 4, 3, 2, 1, 8, 7, 6, 5, 4, 3, 2, 1, 0x11, 0x22, 0x33, 0x44, 0x44, 0x22,
+			0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		};
+		if (device[at] != wanted[at])
+			say("test: FAIL: the register at ", at);
+	}
 #endif
 #ifdef CASE_interrupts
 	say("test: serial interrupts ", irq_count[3]);

@@ -24,9 +24,11 @@ clock, and the devices that QEMU has.
 import argparse
 import concurrent.futures
 import datetime
+import os
 import re
 import shlex
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -36,7 +38,7 @@ import zlib
 from pathlib import Path
 
 import guide
-from outside import RETURNED, Disk, Flood, Network, UserNetwork, Wrong, number_of
+from outside import RETURNED, Disk, FarDisk, Flood, Network, UserNetwork, Wrong, number_of
 
 TEST = Path(__file__).resolve().parent
 KIT = TEST.parent
@@ -53,7 +55,7 @@ WITH_CLANG = ("no_clock_check", "no_clock", "heap_full", "no_map", "pci_half", "
 KERNEL = ("-O2 -ffreestanding -fno-pie -fno-stack-protector -mno-red-zone -mgeneral-regs-only"
           " -Wall -Wextra -Werror").split()
 PORT = "udi_uart16550"
-STUCK = str(TEST / "stuck")
+STUCK, REGISTERS = str(TEST / "stuck"), str(TEST / "registers")
 
 
 class Case:
@@ -61,13 +63,15 @@ class Case:
     for each run, from the directory of the kernel: see outside.py."""
 
     def __init__(self, name, *texts, use=None, define=(), drivers=(), qemu=(), status=BAD, hangs=False,
-                 never=(), look=None, bits=(64, 32), disks=(), cards=(), monitor=None, typed=(), source="cases.c"):
+                 never=(), look=None, bits=(64, 32), disks=(), cards=(), monitor=None, typed=(), source="cases.c",
+                 held_up=False):
         self.name, self.texts = name, texts
         self.use = [name] if use is None else use
         self.define, self.drivers, self.qemu = list(define), tuple(drivers), list(qemu)
         self.status, self.hangs, self.never, self.look = status, hangs, never, look
         self.bits, self.disks, self.cards, self.monitor, self.source = bits, disks, cards, monitor, source
         self.typed = typed		# on QEMU's keyboard, after "test: type now"
+        self.held_up = held_up		# stop QEMU for 12 ms again and again, as a busy machine does
 
 
 def checked(stage):
@@ -124,6 +128,9 @@ MISTAKES = [
     # memory later
     Case("heap_full", "STOP: the heap is full", "or write host_more_memory()", define=checked(1)),
     Case("more_null", "STOP: the heap is full", "host_more_memory() returned NULL", define=checked(1)),
+    Case("more_ends", "a driver waits for", "still waiting for a disk after 10 seconds",
+         "STOP: the heap is full", "host_more_memory() returned NULL", use=["more_ends", "dma"],
+         drivers=["udi_vioblk"], disks=[disk("virtio-blk-pci,drive=DISK,addr=5")]),
     Case("more_unaligned", "STOP: host_more_memory() gave memory at", "not aligned to 16 bytes", define=checked(1)),
     Case("more_too_little", "STOP: host_more_memory(", "but set got to", define=checked(1)),
     Case("more_no_size", "STOP: host_more_memory(", "but set got to 0", define=checked(1)),
@@ -164,6 +171,8 @@ MISTAKES = [
          drivers=["udi_em"], qemu=["-device", "e1000,addr=5"]),
     Case("map_page", "STOP: host_map(", "The last three digits must be the same", drivers=["udi_em"],
          qemu=["-device", "e1000,addr=5"]),
+    Case("map_far", "STOP: host_map(0x800000000, 16384) returned NULL. PCI 00:08.0", use=["map_far", "dma"],
+         drivers=["udi_nvme"], disks=[disk("nvme,drive=DISK,serial=1,addr=8")]),
     Case("map_check", "KIT 4: host_map() for PCI 00:02.0", "STOP: host_map(", "returned NULL", use=["map_null"],
          define=checked(4)),
     Case("pci_zero", "STOP: host_pci_read(", "If no device is there, it must return"),
@@ -259,6 +268,35 @@ def look_at_idle(run):
         raise Wrong("host_idle() was not called, or with a wrong time")
 
 
+def look_at_timers(run):
+    """The least of five: a busy machine makes them longer, and nothing makes them shorter."""
+    look_at_idle(run)
+    took = [int(ms) for ms in re.findall(r"^KIT 2 PASS: .* 50 ms took (\d+) ms", run.text, re.M)]
+    if len(took) != 5 or not 50 <= min(took) < 70:
+        raise Wrong(f"timers of 50 ms took {took} ms")
+    run.note = f"50 ms took {min(took)} ms"
+
+
+def look_at_halts(run):
+    halts, each = number_of(run.text, "test: halts"), number_of(run.text, "test: us in each")
+    if halts < 20 or each > 1000:		# with a halt it would be half a tick, 5000
+        raise Wrong(f"{halts} calls of kit_cpu_halt() with an interrupt waiting took {each} us each")
+    run.note = f"{halts} calls"
+
+
+def look_at_pauses(run):
+    if number_of(run.text, "test: us") < 200000:
+        raise Wrong("the pauses before and between the accesses were too short")
+
+
+def look_at_speeds(run):
+    divisors = re.findall(r"^test: divisor (\d+)$", run.text, re.M)
+    if divisors != ["12", "1", "3"]:		# 115200 / speed
+        raise Wrong(f"the port has the divisors {divisors}")
+    if not run.line.startswith(b"What the kernel") or not run.line.endswith(b"may be missing."):
+        raise Wrong(f"the last bytes before the end did not arrive: {bytes(run.line)!r}")
+
+
 def look_at_idle_loop(run):
     look_at_idle(run)
     if number_of(run.text, "host_idle calls of kit_poll") or number_of(run.text, "host_idle calls after a write"):
@@ -301,17 +339,35 @@ REPLACED = [
     # no mistake at all: nothing of the above may be seen
     Case("nothing_wrong", "KIT 1 PASS", use=[], define=["CHECK=1"], status=GOOD, never=("STOP", "FAIL", "went back")),
     Case("two_seconds", "test: end", status=GOOD, look=look_at_seconds),
+    # kit_cpu_clock_us() measures the CPU's counter at the start. Being held up must not disturb it.
+    *(Case(f"held_up_{i}", "test: end", use=["two_seconds"], status=GOOD, look=look_at_seconds, held_up=True)
+      for i in range(1, 5)),
     Case("poll", "test: end", status=GOOD, look=look_at_poll),
     Case("more", "KIT 1 PASS", define=checked(1), status=GOOD, look=look_at_more),
     Case("ticks", "KIT 2 PASS: the clock moves in steps of 10000 us", define=checked(2), status=GOOD),
-    Case("idle", "KIT 2 PASS", define=checked(2), status=GOOD, look=look_at_idle),
+    Case("idle", "KIT 2 PASS", define=checked(2), status=GOOD, look=look_at_timers),
+    Case("halt_waits", "test: end", define=["WITH_PORT"], drivers=[PORT], status=GOOD, look=look_at_halts),
+    Case("serial", "test: end", define=["WITH_PORT"], drivers=[PORT], status=GOOD, never=("FAIL",),
+         look=look_at_speeds),
+    # every size of register, in both byte orders, and with a pause before each
+    Case("registers", "registers drives the added device 5043:0996", "test: end", drivers=[REGISTERS], status=GOOD,
+         never=("FAIL",), look=look_at_pauses),
+    Case("pci_left", "udi_em drives PCI 00:06.0", "KIT 4 PASS: 6 PCI devices", "test: end",
+         use=["pci_left", "dma"], never=("FAIL",), define=checked(4), drivers=["udi_em"], status=GOOD, qemu=["-device", "e1000,addr=6"]),
+    # a device behind a bridge, on bus 1
+    Case("pci_bridge", "PCI 01:03.0 (1af4:1005)", "KIT 4 PASS: 7 PCI devices", use=[], define=checked(4), status=GOOD,
+         qemu=["-device", "pci-bridge,id=bridge,chassis_nr=1,addr=4", "-device",
+               "virtio-rng-pci,bus=bridge,addr=3,disable-modern=on"]),
+    Case("dma_choice", "KIT 6 PASS: card 0", use=["dma_choice"], define=checked(6), drivers=["udi_rtl8139"],
+         status=GOOD, bits=(64,), cards=[talks("rtl8139,addr=7")]),
     Case("idle_loop", "test: end", define=["WITH_PORT"], drivers=[PORT], status=GOOD, look=look_at_idle_loop),
     # one interrupt for the disk, and the card is polled
     Case("irq_some", "PCI 00:07.0 (10ec:8139) is polled: host_irq_on() returned 0", "KIT 5 PASS", use=["irq_some", "dma"],
-         never=("(1af4:1001) is polled", "kit_irq("), **TWO),
+         never=("(1af4:1001) is polled", "kit_irq(", "test: FAIL"), **TWO),
     # Nobody has used the card yet, so there is nothing to say about its interrupt.
-    Case("irq_good", "KIT 5 PASS", use=["irq_good", "dma"], never=("is polled", "kit_irq("), **TWO),
-    Case("pci_own", "KIT 4 PASS", define=checked(4), status=GOOD, look=look_at_calls),
+    Case("irq_good", "KIT 5 PASS", use=["irq_good", "dma"], never=("is polled", "kit_irq(", "test: FAIL"),
+         **TWO),
+    Case("pci_own", "KIT 4 PASS", define=checked(4), status=GOOD, look=look_at_calls, never=("FAIL",)),
     Case("ecam", "PCI 00:00.0 (8086:29c0)", "PCI 00:1f.2 (8086:2922)", "KIT 4 PASS", define=checked(4), status=GOOD,
          qemu=["-M", "q35"]),
     # A device whose memory is above 4 GiB comes first, and a kernel need not map that.
@@ -429,6 +485,14 @@ TRAFFIC = [
          disks=[disk("readonly " + VIRTIO)], status=GOOD, look=look_at_traffic, source="traffic.c"),
     Case("traffic_bad_block", "test: end", use=[], define=[f"DISK_ERROR={BAD_BLOCK}"], drivers=[PORT, "udi_vioblk"],
          disks=[disk(f"bad={BAD_BLOCK} " + VIRTIO)], status=GOOD, look=look_at_error, source="traffic.c"),
+    # a disk that cannot flush, and one whose blocks need numbers of more than 32 bits
+    Case("traffic_no_flush", "test: end", use=[], define=["DISK_NO_FLUSH"], drivers=[PORT, "udi_vioblk"],
+         disks=[disk("noflush " + VIRTIO)], status=GOOD, source="traffic.c"),
+    *(Case(f"traffic_far_{name}", "test: end", use=[], define=[f"DISK_FAR={FarDisk.GIB}"], drivers=[PORT, driver],
+           disks=[lambda where, device=device: FarDisk(0, device, where)], status=GOOD, source="traffic.c",
+           look=lambda run: run.disks[0].check_image(), qemu=more)
+      for name, driver, device, more in (("virtio", "udi_vioblk", VIRTIO, []), ("ahci", "udi_ahci", SATA, ON_AHCI),
+                                         ("nvme", "udi_nvme", NVME, []))),
     # more frames at once than a card has buffers for: it must go on afterwards
     *(Case(f"traffic_flood_{name}{'_irq' * len(levels)}", "test: begin", "test: end", use=[], define=levels,
            drivers=[driver], cards=[floods(device)], status=GOOD, look=look_at_flood, source="flood.c",
@@ -672,11 +736,25 @@ class Run:
             if raw.startswith(b"test: type now"):
                 for keys in case.typed:		# QEMU keeps each down for 100 ms
                     operator.sendall(f"sendkey {keys}\n".encode())
+            if case.held_up and raw.startswith(b"test: begin"):
+                threading.Thread(target=self.hold_up, daemon=True).start()
             if case.hangs and all(t in self.text for t in case.texts):
                 time.sleep(1)			# it must stay where it is
                 if self.child.poll() is not None:
                     raise Wrong("the kernel went on after the message")
                 return
+
+    def hold_up(self):
+        """Only the QEMU of this run: it is the one child of our `timeout'."""
+        child = int(Path(f"/proc/{self.child.pid}/task/{self.child.pid}/children").read_text())
+        try:
+            for _ in range(40):
+                os.kill(child, signal.SIGSTOP)
+                time.sleep(0.012)
+                os.kill(child, signal.SIGCONT)
+                time.sleep(0.02)
+        except ProcessLookupError:
+            pass
 
     def answer(self, line):
         """Play the terminal: wait for the greeting, then type."""
@@ -899,7 +977,7 @@ FAULTS = [
     ("test/traffic.c", "frame[i] ^= 0xFF;", "frame[i] ^= 0xFE;", "traffic", "traffic_virtio_e1000"),
     # DMA and interrupts
     ("dma.c", "*bus = blocks[i].bus;", "*bus = blocks[i].bus + 4096;", "stages", 5),
-    ("interrupts.c", "if (ran[i] && handlers[i].device", "if (0 && ran[i] && handlers[i].device", "traffic",
+    ("interrupts.c", "if (!shared(i, i))", "if (0)", "traffic",
      "traffic_ahci_rtl8139_irq"),
     ("interrupts.c", "handlers[i].came = handlers[i].ever = 1;", "handlers[i].ever = 1;", "traffic",
      "traffic_virtio_e1000_irq"),
@@ -913,6 +991,34 @@ FAULTS = [
     ("loop.c", "rest(kit_now() + SECOND);\n\tnews = 0;", "news = 0;", "replaced", "idle_loop"),
     ("cpu.h", "sti; hlt", "sti; nop", "adapter", "adapter_keys_irq"),
     ("example/keys/keys.c", "udi_x_input_event_res(cb);		/* never forget this */", "", "adapter", "adapter_keys"),
+    # an edge while the interrupt is masked, `level', an interrupt right before a halt
+    ("interrupts.c", "handlers[i].look = !(handlers[i].handler(&slot) & UDI_INTR_UNCLAIMED);", "", "adapter",
+     "adapter_keys_apic"),
+    ("interrupts.c", "int level = kit_is_pci(d);", "int level = 0;", "traffic", "traffic_virtio_e1000_irq"),
+    ("interrupts.c", "handlers[slot].polled ? 0x400 : 0,", "0,", "replaced", "irq_some"),
+    ("interrupts.c", "(handlers[i].came || handlers[i].look))\n\t\t\treturn 1;", "0)\n\t\t\treturn 1;", "replaced",
+     "halt_waits"),
+    # time. That the counter is read too early is not here: one of the cases held_up sees it only
+    # five times out of six, but there are eight kernels.
+    ("loop.c", "+ ticks) * 1000;", "+ ticks * 2) * 1000;", "replaced", "idle"),
+    ("loop.c", "uint64_t until = next_timer(), now", "uint64_t until = end, now", "replaced", "idle"),
+    # disks, the heap, DMA
+    ("disk.c", "if (n > count)", "if (n > count + 1)", "traffic", "traffic_virtio_e1000"),
+    ("disk.c", "high = (smap_u32)(block >> 32);", "high = 0;", "traffic", "traffic_far_nvme"),
+    ("disk.c", "result = smap_flush((smap_u32)disk, NULL);", "result = 0;", "traffic", "traffic_no_flush"),
+    ("loop.c", "next_notice = now + NOTICE;\n\t\tkit_heap_give_up();", "next_notice = now + NOTICE;", "mistakes",
+     "more_ends"),
+    ("dma.c", "blocks[i].bus + (blocks[i].size - 1) <= max_bus", "1", "replaced", "dma_choice"),
+    ("dma.c", "blocks[i].size >= size &&", "", "replaced", "dma_choice"),
+    # registers, PCI, the serial port
+    ("registers.c", "if (pio->flags & _UDI_PIO_DO_SWAP)\n\t\t\tturn_around(b, size);", "", "replaced", "registers"),
+    ("registers.c", "if (pio->pace)", "if (0)", "replaced", "registers"),
+    ("registers.c", "while (kit_now() <= end)", "while (0)", "replaced", "registers"),
+    ("pci.c", "d->reg[n].base |= (uint64_t)high << 32;", "", "mistakes", "map_far"),
+    ("pci.c", "\thost_pci_write(d->place, 4, 2, command);\n}", "}", "replaced", "pci_left"),
+    ("pci.c", "for (bus = 0; bus < buses; bus++)", "for (bus = 0; bus < 1; bus++)", "replaced", "pci_bridge"),
+    ("serial.c", "(done < size || tx->waiting != 0)", "(done < size)", "replaced", "serial"),
+    ("kit.h", "return address;", "return address + 1;", "mistakes", "no_clock"),
     ("example/keys/keys.c", "!@#$%^&*()", "!\\\"#$%^&*()", "adapter", "adapter_keys"),
 ]
 
