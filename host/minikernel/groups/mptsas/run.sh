@@ -22,7 +22,7 @@ DEV="$DEV -blockdev driver=blkdebug,node-name=d5,read-only=on,image.driver=file"
 DEV="$DEV,image.read-only=on,image.filename=$RUN/disk5.img,inject-error.0.event=none"
 DEV="$DEV,inject-error.0.iotype=read,inject-error.0.sector=100,inject-error.0.errno=5"
 dev hd first 4 0 MPBAD d5
-dev hd first 5 0 MPSLOW d6 "readonly=on,throttling.iops-total=2,$RAW/disk6.img"
+dev hd first 5 0 MPSLOW d6 "readonly=on,throttling.iops-total=2,throttling.iops-size=4096,$RAW/disk6.img"
 dev hd first 6 0 MPPULL d7 "readonly=on,$RAW/disk7.img"
 dev hd first 7 0 MPSTOCK d8 "readonly=on,$RAW/disk8.img"
 dev hd second 2 0 MPSECOND d9 "readonly=on,$RAW/disk9.img"

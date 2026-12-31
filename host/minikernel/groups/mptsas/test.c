@@ -437,16 +437,21 @@ rested(int unit)
 	}
 }
 
-/* Put n reads on the slow disk, 8 blocks each. The first is served at once. */
+/* Put n reads on the slow disk, 8 blocks each or more. The first is served at
+ * once. QEMU counts each 8 blocks as a command. */
+static unsigned slow_count;
+
 static void
-slow_reads(int n, unsigned ms)
+slow_reads(int n, unsigned count, unsigned ms)
 {
 	int unit = pd_unit(5, 0), s;
 
+	slow_count = count;
 	rested(unit);
 	for (s = 0; s < n; s++) {
-		memset(slot_data(s), 0xEE, 8 * BLOCK);
-		(void)start_rw(unit, s, PD_IN, (mk_u32)s * 8, 8, 8 * BLOCK, ms);
+		memset(slot_data(s), 0xEE, count * BLOCK);
+		(void)start_rw(unit, s, PD_IN, (mk_u32)s * count, count,
+			       count * BLOCK, ms);
 	}
 	mk_udi_run(30);
 }
@@ -462,8 +467,9 @@ slow_results(int n, unsigned status, int *good)
 	*good = 0;
 	for (s = 0; s < n; s++) {
 		finish(unit, s, &r, 20000);
-		if (r.status == UDI_OK && r.actual == 8 * BLOCK &&
-		    bad_block(slot_data(s), TAG_SLOW, (mk_u32)s * 8, 8) < 0)
+		if (r.status == UDI_OK && r.actual == slow_count * BLOCK &&
+		    bad_block(slot_data(s), TAG_SLOW, (mk_u32)s * slow_count,
+			      slow_count) < 0)
 			++*good;
 		else if (r.status == status)
 			ended++;
@@ -499,7 +505,7 @@ overflow(void)
 	unsigned st = ~0U;
 	pd_result_t r;
 
-	slow_reads(PD_SLOTS, 0);
+	slow_reads(PD_SLOTS, 8, 0);
 	for (s = 0; s < PD_SLOTS; s++)
 		if (pd_done(unit, s, &r)) {
 			good += r.status == UDI_OK;
@@ -528,15 +534,17 @@ timeouts(void)
 	int ended, good, unit = pd_unit(5, 0);
 
 	/* The limit passes for some. The abort takes effect. */
-	slow_reads(3, 300);
+	slow_reads(3, 8, 300);
 	ended = slow_results(3, UDI_STAT_TIMEOUT, &good);
 	if (ended >= 1 && good >= 1 && settle(unit) >= 0 && reads_well(unit, TAG_SLOW, 40, 8))
 		mk_pass("timeout: slow commands are aborted, the disk still reads");
 	else
 		mk_fail("timeout: %d good, %d timed out", good, ended);
 
-	/* QEMU cannot abort these in time, so the adapter gets a reset. */
-	slow_reads(12, 300);
+	/* QEMU cannot abort these in time, so the adapter gets a reset. It needs
+	 * 11 s for them, but the driver waits 3 s. That is far enough apart for
+	 * a guest whose clock falls behind on a busy host. */
+	slow_reads(12, 16, 300);
 	ended = slow_results(12, UDI_STAT_TIMEOUT, &good);
 	if (ended >= 1 && settle(unit) >= 0 && settle(pd_unit(0, 0)) >= 0 &&
 	    reads_well(unit, TAG_SLOW, 40, 8) &&
@@ -555,7 +563,7 @@ aborts(void)
 	pd_result_t queued, sent;
 
 	(void)control(unit, UDI_SCSI_CTL_SET_QUEUE_DEPTH, 2, &st);
-	slow_reads(4, 0);
+	slow_reads(4, 8, 0);
 	pd_abort(unit, 3);
 	finish(unit, 3, &queued, 100);
 	pd_abort(unit, 1);
@@ -590,7 +598,7 @@ controls(void)
 	unsigned i, st;
 
 	for (i = 0; i < sizeof t / sizeof t[0]; i++) {
-		slow_reads(4, 0);
+		slow_reads(4, 8, 0);
 		st = ~0U;
 		(void)control(unit, t[i].func, 0, &st);
 		ended = slow_results(4, t[i].why, &good);
@@ -623,7 +631,7 @@ fault(void)
 		mk_fail("fault: no memory");
 		return;
 	}
-	slow_reads(4, 0);
+	slow_reads(4, 8, 0);
 	frame[3] = 0x7F;
 	__sync_synchronize();
 	regs[0x40 / 4] = (mk_u32)(mk_uptr)frame;
@@ -692,7 +700,7 @@ unbind(void)
 	unsigned st;
 
 	(void)control(unit, UDI_SCSI_CTL_SET_QUEUE_DEPTH, 3, &st);
-	slow_reads(8, 0);
+	slow_reads(8, 8, 0);
 	ok = mk_unbind("udi_mptsas", 20000);
 	for (s = 0; s < 8; s++) {
 		if (!pd_done(unit, s, &r))
@@ -724,7 +732,7 @@ dead(void)
 	unsigned st = ~0U;
 	pd_result_t r;
 
-	slow_reads(4, 0);
+	slow_reads(4, 8, 0);
 	mk_pci_write(hba->bdf, 4, 2, cmd & ~2U);
 	for (s = 0; s < 4; s++) {
 		finish(unit, s, &r, 45000);
