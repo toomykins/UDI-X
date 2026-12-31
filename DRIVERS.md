@@ -1,16 +1,16 @@
 # UDI-X driver coverage
 
-This tree has **177 driver packages** and 16 additional property files.
-The public suite runs code from **168 packages**. The scope ranges from
+This tree has **181 driver packages** and 16 additional property files.
+The public suite runs code from **172 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
 | Public suite | Packages |
 |---|---:|
-| QEMU on three architectures | 61 |
-| QEMU on x86-64 only | 15 |
+| QEMU on three architectures | 62 |
+| QEMU on x86-64 only | 17 |
 | QEMU on other architectures | 9 |
-| QEMU device model without a guest CPU (qtest) | 73 |
+| QEMU device model without a guest CPU (qtest) | 74 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -33,7 +33,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  115 packages. QEMU means an emulated device. Model means a synthetic
+  116 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -169,7 +169,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_umtp`](drivers/udi_umtp/udiprops.txt) · [notes](drivers/udi_umtp/PROVENANCE.md)<br>USB Media Transfer Protocol driver | **QEMU × 3** | — | — | `udi_usbdi` |
 | [`udi_usbd`](drivers/udi_usbd/udiprops.txt) · [notes](drivers/udi_usbd/PROVENANCE.md)<br>USB bus driver | **QEMU × 3** | Model hub enumeration and detach | 901 USB storage and AC100 hub and device enumeration | `udi_usbhc`, `udi_usbdi` |
 | [`udi_uvc`](drivers/udi_uvc/udiprops.txt) · [notes](drivers/udi_uvc/PROVENANCE.md)<br>USB Video Class camera | **Compile only** | Model YUYV, MJPG and unplug | AC100 [Tegra profile](drivers/udi_uvc/tegra.txt), seven modes listed and 160×120 capture | `udi_usbdi`, `udi_x_video` |
-| [`udi_xhci`](drivers/udi_xhci/udiprops.txt)<br>xHCI USB 3 host controller driver | **QEMU × 3** | QEMU xHCI and NEC xHCI | — | `udi_usbhc` |
+| [`udi_xhci`](drivers/udi_xhci/udiprops.txt) · [notes](drivers/udi_xhci/PROVENANCE.md)<br>xHCI USB 3 host controller driver | **QEMU × 3** | QEMU xHCI and NEC xHCI | — | `udi_usbhc` |
 
 ## Display, sound and input
 
@@ -188,6 +188,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_pl050`](drivers/udi_pl050/udiprops.txt) · [notes](drivers/udi_pl050/PROVENANCE.md)<br>ARM PrimeCell PS/2 port (PL050) with keyboard or mouse | **QEMU qtest** | — | — | `udi_x_input` |
 | [`udi_pl11x`](drivers/udi_pl11x/udiprops.txt) · [notes](drivers/udi_pl11x/PROVENANCE.md)<br>Arm PrimeCell colour LCD controller (PL110, PL111) | **QEMU qtest** | — | — | `udi_x_display` |
 | [`udi_qxl`](drivers/udi_qxl/udiprops.txt) · [notes](drivers/udi_qxl/PROVENANCE.md)<br>QXL paravirtual display driver | **QEMU x86-64** | QEMU display modes | — | `udi_x_display` |
+| [`udi_ramfb`](drivers/udi_ramfb/udiprops.txt) · [notes](drivers/udi_ramfb/PROVENANCE.md)<br>QEMU ramfb display driver | **QEMU × 3** | QEMU ramfb pictures through fw_cfg | — | `udi_x_display` |
 | [`udi_sb16`](drivers/udi_sb16/udiprops.txt) · [notes](drivers/udi_sb16/PROVENANCE.md)<br>Sound Blaster 16 audio driver | **QEMU x86-64** | QEMU playback | — | `udi_x_audio` |
 | [`udi_sii9022`](drivers/udi_sii9022/udiprops.txt) · [notes](drivers/udi_sii9022/PROVENANCE.md)<br>SiI9022 HDMI transmitter driver | **QEMU qtest** | — | — | — |
 | [`udi_uaudio`](drivers/udi_uaudio/udiprops.txt) · [notes](drivers/udi_uaudio/PROVENANCE.md)<br>USB Audio Class 1.0 playback driver | **QEMU × 3** | QEMU playback on xHCI and UHCI | — | `udi_usbdi`, `udi_x_audio` |
@@ -219,7 +220,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_goldfish_rtc`](drivers/udi_goldfish_rtc/udiprops.txt) · [notes](drivers/udi_goldfish_rtc/PROVENANCE.md)<br>Goldfish virtual platform real-time clock | **QEMU RV64** | QEMU virt time and alarms | — | `udi_x_rtc` |
 | [`udi_hpet`](drivers/udi_hpet/udiprops.txt) · [notes](drivers/udi_hpet/PROVENANCE.md)<br>High Precision Event Timer driver | **QEMU x86-64** | QEMU one-shot and periodic timers | — | — |
 | [`udi_hwmon_i2c`](drivers/udi_hwmon_i2c/udiprops.txt) · [notes](drivers/udi_hwmon_i2c/PROVENANCE.md)<br>I2C sensor driver | **QEMU qtest** | — | — | — |
-| [`udi_i2cbus`](drivers/udi_i2cbus/udiprops.txt) · [notes](drivers/udi_i2cbus/PROVENANCE.md)<br>I2C bus driver | **QEMU qtest** | QEMU EEPROM, sensor and I/O expander on one bus | — | — |
+| [`udi_i2cbus`](drivers/udi_i2cbus/udiprops.txt) · [notes](drivers/udi_i2cbus/PROVENANCE.md)<br>I2C bus driver | **QEMU x86-64** | QEMU EEPROM, sensor and I/O expander on one bus | — | — |
 | [`udi_i6300esb`](drivers/udi_i6300esb/udiprops.txt) · [notes](drivers/udi_i6300esb/PROVENANCE.md)<br>Intel 6300ESB watchdog timer driver | **QEMU × 3** | QEMU watchdog expiry and reset | — | `udi_x_wdt` |
 | [`udi_i801`](drivers/udi_i801/udiprops.txt) · [notes](drivers/udi_i801/PROVENANCE.md)<br>Intel PIIX4 and ICH9 SMBus controller driver | **QEMU x86-64** | QEMU SMBus EEPROM, BMC and I2C echo | — | — |
 | [`udi_ib700`](drivers/udi_ib700/udiprops.txt) · [notes](drivers/udi_ib700/PROVENANCE.md)<br>IB700 watchdog timer driver | **QEMU x86-64** | QEMU watchdog expiry and reset | — | `udi_x_wdt` |
@@ -251,6 +252,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_resnull`](drivers/udi_resnull/udiprops.txt)<br>Resources-already-on clock and reset provider | **Compile only** | QEMU Orange Pi with resources already enabled | — | `udi_x_clk`, `udi_x_reset` |
 | [`udi_rtc`](drivers/udi_rtc/udiprops.txt) · [notes](drivers/udi_rtc/PROVENANCE.md)<br>PC real-time clock (MC146818A) | **QEMU x86-64** | Model CMOS time and alarm | — | `udi_x_rtc` |
 | [`udi_samsung_uart`](drivers/udi_samsung_uart/udiprops.txt) · [notes](drivers/udi_samsung_uart/PROVENANCE.md)<br>Samsung UART | **QEMU qtest** | — | — | `udi_x_serial` |
+| [`udi_sbsa_gwdt`](drivers/udi_sbsa_gwdt/udiprops.txt) · [notes](drivers/udi_sbsa_gwdt/PROVENANCE.md)<br>Arm SBSA Generic Watchdog driver | **QEMU qtest** | — | — | `udi_x_wdt` |
 | [`udi_sifive_gpio`](drivers/udi_sifive_gpio/udiprops.txt) · [notes](drivers/udi_sifive_gpio/PROVENANCE.md)<br>SiFive GPIO driver | **QEMU qtest** | — | — | — |
 | [`udi_sifive_otp`](drivers/udi_sifive_otp/udiprops.txt) · [notes](drivers/udi_sifive_otp/PROVENANCE.md)<br>SiFive OTP memory driver | **QEMU qtest** | — | — | — |
 | [`udi_sifive_pdma`](drivers/udi_sifive_pdma/udiprops.txt) · [notes](drivers/udi_sifive_pdma/PROVENANCE.md)<br>SiFive PDMA driver | **QEMU qtest** | — | — | — |
@@ -260,6 +262,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_sifive_uart`](drivers/udi_sifive_uart/udiprops.txt) · [notes](drivers/udi_sifive_uart/PROVENANCE.md)<br>SiFive UART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_sifive_wdt`](drivers/udi_sifive_wdt/udiprops.txt) · [notes](drivers/udi_sifive_wdt/PROVENANCE.md)<br>SiFive watchdog driver | **QEMU qtest** | — | — | `udi_x_wdt` |
 | [`udi_sp804`](drivers/udi_sp804/udiprops.txt) · [notes](drivers/udi_sp804/PROVENANCE.md)<br>Arm SP804 timer driver | **QEMU qtest** | — | — | — |
+| [`udi_ssif`](drivers/udi_ssif/udiprops.txt) · [notes](drivers/udi_ssif/PROVENANCE.md)<br>IPMI SMBus system interface driver | **QEMU x86-64** | — | — | — |
 | [`udi_stm32_usart`](drivers/udi_stm32_usart/udiprops.txt) · [notes](drivers/udi_stm32_usart/PROVENANCE.md)<br>STM32 USART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_sun8i_ccu`](drivers/udi_sun8i_ccu/udiprops.txt) · [notes](drivers/udi_sun8i_ccu/PROVENANCE.md)<br>Allwinner H3/R40/A10 clock control unit (clocks and resets) | **QEMU qtest** | QEMU Orange Pi clocks and resets | — | `udi_x_clk`, `udi_x_reset` |
 | [`udi_sunxi_rtc`](drivers/udi_sunxi_rtc/udiprops.txt) · [notes](drivers/udi_sunxi_rtc/PROVENANCE.md)<br>Allwinner A10/A31/H3 real-time clock | **QEMU qtest** | QEMU H3 clock reads | — | `udi_x_rtc` |
@@ -268,6 +271,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_tpm`](drivers/udi_tpm/udiprops.txt) · [notes](drivers/udi_tpm/PROVENANCE.md)<br>Trusted Platform Module driver | **QEMU × 2** | QEMU TIS and CRB with swtpm | — | — |
 | [`udi_tpm_i2c`](drivers/udi_tpm_i2c/udiprops.txt) · [notes](drivers/udi_tpm_i2c/PROVENANCE.md)<br>Trusted Platform Module on I2C driver | **QEMU qtest** | QEMU tpm-tis-i2c with swtpm | — | — |
 | [`udi_uart16550`](drivers/udi_uart16550/udiprops.txt) · [notes](drivers/udi_uart16550/PROVENANCE.md)<br>PC serial port (16550 family) | **QEMU × 3** | Model UART I/O | — | `udi_x_serial` |
+| [`udi_versal_usb2`](drivers/udi_versal_usb2/udiprops.txt) · [notes](drivers/udi_versal_usb2/PROVENANCE.md)<br>Versal USB 2.0 wrapper driver | **QEMU qtest** | — | — | — |
 | [`udi_versatile_i2c`](drivers/udi_versatile_i2c/udiprops.txt) · [notes](drivers/udi_versatile_i2c/PROVENANCE.md)<br>Arm Versatile I2C driver | **QEMU qtest** | — | — | — |
 | [`udi_versatile_sysreg`](drivers/udi_versatile_sysreg/udiprops.txt) · [notes](drivers/udi_versatile_sysreg/PROVENANCE.md)<br>Arm board system registers driver | **QEMU qtest** | — | — | — |
 | [`udi_vioballoon`](drivers/udi_vioballoon/udiprops.txt) · [notes](drivers/udi_vioballoon/PROVENANCE.md)<br>virtio memory balloon driver | **QEMU × 3** | QEMU inflate, deflate and statistics | — | — |
@@ -328,7 +332,9 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`ib700`](host/minikernel/groups/ib700/README.md) | x86-64 | `udi_ib700` |
 | [`ich9-tco`](host/minikernel/groups/ich9-tco/README.md) | x86-64 | `udi_itco` |
 | [`igb`](host/minikernel/groups/igb/README.md) | x86-64, RV64, AArch64 | `udi_igb` |
+| [`ipmi-isa`](host/minikernel/groups/ipmi-isa/README.md) | x86-64 | `udi_ipmi` |
 | [`ipmi-pci`](host/minikernel/groups/ipmi-pci/README.md) | x86-64 | `udi_ipmi` |
+| [`ipmi-ssif`](host/minikernel/groups/ipmi-ssif/README.md) | x86-64 | `udi_i2cbus`, `udi_ssif` |
 | [`ipoctal`](host/minikernel/groups/ipoctal/README.md) | x86-64, RV64, AArch64 | `udi_ipoctal` |
 | [`isa-dma`](host/minikernel/groups/isa-dma/README.md) | x86-64 | None |
 | [`isa-uart`](host/minikernel/groups/isa-uart/README.md) | x86-64 | `udi_uart16550` |
@@ -348,6 +354,8 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`pvpanic`](host/minikernel/groups/pvpanic/README.md) | x86-64, RV64, AArch64 | `udi_pvpanic` |
 | [`pvscsi`](host/minikernel/groups/pvscsi/README.md) | x86-64, RV64, AArch64 | `udi_pvscsi` |
 | [`qxl`](host/minikernel/groups/qxl/README.md) | x86-64 | `udi_qxl` |
+| [`ramfb`](host/minikernel/groups/ramfb/README.md) | x86-64, RV64, AArch64 | `udi_ramfb` |
+| [`ramfb-fault`](host/minikernel/groups/ramfb-fault/README.md) | x86-64, RV64, AArch64 | `udi_ramfb` |
 | [`rocker`](host/minikernel/groups/rocker/README.md) | x86-64, RV64, AArch64 | `udi_rocker` |
 | [`rtl8139`](host/minikernel/groups/rtl8139/README.md) | x86-64, RV64, AArch64 | `udi_rtl8139` |
 | [`sb16`](host/minikernel/groups/sb16/README.md) | x86-64 | `udi_sb16` |
@@ -397,6 +405,7 @@ Run it with `make check-qtest GROUP=NAME`.
 
 | Test | QEMU machines | Packages |
 |---|---|---|
+| [`ahci-platform`](tests/qtest/ahci-platform/README.md) | cubieboard, highbank, midway, sbsa-ref, xlnx-zcu102 | `udi_ahci` |
 | [`arm-sysreg`](tests/qtest/arm-sysreg/README.md) | vexpress-a9, versatilepb, realview-eb, realview-pb-a8, realview-pbx-a9, integratorcp | `udi_versatile_sysreg` |
 | [`aspeed-hace`](tests/qtest/aspeed-hace/README.md) | palmetto-bmc, ast2500-evb, ast2600-evb, ast1030-evb | `udi_aspeed_hace` |
 | [`aspeed-i2c`](tests/qtest/aspeed-i2c/README.md) | palmetto-bmc, ast2500-evb, ast2600-evb, ast1030-evb | `udi_aspeed_i2c` |
@@ -455,6 +464,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`pl11x`](tests/qtest/pl11x/README.md) | versatilepb, integratorcp, vexpress-a9 | `udi_pl11x` |
 | [`pl181`](tests/qtest/pl181/README.md) | versatilepb, vexpress-a9 | `udi_pl181` |
 | [`pl181-slot`](tests/qtest/pl181-slot/README.md) | versatilepb | `udi_pl181` |
+| [`sbsa-ref`](tests/qtest/sbsa-ref/README.md) | sbsa-ref | `udi_sbsa_gwdt` |
 | [`sdhci-platform`](tests/qtest/sdhci-platform/README.md) | raspi2b, sabrelite, mcimx6ul-evk, mcimx7d-sabre, smdkc210, npcm750-evb, palmetto-bmc, ast2500-evb, ast2600-evb, microchip-icicle-kit | `udi_sdhci` |
 | [`sifive`](tests/qtest/sifive/README.md) | sifive_u, sifive_e, microchip-icicle-kit | `udi_sifive_gpio`, `udi_sifive_otp`, `udi_sifive_pdma`, `udi_sifive_prci`, `udi_sifive_pwm`, `udi_sifive_spi`, `udi_sifive_uart`, `udi_sifive_wdt` |
 | [`sii9022`](tests/qtest/sii9022/README.md) | vexpress-a9, versatilepb | `udi_sii9022` |
@@ -477,6 +487,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`via-uhci`](tests/qtest/via-uhci/README.md) | amigaone | `udi_uhci` |
 | [`vioiommu`](tests/qtest/vioiommu/README.md) | virt | `udi_vioiommu` |
 | [`viomultitouch`](tests/qtest/viomultitouch/README.md) | virt | `udi_vioinput` |
+| [`xhci-platform`](tests/qtest/xhci-platform/README.md) | sbsa-ref, microvm, xlnx-zcu102, xlnx-versal-virt | `udi_versal_usb2`, `udi_xhci` |
 | [`xtfpga`](tests/qtest/xtfpga/README.md) | kc705, kc705-nommu, lx60, lx200, ml605 | `udi_xtfpga` |
 | [`zynqmp-rtc`](tests/qtest/zynqmp-rtc/README.md) | xlnx-zcu102, xlnx-versal-virt | `udi_zynqmp_rtc` |
 
