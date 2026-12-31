@@ -20,7 +20,8 @@ the line.
   requests fail at once, and the driver does not bind to it. It binds again afterwards.
 * `registers`: the model ignores the line settings, so QEMU's trace of register writes
   shows them. Five settings give the right divisor. A break of 100 ms begins and ends,
-  and unbind ends one that runs. The enable bits of the SPI masters stay.
+  and unbind ends one that runs. Unbind does not stop the transmitter or change its
+  rate, also when a SET_LINE still waits. The enable bits of the SPI masters stay.
 * `polled`: a platform without the interrupt and without the enable register.
 * `choice`: three descriptions with a useless clock or too few registers are refused,
   the fourth is bound.

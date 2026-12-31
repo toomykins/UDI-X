@@ -45,7 +45,7 @@ The two SPI masters of the same block are not driven.
 - `udi_channel_op_abort` is not acted on. FLUSH and the timeout of DRAIN are.
 - Nothing is saved for a suspend.
 - FLUSH clears the transmit FIFO, so up to 8 bytes that were acknowledged can be lost.
-  Unbind lets them go out.
+  Unbind lets them go out: it stops neither the transmitter nor changes its rate.
 
 ## Public test
 

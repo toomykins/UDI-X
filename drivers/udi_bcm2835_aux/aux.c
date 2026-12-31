@@ -110,19 +110,17 @@
 /* trans memory: 32-bit words in native order, then bytes */
 #define M_IER		0
 #define M_LCR		4
-#define M_MCR		8
-#define M_CNTL		12
-#define M_BAUD		16
-#define M_CLEAR		20	/* IIR_CLEAR_* */
-#define M_TXN		24	/* bytes at M_TX */
-#define M_RXROOM	28	/* bytes wanted at M_RX */
-#define M_TXDONE	32	/* results from here on */
-#define M_RXN		36
-#define M_LSR		40	/* at the end */
-#define M_LSR_ANY	44	/* every bit seen */
-#define M_IIR		48
-#define M_GONE		52
-#define M_TX		56
+#define M_BAUD		8
+#define M_CLEAR		12	/* IIR_CLEAR_* */
+#define M_TXN		16	/* bytes at M_TX */
+#define M_RXROOM	20	/* bytes wanted at M_RX */
+#define M_TXDONE	24	/* results from here on */
+#define M_RXN		28
+#define M_LSR		32	/* at the end */
+#define M_LSR_ANY	36	/* every bit seen */
+#define M_IIR		40
+#define M_GONE		44
+#define M_TX		48
 #define M_RX		(M_TX + AU_TXMAX)
 #define M_SIZE		(M_RX + AU_RXMAX)
 
@@ -161,6 +159,7 @@
 #define L_LINE		2
 #define L_LCR		3
 #define L_PROBE		4
+#define L_CLOSE		5
 
 static udi_pio_trans_t au_list[] = {
 	/*
@@ -214,14 +213,26 @@ static udi_pio_trans_t au_list[] = {
 	WRM(R_LCR, M_LCR),
 	WRM(R_BAUD, M_BAUD),
 	LDM(R3, M_CLEAR), SKIPZ(R3), OUT(R3, R_IIR),
-	WRM(R_MCR, M_MCR),
-	WRM(R_CNTL, M_CNTL),
+	IMM(R3, MCR_RTS), OUT(R3, R_MCR),
+	IMM(R3, CNTL_RX | CNTL_TX), OUT(R3, R_CNTL),
 	WRM(R_IER, M_IER),
 	END,
 
 	/* a break begins or ends */
 	LABEL(L_LCR),
 	WRM(R_LCR, M_LCR),
+	END,
+
+	/*
+	 * The client leaves.  The FIFO may still be sending, so neither stop
+	 * the transmitter nor touch its rate.
+	 */
+	LABEL(L_CLOSE),
+	IMM(R3, 0), OUT(R3, R_IER),
+	IMM(R3, CNTL_TX), OUT(R3, R_CNTL),
+	IMM(R3, IIR_CLEAR_RX), OUT(R3, R_IIR),
+	WRM(R_LCR, M_LCR),
+	IMM(R3, 0), OUT(R3, R_MCR),
 	END,
 
 	/*
@@ -531,17 +542,14 @@ rx_interrupt(au_rdata_t *rd)
 	return rd->child == C_BOUND && rd->r_len < AU_RING ? IER_RX : 0;
 }
 
-/* program the line as rd has it, with cntl's directions on */
+/* program the line as rd has it */
 static void
-run_line(au_rdata_t *rd, udi_ubit32_t cntl, udi_ubit32_t mcr, udi_ubit32_t ier,
-	 udi_ubit32_t clear)
+run_line(au_rdata_t *rd, udi_ubit32_t clear)
 {
 	put(rd, M_LCR, rd->lcr);
 	put(rd, M_BAUD, rd->baud_reg);
 	put(rd, M_CLEAR, clear);
-	put(rd, M_MCR, mcr);
-	put(rd, M_CNTL, cntl);
-	put(rd, M_IER, ier);
+	put(rd, M_IER, rx_interrupt(rd));
 	run(rd, L_LINE);
 }
 
@@ -860,8 +868,7 @@ ctrl_step(au_rdata_t *rd)
 			if (!rd->tx_idle && !waited(rd, AU_LINE_WAIT * AU_TICK_MS))
 				return;
 			rd->k = K_LAST;
-			run_line(rd, CNTL_RX | CNTL_TX, MCR_RTS, rx_interrupt(rd),
-				 rd->child == C_BINDING ? IIR_CLEAR_RX : 0);
+			run_line(rd, rd->child == C_BINDING ? IIR_CLEAR_RX : 0);
 			return;
 		case K_DRAIN:
 		case K_BREAK_DRAIN:
@@ -1042,7 +1049,10 @@ child_close(au_rdata_t *rd)
 		tick_stop(rd);
 		abort_all(rd, UDI_STAT_TERMINATED);
 		if (!rd->gone) {
-			run_line(rd, CNTL_TX, 0, 0, IIR_CLEAR_RX);
+			/* the line's format, not one that SET_LINE still
+			   wants to change to, and no break */
+			put(rd, M_LCR, get(rd, M_LCR) & ~(udi_ubit32_t)LCR_BREAK);
+			run(rd, L_CLOSE);
 			return;		/* trans_done comes back here */
 		}
 	}

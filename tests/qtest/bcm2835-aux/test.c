@@ -386,6 +386,18 @@ static bool programmed(unsigned lcr, unsigned divisor, unsigned rts, unsigned di
 		writes[i + 1].value == directions;
 }
 
+/* The client has left since write number from. The FIFO may still be sending,
+ * so nothing may have stopped the transmitter or changed its rate. */
+static bool closed(unsigned from)
+{
+	unsigned n = traced(), i;
+
+	for (i = from; i < n; i++)
+		if (writes[i].offset == 0x68 || (writes[i].offset == 0x60 && !(writes[i].value & 2)))
+			return false;
+	return from < n && last(0x44) == 0 && last(0x4c) == 3 && last(0x50) == 0 && last(0x60) == 2;
+}
+
 static void registers(void)
 {
 	static const struct mk_serial_line lines[] = {
@@ -393,7 +405,7 @@ static void registers(void)
 		{ 3125000, 8, NONE, STOP_1, 0, 0, 0 }, { 480, 8, NONE, STOP_1, 0, 0, 0 },
 		{ 9600, 8, NONE, STOP_1, 0, 0, 0 },
 	};
-	unsigned clock = qt_fault("wrong-clock") ? 260000000 : 250000000, i, divisor;
+	unsigned clock = qt_fault("wrong-clock") ? 260000000 : 250000000, i, divisor, from;
 	uint64_t start;
 
 	if (!bound("at first"))
@@ -424,11 +436,22 @@ static void registers(void)
 
 	mk_serial_ctrl(0, UDI_X_SERIAL_CTRL_BREAK, 5000);
 	qt_run(50000);
+	from = traced();
 	qt_check(last(0x4c) == 0x43 && !mk_serial_unbind() && QT_WAIT(!mk_serial_ready(), 100) &&
 		 answer(0, 10) == UDI_STAT_TERMINATED, "the client unbinds during a break");
-	qt_check(programmed(3, 3254, 0, 2) && last(0x44) == 0, "the break ends, RTS, receiver and interrupts are off");
+	qt_check(closed(from), "the break ends, RTS, receiver and interrupts are off, the transmitter goes on");
 	qt_check(!mk_serial_bind() && QT_WAIT(mk_serial_ready(), 1000) && programmed(3, 3254, 2, 3) && talks(),
 		 "another client binds");
+
+	/* The transmitter is busy, so SET_LINE has to wait, and the client leaves. */
+	line_status(0x20);
+	from = traced();
+	mk_serial_set_line(0, &lines[1]);
+	qt_run(50000);
+	qt_check(!mk_serial_unbind() && QT_WAIT(!mk_serial_ready(), 100) && answer(0, 10) == UDI_STAT_TERMINATED &&
+		 closed(from), "what is in the FIFO goes out as the last client had it");
+	line_status(0);
+	qt_check(!mk_serial_bind() && QT_WAIT(mk_serial_ready(), 1000) && talks(), "and one more");
 
 	/* The SPI masters are on: their enable bits must stay. */
 	qt_unbind("bcmaux");
