@@ -6,12 +6,17 @@
 Build UDI-X for your kernel: one object, udi.o, that you link like your own.
 
     python3 host/kit/build.py -o udi.o --cc x86_64-elf-gcc \\
-        --cflags "-m64 -mcmodel=kernel" udi_uart16550
+        --cflags "-m64" udi_uart16550
 
 --cc and --cflags are your kernel's compiler and what it needs for your processor: word
-size, code model. The kit adds the rest. A driver is the name of a directory in drivers/,
-or a path to your own. NAME:FILE.txt takes another property file of that directory, such as
-udi_uart16550:pci.txt.
+size, and for a kernel at the top of the addresses -mcmodel=kernel. The kit adds the rest:
+no red zone, no floating point and no SSE among them. A driver is the name of a directory
+in drivers/, or a path to your own. NAME:FILE.txt takes another property file of that
+directory, such as udi_uart16550:pci.txt.
+
+It works from any directory. A second run makes only what has changed, so a Makefile can
+call it each time. --about DRIVER tells which devices a driver knows, and what to give
+kit_add_device() for one that is not on PCI.
 
 udi.o defines kit_* and needs host_*, and hides all other names. See udikit.h.
 
@@ -180,6 +185,68 @@ def find_driver(name):
         fail(f"there is no driver {where}" + (f". Did you mean {' or '.join(near[:4])}?" if near else
              ": names are those of the directories in drivers/"))
     return Props(directory / (file or "udiprops.txt"))
+
+
+# The first number of devices that no bus reports. This project and the reference gave them.
+MADE_UP = {"0x5043", "0x434d"}
+
+
+def about(name):
+    """What somebody must know before the driver is added to a kernel, from its property file"""
+    props = find_driver(name)
+    text = props.path.read_text()
+    lines = [t for _, t in GEN.logical_lines(text, str(props.path)) if t]
+    messages = {t[1]: " ".join(t[2:]) for t in lines if t[0] == "message"}
+    title = next((messages.get(t[1], "") for t in lines if t[0] == "name"), "")
+    where = os.path.relpath(props.path, ROOT) if props.path.is_relative_to(ROOT) else props.path
+    print(f"{name}: {title} ({where})\n")
+    calls = {"udi_scsi": "kit_disk_*", "udi_nic": "kit_net_*", "udi_x_serial": "kit_serial_*"}
+    for meta in props.requires:
+        if meta in ("udi", "udi_physio", "udi_bridge"):
+            continue
+        print(f"Your kernel uses it with {calls[meta]}." if meta in calls else
+              f"It needs an adapter for {meta}. See --adapter and the guide.")
+    added = False
+    for line in (t for t in lines if t[0] == "device"):
+        values = {line[i]: line[i + 2] for i in range(3, len(line) - 2, 3)}
+        vendor, what = values.get("pci_vendor_id"), messages.get(line[1], "")
+        if values.get("bus_type") != "pci":
+            print(f"  not with the kit: {what}")
+        elif vendor in MADE_UP:
+            added = True
+            print(f"  .vendor = {vendor}, .device = {values.get('pci_device_id')}: {what}")
+        else:
+            number = f"{vendor[2:]}:{values['pci_device_id'][2:]}" if vendor and "pci_device_id" in values else \
+                "class " + "".join(values.get(k, "0x..")[2:] for k in ("pci_base_class", "pci_sub_class", "pci_prog_if"))
+            print(f"  PCI {number.lower()}: {what}")	# written as kit_check(4) does
+    if added:
+        print("\nNo bus reports the ones with .vendor, so name them with kit_add_device(). `Register set 1'\n"
+              "or UDI_PCI_BAR_1 below is reg[1], and `interrupt 1' is irq[1]. If the text does not give\n"
+              "them, look into PROVENANCE.md in the same directory.")
+    notes = []
+    for line in text.splitlines():			# the comment at the top
+        if line and not line.startswith("#"):
+            break
+        if not re.match(r"#\s*(SPDX|Copyright)", line):
+            notes.append(line[1:].removeprefix(" "))
+    print("\n" + "\n".join(notes).strip("\n"))
+    others = sorted(p.name for p in props.path.parent.glob("*.txt") if p != props.path and
+                    p.read_text().find("properties_version") >= 0)
+    if others:
+        print(f"\nOther property files, to be named after a colon: {', '.join(others)}")
+
+
+def sizes(plan):
+    """How much udi.o adds to a kernel, if there is a program that says so"""
+    tool = plan.objcopy.replace("objcopy", "size")
+    if not shutil.which(tool):
+        return ""
+    done = subprocess.run([tool, str(plan.output)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    numbers = done.stdout.splitlines()[-1].split()[:3] if not done.returncode else []
+    if len(numbers) != 3 or not all(n.isdigit() for n in numbers):
+        return ""
+    code, data, bss = (-(-int(n) // 1024) for n in numbers)
+    return f". It has {code} KiB of code, {data} of data and {bss} of .bss"
 
 
 def make_plan(options):
@@ -370,6 +437,8 @@ def main():
     parser.add_argument("--no-checks", action="store_true",
                         help="leave out udi_ramdisk and what else only kit_check() needs")
     parser.add_argument("--list", action="store_true", help="print the commands instead of running them")
+    parser.add_argument("--about", action="store_true",
+                        help="build nothing: print which devices the drivers know, and what to give kit_add_device()")
     parser.add_argument("-j", type=int, default=4, metavar="N", help="compilers at a time (default 4)")
     # argparse takes "-m64" after --cflags for an option of its own.
     words = sys.argv[1:]
@@ -377,6 +446,12 @@ def main():
         if words[i - 1] == "--cflags":
             words[i - 1:i + 1] = [f"--cflags={words[i]}"]
     options = parser.parse_args(words)
+    if options.about:
+        if not options.drivers:
+            fail("--about wants the name of a driver, such as udi_i8042")
+        for name in options.drivers:
+            about(name)
+        return 0
     plan = make_plan(options)
     if options.list:
         print(f"mkdir -p {shlex.quote(str(plan.directory))}")
@@ -386,7 +461,7 @@ def main():
     made = run_plan(plan, options.j)
     if made:
         check_names(plan)
-    print(f"{options.output}: {len(plan.steps)} steps, {made} of them now")
+    print(f"{options.output}: {len(plan.steps)} steps, {made} of them now{sizes(plan) if made else ''}")
     return 0
 
 
