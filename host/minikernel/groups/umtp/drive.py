@@ -3,6 +3,7 @@
 """Look at the exported directory and at the recorded USB packets."""
 
 import struct
+import time
 
 
 class Test:
@@ -54,6 +55,26 @@ class Test:
         self.guest.require(have == {"n" * n for n in want},
                            f"names of {sorted(len(n) for n in have)} characters")
 
+    # ---- the events ----
+
+    def events_sent(self, last):
+        """Wait until QEMU has sent the event for the file's data, and has no more."""
+        end = time.monotonic() + 25
+        while time.monotonic() < end:
+            wire = self._wire()
+            if (CHANGED, int(last)) in events(wire):
+                if [p[0] for p in wire if p[1:3] == (1, 0x83)][-1] == "S":
+                    return
+            time.sleep(0.1)
+        raise RuntimeError(f"no event for object {last}")
+
+    def events_read(self, lost, *read):
+        """The driver has the last ones, and has counted the others."""
+        sent = [f"{code:x}:{handle:x}" for code, handle in events(self._wire())]
+        self.guest.require(len(read) == 16 and list(read) == sent[-16:] and
+                           int(lost) == len(sent) - 16,
+                           f"{lost} events lost, {len(read)} read: {read}, sent: {sent}")
+
     # ---- what the guest is to notice ----
 
     def create(self, name, seed, size):
@@ -96,7 +117,7 @@ class Test:
 # ---- what went over the wire ----
 
 COMMAND, DATA, RESPONSE = 1, 2, 3
-CLOSE_SESSION, OK = 0x1003, 0x2001
+CLOSE_SESSION, OK, CHANGED = 0x1003, 0x2001, 0x4007
 
 
 def packets(path):
@@ -118,6 +139,12 @@ def cancels(wire):
 def clears(wire, endpoint):
     setup = bytes([2, 1, 0, 0, endpoint])
     return sum(p[0] == "S" and p[1] == 2 and p[4][:5] == setup for p in wire)
+
+
+def events(wire):
+    """(code, object) of what the interrupt endpoint has answered"""
+    return [struct.unpack("<HI", p[5][6:8] + p[5][12:16]) for p in wire
+            if p[0] == "C" and p[1:3] == (1, 0x83) and len(p[5]) == 16]
 
 
 def containers(wire):

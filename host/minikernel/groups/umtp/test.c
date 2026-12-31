@@ -536,6 +536,8 @@ names(void)
 	       mk_pass("umtp: %u files with names of 3 to 250 characters", i);
 }
 
+static unsigned last;			/* the file announced last */
+
 /* What becomes of an ObjectInfo without its object, or with another one. */
 static int
 announcements(void)
@@ -547,6 +549,7 @@ announcements(void)
 	       expect("once more", store(50, 100), UDI_STAT_INVALID_STATE) &&
 	       host("written kept.bin 50 100") && host("missing lost.bin") &&
 	       expect("size not known", announce(0, "unknown.bin", UNDEFINED, 0xFFFFFFFF), OK) &&
+	       (last = param[2], 1) &&
 	       expect("its data", store(52, 5001), OK) && host("written unknown.bin 52 5001") &&
 	       host("cancelled %u", ++cancels) &&
 	       mk_pass("umtp: a second ObjectInfo replaces the first, wrong sizes are refused");
@@ -586,29 +589,46 @@ wait_event(unsigned code, unsigned handle)
 	return mk_fail("umtp: no event %x for %x", code, handle);
 }
 
-/* All that has happened so far came in many more events than fit. */
+static unsigned
+format(char *to, unsigned long size, const char *fmt, ...)
+{
+	va_list ap;
+
+	va_start(ap, fmt);
+	mk_vsnprintf(to, size, fmt, ap);
+	va_end(ap);
+	return (unsigned)strlen(to);
+}
+
+/*
+ * All that has happened so far came in many more events than fit. The xHCI model
+ * hands out one per 64 ms, so on a fast host most are still to come, and a client
+ * that reads at once misses none. drive.py waits until the last file's event has
+ * been on the wire and the next transfer finds none. Then the driver must have the
+ * last ones on the wire, in order, and the number of the others.
+ */
 static int
 drain(void)
 {
-	unsigned n = 0, quiet = 0, lost = 0;
+	char text[16 * UMTP_MAX_EVENTS] = "";
+	unsigned n = 0, lost = 0, at = 0;
 
+	if (!host("events_sent %u", last))
+		return 0;
 	if (mk_gio_events(0, 0) == 0)
 		return mk_fail("umtp: no event indication");
-	while (quiet < 50) {
+	for (;;) {
 		if (!next_event())
 			return 0;
 		lost += event[4];
-		if (event[0]) {
-			n++;
-			quiet = 0;
-		} else {
-			quiet++;
-			mk_udi_run(10);
-		}
+		if (!event[0])
+			break;
+		if (n++ == UMTP_MAX_EVENTS)
+			return mk_fail("umtp: more than %u events in the queue", UMTP_MAX_EVENTS);
+		at += format(text + at, sizeof text - at, " %x:%x", event[0], event[1]);
 	}
-	if (n < UMTP_MAX_EVENTS || !lost)
-		return mk_fail("umtp: %u events in the queue, %u lost", n, lost);
-	return mk_pass("umtp: %u of the last events read, %u older ones lost", n, lost);
+	return host("events_read %u%s", lost, text) &&
+	       mk_pass("umtp: the last %u events read, %u older ones lost", n, lost);
 }
 
 static int

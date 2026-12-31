@@ -23,7 +23,9 @@ works, and at the USB packets that QEMU records.
 * The host finds 48 files with names of 3 to 250 characters.
 * A second ObjectInfo replaces the first. An object of another size than
   announced is refused.
-* All this caused more events than the driver keeps. It counts the lost ones.
+* All this caused more events than the driver keeps. When QEMU has sent them all,
+  the guest reads the last 16. The host compares them with the recording, and the
+  driver's count of the lost ones too.
 * A folder and a file in it are made, read and deleted.
 * The host makes, changes and deletes a file, and the guest gets the events
   and the new contents.
