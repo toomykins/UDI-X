@@ -152,7 +152,10 @@ static const insn_t target[] = {
 
 	{ S_LOST,	W_REASON, A_LOST, INT | ALWAYS },
 
+	/* The chip goes on before the target has answered, and sets SCNTL2 when
+	 * it does. So wait for the target's phase first. */
 	{ S_ABORT,	W_PLACE, S_LOST, SELECT_ATN },
+	{ S_NONE,	W_REASON, A_PHASE, INT | WHEN_NOT_PHASE | MSG_OUT },
 	{ S_NONE,	EXPECT_BUS_FREE },
 	{ S_NONE,	W_DATA, B_ABORT, MOVE(2) | MSG_OUT },
 	{ S_DROPPED,	W_VALUE, 0, WAIT_DISCONNECT },
