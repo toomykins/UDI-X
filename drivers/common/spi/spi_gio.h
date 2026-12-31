@@ -60,6 +60,12 @@
  * becomes active, unless SPI_LIM_F_GAPS says that the controller drives it by
  * itself. This tests the controller.
  *
+ * SPI_GIO_DATA is for a device that has, beside its chip select, a pin which
+ * tells data from commands, as many display controllers do. The pin says
+ * "data" for the whole transfer with this flag and "command" without. Few
+ * controllers know such a pin: the others refuse the flag as an unknown bit,
+ * and SPI_LIM_FLAGS has it where it works for this child.
+ *
  * SPI_GIO_OP_LIMITS fills a data_buf of SPI_LIMITS_SIZE bytes with 32-bit
  * little-endian words, SPI_LIM_xxx. tr_params is not used.
  *
@@ -105,6 +111,8 @@
 #define SPI_GIO_WORD(bits)	((udi_ubit32_t)(bits) << 8)	/* 1 to 32 */
 #define SPI_GIO_WORD_OF(lo)	((lo) >> 8 & 0x3F)		/* 0: 8 */
 #define SPI_GIO_KNOWN	0x00003F73UL
+/* Not in SPI_GIO_KNOWN: only for a controller that has the pin. */
+#define SPI_GIO_DATA	0x00010000UL
 
 /* Offsets in the answer to SPI_GIO_OP_LIMITS */
 #define SPI_LIM_FLAGS	0	/* the offset_lo bits, without the word size,

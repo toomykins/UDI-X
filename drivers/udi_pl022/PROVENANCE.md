@@ -30,9 +30,10 @@ The parent is the platform bus: register set 0 and interrupt 0 of the node,
 |---|---|
 | `spi_num_cs`, `spi_cs<N>_compatible`, `spi_cs<N>_max_hz` | As in `spi_gio.h` |
 | `spi_cs<N>_on`, `spi_cs<N>_off` | Values for a 32-bit register, register set N + 1, that make chip select N active and idle |
+| `spi_cs<N>_dc_set`, `spi_cs<N>_command`, `spi_cs<N>_data` | A register set for the pin that tells the device commands from data, and its two values. With all three `SPI_GIO_DATA` works for this child |
 
 There can be 5 chip selects, as the platform bus describes 6 register sets. The
-register has to be readable without side effects and must hold nothing else. A
+registers have to be readable without side effects and must hold nothing else. A
 GPIO port with a separate address for each pin, such as Arm's PL061, fits. The pin must
 already be an output.
 
@@ -78,6 +79,9 @@ Open questions:
 The model differs from the hardware: transfers take no time, mode and clock have
 no effect, and there is no SSPFSSOUT, receive timeout or overrun. QEMU's
 `versatilepb` has no PL022.
+
+`SPI_GIO_DATA` is tested with its user, in the
+[`stellaris-oled`](../../tests/qtest/stellaris-oled/README.md) group.
 
 ## Limits
 

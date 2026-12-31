@@ -21,6 +21,10 @@
  * devices to GPIO pins instead. A chip select with the attributes spi_cs<N>_on
  * and spi_cs<N>_off has a 32-bit register in register set N + 1 that takes
  * these values. A single chip select may do without and is then FSS.
+ *
+ * A pin that tells the device data from commands (SPI_GIO_DATA) is a register
+ * of the same kind, in register set spi_cs<N>_dc_set, with the values
+ * spi_cs<N>_command and spi_cs<N>_data. Without all three there is no pin.
  */
 
 #define UDI_VERSION		0x101
@@ -272,17 +276,21 @@ typedef struct {
 } chan_t;
 
 /* the trans list that is running */
-enum { IO_NONE, IO_ID, IO_PARK, IO_START, IO_SELECT, IO_SERVICE, IO_MASK,
-       IO_DESELECT, IO_SETTLE, IO_STOP };
+enum { IO_NONE, IO_ID, IO_PARK, IO_START, IO_PIN, IO_SELECT, IO_SERVICE, IO_MASK,
+       IO_DESELECT, IO_SETTLE, IO_STOP, IO_PARK_PIN };
 /* what the controller is doing */
 enum { HW_IDLE, HW_RUN, HW_CLEANUP };
 /* the attributes read at bind */
-enum { A_CLOCK, A_NUM_CS, A_COMPATIBLE, A_MAX_HZ, A_ON, A_OFF };
+enum { A_CLOCK, A_NUM_CS, A_COMPATIBLE, A_MAX_HZ, A_ON, A_OFF,
+       A_DC_SET, A_COMMAND, A_DATA };
 
 typedef struct {
 	udi_pio_handle_t reg;		/* null: FSS */
 	udi_boolean_t	has_reg;
 	udi_ubit32_t	on, off;
+	udi_pio_handle_t dc_reg;	/* null: no such pin */
+	udi_ubit32_t	dc_set;		/* its register set, 0: none */
+	udi_ubit32_t	command, data;
 	udi_ubit32_t	max_hz;		/* 0: unknown */
 	char		compatible[COMPAT_SIZE];
 	udi_ubit8_t	compat_len;	/* 0: unknown */
@@ -410,6 +418,7 @@ limits(rdata_t *rd, udi_ubit32_t n)
 		max = cs->max_hz;
 	flags = SPI_GIO_CPHA | SPI_GIO_CPOL | SPI_GIO_LOOP;
 	flags |= cs->has_reg ? SPI_GIO_HOLD | SPI_GIO_NO_CS : SPI_LIM_F_GAPS;
+	flags |= cs->dc_set != 0 ? SPI_GIO_DATA : 0;
 	put32(rd->bytes + SPI_LIM_FLAGS, flags);
 	put32(rd->bytes + SPI_LIM_LENGTH, XFER_MAX);
 	put32(rd->bytes + SPI_LIM_MIN_HZ, rd->clock / DIV_MAX + (rd->clock % DIV_MAX != 0));
@@ -435,7 +444,7 @@ prepare(rdata_t *rd)
 	bits = SPI_GIO_WORD_OF(lo);
 	if (bits == 0)
 		bits = 8;
-	if ((lo & ~SPI_GIO_KNOWN) != 0 || bits > 32 || len > XFER_MAX ||
+	if ((lo & ~(SPI_GIO_KNOWN | (cs->dc_set != 0 ? SPI_GIO_DATA : 0))) != 0 || bits > 32 || len > XFER_MAX ||
 	    ((lo & SPI_GIO_HOLD) && (lo & (SPI_GIO_NO_CS | SPI_GIO_LOOP))))
 		return UDI_STAT_NOT_UNDERSTOOD;
 	if (bits < 4 || bits > 16 ||
@@ -515,6 +524,14 @@ chip_select(rdata_t *rd, int what, udi_ubit32_t n, udi_boolean_t on)
 	rd->active = on;
 	rd->mem[M_SELECT] = on ? rd->cs[n].on : rd->cs[n].off;
 	io_on(rd, rd->cs[n].reg, what, 0);
+}
+
+/* The pin that tells data from commands. */
+static void
+set_pin(rdata_t *rd, int what, udi_ubit32_t n, udi_boolean_t data)
+{
+	rd->mem[M_SELECT] = data ? rd->cs[n].data : rd->cs[n].command;
+	io_on(rd, rd->cs[n].dc_reg, what, 0);
 }
 
 /* ---- the timer ----------------------------------------------------------------- */
@@ -754,6 +771,16 @@ fail(rdata_t *rd, udi_status_t st)
 	io(rd, IO_MASK, L_MASK);
 }
 
+/* The port is ready. */
+static void
+select_or_go(rdata_t *rd)
+{
+	if (rd->use_select && !rd->active)
+		chip_select(rd, IO_SELECT, rd->cur_cs, TRUE);
+	else
+		next_chunk(rd);
+}
+
 static void
 io_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 {
@@ -779,10 +806,13 @@ io_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 					 (unsigned)rd->mem[M_SR], (unsigned)rd->mem[M_RIS]);
 			fail(rd, rd->mem[M_RIS] >> INT_BITS ? UDI_STAT_NOT_RESPONDING :
 							    UDI_STAT_HW_PROBLEM);
-		} else if (rd->use_select && !rd->active)
-			chip_select(rd, IO_SELECT, rd->cur_cs, TRUE);
+		} else if (rd->cs[rd->cur_cs].dc_set != 0)
+			set_pin(rd, IO_PIN, rd->cur_cs, (rd->held_lo & SPI_GIO_DATA) != 0);
 		else
-			next_chunk(rd);
+			select_or_go(rd);
+		return;
+	case IO_PIN:
+		select_or_go(rd);
 		return;
 	case IO_SELECT:
 		next_chunk(rd);
@@ -918,7 +948,7 @@ bus_channel_event_ind(udi_channel_event_cb_t *cb)
 	rd->bound_cb = cb;
 	rd->regs = rd->intr_regs = UDI_NULL_PIO_HANDLE;
 	for (i = 0; i < MAX_CS; i++)
-		rd->cs[i].reg = UDI_NULL_PIO_HANDLE;
+		rd->cs[i].reg = rd->cs[i].dc_reg = UDI_NULL_PIO_HANDLE;
 	udi_bus_bind_req(UDI_MCB(cb->params.parent_bound.bind_cb, udi_bus_bind_cb_t));
 }
 
@@ -942,7 +972,8 @@ get_attr(rdata_t *rd)
 {
 	static const char *const names[] = {
 		"plat_clock_frequency", "spi_num_cs", "spi_cs%u_compatible",
-		"spi_cs%u_max_hz", "spi_cs%u_on", "spi_cs%u_off"
+		"spi_cs%u_max_hz", "spi_cs%u_on", "spi_cs%u_off",
+		"spi_cs%u_dc_set", "spi_cs%u_command", "spi_cs%u_data"
 	};
 
 	udi_snprintf(rd->attr_name, sizeof rd->attr_name, names[rd->attr],
@@ -990,12 +1021,25 @@ got_attr(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t len)
 		cs->on = value;
 		cs->has_reg = number;
 		break;
-	default:
+	case A_OFF:
 		cs->off = value;
 		if (cs->has_reg != number) {
 			bind_fail(rd, "half a chip select register", UDI_STAT_CANNOT_BIND);
 			return;
 		}
+		break;
+	case A_DC_SET:
+		cs->dc_set = value;
+		break;
+	case A_COMMAND:
+		cs->command = value;
+		if (!number)
+			cs->dc_set = 0;
+		break;
+	default:				/* A_DATA */
+		cs->data = value;
+		if (!number)
+			cs->dc_set = 0;
 		rd->attr_cs++;
 		rd->attr = A_NUM_CS;		/* round again */
 		break;
@@ -1160,11 +1204,32 @@ select_mapped(udi_cb_t *gcb, udi_pio_handle_t h)
 	chip_select(rd, IO_PARK, rd->attr_cs, FALSE);
 }
 
-/* Make the chip selects from attr_cs on idle. */
+static void
+pin_mapped(udi_cb_t *gcb, udi_pio_handle_t h)
+{
+	rdata_t *rd = gcb->context;
+
+	if (UDI_HANDLE_IS_NULL(h, udi_pio_handle_t)) {
+		bind_fail(rd, "no data or command register", UDI_STAT_RESOURCE_UNAVAIL);
+		return;
+	}
+	rd->cs[rd->attr_cs].dc_reg = h;
+	set_pin(rd, IO_PARK_PIN, rd->attr_cs, FALSE);
+}
+
+/* Make the chip selects from attr_cs on idle, and have the pins beside them
+ * say "command". */
 static void
 park(rdata_t *rd)
 {
-	if (rd->attr_cs < rd->n_cs && rd->cs[rd->attr_cs].has_reg)
+	cs_t *cs = &rd->cs[rd->attr_cs];
+
+	if (rd->attr_cs < rd->n_cs && cs->dc_set != 0 &&
+	    UDI_HANDLE_IS_NULL(cs->dc_reg, udi_pio_handle_t))
+		udi_pio_map(pin_mapped, rd->bus_gcb, cs->dc_set, 0, 4,
+			    select_list, NELEM(select_list),
+			    UDI_PIO_LITTLE_ENDIAN | UDI_PIO_STRICTORDER, 0, 0);
+	else if (rd->attr_cs < rd->n_cs && rd->cs[rd->attr_cs].has_reg)
 		udi_pio_map(select_mapped, rd->bus_gcb, rd->attr_cs + 1, 0, 4,
 			    select_list, NELEM(select_list),
 			    UDI_PIO_LITTLE_ENDIAN | UDI_PIO_STRICTORDER, 0, 0);
@@ -1198,6 +1263,9 @@ bind_step(rdata_t *rd, int was, udi_status_t st)
 		return;
 	case IO_STOP:
 		rd->attr_cs = 0;
+		park(rd);
+		return;
+	case IO_PARK_PIN:
 		park(rd);
 		return;
 	default:				/* IO_PARK */
@@ -1260,8 +1328,10 @@ bus_unbind_ack(udi_bus_bind_cb_t *cb)
 		udi_buf_path_free(rd->path);
 	udi_pio_unmap(rd->regs);
 	udi_pio_unmap(rd->intr_regs);
-	for (i = 0; i < MAX_CS; i++)
+	for (i = 0; i < MAX_CS; i++) {
 		udi_pio_unmap(rd->cs[i].reg);
+		udi_pio_unmap(rd->cs[i].dc_reg);
+	}
 	if (rd->mem != NULL)
 		udi_mem_free(rd->mem);
 	if (rd->have_constraints)
