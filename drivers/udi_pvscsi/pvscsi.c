@@ -1182,7 +1182,9 @@ probe_done(rdata_t *rd, slot_t *s, udi_status_t st, udi_ubit8_t scsi_status)
 	udi_ubit8_t target = s->target;
 	kid_t *k;
 
-	if (st == UDI_SCSI_STAT_SELECTION_TIMEOUT)
+	if (s->why == UDI_SCSI_STAT_NOT_PRESENT)
+		;		/* removed meanwhile, see messages() */
+	else if (st == UDI_SCSI_STAT_SELECTION_TIMEOUT)
 		rd->probe[target] = 0;
 	else if (st != UDI_OK || scsi_status != 0) {
 		if (rd->probe[target] == 0)
@@ -1234,6 +1236,7 @@ messages(rdata_t *rd)
 {
 	udi_ubit32_t n, waiting, type, target;
 	udi_ubit8_t m[MSG_SIZE];
+	slot_t *s;
 	kid_t *k;
 
 	for (n = 0; rd->msgs && n < MSG_ENTRIES; n++) {
@@ -1262,6 +1265,11 @@ messages(rdata_t *rd)
 			rd->probe[target] = PROBE_TRIES;
 		else {
 			rd->probe[target] = 0;
+			/* an INQUIRY that is under way counts for nothing */
+			for (s = rd->slot; s < rd->slot + SLOTS; s++)
+				if (s->state == S_RUNNING && s->kid == NULL &&
+				    s->target == target)
+					s->why = UDI_SCSI_STAT_NOT_PRESENT;
 			if (k != NULL)
 				kid_gone(rd, k);
 		}
@@ -1382,6 +1390,7 @@ rings_up(rdata_t *rd)
 		rd->n_reset++;
 		udi_debug_printf("udi_pvscsi: adapter reset\n");
 		rd->ctl_left = GRACE + TICK;	/* for one that is not sent yet */
+		messages(rd);	/* that came before the interrupts were on */
 	} else
 		for (t = 0; t < TARGETS; t++)
 			rd->probe[t] = PROBE_TRIES;
@@ -1489,8 +1498,10 @@ intr_event_ind(udi_intr_event_cb_t *cb, udi_ubit8_t flags)
 	udi_intr_event_rdy(cb);
 	if (!rd->up)
 		return;
-	(void)harvest(rd);
+	/* First, so that the commands of a target that was removed end with
+	 * that reason. */
 	messages(rd);
+	(void)harvest(rd);
 	advance(rd);
 }
 
