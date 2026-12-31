@@ -1,13 +1,13 @@
 # UDI-X driver coverage
 
-This tree has **72 driver packages** and 11 additional property files.
-The public suite runs code from **62 packages**. The scope ranges from
+This tree has **73 driver packages** and 11 additional property files.
+The public suite runs code from **63 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
 | Public suite | Packages |
 |---|---:|
-| QEMU on three architectures | 30 |
+| QEMU on three architectures | 31 |
 | QEMU on x86-64 only | 5 |
 | QEMU on other architectures | 1 |
 | QEMU device model without a guest CPU (qtest) | 16 |
@@ -33,7 +33,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  62 packages. QEMU means an emulated device. Model means a synthetic
+  63 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -142,6 +142,7 @@ Draft interfaces can change. Each package remains experimental.
 
 | Package and function | Public suite | Earlier run | Earlier hardware | Draft interfaces |
 |---|---|---|---|---|
+| [`udi_ac97`](drivers/udi_ac97/udiprops.txt) · [notes](drivers/udi_ac97/PROVENANCE.md)<br>Intel 82801AA AC'97 audio driver | **QEMU × 3** | QEMU playback and capture | — | `udi_x_audio` |
 | [`udi_bcm2835_fb`](drivers/udi_bcm2835_fb/udiprops.txt) · [notes](drivers/udi_bcm2835_fb/PROVENANCE.md)<br>Raspberry Pi VideoCore framebuffer (BCM2835 mailbox) | **QEMU qtest** | QEMU Raspberry Pi framebuffer | — | `udi_x_display` |
 | [`udi_bochs_display`](drivers/udi_bochs_display/udiprops.txt) · [notes](drivers/udi_bochs_display/PROVENANCE.md)<br>Bochs DISPI display (QEMU bochs-display, std VGA) | **QEMU × 3** | QEMU display modes | — | `udi_x_display` |
 | [`udi_gma950`](drivers/udi_gma950/udiprops.txt) · [notes](drivers/udi_gma950/PROVENANCE.md)<br>Intel GMA 950 display (945G/GM/GSE) | **Compile only** | Model display modes | 901 internal display | `udi_x_display` |
@@ -195,6 +196,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 
 | Test | Architectures | Packages |
 |---|---|---|
+| [`ac97`](host/minikernel/groups/ac97/README.md) | x86-64, RV64, AArch64 | `udi_ac97` |
 | [`edu`](host/minikernel/groups/edu/README.md) | x86-64, RV64, AArch64 | `udi_edu` |
 | [`esp`](host/minikernel/groups/esp/README.md) | x86-64, RV64, AArch64 | `udi_esp` |
 | [`ich9-tco`](host/minikernel/groups/ich9-tco/README.md) | x86-64 | `udi_itco` |
