@@ -301,8 +301,8 @@ abs_scale(vi_rdata_t *rd, int a, udi_sbit32_t val)
 		val = lo;
 	if (val > hi)
 		val = hi;
-	span = (udi_ubit32_t)(hi - lo);
-	off = (udi_ubit32_t)(val - lo);
+	span = (udi_ubit32_t)hi - (udi_ubit32_t)lo;	/* may exceed 2^31 */
+	off = (udi_ubit32_t)val - (udi_ubit32_t)lo;
 	/* off * ABS_MAX / span without overflowing 32 bits */
 	if (span <= 0xFFFFUL)
 		return (udi_ubit16_t)(off * UDI_X_INPUT_ABS_MAX / span);
@@ -346,6 +346,14 @@ mt_apply(vi_rdata_t *rd, udi_ubit16_t code, udi_sbit32_t val)
 	rd->in_report = TRUE;
 }
 
+/* sum motion; the device's numbers may wrap but not overflow */
+static void
+rel_add(vi_rdata_t *rd, int k, udi_sbit32_t val)
+{
+	rd->rel[k] = (udi_sbit32_t)((udi_ubit32_t)rd->rel[k] +
+				    (udi_ubit32_t)val);
+}
+
 /* one evdev event into the state */
 static void
 ev_apply(vi_rdata_t *rd, udi_ubit16_t type, udi_ubit16_t code,
@@ -387,13 +395,13 @@ ev_apply(vi_rdata_t *rd, udi_ubit16_t type, udi_ubit16_t code,
 		return;
 	case EV_REL:
 		if (code == REL_X)
-			rd->rel[0] += val;
+			rel_add(rd, 0, val);
 		else if (code == REL_Y)
-			rd->rel[1] += val;
+			rel_add(rd, 1, val);
 		else if (code == REL_WHEEL)
-			rd->rel[2] += val;
+			rel_add(rd, 2, val);
 		else if (code == REL_HWHEEL)
-			rd->rel[3] += val;
+			rel_add(rd, 3, val);
 		rd->in_report = TRUE;
 		return;
 	case EV_ABS:
