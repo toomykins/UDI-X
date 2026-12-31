@@ -149,11 +149,13 @@ happens, because the timing differs.
   reports this number and does not demand one.
 
 The supervisor also measures the time from a fault until the next request is done. With
-the fast disk the median of a run was 2 to 3 ms, and the longest time in 28 runs 20 ms.
-With the slow one the median was 20 to 38 ms, and the longest time 82 ms. These are no
-limits: a later run had 119 ms. One request takes 20 ms with the slow disk.
-If a second stop comes first, the time counts from the first. **These are times of QEMU,
-which translates the code, on a busy PC. They say nothing about a board.**
+the fast disk the median of a run was 2 to 4 ms, and with the slow one, where a request
+takes 20 ms, it was 19 to 39 ms. The longest times in 62 runs were 95 and 477 ms, so do
+not take any of these as a limit. Before the 477 ms were over, the disk had a flush open,
+and QEMU passes a flush on to the PC's own disk. In 28 of the runs it did not, and there
+the longest time with the slow disk was 88 ms. If a second stop comes first, the time
+counts from the first. **These are times of QEMU, which translates the code, on a busy
+PC. They say nothing about a board.**
 
 `make check-microkit-faults` breaks one thing at a time, 5 for `pl011`, 9 for `vioblk` and
 7 for `restart`, such as a wrong interrupt number, a check left out of the mapper, or a
