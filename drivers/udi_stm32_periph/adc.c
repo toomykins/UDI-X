@@ -80,7 +80,10 @@ static udi_pio_trans_t adc_regs[] = {
 	IMM(R2, CR2_SWSTART_16), SHL(R2, 16), ORI(R2, CR2_ADON), OUT(R2, R_CR2),
 	ENDI(PIO_OK),
 
+	/* CR2 comes first. The other way round, a conversion that starts between
+	 * the two reads would show neither SWSTART nor STRT. */
 	LABEL(L_COLLECT),
+	IN(R2, R_CR2),
 	IN(R0, R_SR), STORE(M_STATUS, R0), CHECK_SR,
 	{ UDI_PIO_STORE + UDI_PIO_DIRECT + R1, B4, R0 },
 	ANDI(R1, SR_EOC), SKIPNZ(R1), BR(10),
@@ -89,11 +92,12 @@ static udi_pio_trans_t adc_regs[] = {
 	/* The conversion has started or is still to start: wait. */
 	LABEL(10),
 	ANDI(R0, SR_STRT), SKIPZ(R0), ENDI(PIO_WAIT),
-	IN(R0, R_CR2), SHR(R0, 16), ANDI(R0, CR2_SWSTART_16), SKIPZ(R0), ENDI(PIO_WAIT),
+	{ UDI_PIO_STORE + UDI_PIO_DIRECT + R0, B4, R2 },
+	SHR(R0, 16), ANDI(R0, CR2_SWSTART_16), SKIPZ(R0), ENDI(PIO_WAIT),
 	/* Neither, although the converter is on. The chip cannot be in this
 	 * state, as STRT goes on when SWSTART goes off. QEMU is: its converter has
 	 * no flags, and the result is there. */
-	IN(R0, R_CR2), ANDI(R0, CR2_ADON), SKIPNZ(R0), ENDI(PIO_ERROR),
+	ANDI(R2, CR2_ADON), SKIPNZ(R2), ENDI(PIO_ERROR),
 	IN(R1, R_DR), STORE(M_VALUE, R1),
 	ENDI(NO_FLAGS)
 };
