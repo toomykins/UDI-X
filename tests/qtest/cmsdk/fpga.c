@@ -200,6 +200,10 @@ void fpga_run(void)
 	qt_rescan();
 	qt_check(qt_bound("versatile_sysreg") == 1 && !qt_injections_left(), "a wrong ID is refused");
 	qt_unbind("versatile_sysreg");
+	qt_inject("scc", 0, 0xffc, 0x41045360, 1);
+	qt_rescan();
+	qt_check(qt_bound("versatile_sysreg") == 1 && !qt_injections_left(), "so is AN536, whose register 1 is not for LEDs");
+	qt_unbind("versatile_sysreg");
 	qt_inject("fpgaio", 0, F_COUNTER, 5, 2);
 	qt_inject_also("fpgaio", 0, F_PSCNTR, 0, 2);
 	qt_rescan();

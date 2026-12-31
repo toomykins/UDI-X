@@ -96,6 +96,8 @@
 #define P_CFG(reg)	((reg) + 4)
 #define P_AID		0xFF8
 #define P_ID		0xFFC
+#define  P_IMAGE(id)	((id) >> 4 & 0xFFF)	/* the application note */
+#define  P_AN536	0x536	/* P_LEDS chooses the memory after a reset */
 #define P_SIZE		0x1000
 
 #define UNLOCK		0xA05F
@@ -881,7 +883,7 @@ probed(rdata_t *rd)
 		rd->id = v;
 		rd->processor = result(rd, 1);
 		rd->leds = result(rd, 2) & 0xFF;
-		return v >> 24 == ARM;
+		return v >> 24 == ARM && P_IMAGE(v) != P_AN536;
 	case MODULE:
 		if (v >> 24 != ARM)
 			return FALSE;

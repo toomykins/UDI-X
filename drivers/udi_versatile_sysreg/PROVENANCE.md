@@ -76,5 +76,7 @@ Open questions:
 * Of the MPS2 and MPS3 blocks the 1 Hz and 100 Hz counters, the control bits of the other
   devices (MISC), the remapping and CPU wait bits and the DLL state are not offered.
 * The core module's voltage registers and its interrupt controller are left alone.
+* The serial communication controller of AN536 (MPS3 with Cortex-R52) is refused: its
+  register 1 is not for LEDs but for the memory after a reset.
 * Whether a card is in the slot of an Integrator/CP is in its secondary interrupt controller,
   not here. The driver only knows when one is put in.
