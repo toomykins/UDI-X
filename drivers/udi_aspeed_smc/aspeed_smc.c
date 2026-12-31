@@ -1464,7 +1464,8 @@ identified(rdata_t *rd, udi_ubit16_t result)
 			rd->cs[i].idle = 0;
 	}
 	if (!(rd->kind->flags & K_SMALL)) {
-		rd->intr = GOT(rd, n) & ~INTR_DMA_EN;
+		/* A status written back could look like the end of ours. */
+		rd->intr = GOT(rd, n) & ~(INTR_DMA_EN | INTR_DMA);
 		rd->addr4 = GOT(rd, n + 1);
 		for (i = 0; i < rd->n_seg; i++)
 			rd->seg[i] = GOT(rd, n + 2 + i);

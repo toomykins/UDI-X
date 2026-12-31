@@ -659,13 +659,13 @@ static void probe(void)
 	qt_check(!memcmp(now, found, n * 4), "and its registers are restored");
 
 	/* A boot loader opened the windows and stopped in user mode, with the
-	 * second chip selected and a DMA interrupt enabled. */
+	 * second chip selected and a DMA interrupt enabled and pending. */
 	qt_write(base + SEG0 + 4, 4, QT_LITTLE, 0);
 	qt_write(base + SEG0, 4, QT_LITTLE, 0x03f00000);
 	qt_write(base + SEG0 + 4, 4, QT_LITTLE, 0x0bf00800);
 	qt_write(base + SEG0 + 8, 4, QT_LITTLE, 0x07f00400);
 	qt_write(base + CTRL0 + 4, 4, QT_LITTLE, 0x603);
-	qt_write(base + INTR, 4, QT_LITTLE, 8);
+	qt_write(base + INTR, 4, QT_LITTLE, 0x808);
 	qt_rescan();
 	ready();
 	qt_check(reg(SEG0) == 0x03f00000 && reg(SEG0 + 4) == 0x0bf00800 && reg(SEG0 + 8) == 0x07f00400,
@@ -674,7 +674,7 @@ static void probe(void)
 	qt_check(id_right(0) && id_right(1) && id_right(2) && block(want, 5) && by_dma(ctl()->base + 20008),
 		 "and everybody is found there");
 	qt_unbind("aspeedsmc");
-	qt_check(reg(SEG0 + 4) == 0x0bf00800 && !(reg(INTR) & 8), "also after unbind");
+	qt_check(reg(SEG0 + 4) == 0x0bf00800 && !(reg(INTR) & 0x808), "also after unbind");
 
 	/* No interrupt in the description. */
 	memset(&d->irqs[0], 0, sizeof irq);
