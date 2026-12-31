@@ -1,13 +1,13 @@
 # UDI-X driver coverage
 
-This tree has **59 driver packages** and 10 additional property files.
-The public suite runs code from **47 packages**. The scope ranges from
+This tree has **60 driver packages** and 10 additional property files.
+The public suite runs code from **48 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
 | Public suite | Packages |
 |---|---:|
-| QEMU on three architectures | 27 |
+| QEMU on three architectures | 28 |
 | QEMU on x86-64 only | 3 |
 | QEMU device model without a guest CPU (qtest) | 7 |
 | Guest software fixture on three architectures | 1 |
@@ -32,7 +32,7 @@ The tables below list earlier QEMU, model and hardware results separately.
   means the package has no runtime check here. `make drivers` compiles the
   defaults and variants for x86-64 and i686.
 * **Earlier run** gives one example from recorded tests for each of
-  56 packages. QEMU means an emulated device. Model means a synthetic
+  57 packages. QEMU means an emulated device. Model means a synthetic
   device or host fixture. Earlier runs may use different revisions,
   profiles and test hosts that are unavailable here.
 * **Earlier hardware** summarizes physical observations for 20 packages.
@@ -116,6 +116,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_ubt`](drivers/udi_ubt/udiprops.txt) · [notes](drivers/udi_ubt/PROVENANCE.md)<br>Bluetooth HCI USB transport | **Compile only** | Model Bluetooth HCI and ACL echo | AC100 HCI commands and two discovery runs | `udi_usbdi`, `udi_x_bt` |
 | [`udi_ure`](drivers/udi_ure/udiprops.txt) · [notes](drivers/udi_ure/PROVENANCE.md)<br>Realtek RTL8152/RTL8153 USB Ethernet | **Compile only** | Model RTL8152 and RTL8153 | — | `udi_usbdi` |
 | [`udi_vionet`](drivers/udi_vionet/udiprops.txt)<br>virtio network device driver | **QEMU × 3** | QEMU ARP and ICMP | — | — |
+| [`udi_vmxnet3`](drivers/udi_vmxnet3/udiprops.txt) · [notes](drivers/udi_vmxnet3/PROVENANCE.md)<br>VMware vmxnet3 network driver | **QEMU × 3** | QEMU frames both ways, filters, link, resets | — | — |
 
 ## USB bus and peripherals
 
@@ -183,6 +184,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 |---|---|---|
 | [`edu`](host/minikernel/groups/edu/README.md) | x86-64, RV64, AArch64 | `udi_edu` |
 | [`esp`](host/minikernel/groups/esp/README.md) | x86-64, RV64, AArch64 | `udi_esp` |
+| [`vmxnet3`](host/minikernel/groups/vmxnet3/README.md) | x86-64, RV64, AArch64 | `udi_vmxnet3` |
 
 ## QEMU qtest tests
 
