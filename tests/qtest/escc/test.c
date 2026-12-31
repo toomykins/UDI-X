@@ -1183,6 +1183,9 @@ static const struct qt_device no_chip = {	/* the floppy controller */
 }, slow_clock = {
 	.name = "slow", .compatible = { "zs" }, CHIP(0x71000000, 8), .irqs = { QT_LINE(14) },
 	.attrs = { CLOCK(32768) },
+}, odd_clock = {				/* 9600 baud would be 3.7 % off */
+	.name = "odd", .compatible = { "zs" }, CHIP(0x71000000, 8), .irqs = { QT_LINE(14) },
+	.attrs = { CLOCK(3550000) },
 }, no_interrupt = {
 	.name = "polled", .compatible = { "zs" }, CHIP(0x71100000, 8),
 };
@@ -1191,8 +1194,8 @@ static void refuse(void)
 {
 	if (!ready())
 		return;
-	qt_check(qt_bound("z8530") == 1, "of four devices only the one that is a Z8530, has a clock and all registers "
-		 "is bound");
+	qt_check(qt_bound("z8530") == 1, "of five devices only the one that is a Z8530, has a usable clock and all "
+		 "registers is bound");
 	qt_check(line_works(0) && line_works(1) && !qt_interrupts(NULL), "it works without an interrupt and a known clock");
 }
 
@@ -1217,6 +1220,6 @@ const struct qt_case qt_cases[] = {
 	CASE("both", lx, both, &sun_serial, &sun_keyboard),
 	CASE("suspend", ss5, suspend, &sun_serial, &sun_keyboard),
 	CASE("gone", ss5, gone, &sun_serial, &sun_keyboard),
-	CASE("refuse", ss5, refuse, &no_interrupt, &no_chip, &small_window, &slow_clock),
+	CASE("refuse", ss5, refuse, &no_interrupt, &no_chip, &small_window, &slow_clock, &odd_clock),
 	{0}
 };

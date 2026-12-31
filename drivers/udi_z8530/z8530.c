@@ -1699,7 +1699,7 @@ line_default(port_t *p, udi_ubit32_t baud)
 {
 	p->wr4 = WR4_X16 | WR4_STOP_1;
 	p->bits = 8;
-	/* CLOCK_MIN makes 9600 and less possible */
+	/* bind has made sure of 9600, and the slower ones come closer */
 	p->tc = (udi_ubit16_t)time_constant(p->chip->clock, baud, &p->rate);
 	p->flow = UDI_X_SERIAL_FLOW_NONE;
 	p->xon_c = XON;
@@ -2336,9 +2336,9 @@ z_in_event_res(udi_x_input_event_cb_t *cb)
 
 /* ---- parent (bridge) bind ------------------------------------------------- */
 
-/* With less than this 9600 baud cannot be made. 20 MHz is
- * for the fastest Z85230. */
-#define CLOCK_MIN	614400UL
+/* With less than this the 2 us between accesses are too short. 20 MHz is for
+ * the fastest Z85230. */
+#define CLOCK_MIN	3500000UL
 #define CLOCK_MAX	20000000UL
 
 static void bind_attr_got(udi_cb_t *gcb, udi_instance_attr_type_t type,
@@ -2507,6 +2507,7 @@ bind_attr_got(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t len)
 	chip_t *c = gcb->context;
 	udi_ubit32_t v = type == UDI_ATTR_UBIT32 && len == 4 ?
 		UDI_ATTR32_GET(c->attr) : 0;
+	udi_ubit32_t rate;
 	unsigned i;
 
 	switch (c->at) {
@@ -2541,7 +2542,9 @@ bind_attr_got(udi_cb_t *gcb, udi_instance_attr_type_t type, udi_size_t len)
 	}
 	if (c->clock == 0)
 		c->clock = c->variant->clock;
+	/* a client starts at 9600 baud */
 	if (c->clock < CLOCK_MIN || c->clock > CLOCK_MAX ||
+	    time_constant(c->clock, 9600, &rate) > 0xFFFFUL ||
 	    (c->reg_size != 0 && c->reg_size < c->variant->len)) {
 		udi_debug_printf("udi_z8530: %u bytes of registers and a clock "
 				 "of %u Hz cannot be used\n",
