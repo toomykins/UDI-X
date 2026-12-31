@@ -156,6 +156,8 @@ exti_configured(periph_t *p)
 
 	if (first != 0 && first >= p->n_irq)
 		return "exti_first_irq is not one of its interrupts";
+	if (first > 0xFF - MAX_INTR)		/* an index has 8 bits */
+		return "exti_first_irq is too high";
 	n = p->n_irq - first;
 	p->first_intr = (udi_ubit8_t)first;
 	p->n_intr = (udi_ubit8_t)(n < MAX_INTR ? n : MAX_INTR);
