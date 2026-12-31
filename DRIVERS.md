@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **138 driver packages** and 13 additional property files.
-The public suite runs code from **129 packages**. The scope ranges from
+This tree has **141 driver packages** and 13 additional property files.
+The public suite runs code from **132 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 56 |
 | QEMU on x86-64 only | 11 |
 | QEMU on other architectures | 7 |
-| QEMU device model without a guest CPU (qtest) | 45 |
+| QEMU device model without a guest CPU (qtest) | 48 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -213,6 +213,9 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_itco`](drivers/udi_itco/udiprops.txt) · [notes](drivers/udi_itco/PROVENANCE.md)<br>Intel ICH9 TCO watchdog | **QEMU x86-64** | QEMU q35 watchdog expiry and reset | — | `udi_x_wdt` |
 | [`udi_ivshmem`](drivers/udi_ivshmem/udiprops.txt) · [notes](drivers/udi_ivshmem/PROVENANCE.md)<br>Inter-VM shared memory driver | **QEMU × 3** | Shared memory and doorbells between QEMU and a host peer | — | — |
 | [`udi_m48t59`](drivers/udi_m48t59/udiprops.txt) · [notes](drivers/udi_m48t59/PROVENANCE.md)<br>M48T59, M48T08 and DS1225Y driver | **QEMU qtest** | — | — | `udi_x_rtc` |
+| [`udi_mcf_sdramc`](drivers/udi_mcf_sdramc/udiprops.txt) · [notes](drivers/udi_mcf_sdramc/PROVENANCE.md)<br>ColdFire SDRAM controller | **QEMU qtest** | — | — | — |
+| [`udi_mcf_timer`](drivers/udi_mcf_timer/udiprops.txt) · [notes](drivers/udi_mcf_timer/PROVENANCE.md)<br>ColdFire timer driver | **QEMU qtest** | — | — | — |
+| [`udi_mcf_uart`](drivers/udi_mcf_uart/udiprops.txt) · [notes](drivers/udi_mcf_uart/PROVENANCE.md)<br>ColdFire UART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_mv64xxx_i2c`](drivers/udi_mv64xxx_i2c/udiprops.txt) · [notes](drivers/udi_mv64xxx_i2c/PROVENANCE.md)<br>Allwinner I2C controller driver | **QEMU qtest** | — | — | — |
 | [`udi_parport`](drivers/udi_parport/udiprops.txt) · [notes](drivers/udi_parport/PROVENANCE.md)<br>PC parallel port driver | **QEMU x86-64** | QEMU printer output on three ports | — | — |
 | [`udi_pca954x`](drivers/udi_pca954x/udiprops.txt) · [notes](drivers/udi_pca954x/PROVENANCE.md)<br>PCA954x I2C multiplexer driver | **QEMU qtest** | — | — | — |
@@ -373,6 +376,9 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`imx-wdt`](tests/qtest/imx-wdt/README.md) | imx25-pdk, kzm, sabrelite, mcimx6ul-evk, mcimx7d-sabre | `udi_imx2_wdt` |
 | [`lan9118`](tests/qtest/lan9118/README.md) | vexpress-a9, vexpress-a15, realview-pb-a8, realview-pbx-a9, kzm, smdkc210, mps2-an385, mps2-an386, mps2-an500, mps2-an511 | `udi_lan9118` |
 | [`m48t59`](tests/qtest/m48t59/README.md) | sun4u, SS-5, 40p, magnum | `udi_m48t59` |
+| [`mcf-sdramc`](tests/qtest/mcf-sdramc/README.md) | mcf5208evb | `udi_mcf_sdramc` |
+| [`mcf-timer`](tests/qtest/mcf-timer/README.md) | mcf5208evb, an5206 | `udi_mcf_timer` |
+| [`mcf-uart`](tests/qtest/mcf-uart/README.md) | mcf5208evb, an5206 | `udi_mcf_uart` |
 | [`ohci-platform`](tests/qtest/ohci-platform/README.md) | orangepi-pc, spitz, r2d | `udi_ohci` |
 | [`open-eth`](tests/qtest/open-eth/README.md) | kc705, kc705-nommu, lx60, lx60-nommu, lx200, lx200-nommu, ml605, or1k-sim | `udi_ethoc` |
 | [`parport`](tests/qtest/parport/README.md) | B160L | `udi_parport` |
