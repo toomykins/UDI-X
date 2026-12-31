@@ -1,0 +1,6 @@
+# The build that copies data, with the test in the place of a host that
+# publishes the memory. See README.md.
+archs     x86_64
+package   udi_viopmem
+category  Storage
+history   QEMU virtio-pmem flushes

@@ -1,0 +1,6 @@
+# QEMU has virtio-pmem on x86 only.
+archs     x86_64
+variants  private dead
+package   udi_viopmem
+category  Storage
+history   QEMU virtio-pmem flushes

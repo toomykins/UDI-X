@@ -1,0 +1,37 @@
+# viopmem
+
+QEMU's `virtio-pmem-pci` through
+[`udi_viopmem`](../../../../drivers/udi_viopmem/PROVENANCE.md). x86-64 only:
+the other QEMU targets do not have the device.
+
+The driver reports where the memory is and flushes it. It does not touch the
+memory. The test does that, as a file system with direct access would.
+
+`make check-viopmem` boots three times. The first boot, on `q35`, has two
+devices and eight checks:
+
+* The driver reports both ranges. `drive.py` compares them with
+  `query-memory-devices`.
+* The first range holds the 2 MiB that the host put into the file.
+* The guest stores four pieces, flushes and gets an interrupt. `drive.py`
+  compares the whole file, and QEMU's trace shows one successful `fsync`.
+  `run.sh` compares the file again after QEMU has ended.
+* The second device has anonymous memory. QEMU's `fsync` fails, as its trace
+  shows, and the driver reports `UDI_STAT_HW_PROBLEM`.
+* `READ`, `WRITE`, unknown operations and wrong lengths are refused.
+* With INTx disabled, eight flushes run, the ninth gets `UDI_STAT_BUSY` and
+  the driver's timer completes the eight.
+* Unbind with three flushes in the device returns them as terminated, waits
+  for the device and frees the memory.
+* The second device still answers afterwards. Then it is unbound too.
+
+The file alone does not prove a flush, because stores to a shared mapping
+show up in it at once. The trace does.
+
+The `private` boot shows that the comparison can fail. Its memory is a
+private copy of the file, so the stores never reach the file, and the guest
+must report exactly that failure.
+
+The `dead` boot switches off bus mastering. The device cannot read its queue
+any more. The driver gives up after 30 seconds, refuses the next flush and
+unbinds.
