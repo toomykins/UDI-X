@@ -1390,7 +1390,8 @@ enable_step(em_rdata_t *rd, udi_status_t st)
 		 * sends what has been waiting for this */
 		rx_kick(rd);
 		rd->req |= REQ_LINK;
-	}
+	} else
+		link_report(rd);
 	ctrl_sched(rd);
 }
 
