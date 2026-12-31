@@ -19,7 +19,8 @@ compares the registers with values worked out by hand from the databook.
 * Display off in all its states, suspend and resume with lost registers, and both together.
 * Errors, in `trouble` and on `sam460ex`: a flip that never ends, a register that does not take
   its value, a power mode that does not exist, a resume that fails, and a monitor that is slow,
-  silent, hangs the bus or answers at the third try. Each time the driver works again afterwards.
+  silent, hangs the bus, answers at the third try or sends an EDID with a wrong checksum. Each
+  time the driver works again afterwards.
 * Unbind during a modeset with three requests behind it, on PCI with a suspend as well, and
   during a resume. Bind again over a picture, and with a wrong ID or memory size.
 * `panel`: a monitor and a panel with pictures of their own, and the order of the panel's power.

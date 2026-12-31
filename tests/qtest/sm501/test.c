@@ -847,6 +847,17 @@ static void errors(const struct mode *m)
 	qt_check(connector().conn.status == UDI_X_DISPLAY_CONNECTED && !qt_injections_left(), "the third try gets the EDID");
 	qt_inject(device, 1, I2C_STATUS, 0x1, 5);
 	qt_check(connector().conn.epoch == epoch && !qt_injections_left(), "a slow transfer is waited for");
+	/* Its transfers work, but one byte is always wrong. */
+	(void)qt_display_edid(0, &size);
+	qt_check(size == 128, "so far with an EDID");
+	qt_inject(device, 1, I2C + 4 + 9, 0x5a, ~0u);
+	st = connector().conn.status;
+	(void)qt_display_edid(0, &size);
+	qt_check(st == UDI_X_DISPLAY_STATUS_UNKNOWN && size == 0 && connector().conn.epoch == epoch + 1,
+		 "an EDID with a wrong checksum is not used");
+	qt_inject(device, 1, I2C + 4 + 9, 0, 0);
+	qt_check(connector().conn.epoch == epoch + 2, "a good one is");
+	epoch += 2;
 	qt_inject(device, 1, I2C_STATUS, 0x4, ~0u);
 	st = connector().conn.status;
 	(void)qt_display_edid(0, &size);
