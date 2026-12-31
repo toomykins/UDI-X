@@ -705,7 +705,7 @@ started(rdata_t *rd, udi_boolean_t ok)
 			udi_nsr_tx_rdy(t);
 		}
 	}
-	if (!ok)
+	if (!ok || !rd->run)
 		return;
 	link_check(rd);
 	tx_start(rd);
