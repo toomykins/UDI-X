@@ -14,7 +14,7 @@ for cc in gcc clang; do
         drivers/udi_uhid/test.c -o "build/components/hidmouse-$cc"
     "build/components/hidmouse-$cc"
     CC="$cc" sh tests/ac100/run.sh
-    for driver in tegra_dc tegra_gpio nvec; do
+    for driver in tegra_dc tegra_gpio nvec uccid; do
         CC="$cc" sh "drivers/udi_$driver/test.sh"
     done
 done

@@ -21,6 +21,7 @@ card readers should get a metalanguage of their own is an open question.
 Only 08e6:4433 matches, the Gemplus ID of QEMU's `usb-ccid`. Another reader
 needs a line in `udiprops.txt`, and the driver then refuses it unless it
 
+- runs at full speed, with bulk packets of 64 bytes,
 - works at the TPDU level,
 - has one slot, or is used with its first slot only,
 - finds voltage, clock and bit rate by itself and takes the parameters from
@@ -52,7 +53,14 @@ and `pci-ohci`, with the group
 had a script as its card, and `ccid-card-emulated` a key and certificate made
 for the test, behind `qemu-xhci` only.
 
-Findings about the models:
+In the full source, `sh drivers/udi_uccid/test.sh` runs the driver in a Linux
+process with a random client, reader and bus driver, written for this from the
+CCID specification. The reader there also accepts aborts, asks for more time,
+halts its endpoints and sends malformed messages. This shows that requests,
+control blocks and timers are handled correctly. It says nothing about real
+readers.
+
+Findings about QEMU's models:
 
 - They stall the abort request, so the driver always takes the refused path.
 - The answer to GetParameters has dwLength 0 but carries the parameters.
@@ -60,9 +68,9 @@ Findings about the models:
   work first. A command that arrives just before is not answered until the
   next one. The test repeats a step after a timeout, and says how often.
 
-Not tested, as the models do not have it:
+Not tested:
 
 - a real reader
-- a successful abort, time extensions, the hardware error report on the
-  interrupt endpoint, stalled endpoints
+- a successful abort, time extensions, halted endpoints and the hardware error
+  report on the interrupt endpoint, except in `test.sh`
 - exchanges with a T=1 card. Only its ATR was read.

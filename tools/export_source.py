@@ -78,7 +78,7 @@ def selection(full):
                         "third_party/acess2/UDI/drivers/net_ne2000",
                         f"{REF}/meta", f"{REF}/mapper/linux-vfio",
                         f"{REF}/env/linux-vfio", f"{REF}/driver/shrkudi"])
-        for driver in ("udi_tegra_dc", "udi_tegra_gpio", "udi_nvec"):
+        for driver in ("udi_tegra_dc", "udi_tegra_gpio", "udi_nvec", "udi_uccid"):
             files.add(f"drivers/{driver}/test.sh")
     else:
         folders.extend(f"drivers/{d}" for d in DEMO_DRIVERS)
