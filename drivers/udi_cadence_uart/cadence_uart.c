@@ -411,6 +411,11 @@ enum { E_IDLE, E_PROBE, E_RUN };	/* what the trans on io_gcb is */
 enum { K_NONE, K_WRITE, K_LINE_DRAIN, K_DRAIN, K_BREAK_DRAIN, K_BREAK_ON,
        K_BREAK_WAIT, K_BREAK_OFF, K_DONE };
 
+/* rd->prio: our own XON or XOFF, and the client's SEND_XCHAR. One must not
+ * replace the other: the far end would wait for a lost XON forever. */
+enum { P_FLOW, P_CLIENT, N_PRIO };
+#define PRIO		0x100	/* an entry holds a byte, perhaps 0 */
+
 typedef struct {
 	udi_ubit8_t	severity;
 	udi_ubit16_t	msg;
@@ -475,9 +480,10 @@ typedef struct cu_rdata {
 	udi_x_serial_data_cb_t *txq[CU_TXQ];
 	int		tx_head, tx_len;
 	unsigned	tx_off;		/* bytes of txq[tx_head] sent */
-	udi_ubit16_t	tx_prio;	/* PRIO + a byte to send first, or 0 */
+	udi_ubit16_t	prio[N_PRIO];	/* PRIO + a byte to send first, or 0 */
 	udi_boolean_t	peer_xoff;	/* the far end said XOFF */
-	unsigned	b_prio, b_q;	/* the batch in mem */
+	udi_ubit16_t	b_prio[N_PRIO];	/* the batch in mem: from prio, */
+	unsigned	b_q;		/* and bytes of txq */
 	udi_boolean_t	breaking;
 
 	/* receive */
@@ -527,8 +533,6 @@ typedef struct cu_rdata {
 /* rd->pending bits, run in this order (W_LINE writes CR and MCR too) */
 #define W_LINE		0x01
 #define W_CR		0x02
-
-#define PRIO		0x100	/* tx_prio holds a byte, perhaps 0 */
 
 static void eng_kick(cu_rdata_t *rd);
 static void trans_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st,
@@ -660,17 +664,32 @@ run(cu_rdata_t *rd, udi_index_t label)
 }
 
 /*
+ * May priority characters go now? They pass a stopped queue, but not a break
+ * or a change of the line.
+ */
+static udi_boolean_t
+prio_allowed(cu_rdata_t *rd)
+{
+	return !(rd->gone || rd->breaking || rd->k == K_BREAK_ON ||
+		 rd->k == K_BREAK_WAIT || rd->k == K_BREAK_OFF ||
+		 rd->k == K_LINE_DRAIN);
+}
+
+static udi_boolean_t
+prio_waits(cu_rdata_t *rd)
+{
+	return rd->prio[P_FLOW] != 0 || rd->prio[P_CLIENT] != 0;
+}
+
+/*
  * May the transmitter take queued client data now? With RTS/CTS the
  * controller itself waits for CTS.
  */
 static udi_boolean_t
 tx_allowed(cu_rdata_t *rd)
 {
-	if (rd->gone || rd->breaking || rd->k == K_BREAK_ON ||
-	    rd->k == K_BREAK_WAIT || rd->k == K_BREAK_OFF ||
-	    rd->k == K_LINE_DRAIN)
-		return FALSE;
-	return !((rd->flow & UDI_X_SERIAL_FLOW_XON_OUT) && rd->peer_xoff);
+	return prio_allowed(rd) &&
+		!((rd->flow & UDI_X_SERIAL_FLOW_XON_OUT) && rd->peer_xoff);
 }
 
 /* The client's buffer space is used up: leave characters in the FIFO, which
@@ -714,12 +733,15 @@ build_batch(cu_rdata_t *rd)
 	unsigned n = 0, off;
 	int i, q;
 
-	rd->b_prio = rd->b_q = 0;
-	if (rd->child == C_BOUND && rd->tx_prio != 0 && !rd->breaking &&
-	    rd->k != K_BREAK_ON && rd->k != K_BREAK_WAIT &&
-	    rd->k != K_LINE_DRAIN) {
-		m[M_TX + n++] = (udi_ubit8_t)rd->tx_prio;
-		rd->b_prio = 1;
+	rd->b_q = 0;
+	for (i = 0; i < N_PRIO; i++) {
+		rd->b_prio[i] = 0;
+		if (rd->child == C_BOUND && rd->prio[i] != 0 &&
+		    prio_allowed(rd)) {
+			m[M_TX + n++] = (udi_ubit8_t)rd->prio[i];
+			rd->b_prio[i] = rd->prio[i];
+			rd->prio[i] = 0;
+		}
 	}
 	if (rd->child == C_BOUND && tx_allowed(rd)) {
 		off = rd->tx_off;
@@ -777,17 +799,37 @@ ser_tx_ack(cu_rdata_t *rd, udi_x_serial_data_cb_t *cb, udi_status_t st)
 	udi_x_serial_tx_ack(cb, st);
 }
 
+/* zero-length requests at the head are done */
+static void
+tx_reap(cu_rdata_t *rd)
+{
+	while (rd->tx_len > 0 && rd->txq[rd->tx_head]->count == 0) {
+		udi_x_serial_data_cb_t *cb = rd->txq[rd->tx_head];
+
+		rd->tx_head = (rd->tx_head + 1) % CU_TXQ;
+		rd->tx_len--;
+		ser_tx_ack(rd, cb, UDI_OK);
+	}
+}
+
 /* the service wrote n bytes of the batch build_batch made */
 static void
 tx_sent(cu_rdata_t *rd, unsigned n)
 {
-	if (rd->b_prio && n > 0) {
-		rd->tx_prio = 0;
-		n--;
+	int i;
+
+	for (i = 0; i < N_PRIO; i++) {
+		if (rd->b_prio[i] == 0)
+			continue;
+		if (n > 0)
+			n--;
+		else if (rd->prio[i] == 0)	/* else a newer one goes */
+			rd->prio[i] = rd->b_prio[i];
+		rd->b_prio[i] = 0;
 	}
 	if (n > rd->b_q)
 		n = rd->b_q;	/* the queue was flushed meanwhile */
-	rd->b_prio = rd->b_q = 0;
+	rd->b_q = 0;
 	rd->st_tx += n;
 	while (n > 0 && rd->tx_len > 0) {
 		udi_x_serial_data_cb_t *cb = rd->txq[rd->tx_head];
@@ -803,14 +845,7 @@ tx_sent(cu_rdata_t *rd, unsigned n)
 		rd->tx_len--;
 		ser_tx_ack(rd, cb, UDI_OK);
 	}
-	/* zero-length requests at the head are done too */
-	while (rd->tx_len > 0 && rd->txq[rd->tx_head]->count == 0) {
-		udi_x_serial_data_cb_t *cb = rd->txq[rd->tx_head];
-
-		rd->tx_head = (rd->tx_head + 1) % CU_TXQ;
-		rd->tx_len--;
-		ser_tx_ack(rd, cb, UDI_OK);
-	}
+	tx_reap(rd);
 }
 
 /* every queued tx_req answered `st' (count: bytes sent) */
@@ -859,13 +894,13 @@ throttle_check(cu_rdata_t *rd)
 	if (!rd->throttled && rd->r_len >= rd->r_high) {
 		rd->throttled = TRUE;
 		if (rd->flow & UDI_X_SERIAL_FLOW_XON_IN)
-			rd->tx_prio = PRIO | rd->xoff_c;
+			rd->prio[P_FLOW] = PRIO | rd->xoff_c;
 	} else if (rd->throttled && rd->r_len <= rd->r_low) {
 		if (rx_stopped(rd))
 			rd->svc_due = TRUE;	/* read on */
 		rd->throttled = FALSE;
 		if (rd->flow & UDI_X_SERIAL_FLOW_XON_IN)
-			rd->tx_prio = PRIO | rd->xon_c;
+			rd->prio[P_FLOW] = PRIO | rd->xon_c;
 	}
 }
 
@@ -983,7 +1018,7 @@ service_done(cu_rdata_t *rd)
 	udi_boolean_t oe = FALSE;
 
 	if (mword(rd, M_GONE) != 0) {
-		rd->b_prio = rd->b_q = 0;
+		rd->b_q = 0;
 		gone_now(rd);
 		return;
 	}
@@ -1158,7 +1193,8 @@ eng_kick(cu_rdata_t *rd)
 	 * whole queue in one go, or spin while the FIFO is full.)
 	 */
 	if (!rd->gone && (rd->svc_due || (rd->child == C_BOUND &&
-	    !rd->tx_wait && !(rd->sr & SR_TFUL) && (rd->tx_prio != 0 ||
+	    !rd->tx_wait && !(rd->sr & SR_TFUL) &&
+	    ((prio_waits(rd) && prio_allowed(rd)) ||
 	    (rd->tx_len > 0 && rd->b_q == 0 && tx_allowed(rd)))))) {
 		rd->svc_due = FALSE;
 		build_batch(rd);
@@ -1255,7 +1291,7 @@ line_from(cu_rdata_t *rd, udi_x_serial_ctrl_cb_t *cb)
 		/* leaving a flow mode releases its holds */
 		rd->peer_xoff = FALSE;
 		if (rd->throttled && (rd->flow & UDI_X_SERIAL_FLOW_XON_IN))
-			rd->tx_prio = PRIO | rd->xon_c;
+			rd->prio[P_FLOW] = PRIO | rd->xon_c;
 		rd->throttled = FALSE;
 		rd->flow = cb->flow;
 		rd->mcr |= MCR_RTS;
@@ -1328,7 +1364,7 @@ ctrl_immediate(cu_rdata_t *rd, udi_x_serial_ctrl_cb_t *cb)
 	case UDI_X_SERIAL_CTRL_GET_MODEM:
 		break;
 	case UDI_X_SERIAL_CTRL_SEND_XCHAR:
-		rd->tx_prio = (udi_ubit16_t)(PRIO | (cb->arg & 0xFF));
+		rd->prio[P_CLIENT] = (udi_ubit16_t)(PRIO | (cb->arg & 0xFF));
 		rd->svc_due = TRUE;
 		break;
 	default:
@@ -1394,7 +1430,9 @@ ctrl_next(cu_rdata_t *rd)
 			continue;
 		case K_DRAIN:
 		case K_BREAK_DRAIN:
-			if (rd->tx_len > 0 || rd->tx_prio != 0 ||
+			if (rd->tx_len > 0 || prio_waits(rd) ||
+			    rd->b_prio[P_FLOW] != 0 ||
+			    rd->b_prio[P_CLIENT] != 0 ||
 			    rd->b_q > 0 || !rd->tx_idle) {
 				/* bounded, so nothing waits forever on the
 				   far end's flow control */
@@ -1650,7 +1688,7 @@ child_closed(cu_rdata_t *rd)
 		rd->tx_len--;
 	}
 	rd->tx_off = 0;
-	rd->b_q = rd->b_prio = 0;
+	rd->b_q = 0;
 	while (rd->c_len > 0) {
 		udi_cb_free(UDI_GCB(rd->ctrlq[rd->c_head]));
 		rd->c_head = (rd->c_head + 1) % CU_CTRLQ;
@@ -1775,7 +1813,8 @@ rx_got(udi_cb_t *gcb, udi_cb_t *new_cb)
 	rd->r_high = CU_HIGH;
 	rd->r_low = CU_LOW;
 	rd->peer_xoff = rd->throttled = FALSE;
-	rd->tx_prio = 0;
+	rd->prio[P_FLOW] = rd->prio[P_CLIENT] = 0;
+	rd->b_prio[P_FLOW] = rd->b_prio[P_CLIENT] = 0;
 	rd->r_head = rd->r_len = 0;
 	rd->pend_oe = rd->pend_sw = rd->pend_modem = rd->pend_lost = FALSE;
 	rd->msr_delta = 0;
@@ -1943,7 +1982,7 @@ cu_ser_tx_req(udi_x_serial_data_cb_t *cb)
 	rd->txq[(rd->tx_head + rd->tx_len) % CU_TXQ] = cb;
 	rd->tx_len++;
 	if (cb->count == 0 && rd->tx_len == 1 && rd->b_q == 0) {
-		tx_sent(rd, 0);
+		tx_reap(rd);
 		return;
 	}
 	eng_kick(rd);
