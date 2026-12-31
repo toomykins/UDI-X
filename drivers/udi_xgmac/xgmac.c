@@ -20,8 +20,9 @@
  * Memory
  *   Frames are copied to and from 2 KiB buffers. Descriptor i always uses
  *   buffer i. Descriptors of 32 bytes follow each other without a gap, so two
- *   may share a cache line. That is safe because the MAC snoops the caches of
- *   these chips. udi_dma_sync() is still called around each access.
+ *   may share a cache line. That is safe only if the MAC snoops the caches,
+ *   which the platform has to turn on in the chip's system registers (see
+ *   PROVENANCE.md). udi_dma_sync() is still called around each access.
  *
  * Filter
  *   The MAC picks groups by a hash of 512 bits, which lets others through, and
@@ -1046,6 +1047,7 @@ rx_recycle(rdata_t *rd)
 {
 	udi_index_t i = rd->rx_next;
 
+	udi_dma_mem_barrier(rd->page[0].dmah);	/* the frame has been read */
 	rx_desc(rd, i)[XD_STATUS] = le32(rd, XD_OWN);
 	rd->rx_next = (udi_index_t)((i + 1) % NRX);
 	rd->rx_poll = TRUE;
