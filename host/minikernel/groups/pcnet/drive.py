@@ -6,6 +6,7 @@ QEMU's stream netdev puts the length, 32 bits big-endian, before each frame.
 """
 
 import socket
+import time
 
 OTHER = bytes.fromhex("525400999999")
 GROUPS = [bytes.fromhex("01005e000001"), bytes.fromhex("01005e000002")]
@@ -16,7 +17,18 @@ MIN = 60
 class Cable:
     def __init__(self, guest, n):
         self.guest, self.name = guest, f"nic{n}"
-        self.sock = guest.connect(f"net{n}")
+        self.sock = self._connect(f"net{n}")
+
+    def _connect(self, name):
+        """QEMU opens this kind of netdev in the background, perhaps not yet."""
+        end = time.monotonic() + 10
+        while True:
+            try:
+                return self.guest.connect(name)
+            except (FileNotFoundError, ConnectionRefusedError):
+                if time.monotonic() >= end:
+                    raise
+                time.sleep(0.05)
 
     def send(self, dst, seed, length, damage=0):
         frame = bytearray(dst + self.guest.pattern(seed, 6, length - 6))
