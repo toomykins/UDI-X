@@ -183,6 +183,7 @@ Tests use the drivers through the clients of the minikernel, with the API in
 | `rng` | `mk_rng.h` | `gio_type` "entropy" |
 | `wdt` | `qt_wdt.h` | A `udi_x_wdt` watchdog |
 | `clk` | `qt_clk.h` | A clock and reset controller |
+| `mmc` | `qt_mmc.h` | An SD/MMC slot, for single commands |
 | `gio TYPE...` | `mk_gio.h` | Any `udi_gio` child |
 
 `mk_ramdisk_op()` writes to every disk here, as all of them belong to the test.
