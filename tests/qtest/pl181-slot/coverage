@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    versatilepb
+package   udi_pl181
+category  Storage
