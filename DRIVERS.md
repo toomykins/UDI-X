@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
 This tree has **68 driver packages** and 11 additional property files.
-The public suite runs code from **57 packages**. The scope ranges from
+The public suite runs code from **58 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -9,12 +9,12 @@ appears once under its most extensive public check.
 |---|---:|
 | QEMU on three architectures | 29 |
 | QEMU on x86-64 only | 4 |
-| QEMU device model without a guest CPU (qtest) | 14 |
+| QEMU device model without a guest CPU (qtest) | 15 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
 | Component test | 3 |
-| [Compile only](#compile-only-packages) | 11 |
+| [Compile only](#compile-only-packages) | 10 |
 
 ## Compile-only packages
 
@@ -24,7 +24,7 @@ The tables below list earlier QEMU, model and hardware results separately.
 * **Networking and radio** `udi_atl1e`, `udi_rt2800`, `udi_smsc`, `udi_ubt`, `udi_ure`
 * **USB bus and peripherals** `udi_dwc2`, `udi_uvc`
 * **Display, sound and input** `udi_gma950`
-* **Platform, serial and time** `udi_ec`, `udi_resnull`, `udi_sun8i_ccu`
+* **Platform, serial and time** `udi_ec`, `udi_resnull`
 
 ## How to read the tables
 
@@ -163,9 +163,9 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_pl011`](drivers/udi_pl011/udiprops.txt) · [notes](drivers/udi_pl011/PROVENANCE.md)<br>ARM PrimeCell UART (PL011) | **QEMU qtest** | QEMU Arm virt live unbind | — | `udi_x_serial` |
 | [`udi_resnull`](drivers/udi_resnull/udiprops.txt)<br>Resources-already-on clock and reset provider | **Compile only** | QEMU Orange Pi with resources already enabled | — | `udi_x_clk`, `udi_x_reset` |
 | [`udi_rtc`](drivers/udi_rtc/udiprops.txt) · [notes](drivers/udi_rtc/PROVENANCE.md)<br>PC real-time clock (MC146818A) | **QEMU x86-64** | Model CMOS time and alarm | — | `udi_x_rtc` |
-| [`udi_sun8i_ccu`](drivers/udi_sun8i_ccu/udiprops.txt) · [notes](drivers/udi_sun8i_ccu/PROVENANCE.md)<br>Allwinner H3 clock control unit (clocks and resets) | **Compile only** | QEMU Orange Pi clocks and resets | — | `udi_x_clk`, `udi_x_reset` |
-| [`udi_sunxi_rtc`](drivers/udi_sunxi_rtc/udiprops.txt) · [notes](drivers/udi_sunxi_rtc/PROVENANCE.md)<br>Allwinner A31/H3 real-time clock | **QEMU qtest** | QEMU H3 clock reads | — | `udi_x_rtc` |
-| [`udi_sunxi_wdt`](drivers/udi_sunxi_wdt/udiprops.txt) · [notes](drivers/udi_sunxi_wdt/PROVENANCE.md)<br>Allwinner A31/H3 watchdog | **QEMU qtest** | QEMU H3 watchdog reset | — | `udi_x_wdt` |
+| [`udi_sun8i_ccu`](drivers/udi_sun8i_ccu/udiprops.txt) · [notes](drivers/udi_sun8i_ccu/PROVENANCE.md)<br>Allwinner H3/R40/A10 clock control unit (clocks and resets) | **QEMU qtest** | QEMU Orange Pi clocks and resets | — | `udi_x_clk`, `udi_x_reset` |
+| [`udi_sunxi_rtc`](drivers/udi_sunxi_rtc/udiprops.txt) · [notes](drivers/udi_sunxi_rtc/PROVENANCE.md)<br>Allwinner A10/A31/H3 real-time clock | **QEMU qtest** | QEMU H3 clock reads | — | `udi_x_rtc` |
+| [`udi_sunxi_wdt`](drivers/udi_sunxi_wdt/udiprops.txt) · [notes](drivers/udi_sunxi_wdt/PROVENANCE.md)<br>Allwinner A10/A31/H3 watchdog | **QEMU qtest** | QEMU H3 watchdog reset | — | `udi_x_wdt` |
 | [`udi_uart16550`](drivers/udi_uart16550/udiprops.txt) · [notes](drivers/udi_uart16550/PROVENANCE.md)<br>PC serial port (16550 family) | **QEMU × 3** | Model UART I/O | — | `udi_x_serial` |
 | [`udi_viorng`](drivers/udi_viorng/udiprops.txt)<br>virtio entropy device driver | **QEMU × 3** | QEMU entropy reads | — | — |
 | [`udi_vioserial`](drivers/udi_vioserial/udiprops.txt) · [notes](drivers/udi_vioserial/PROVENANCE.md)<br>virtio console device driver | **QEMU × 3** | — | — | `udi_x_serial` |
@@ -214,11 +214,12 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`imx-uart`](tests/qtest/imx-uart/README.md) | sabrelite, mcimx7d-sabre, mcimx6ul-evk, kzm, imx25-pdk | `udi_imx_uart` |
 | [`pci-hosts`](tests/qtest/pci-hosts/README.md) | virt, sun4u, g3beige, pc | `udi_em` |
 | [`pl011`](tests/qtest/pl011/README.md) | virt, raspi0 | `udi_pl011` |
-| [`sun8i-emac`](tests/qtest/sun8i-emac/README.md) | orangepi-pc | `udi_sun8i_emac` |
+| [`sun8i-emac`](tests/qtest/sun8i-emac/README.md) | orangepi-pc, bpim2u | `udi_sun8i_emac` |
+| [`sunxi-ccu`](tests/qtest/sunxi-ccu/README.md) | orangepi-pc, bpim2u, cubieboard | `udi_sun8i_ccu` |
 | [`sunxi-i2c`](tests/qtest/sunxi-i2c/README.md) | orangepi-pc, cubieboard, bpim2u | `udi_mv64xxx_i2c` |
-| [`sunxi-mmc`](tests/qtest/sunxi-mmc/README.md) | orangepi-pc | `udi_sunxi_mmc` |
-| [`sunxi-rtc`](tests/qtest/sunxi-rtc/README.md) | orangepi-pc | `udi_sunxi_rtc` |
-| [`sunxi-wdt`](tests/qtest/sunxi-wdt/README.md) | orangepi-pc | `udi_sunxi_wdt` |
+| [`sunxi-mmc`](tests/qtest/sunxi-mmc/README.md) | orangepi-pc, cubieboard, bpim2u | `udi_sunxi_mmc` |
+| [`sunxi-rtc`](tests/qtest/sunxi-rtc/README.md) | orangepi-pc, cubieboard | `udi_sunxi_rtc` |
+| [`sunxi-wdt`](tests/qtest/sunxi-wdt/README.md) | orangepi-pc, cubieboard | `udi_sunxi_wdt` |
 
 ## Alternative manifests
 
