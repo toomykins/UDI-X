@@ -52,9 +52,16 @@ verify() {
     want "^FAIL: port 1: received byte 1000 is " "report of the changed byte"
     return
   fi
-  result 12
+  if [ "$VARIANT" = broken ]; then
+    result 4
+    want "^vioserial: device needs a reset \(status 0x4f\)\$" "device failure"
+    count "^vioserial: device failed\$" 1 "report of the failure"
+    count "^vioserial: unbound \([1-9][0-9]* interrupts\)\$" 2 "driver unbinds"
+    return
+  fi
+  result 13
   want "^PASS: .* at once, [1-9][0-9]* interrupts\$" "interrupt count"
   # QEMU's leak, for which the driver has spare slots
   count "^vioserial: port 1: the device kept 1 buffer\(s\)\$" 3 "buffers kept by QEMU"
-  want "^vioserial: unbound \([1-9][0-9]* interrupts\)\$" "driver unbind"
+  count "^vioserial: unbound \([1-9][0-9]* interrupts\)\$" 4 "driver unbinds"
 }

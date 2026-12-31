@@ -13,6 +13,7 @@
 #define SER_CB_BIND	1
 #define SER_CB_DATA	2
 #define SER_CB_CTRL	3
+#define SER_CB_INFO	4
 
 #define N_TX	32
 #define N_CTRL	2
@@ -31,6 +32,7 @@ typedef struct {
 	unsigned n_tx, made_tx;
 	udi_x_serial_ctrl_cb_t *ctrl[N_CTRL];
 	unsigned made_ctrl;
+	udi_x_serial_info_cb_t *info;
 	udi_x_serial_data_cb_t *held[N_HELD];
 	struct {
 		int busy, done;
@@ -96,6 +98,8 @@ store(struct port *p, const udi_x_serial_data_cb_t *cb)
 	for (i = 0; i < cb->count; i++)
 		p->ring[p->got++ % PORT_RING] = cb->data[i];
 	p->flags |= cb->flags;
+	if (cb->flags & UDI_X_SERIAL_RX_GONE)
+		p->gone++;
 	if (cb->flags & UDI_X_SERIAL_RX_MODEM) {
 		i = p->changes++ % PORT_CHANGES;
 		p->change[i].at = p->got;
@@ -164,6 +168,24 @@ port_ctrl_done(int port, int slot, unsigned *status, unsigned *modem)
 	*modem = r->answer[slot].modem;
 	r->answer[slot].busy = 0;
 	return 1;
+}
+
+static void
+send_info(udi_cb_t *gcb)
+{
+	udi_x_serial_info_req(UDI_MCB(gcb, udi_x_serial_info_cb_t));
+}
+
+int
+port_info(int port)
+{
+	region_t *r = bound(port);
+
+	if (r == NULL || ports[port].asked != ports[port].answered)
+		return -1;
+	ports[port].asked++;
+	region_callback(UDI_GCB(r->info), send_info);
+	return 0;
 }
 
 static void
@@ -284,12 +306,15 @@ got_cb(udi_cb_t *gcb, udi_cb_t *new_cb)
 		if (r->made_tx < N_TX) {
 			r->tx[r->n_tx++] = UDI_MCB(new_cb, udi_x_serial_data_cb_t);
 			r->made_tx++;
-		} else {
+		} else if (r->made_ctrl < N_CTRL) {
 			r->ctrl[r->made_ctrl++] = UDI_MCB(new_cb, udi_x_serial_ctrl_cb_t);
+		} else {
+			r->info = UDI_MCB(new_cb, udi_x_serial_info_cb_t);
 		}
 	}
-	if (r->made_ctrl < N_CTRL) {
-		udi_cb_alloc(got_cb, gcb, r->made_tx < N_TX ? SER_CB_DATA : SER_CB_CTRL,
+	if (r->info == NULL) {
+		udi_cb_alloc(got_cb, gcb, r->made_tx < N_TX ? SER_CB_DATA :
+			     r->made_ctrl < N_CTRL ? SER_CB_CTRL : SER_CB_INFO,
 			     gcb->channel);
 		return;
 	}
@@ -384,8 +409,14 @@ rx_ind(udi_x_serial_data_cb_t *cb)
 static void
 info_ack(udi_x_serial_info_cb_t *cb, udi_status_t status)
 {
-	(void)status;
-	udi_cb_free(UDI_GCB(cb));		/* never asked for */
+	region_t *r = UDI_GCB(cb)->context;
+	struct port *p = &ports[r->id];
+
+	p->info_status = (unsigned)status;
+	p->rx_bytes = cb->rx_bytes;
+	p->tx_bytes = cb->tx_bytes;
+	p->dcd = cb->dcd;
+	p->answered++;
 }
 
 /* ---- management ----------------------------------------------------------- */
@@ -434,6 +465,8 @@ cleanup(udi_mgmt_cb_t *cb)
 		udi_cb_free(UDI_GCB(r->tx[--r->n_tx]));
 	while (r->made_ctrl > 0)
 		udi_cb_free(UDI_GCB(r->ctrl[--r->made_ctrl]));
+	if (r->info != NULL)
+		udi_cb_free(UDI_GCB(r->info));
 	if (r->bind != NULL)
 		udi_cb_free(UDI_GCB(r->bind));
 	udi_final_cleanup_ack(cb);
@@ -455,6 +488,7 @@ static udi_cb_init_t cbs[] = {
 	{SER_CB_BIND, SER_META, UDI_X_SERIAL_BIND_CB_NUM, 0, 0, NULL},
 	{SER_CB_DATA, SER_META, UDI_X_SERIAL_DATA_CB_NUM, 0, 0, NULL},
 	{SER_CB_CTRL, SER_META, UDI_X_SERIAL_CTRL_CB_NUM, 0, 0, NULL},
+	{SER_CB_INFO, SER_META, UDI_X_SERIAL_INFO_CB_NUM, 0, 0, NULL},
 	{0}
 };
 udi_init_t udi_init_info = { &primary, NULL, ops, cbs, NULL, NULL };

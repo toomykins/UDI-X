@@ -134,6 +134,19 @@ def single(guest, ports):
     guest.answer()
 
 
+def broken(guest, ports):
+    guest.request("reloaded")
+    ports.open(3)
+    guest.answer()
+    ports.exchange((3, guest.pattern(163, 0, 5000), guest.pattern(153, 0, 5000)))
+    guest.request("compared")
+    guest.passed("5000 bytes each way after the device failed")
+    guest.answer()
+    guest.request("left")
+    ports.expect(3, "off", "on", "off")
+    guest.answer()
+
+
 def drive(guest):
     ports = Ports(guest)
     if guest.variant == "single":
@@ -155,6 +168,9 @@ def drive(guest):
     ports.exchange((port, b"", guest.pattern(seed, 0, size)))
     guest.passed(f"{size} bytes that the guest sent before port {port} was open")
     guest.answer()
+    if guest.variant == "broken":
+        broken(guest, ports)
+        return
 
     ports.open(3)
     duplex(guest, ports, (0, 10, 8192, 20, 8192), (1, 11, 65536, 21, 65536),

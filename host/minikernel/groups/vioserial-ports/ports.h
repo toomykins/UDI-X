@@ -26,6 +26,7 @@ struct port {
 
 	/* receive */
 	unsigned flags;			/* every flag so far */
+	unsigned gone;			/* RX_GONE indications */
 	unsigned long got;		/* bytes that arrived, and of them */
 	unsigned long read;		/* those that port_read took */
 	unsigned held;			/* blocks that found the ring full */
@@ -35,6 +36,10 @@ struct port {
 		unsigned modem, delta;
 	} change[PORT_CHANGES];		/* change % PORT_CHANGES */
 	unsigned char ring[PORT_RING];
+
+	/* the last answer to port_info */
+	unsigned asked, answered, info_status;
+	unsigned long rx_bytes, tx_bytes, dcd;
 };
 extern struct port ports[N_PORTS];
 
@@ -47,6 +52,9 @@ unsigned long port_read(int port, void *data, unsigned long len);
  * sets DTR and RTS from arg. 0 if sent. done: 1 once answered. */
 int	port_ctrl(int port, int slot, unsigned op, unsigned long arg);
 int	port_ctrl_done(int port, int slot, unsigned *status, unsigned *modem);
+
+/* Ask for the driver's counters. 0 if sent. */
+int	port_info(int port);
 
 /* Unbind the client from its port, and bind it again. 0 if started. */
 int	port_unbind(int port);

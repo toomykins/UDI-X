@@ -36,6 +36,7 @@ QEMU 8.2.2 on x86-64, RV64 and AArch64.
 * [`vioserial-ports`](../../host/minikernel/groups/vioserial-ports/README.md)
   has `virtserialport` and `virtconsole` on `virtio-serial-pci` with 31 ports,
   with 2 ports (1af4:1043, no event index) and with 1 port (no MULTIPORT).
+  One boot makes QEMU stop the device (DEVICE_NEEDS_RESET).
 * The older `vioserial` boot has one `virtconsole`.
 
 ## Limitations
@@ -58,7 +59,9 @@ QEMU 8.2.2 on x86-64, RV64 and AArch64.
   after 64, until the driver is bound again.
 - The device does not order its queues against each other. If the host
   closes a port and opens it again before the driver has looked, the DCD
-  change can be reported after the first bytes of the new connection.
+  change can be reported after the first bytes of the new connection. A
+  request that the new reader has stalled is then answered ABORTED, although
+  the device still sends it.
 - A name that arrives after the device has returned PORT_READY is not in
   the attributes. QEMU sends it before.
 - FLUSH TX cannot recall up to 16 requests the device already holds. At an
@@ -70,8 +73,12 @@ QEMU 8.2.2 on x86-64, RV64 and AArch64.
 - `udi_channel_op_abort` is not acted on.
 - SUSPEND and RESUME are acknowledged without any action, as in the other
   virtio drivers.
-- The paths for a removed or misbehaving device, and for failed
-  allocations, are untested.
+- After a device failure the driver answers NOT_RESPONDING until it is bound
+  again. It does not reset the device by itself.
+- Untested: removal of the whole device, bad IDs or lengths in a used ring,
+  and a port that lost all its spare buffers. Failed allocations were tried
+  only by hand, with a changed driver: the port is refused and the others
+  work, or the bind of a one-port device fails.
 
 ## Open question
 

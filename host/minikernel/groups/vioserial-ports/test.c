@@ -6,10 +6,12 @@
  * data are mk_pattern() streams, a new seed for each. */
 #define UDI_VERSION	0x101
 #define UDI_X_SERIAL_VERSION 0x091
-#include <udi.h>
+#include <udi_env.h>
+#include <udi_std_sprops.h>
 #include <udi_x_serial.h>
 #include <stdarg.h>
 #include "group.h"
+#include "mk_modules.h"
 #include "mk_udi.h"
 #include "ports.h"
 
@@ -150,6 +152,7 @@ static int silent(void) { return ports[w_port].waiting == w_value; }
 static int is_bound(void) { return ports[w_port].bound; }
 static int is_unbound(void) { return !ports[w_port].bound; }
 static int is_gone(void) { return !ports[w_port].here; }
+static int is_told(void) { return ports[w_port].answered == ports[w_port].asked; }
 static int is_new(void) { return ports[w_port].plugged >= w_value && ports[w_port].bound; }
 
 static int
@@ -209,6 +212,19 @@ carrier(int port, unsigned n, unsigned want)
 	return (ports[port].change[n].modem == want && ports[port].change[n].delta == DCD) ||
 	       mk_fail("port %d: modem %02x, delta %02x", port, ports[port].change[n].modem,
 		       ports[port].change[n].delta);
+}
+
+/* The driver's counters against the client's own. Ask before an unbind. */
+static int
+counters(int port)
+{
+	const struct port *p = &ports[port];
+
+	if (port_info(port) != 0 || !until(is_told, port, 0) || p->info_status != UDI_OK)
+		return mk_fail("port %d: no counters", port);
+	return (p->rx_bytes == p->got && p->tx_bytes == p->sent && p->dcd == p->changes) ||
+	       mk_fail("port %d: counted %lu in, %lu out, %lu changes, not %lu, %lu, %u", port,
+		       p->rx_bytes, p->tx_bytes, p->dcd, p->got, p->sent, p->changes);
 }
 
 static void
@@ -370,7 +386,8 @@ closing(void)
 		    !send(1, 60 + round, 3000) || !mk_host("compared", 0, 0))
 			return 0;
 	}
-	return mk_pass("the host closes a stalled port 3 times, the next reader gets all");
+	return counters(1) && counters(0) &&
+	       mk_pass("the host closes a stalled port 3 times, the next reader gets all");
 }
 
 /* The host sends, closes, opens and sends again before the client looks. */
@@ -442,10 +459,9 @@ unplug(void)
 	if (!until(is_gone, 3, 0))
 		return mk_fail("port 3 is still there");
 	dead = ports[3].dead - dead;
-	if (ports[3].waiting || dead <= DEVICE || !(ports[3].flags & UDI_X_SERIAL_RX_GONE) ||
-	    mk_bound("portmap") != 3)
-		return mk_fail("unplug: %u waiting, %u failed, flags %x, %d ports",
-			       ports[3].waiting, dead, ports[3].flags, mk_bound("portmap"));
+	if (ports[3].waiting || dead <= DEVICE || ports[3].gone != 1 || mk_bound("portmap") != 3)
+		return mk_fail("unplug: %u waiting, %u failed, gone %u times, %d ports",
+			       ports[3].waiting, dead, ports[3].gone, mk_bound("portmap"));
 	return mk_pass("port 3 unplugged, its requests answered, %u as failed", dead);
 }
 
@@ -499,6 +515,107 @@ all_unbind(void)
 	       mk_pass("driver unbound with 32 requests outstanding");
 }
 
+/* Unload the driver, which unbinds it. */
+static int
+unload(void)
+{
+	_udi_MA_destroy_driver_by_name("vioserial");
+	return !mk_bound("vioserial") && !mk_bound("portmap");
+}
+
+/* Load it and offer it the device again. */
+static int
+load(void)
+{
+	const mk_module_t *m = mk_modules;
+	_OSDEP_DRIVER_T props;
+	unsigned st;
+
+	while (!same(m->name, "vioserial"))
+		m++;
+	props.sprops = udi_std_sprops_parse((char *)m->sprops, (int)m->sprops_len, NULL);
+	st = _udi_MA_install_driver(_udi_MA_driver_load(m->name, (udi_init_t *)m->info, props));
+	return st == UDI_OK || mk_fail("the driver came back with status %x", st);
+}
+
+/* Each unbind with requests outstanding must free everything. */
+static int
+reloads(void)
+{
+	static const int id[] = { 0, 1, 3, 5, 7 };
+	unsigned long heap[3];
+	unsigned round, i;
+
+	for (round = 0; round < 3; round++) {
+		if (!stall(1, 140 + round))
+			return 0;
+		if (!unload() || ports[1].waiting || ports[1].terminated != 2 * DEVICE)
+			return mk_fail("reload: %u requests waiting, %u terminated",
+				       ports[1].waiting, ports[1].terminated);
+		heap[round] = mk_udi_heap_used();
+		if (!load())
+			return 0;
+		for (i = 0; i < 5; i++)
+			if (!until(is_bound, id[i], 0))
+				return mk_fail("reload: port %d is missing", id[i]);
+	}
+	/* (the first round may leave what the environment keeps) */
+	if (heap[1] != heap[2])
+		return mk_fail("reload: heap %lu -> %lu", heap[1], heap[2]);
+	return mk_pass("unbound and bound 3 times with 32 requests outstanding, all memory freed");
+}
+
+/* ---- the variant with a device that fails --------------------------------------- */
+
+/* Tell the device of more new buffers than queue n has. It then stops and
+ * wants a reset. The offsets are those of QEMU's BAR 4. */
+static void
+wreck(unsigned n)
+{
+	volatile mk_u8 *regs = mk_mmio_map(pci->bar[4].base, pci->bar[4].size);
+	volatile mk_u16 *avail;
+
+	*(volatile mk_u16 *)(regs + 0x16) = (mk_u16)n;		/* queue_select */
+	avail = (volatile mk_u16 *)(mk_uptr)*(volatile mk_u32 *)(regs + 0x28);
+	avail[1] = (mk_u16)(avail[1] + 1000);
+	__sync_synchronize();
+	*(volatile mk_u16 *)(regs + 0x3000 + 4 * n) = (mk_u16)n;
+}
+
+static int
+broken(void)
+{
+	static const int id[] = { 0, 1, 3, 7 };
+	struct stream s = { .port = 3, .out_seed = 153, .out = 5000, .in_seed = 163, .in = 5000 };
+	unsigned i, modem;
+
+	if (!stall(1, 31) || port_ctrl(1, 1, UDI_X_SERIAL_CTRL_DRAIN, 0) != 0)
+		return 0;
+	mk_udi_run(20);
+	wreck(1);
+	if (!until(silent, 1, 0) || ports[1].dead != 2 * DEVICE)
+		return mk_fail("broken device: %u requests waiting, %u failed", ports[1].waiting,
+			       ports[1].dead);
+	if (answer(1, 1, &modem) != UDI_STAT_NOT_RESPONDING)
+		return mk_fail("broken device: DRAIN did not fail");
+	for (i = 0; i < 4; i++) {
+		if (!control(id[i], UDI_X_SERIAL_CTRL_FLUSH, UDI_X_SERIAL_FLUSH_TX,
+			     UDI_STAT_NOT_RESPONDING, 0))
+			return 0;
+		if (port_write(id[i], "x", 1) != 1 || !until(silent, id[i], 0) ||
+		    ports[id[i]].dead != (id[i] == 1 ? 2 * DEVICE + 1 : 1) || ports[id[i]].gone != 1)
+			return mk_fail("broken device: port %d: %u failed, gone %u times", id[i],
+				       ports[id[i]].dead, ports[id[i]].gone);
+	}
+	mk_pass("a device that fails is reported on every port, 32 requests answered");
+	if (!unload() || !load())
+		return mk_fail("broken device: no unbind and new bind");
+	if (!until(is_new, 3, 2) || !mk_host("reloaded", 0, 0) || !transfer(&s, 1) ||
+	    !mk_host("compared", 0, 0))
+		return 0;
+	return unbind("left", -1) && mk_pass("the next bind resets it, 5000 bytes each way");
+}
+
 /* ---- the variant with small devices ----------------------------------------------- */
 
 static void
@@ -544,8 +661,13 @@ test(void)
 		single();
 		return;
 	}
+	if (same(mk_variant(), "broken")) {
+		(void)(enumeration() && closed() && broken());
+		return;
+	}
 	(void)(enumeration() && closed() && duplex() && refusals() && stalled() && closing() &&
-	       in_order() && dtr() && rebind() && unplug() && plug() && all_unbind());
+	       in_order() && dtr() && rebind() && unplug() && plug() && reloads() &&
+	       all_unbind());
 }
 
 /* serialmap serves one port and takes any. */
