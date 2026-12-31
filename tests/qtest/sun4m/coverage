@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    SS-5 SS-10 SS-20 SS-600MP Voyager LX SS-4 SPARCClassic SPARCbook
+package   udi_sun4m
+category  Platform, serial and time
