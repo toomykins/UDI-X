@@ -66,6 +66,25 @@ static bool writes(unsigned unit, unsigned lba, unsigned count, const uint8_t *d
 	return mk_ramdisk_op(unit, UDI_X_BLK_OP_WRITE, lba, count, got) == (int)count;
 }
 
+/* A register of the function with disk 1, past the driver */
+static unsigned usbcmd(void)
+{
+	return qt_read(articia.io.cpu - articia.io.bus + (qt_pci_read(SLOT | 3, 0x20, 4) & ~3u), 2, QT_LITTLE);
+}
+
+/* The bind of one controller fails. The driver has to let go of what it got as
+ * far as allocating, with the controller stopped, and the other one works. */
+static void refused(const char *what)
+{
+	struct mk_block_info info;
+	unsigned unit = mk_block_count();	/* of the disk that comes back */
+
+	qt_rescan();
+	qt_check(qt_bound("udi_uhci") == 1 && !(usbcmd() & 1), "%s is refused and stopped", what);
+	qt_check(QT_WAIT(!mk_block_info(unit, &info), 10000) && same(unit, 400, 128, image[0]), "the other one works");
+	qt_unbind("udi_uhci");
+}
+
 static void unplug(void) { qt_qmp("{\"execute\":\"device_del\",\"arguments\":{\"id\":\"disk1\"}}"); }
 
 static void usb(void)
@@ -108,6 +127,16 @@ static void usb(void)
 	qt_check(QT_WAIT(qt_bound("umass") == 1, 5000), "its driver is unbound");
 	qt_check(same(unit_of[0], 400, 128, image[0]), "the other disk still works");
 	qt_unbind("udi_uhci");
+
+	/* its reset does not end: 200 looks a round, one round a ms */
+	qt_inject("00:07.3", 4, 0, 2, 11 * 200);
+	refused("a controller that does not reset");
+	qt_check(!qt_injections_left(), "after %u looks", 11 * 200);
+	/* USBSTS says halted, but the controller runs */
+	qt_inject("00:07.3", 4, 2, 0x20, 1);
+	refused("a controller that does not start");
+	qt_check(!qt_injections_left(), "after one look");
+
 	qt_qemu_finish();
 	for (disk = 0; disk < 2; disk++) {
 		qt_load(disk ? "disk1.img" : "disk0.img", 0, file, sizeof file);

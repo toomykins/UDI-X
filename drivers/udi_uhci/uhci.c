@@ -477,9 +477,12 @@ typedef struct uhci_rdata {
 	udi_mgmt_cb_t	*dmgmt_cb;	/* UNBIND waiting for the stop */
 	udi_mgmt_cb_t	*detach_mgmt;	/* UNBIND, acked when all is freed */
 	udi_boolean_t	intr_on;	/* interrupt attached */
+	udi_boolean_t	ticking;	/* tick_gcb's timer runs */
+	udi_boolean_t	have_path;	/* buf_path allocated */
 
 	/* controller */
 	udi_boolean_t	hc_running, dead, stopping;
+	udi_boolean_t	started;	/* reset or run, not halted since */
 	udi_ubit32_t	now;		/* ticks */
 	udi_ubit8_t	poll_ticks;
 	udi_boolean_t	starved;	/* a chunk waits for memory */
@@ -516,6 +519,7 @@ static void kick_all(uhci_rdata_t *rd);
 static void chunk_after(uhci_rdata_t *rd, uhci_xfer_t *x);
 static void unbind_continue(uhci_rdata_t *rd);
 static void unbind_finish(uhci_rdata_t *rd, udi_mgmt_cb_t *m);
+static void free_all(uhci_rdata_t *rd);
 static void attach_continue(uhci_rdata_t *rd, udi_status_t st);
 static void bind_finish(uhci_rdata_t *rd, udi_status_t st);
 static udi_boolean_t iso_abort_all(uhci_rdata_t *rd, udi_ubit8_t ei,
@@ -2316,6 +2320,7 @@ init_step(uhci_rdata_t *rd, udi_status_t st)
 		break;
 	case 1:
 		rd->hc_running = FALSE;
+		rd->started = TRUE;
 		sched_init(rd);
 		s_begin(e);
 		W16(e, UHCI_INTR, 0);			/* disable interrupts */
@@ -2384,7 +2389,7 @@ stop_step(uhci_rdata_t *rd, udi_status_t st)
 	if (st != UDI_OK)
 		udi_debug_printf("uhci: cannot stop the controller\n");
 	rd->cop = C_NONE;
-	rd->hc_running = FALSE;
+	rd->hc_running = rd->started = FALSE;
 	rd->stopping = FALSE;
 	q_flush(rd);
 	iso_run(rd, FALSE);		/* halted: rings drain at once */
@@ -2593,7 +2598,7 @@ ctrl_sched(uhci_rdata_t *rd)
 		return;
 	if (rd->want_stop) {
 		rd->want_stop = FALSE;
-		if (rd->hc_running) {
+		if (rd->started) {
 			rd->stopping = TRUE;
 			ctrl_start(rd, C_STOP);
 			return;
@@ -3179,8 +3184,13 @@ uhci_devmgmt_req(udi_mgmt_cb_t *cb, udi_ubit8_t mgmt_op, udi_ubit8_t parent_id)
 	uhci_rdata_t *rd = UDI_GCB(cb)->context;
 
 	(void)parent_id;
-	if (mgmt_op == UDI_DMGMT_UNBIND && rd->bind_gcb != NULL &&
-	    rd->dmgmt_cb == NULL && rd->detach_mgmt == NULL) {
+	if (mgmt_op == UDI_DMGMT_UNBIND && rd->dmgmt_cb == NULL &&
+	    rd->detach_mgmt == NULL) {
+		if (rd->bind_gcb == NULL) {	/* the bridge refused us */
+			free_all(rd);
+			udi_devmgmt_ack(cb, 0, UDI_OK);
+			return;
+		}
 		/* halted or not, this waits until the CTRL engine is idle:
 		   no DMA into our pages after they are gone */
 		rd->dmgmt_cb = cb;
@@ -3219,6 +3229,7 @@ static void bind_intr_channel(udi_cb_t *gcb, udi_channel_t ch);
 static void bind_intr_attach(udi_cb_t *gcb, udi_cb_t *new_cb);
 static void bind_event_cb(udi_cb_t *gcb, udi_cb_t *new_cb);
 
+/* The MA answers with UDI_DMGMT_UNBIND, which frees what there is. */
 static void
 bind_fail(uhci_rdata_t *rd, udi_status_t st)
 {
@@ -3274,6 +3285,7 @@ uhci_bus_bind_ack(udi_bus_bind_cb_t *cb, udi_dma_constraints_t constraints,
 
 	(void)endianness;
 	if (st != UDI_OK) {
+		udi_cb_free(UDI_GCB(cb));
 		bind_fail(rd, st);
 		return;
 	}
@@ -3304,6 +3316,7 @@ bind_path_got(udi_cb_t *gcb, udi_buf_path_t path)
 	uhci_rdata_t *rd = gcb->context;
 
 	rd->buf_path = path;
+	rd->have_path = TRUE;
 	udi_mem_alloc(bind_mem_got, gcb, VM_MEMSIZE, UDI_MEM_MOVABLE);
 }
 
@@ -3374,6 +3387,8 @@ bind_dma_got(udi_cb_t *gcb, udi_dma_handle_t h, void *mem, udi_size_t gap,
 	uhci_page_t *g = &rd->pg[rd->init_i];
 
 	(void)gap; (void)must_swap;
+	g->va = mem;			/* free_all's, whatever it is */
+	g->dmah = h;
 	if (mem == NULL || !single || sg->scgth_num_elements != 1 ||
 	    !(sg->scgth_format & UDI_SCGTH_32) ||
 	    sg->scgth_elements.el32p[0].block_length < UHCI_PAGE ||
@@ -3384,8 +3399,6 @@ bind_dma_got(udi_cb_t *gcb, udi_dma_handle_t h, void *mem, udi_size_t gap,
 		bind_fail(rd, UDI_STAT_RESOURCE_UNAVAIL);
 		return;
 	}
-	g->va = mem;
-	g->dmah = h;
 	g->bus = sg->scgth_elements.el32p[0].block_busaddr;
 	if (++rd->init_i < UHCI_NPAGE) {
 		udi_dma_mem_alloc(bind_dma_got, gcb, rd->constraints,
@@ -3444,6 +3457,7 @@ uhci_intr_attach_ack(udi_intr_attach_cb_t *cb, udi_status_t st)
 		return;
 	}
 	rd->intr_on = TRUE;
+	rd->isr = UDI_NULL_PIO_HANDLE;	/* the bridge's now */
 	rd->n_intr_event_cb = 0;
 	udi_cb_alloc(bind_event_cb, rd->bind_gcb, UHCI_CB_INTR_EVENT,
 		     rd->intr_channel);
@@ -3465,6 +3479,7 @@ bind_event_cb(udi_cb_t *gcb, udi_cb_t *new_cb)
 	}
 	t.seconds = UHCI_TICK_MS / 1000;
 	t.nanoseconds = (UHCI_TICK_MS % 1000) * 1000000UL;
+	rd->ticking = TRUE;
 	udi_timer_start_repeating(uhci_tick, rd->tick_gcb, t);
 	udi_channel_event_complete(UDI_MCB(rd->active_cb,
 				   udi_channel_event_cb_t), UDI_OK);
@@ -3491,7 +3506,9 @@ static void
 unbind_finish(uhci_rdata_t *rd, udi_mgmt_cb_t *m)
 {
 	/* the repeating tick must not outlive the region */
-	udi_timer_cancel(rd->tick_gcb);
+	if (rd->ticking)
+		udi_timer_cancel(rd->tick_gcb);
+	rd->ticking = FALSE;
 	rd->detach_mgmt = m;
 	if (rd->intr_on)
 		udi_cb_alloc(unbind_detach, rd->bind_gcb, UHCI_CB_INTR_DETACH,
@@ -3510,17 +3527,14 @@ uhci_intr_detach_ack(udi_intr_detach_cb_t *cb)
 	udi_bus_unbind_req(UDI_MCB(rd->bind_gcb, udi_bus_bind_cb_t));
 }
 
+/* What the bind got as far as allocating. */
 static void
-uhci_bus_unbind_ack(udi_bus_bind_cb_t *cb)
+free_all(uhci_rdata_t *rd)
 {
-	uhci_rdata_t *rd = UDI_GCB(cb)->context;
-	udi_mgmt_cb_t *m = rd->detach_mgmt;
 	unsigned i;
 
-	rd->detach_mgmt = NULL;
-	rd->bind_gcb = NULL;
-	udi_cb_free(UDI_GCB(cb));
-	udi_channel_close(rd->intr_channel);
+	if (!UDI_HANDLE_IS_NULL(rd->intr_channel, udi_channel_t))
+		udi_channel_close(rd->intr_channel);
 	rd->intr_channel = UDI_NULL_CHANNEL;
 	/* left over if the child's bind failed */
 	for (i = 0; i < UHCI_NEV; i++)
@@ -3529,13 +3543,26 @@ uhci_bus_unbind_ack(udi_bus_bind_cb_t *cb)
 			rd->ev_cb[i] = NULL;
 		}
 	for (i = 0; i < UHCI_NPAGE; i++)
-		udi_dma_free(rd->pg[i].dmah);
-	udi_dma_constraints_free(rd->constraints);
-	udi_buf_path_free(rd->buf_path);
-	/* (rd->isr went to the bridge with udi_intr_attach_req) */
-	udi_pio_unmap(rd->io);
-	udi_pio_unmap(rd->cfg);
+		if (rd->pg[i].va != NULL) {
+			udi_dma_free(rd->pg[i].dmah);
+			rd->pg[i].va = NULL;
+		}
+	if (!UDI_HANDLE_IS_NULL(rd->constraints, udi_dma_constraints_t))
+		udi_dma_constraints_free(rd->constraints);
+	rd->constraints = UDI_NULL_DMA_CONSTRAINTS;
+	if (rd->have_path)
+		udi_buf_path_free(rd->buf_path);
+	rd->have_path = FALSE;
+	if (!UDI_HANDLE_IS_NULL(rd->io, udi_pio_handle_t))
+		udi_pio_unmap(rd->io);
+	if (!UDI_HANDLE_IS_NULL(rd->isr, udi_pio_handle_t))
+		udi_pio_unmap(rd->isr);
+	if (!UDI_HANDLE_IS_NULL(rd->cfg, udi_pio_handle_t))
+		udi_pio_unmap(rd->cfg);
+	rd->io = rd->isr = rd->cfg = UDI_NULL_PIO_HANDLE;
+	/* (udi_mem_free and udi_cb_free ignore NULL) */
 	udi_mem_free(rd->eng.mem);
+	rd->eng.mem = NULL;
 	udi_cb_free(rd->eng.gcb);
 	rd->eng.gcb = NULL;		/* ctrl_sched: nothing runs now */
 	udi_cb_free(rd->tick_gcb);
@@ -3544,6 +3571,18 @@ uhci_bus_unbind_ack(udi_bus_bind_cb_t *cb)
 	udi_mem_free(rd->xf);
 	rd->ep = NULL;
 	rd->xf = NULL;
+}
+
+static void
+uhci_bus_unbind_ack(udi_bus_bind_cb_t *cb)
+{
+	uhci_rdata_t *rd = UDI_GCB(cb)->context;
+	udi_mgmt_cb_t *m = rd->detach_mgmt;
+
+	rd->detach_mgmt = NULL;
+	rd->bind_gcb = NULL;
+	udi_cb_free(UDI_GCB(cb));
+	free_all(rd);
 	udi_devmgmt_ack(m, 0, UDI_OK);
 }
 

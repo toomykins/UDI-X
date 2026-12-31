@@ -46,7 +46,7 @@ retains the upstream attribution from OpenBSD `sys/dev/usb`.
   - the `udi_usbhc` provider ops;
   - child enumeration;
   - devmgmt. Unbind halts the controller, detaches the interrupt and
-    frees everything.
+    frees everything. A bind that fails is undone in the same way.
 - The register-script PIO interpreter (`vm_list`) and its engine. Both
   come from `drivers/udi_atl1e`, extended with 16-bit read, poll and
   read-modify-write ops.
@@ -99,7 +99,7 @@ Not tested:
 - Isochronous transfers.
 - The ICH7 IDs 8086:27c8 to 27cb: QEMU has no such model.
 - Later VIA south bridges, which use the ID 1106:3038 too. With the VT82C686B
-  only reads, an unplugged disk and unbind are tested.
+  only reads, an unplugged disk, refused binds and unbind are tested.
 
 Limits:
 

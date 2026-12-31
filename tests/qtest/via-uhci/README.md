@@ -13,6 +13,8 @@ test uses `amigaone`, a big-endian PowerPC machine, with a USB disk on each func
 * A disk is unplugged during a read. The read fails, the disk's driver is unbound
   and the other disk still works.
 * After the unbind no interrupt handler, mapping, DMA memory or allocation is left.
+* A controller whose reset does not end, and one that reads as halted after the start,
+  are refused and stopped. The other function works then, and nothing is left either.
 
 The faults are a changed bit on a disk and withheld interrupts.
 
