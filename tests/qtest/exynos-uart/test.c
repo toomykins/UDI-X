@@ -19,6 +19,7 @@
 #define  RTS	0x01
 #define  AFC	0x10
 #define UTRSTAT	0x10
+#define  IDLE	0x06	/* all sent, nothing received */
 #define UERSTAT	0x14
 #define  OVERRUN 1
 #define  PARITY	2
@@ -253,6 +254,9 @@ static void data(void)
  * with the driver's 20 ms poll. A service reads the status five times. */
 static void full(void)
 {
+	static const struct mk_serial_line odd = { 115200, 7, ODD, STOP_1, 0, 0, 0 },
+		plain = { 115200, 8, NONE, STOP_1, 0, 0, 0 };
+	enum mk_serial_status status;
 	uint8_t bytes[8], got[8];
 	unsigned i, n = 0;
 	uint64_t start = qt_now();
@@ -265,6 +269,23 @@ static void full(void)
 	}
 	qt_check(n == 8 && !memcmp(got, bytes, 8) && qt_now() - start < 20000000,
 		 "%u bytes that found the FIFO full took %u us", n, (unsigned)((qt_now() - start) / 1000));
+
+	/* A character that is still going out must not get another format. */
+	qt_inject(device(), 0, UTRSTAT, 0, ~0u);
+	put("z", 1);
+	mk_serial_set_line(0, &odd);
+	mk_serial_ctrl(1, UDI_X_SERIAL_CTRL_DRAIN, 0);
+	qt_run(200000);
+	qt_check(!mk_serial_ctrl_done(0, &status) && reg(ULCON) == 0x03, "new settings wait for the transmitter");
+	qt_inject(device(), 0, UTRSTAT, IDLE, ~0u);
+	qt_check(answer(0, 45) == UDI_OK && reg(ULCON) == 0x22 && answer(1, 45) == UDI_OK,
+		 "and are made when it is idle");
+	qt_inject(device(), 0, UTRSTAT, 0, ~0u);
+	put("z", 1);
+	qt_check(control(UDI_X_SERIAL_CTRL_DRAIN, 100) == UDI_STAT_TIMEOUT, "DRAIN waits for the last character");
+	qt_inject(device(), 0, UTRSTAT, 0, 0);
+	qt_check(set_line(&plain) == UDI_OK && qt_receive(line(), got, 2, 100) == 2 && !memcmp(got, "zz", 2),
+		 "and it is sent");
 }
 
 static void errors(void)

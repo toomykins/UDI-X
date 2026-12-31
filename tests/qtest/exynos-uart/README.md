@@ -16,7 +16,8 @@ test holds the other end of the line.
 * A break from the far end is reported. Framing, parity and overrun errors are
   injected into the error register, reported and counted.
 * Output that finds the transmit FIFO full, by injection, goes out without the
-  poll.
+  poll. New line settings and DRAIN wait for a transmitter that is, by injection,
+  still busy.
 * A break of 100 ms sets the control bit once and clears it. A priority character
   waits for its end, and a change of RTS meanwhile does not send another break.
 * A request to send, a DRAIN, a waiting BREAK and a running one are taken back one
