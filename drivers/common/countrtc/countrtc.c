@@ -787,7 +787,8 @@ map_got(udi_cb_t *gcb, udi_pio_handle_t handle)
 		return;
 	}
 	c->intr = handle;
-	udi_mem_alloc(mem_got, gcb, CRTC_M_WORDS * sizeof (udi_ubit32_t), 0);
+	udi_mem_alloc(mem_got, gcb, CRTC_M_WORDS * sizeof (udi_ubit32_t),
+		      UDI_MEM_MOVABLE);
 }
 
 static const char *const attrs[] = {
