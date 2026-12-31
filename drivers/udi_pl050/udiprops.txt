@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# ARM PrimeCell PS2 Keyboard/Mouse Interface (PL050): a child of the platform
+# bus and a udi_x_input provider with one child, the keyboard or mouse that
+# answers on the port. One instance per port.
+#
+# Register set 0 is the node's first `reg' entry, interrupt 0 the combined
+# KMIINTR, plat_clock_frequency the reference clock KMIREFCLK.
+#
+# "arm,primecell" alone is not taken: it does not say which PrimeCell.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 ARM PrimeCell PS/2 port (PL050) with keyboard or mouse
+supplier 1
+contact 2
+name 3
+shortname pl050
+release 4 0.1
+message 4 0.1
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_input 0x091
+meta 1 udi_bridge
+meta 2 udi_x_input
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_input provider
+message 101 ARM PrimeCell PS/2 port (device tree arm,pl050)
+device 101 1 bus_type string platform compatible string arm,pl050
+module udi_pl050
+region 0
+source_files pl050.c ../common/ps2/ps2.c ../common/ps2/ps2.h
