@@ -557,8 +557,10 @@ io_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 		next(rd);
 		break;
 	}
-	/* An interrupt or the timer may have come meanwhile. */
-	if (rd->busy && rd->io == IO_NONE && (rd->event || rd->expired))
+	/* An interrupt or the timer may have come meanwhile. But if an unbind has
+	 * just given up the channel, that goes on by itself. */
+	if (rd->busy && rd->running && rd->io == IO_NONE &&
+	    (rd->event || rd->expired))
 		check(rd);
 }
 
