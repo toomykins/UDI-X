@@ -20,7 +20,10 @@
  * a slot, and ABS_MT_TRACKING_ID and ABS_MT_POSITION_X/Y change its
  * contact.  A new contact is sent as page 0x0D Contact Identifier and
  * Tip Switch 1 with its position, a lifted one as Tip Switch 0 and
- * Contact Identifier -1, all with the event's slot field set.
+ * Contact Identifier -1, all with the event's slot field set.  Such a
+ * device may repeat one contact as ABS_X/Y and BTN_TOUCH for programs that
+ * know a single pointer.  These are dropped: the client could not tell
+ * that position from the one of slot 0.
  *
  * Reports are kept as state (keys and buttons down, the absolute
  * position, the contacts, summed relative motion) and the client is sent
@@ -405,12 +408,13 @@ ev_apply(vi_rdata_t *rd, udi_ubit16_t type, udi_ubit16_t code,
 		rd->in_report = TRUE;
 		return;
 	case EV_ABS:
-		if (code == ABS_X || code == ABS_Y) {
+		if (rd->n_slots != 0)
+			mt_apply(rd, code, val);	/* (no ABS_X, ABS_Y) */
+		else if (code == ABS_X || code == ABS_Y) {
 			rd->abs[code] = abs_scale(rd, code, val);
 			rd->abs_valid = TRUE;
 			rd->in_report = TRUE;
-		} else if (rd->n_slots != 0)
-			mt_apply(rd, code, val);
+		}
 		return;
 	default:
 		return;				/* EV_MSC and the rest */
@@ -1006,8 +1010,6 @@ cf_got(vio_dev_t *v, udi_status_t st)
 		rd->kinds |= UDI_X_INPUT_KIND_POINTER;
 	if (rd->rel_wheel || (rd->relbits & (1U << REL_HWHEEL)))
 		rd->kinds |= UDI_X_INPUT_KIND_WHEEL;
-	if (has_axes(rd, ABS_X, AX_X))
-		rd->kinds |= UDI_X_INPUT_KIND_ABSOLUTE;
 	/* protocol B only: without slots and tracking ids nobody says which
 	 * contact is which */
 	if (has_axes(rd, ABS_MT_POSITION_X, AX_MT) && rd->slot_max >= 0 &&
@@ -1018,7 +1020,8 @@ cf_got(vio_dev_t *v, udi_status_t st)
 					    rd->slot_max + 1 : VI_MAX_SLOTS);
 		for (c = 0; c < VI_MAX_SLOTS; c++)
 			rd->contact[c].id = rd->contact[c].seen_id = -1;
-	}
+	} else if (has_axes(rd, ABS_X, AX_X))
+		rd->kinds |= UDI_X_INPUT_KIND_ABSOLUTE;
 	if (rd->props == 0)		/* the device does not say */
 		rd->props = (udi_ubit16_t)
 			((rd->kinds & (UDI_X_INPUT_KIND_ABSOLUTE |
