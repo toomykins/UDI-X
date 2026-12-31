@@ -8,10 +8,8 @@
  * have no timer to fall back on: without interrupts nothing here completes. */
 #define SCSIMAP_PASSTHRU
 #include <udi_env.h>
-#include <udi_std_sprops.h>
 #include "group.h"
 #include "mk_udi.h"
-#include "mk_modules.h"
 #include "mk_nic.h"
 #include "mk_rng.h"
 #include "mk_serial.h"
@@ -743,20 +741,7 @@ setup(void)
 static udi_status_t
 install(const char *name)
 {
-	_OSDEP_DRIVER_T properties;
-	_udi_driver_t *driver;
-	unsigned i;
-
-	for (i = 0; i < mk_nmodules; i++) {
-		const mk_module_t *m = &mk_modules[i];
-
-		if (m->is_meta || !is(m->name, name))
-			continue;
-		properties.sprops = udi_std_sprops_parse((char *)m->sprops, (int)m->sprops_len, NULL);
-		driver = _udi_MA_driver_load(m->name, (udi_init_t *)m->info, properties);
-		return driver ? _udi_MA_install_driver(driver) : UDI_STAT_RESOURCE_UNAVAIL;
-	}
-	return UDI_STAT_NOT_UNDERSTOOD;
+	return mk_load(name);
 }
 
 /* Several rounds, to see that a refused bind gives everything back. */

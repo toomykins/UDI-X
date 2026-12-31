@@ -7,11 +7,9 @@
 #define UDI_VERSION	0x101
 #define UDI_X_SERIAL_VERSION 0x091
 #include <udi_env.h>
-#include <udi_std_sprops.h>
 #include <udi_x_serial.h>
 #include <stdarg.h>
 #include "group.h"
-#include "mk_modules.h"
 #include "mk_udi.h"
 #include "ports.h"
 
@@ -527,14 +525,8 @@ unload(void)
 static int
 load(void)
 {
-	const mk_module_t *m = mk_modules;
-	_OSDEP_DRIVER_T props;
-	unsigned st;
+	unsigned st = mk_load("vioserial");
 
-	while (!same(m->name, "vioserial"))
-		m++;
-	props.sprops = udi_std_sprops_parse((char *)m->sprops, (int)m->sprops_len, NULL);
-	st = _udi_MA_install_driver(_udi_MA_driver_load(m->name, (udi_init_t *)m->info, props));
 	return st == UDI_OK || mk_fail("the driver came back with status %x", st);
 }
 

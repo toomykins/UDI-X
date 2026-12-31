@@ -522,6 +522,23 @@ mk_udi_start(void)
 }
 
 /* ---- group.h: driver instances ---- */
+unsigned
+mk_load(const char *name)
+{
+	const mk_group_t *g = mk_group();
+	const mk_module_t *m = mk_modules;
+	_udi_driver_t *drv;
+	/* A group can keep a driver out of the start to load it itself. */
+	int skipped = g != NULL && mk_word_in(name, g->skip);
+
+	while (m->is_meta || udi_strcmp(m->name, name) != 0 ||
+	       !(selected(m) || (skipped && m->groups == NULL)))
+		if (++m == mk_modules + mk_nmodules)
+			return MK_NO_MODULE;
+	drv = _udi_MA_driver_load(m->name, (udi_init_t *)m->info, props(m));
+	return drv != NULL ? _udi_MA_install_driver(drv) : MK_NO_MODULE;
+}
+
 int
 mk_bound(const char *driver)
 {

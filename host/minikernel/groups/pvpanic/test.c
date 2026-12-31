@@ -5,9 +5,7 @@
  * sees the events in QMP, run.sh the register writes in QEMU's trace. */
 #define UDI_GIO_VERSION	0x101
 #include <udi_env.h>
-#include <udi_std_sprops.h>
 #include "group.h"
-#include "mk_modules.h"
 #include "mk_udi.h"
 #include "mk_gio.h"
 #include "pvpanic_gio.h"
@@ -40,15 +38,8 @@ notified(int unit, unsigned event)
 static unsigned
 reload(void)
 {
-	const mk_module_t *m = mk_modules;
-	_OSDEP_DRIVER_T props;
-
 	_udi_MA_destroy_driver_by_name("udi_pvpanic");
-	while (udi_strcmp(m->name, "udi_pvpanic") != 0)
-		m++;
-	props.sprops = udi_std_sprops_parse((char *)m->sprops, (int)m->sprops_len, NULL);
-	return _udi_MA_install_driver(_udi_MA_driver_load(m->name, (udi_init_t *)m->info,
-							  props));
+	return mk_load("udi_pvpanic");
 }
 
 static int

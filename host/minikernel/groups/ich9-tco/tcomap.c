@@ -5,8 +5,7 @@
 #define UDI_X_WDT_VERSION 0x091
 #include <udi_env.h>
 #include <udi_x_wdt.h>
-#include <udi_std_sprops.h>
-#include "mk_modules.h"
+#include "group.h"
 #include "region_callback.h"
 #include "tcomap.h"
 
@@ -109,15 +108,8 @@ tco_power(int resume)
 unsigned
 tco_reload(void)
 {
-	const mk_module_t *m = mk_modules;
-	_OSDEP_DRIVER_T props;
-
 	_udi_MA_destroy_driver_by_name("udi_itco");
-	while (udi_strcmp(m->name, "udi_itco") != 0)
-		m++;
-	props.sprops = udi_std_sprops_parse((char *)m->sprops, (int)m->sprops_len, NULL);
-	return _udi_MA_install_driver(_udi_MA_driver_load(m->name, (udi_init_t *)m->info,
-							  props));
+	return mk_load("udi_itco");
 }
 
 /* ---- udi_x_wdt client ops ---------------------------------------------- */

@@ -14,9 +14,7 @@
 #define udi_init_info	plain_netmap_init
 #include "../../mapper/netmap_mk.c"
 #undef udi_init_info
-#include "udi_std_sprops.h"
 #include "group.h"
-#include "mk_modules.h"
 #include "nicctl.h"
 
 static struct {
@@ -180,18 +178,7 @@ net_unload(const char *driver)
 int
 net_load(const char *driver)
 {
-	const mk_module_t *m = mk_modules;
-	_OSDEP_DRIVER_T os;
-	_udi_driver_t *drv;
-
-	while (m->is_meta || udi_strcmp(m->name, driver) != 0)
-		if (++m == mk_modules + mk_nmodules)
-			return -1;
-	os.sprops = udi_std_sprops_parse((char *)m->sprops, (int)m->sprops_len, NULL);
-	if (os.sprops == NULL)
-		return -1;
-	drv = _udi_MA_driver_load(m->name, (udi_init_t *)m->info, os);
-	return drv != NULL ? (int)_udi_MA_install_driver(drv) : -1;
+	return (int)mk_load(driver);
 }
 
 /* ---- the mapper's init tables with the two answers above ---- */

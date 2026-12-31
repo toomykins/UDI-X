@@ -8,8 +8,6 @@
  */
 #include "netctl.h"
 #include "group.h"
-#include "udi_std_sprops.h"
-#include "mk_modules.h"
 
 static struct {
 	int	done, status;
@@ -163,19 +161,7 @@ netctl_enable(int nic, int on)
 int
 netctl_load(const char *driver)
 {
-	const mk_module_t *m;
-	_OSDEP_DRIVER_T os;
-	_udi_driver_t *drv;
-
-	for (m = mk_modules; m < mk_modules + mk_nmodules; m++)
-		if (!m->is_meta && udi_strcmp(m->name, driver) == 0)
-			break;
-	if (m == mk_modules + mk_nmodules)
-		return -1;
-	os.sprops = udi_std_sprops_parse((char *)m->sprops, (int)m->sprops_len, NULL);
-	drv = os.sprops != NULL ?
-	      _udi_MA_driver_load(m->name, (udi_init_t *)m->info, os) : NULL;
-	return drv != NULL ? (int)_udi_MA_install_driver(drv) : -1;
+	return (int)mk_load(driver);
 }
 
 void

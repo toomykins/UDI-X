@@ -4,9 +4,7 @@
 /* udi_fwcfg with a device that is late or fails, as late.c makes it look. */
 #define UDI_GIO_VERSION	0x101
 #include <udi_env.h>
-#include <udi_std_sprops.h>
 #include "group.h"
-#include "mk_modules.h"
 #include "mk_udi.h"
 #include "mk_gio.h"
 #include "fwcfg_gio.h"
@@ -19,7 +17,6 @@
 #define LEN		9000U		/* three blocks of the driver */
 #define REQUESTS	4
 
-extern udi_init_t fwcfg_late_init_info;	/* the other udi_fwcfg has it without "late" */
 static mk_u8 buf[REQUESTS][LEN];
 static int items, vmci, genid;		/* giomap units */
 static mk_u32 key;			/* of the pattern file */
@@ -107,14 +104,7 @@ unload(void)
 static unsigned
 load(void)
 {
-	const mk_module_t *m = mk_modules;
-	_OSDEP_DRIVER_T props;
-
-	while (m->info != &fwcfg_late_init_info)
-		m++;
-	props.sprops = udi_std_sprops_parse((char *)m->sprops, (int)m->sprops_len, NULL);
-	return _udi_MA_install_driver(_udi_MA_driver_load(m->name, (udi_init_t *)m->info,
-							  props));
+	return mk_load("udi_fwcfg");
 }
 
 /* Unbind and unload the driver, then load it and offer it the device again. */

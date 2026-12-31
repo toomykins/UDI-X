@@ -164,6 +164,7 @@ services, `osdep/mk_udi.h` those of the UDI host.
 | `mk_udi_run(ms)`, `mk_udi_poll()` | Run UDI for a time, or for one pass |
 | `mk_udi_report()` | Prints the bindings. Call it first: `bindings` in `run.sh` reads them |
 | `mk_bound(driver)` | The number of bound instances, by `shortname` |
+| `mk_load(name)` | Loads an unloaded driver or mapper again, as at the start, and returns the UDI status. An image can hold several modules of one name, one for each group: this takes the right one |
 | `mk_unbind(driver, ms)` | Unbinds the first instance with its children. Returns 0 if there is none or it takes too long. `mk_unbind_start` and `mk_unbind_done` are the two halves |
 | `mk_udi_heap_used()` | Heap in use, to look for leaks |
 | `mk_pci_by_id(vendor, device, n)` | The nth such function: `bdf`, `irq`, `bar[]` |

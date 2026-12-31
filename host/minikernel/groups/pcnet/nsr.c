@@ -10,8 +10,6 @@ static void nsr_ctrl_ack(udi_nic_ctrl_cb_t *cb, udi_status_t st);
 #include "netmap_mk.c"
 #include "group.h"
 #include "nsr.h"
-#include "udi_std_sprops.h"
-#include "mk_modules.h"
 
 #define MS	5000UL
 
@@ -142,16 +140,7 @@ nsr_unload(const char *driver)
 unsigned
 nsr_load(const char *driver)
 {
-	const mk_module_t *m;
-	_OSDEP_DRIVER_T os;
-	_udi_driver_t *drv;
+	unsigned st = mk_load(driver);
 
-	for (m = mk_modules; m < mk_modules + mk_nmodules; m++)
-		if (!m->is_meta && udi_strcmp(m->name, driver) == 0)
-			break;
-	if (m == mk_modules + mk_nmodules)
-		return NSR_LATE;
-	os.sprops = udi_std_sprops_parse((char *)m->sprops, (int)m->sprops_len, NULL);
-	drv = os.sprops ? _udi_MA_driver_load(m->name, (udi_init_t *)m->info, os) : NULL;
-	return drv != NULL ? _udi_MA_install_driver(drv) : NSR_LATE;
+	return st == MK_NO_MODULE ? NSR_LATE : st;
 }

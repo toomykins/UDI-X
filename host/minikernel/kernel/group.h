@@ -52,6 +52,12 @@ int	mk_bound(const char *driver);	/* instances, by manifest shortname */
 int	mk_unbind_start(const char *driver);
 int	mk_unbind_done(void);
 int	mk_unbind(const char *driver, unsigned long ms);
+/* Load an unloaded driver or mapper again and offer it the devices, as at the
+ * start. Several modules of an image can have the same name: this takes the one
+ * that belongs to this boot, or one that the group skips at the start, so do not
+ * search mk_modules yourself. Returns the UDI status of the installation. */
+#define MK_NO_MODULE	0xFFFFFFFFU	/* not in this boot, or out of memory */
+unsigned mk_load(const char *name);
 /* AArch64 with -icount and sleep=off: call from setup (see mk_idle). */
 void	mk_idle_poll(void);
 
