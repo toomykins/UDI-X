@@ -13,8 +13,9 @@
  *   UDI_STAT_NOT_UNDERSTOOD  a bad length, offset, item or note
  *   UDI_STAT_DATA_ERROR      the device refused a write: the item is read-only
  *                            or absent, or it ends before the data does
- *   UDI_STAT_HW_PROBLEM      a register access failed, or an earlier request
- *                            timed out and the device still has its memory
+ *   UDI_STAT_HW_PROBLEM      a register access failed, now or when DMA was
+ *                            started earlier, or an earlier request timed out.
+ *                            The device may still use the driver's memory
  *   UDI_STAT_TIMEOUT         the device did not finish
  *   UDI_STAT_RESOURCE_UNAVAIL  there is no memory for a note
  *   UDI_STAT_BUSY            eight requests of this child wait already

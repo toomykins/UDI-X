@@ -208,7 +208,7 @@ typedef struct rdata {
 	udi_status_t	a_st;
 	step_t		*k_then;	/* after a descriptor */
 	udi_ubit32_t	polls;
-	udi_boolean_t	stuck;		/* the device never finished one */
+	udi_boolean_t	stuck;		/* the device may still use the memory */
 	udi_ubit32_t	spree;
 	/* Without DMA, the bytes after the last access can be read without
 	 * starting over. at_key KEY_WRITE: unknown */
@@ -378,11 +378,16 @@ kicked(rdata_t *rd)
 	udi_ubit32_t control;
 
 	if (rd->st != UDI_OK) {
+		/* Nobody knows whether the device has started. */
+		udi_debug_printf("udi_fwcfg: DMA register, status %x\n",
+				 (unsigned)rd->st);
+		rd->stuck = TRUE;
 		access_end(rd, UDI_STAT_HW_PROBLEM);
 		return;
 	}
 	udi_dma_mem_barrier(rd->area.dmah);
 	control = be32(rd->area.va + D_CONTROL);
+	udi_dma_mem_barrier(rd->area.dmah);	/* before the data is read */
 	if (control & CTL_ERROR)
 		access_end(rd, rd->a_write ? UDI_STAT_DATA_ERROR : UDI_STAT_HW_PROBLEM);
 	else if (control == 0)
@@ -1116,7 +1121,7 @@ bus_unbind_ack(udi_bus_bind_cb_t *cb)
 	if (rd->note.va != NULL)
 		udi_debug_printf("udi_fwcfg: the host still has the note, memory lost\n");
 	if (rd->stuck)
-		udi_debug_printf("udi_fwcfg: DMA never ended, memory lost\n");
+		udi_debug_printf("udi_fwcfg: DMA may not have ended, memory lost\n");
 	else
 		put_dma(&rd->area);
 	udi_pio_unmap(rd->dma_regs);
