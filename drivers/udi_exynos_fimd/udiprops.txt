@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# The display controller (FIMD) of the Samsung Exynos 4210 on the platform bus:
+# register set 0 is the controller, interrupts 0 to 2 are FIFO, frame and
+# system interface as in device trees, of which the driver uses 1, and
+# plat_clock_frequency is the rate of SCLK_FIMD. See PROVENANCE.md.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Samsung Exynos display controller (FIMD)
+supplier 1
+contact 2
+name 3
+shortname exynosfimd
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_display 0x091
+
+meta 1 udi_bridge
+meta 2 udi_x_display
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_display provider: one child
+
+message 101 Samsung Exynos 4210 display controller
+device 101 1 bus_type string platform compatible string samsung,exynos4210-fimd
+
+module udi_exynos_fimd
+region 0
+
+source_files fimd.c fimd_hw.h
