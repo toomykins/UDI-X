@@ -262,6 +262,8 @@ typedef struct {
 	udi_scsi_bind_cb_t *unbind;	/* waits for T_IDLE */
 	udi_scsi_ctl_cb_t *ctl;		/* the same */
 	udi_ubit8_t	ctl_msg;	/* what it sends */
+	udi_boolean_t	ctl_over;	/* idle() returns it with ctl_status */
+	udi_status_t	ctl_status;
 	udi_ubit8_t	inquiry[INQUIRY_LEN];
 } target_t;
 
@@ -370,10 +372,16 @@ static void
 idle(rdata_t *rd, target_t *t)
 {
 	udi_scsi_bind_cb_t *u = t->unbind;
+	udi_scsi_ctl_cb_t *ctl = t->ctl;
 
 	t->state = T_IDLE;
 	t->kind = K_NONE;
 	t->fail = UDI_OK;
+	if (t->ctl_over && ctl != NULL) {
+		t->ctl = NULL;
+		udi_scsi_ctl_ack(ctl, t->ctl_status);
+	}
+	t->ctl_over = FALSE;
 	if (t->ctl != NULL)
 		want_abort(t);
 	else if (u != NULL) {
@@ -665,18 +673,20 @@ finish(rdata_t *rd, target_t *t, udi_status_t st)
 	}
 }
 
-/* The abort message is out, or the target is not there to take it. */
+/* The target has no command any more: the abort message is out, the target is
+ * not there to take it, or the bus was reset. */
 static void
-aborted(rdata_t *rd, target_t *t, udi_status_t st)
+aborted(rdata_t *rd, target_t *t, udi_status_t st, udi_boolean_t reset)
 {
-	udi_scsi_ctl_cb_t *ctl = t->ctl;
-
-	t->ctl = NULL;
+	/* A control request that came while another message was on its way still
+	 * needs its own. idle() sends that. */
+	if (reset || (t->ctl != NULL && block(rd, t)[B_ABORT + 1] == t->ctl_msg)) {
+		t->ctl_over = TRUE;
+		t->ctl_status = st;
+	}
 	if (t->kind != K_NONE && t->fail == UDI_OK)
 		t->fail = UDI_SCSI_STAT_HD_ABORTED;
 	finish(rd, t, UDI_SCSI_STAT_HD_ABORTED);
-	if (ctl != NULL)
-		udi_scsi_ctl_ack(ctl, st);
 }
 
 static void
@@ -705,7 +715,7 @@ reset_done(rdata_t *rd)
 		if (!on_chip(t))
 			continue;
 		if (t->ctl != NULL)
-			aborted(rd, t, UDI_OK);
+			aborted(rd, t, UDI_OK, TRUE);
 		else
 			finish(rd, t, rd->reset_status);
 	}
@@ -811,7 +821,7 @@ script_stop(rdata_t *rd, udi_ubit32_t dsps)
 	case A_ABORTED:
 		if (t->state != T_ABORTING)
 			break;
-		aborted(rd, t, UDI_OK);
+		aborted(rd, t, UDI_OK, FALSE);
 		return;
 	case A_MESSAGE:
 		message(rd, t);
@@ -880,7 +890,7 @@ looked(rdata_t *rd)
 	} else if (sto || (sist0 & SIST0_UDC)) {
 		/* A timeout may show up as a disconnect too. */
 		if (t != NULL && t->state == T_ABORTING)
-			aborted(rd, t, UDI_SCSI_CTL_STAT_FAILED);
+			aborted(rd, t, UDI_SCSI_CTL_STAT_FAILED, FALSE);
 		else if (t != NULL && on_chip(t))
 			finish(rd, t, sto ? UDI_SCSI_STAT_SELECTION_TIMEOUT :
 			       UDI_SCSI_STAT_UNEXPECTED_BUS_FREE);
