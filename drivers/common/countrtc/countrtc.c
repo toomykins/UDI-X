@@ -854,6 +854,8 @@ bus_bound(udi_bus_bind_cb_t *cb, udi_dma_constraints_t constraints,
 	(void)endianness;		/* the bus's, not the device's */
 	udi_dma_constraints_free(constraints);
 	if (st != UDI_OK) {
+		udi_cb_free(UDI_GCB(cb));
+		c->bus = NULL;
 		bind_end(c, st);
 		return;
 	}
@@ -972,10 +974,13 @@ management(udi_mgmt_cb_t *cb, udi_ubit8_t op, udi_ubit8_t parent)
 		kick(c);
 		return;
 	}
-	if (c->bound && op == UDI_DMGMT_UNBIND && c->unbinding == NULL) {
+	if (c->bus != NULL && op == UDI_DMGMT_UNBIND && c->unbinding == NULL) {
 		c->suspended = FALSE;
 		c->unbinding = cb;
-		kick(c);
+		if (c->bound)
+			kick(c);
+		else
+			teardown(c);	/* the bind failed, the bus's did not */
 		return;
 	}
 	if (op == UDI_DMGMT_RESUME && c->suspended) {
