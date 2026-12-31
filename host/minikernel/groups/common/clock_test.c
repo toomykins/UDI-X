@@ -210,6 +210,23 @@ rang(void)
 	return mk_rtc_events(&last) != events;
 }
 
+/* The driver takes 8 requests. While it is suspended with one waiting, send 9
+ * more. Two must come back as too many. */
+static int
+crowd(void)
+{
+	struct mk_rtc_burst b;
+
+	if (mk_rtc_burst_start(9) != 0)
+		return mk_fail("burst: not sent");
+	mk_udi_run(100);
+	mk_rtc_burst_result(&b);
+	if (b.sent != 9 || b.busy != 2 || b.ok || b.terminated || b.other)
+		return mk_fail("burst: %u sent, %u ok, %u busy, %u terminated, %u other", b.sent,
+			       b.ok, b.busy, b.terminated, b.other);
+	return 1;
+}
+
 /* Set the clock to from, and the alarm to some seconds later. */
 static int
 arm(const struct mk_rtc_time *from, const struct mk_rtc_time *target, unsigned secs)
@@ -317,6 +334,7 @@ static int
 suspend(void)
 {
 	mk_u64 irqs = mk_irq_count(clk->line);
+	struct mk_rtc_burst b;
 	unsigned st;
 
 	if (!arm(&eve, &new_year, 3))
@@ -325,6 +343,8 @@ suspend(void)
 		return mk_fail("suspend: status %x", st);
 	if (mk_rtc_start(MK_RTC_GET, 0) != 0)
 		return mk_fail("suspend: no request");
+	if (!crowd())
+		return 0;
 	mk_udi_run(4000);
 	if (answered() || rang())
 		return mk_fail("suspend: the driver works on");
@@ -334,8 +354,12 @@ suspend(void)
 		return mk_fail("resume: status %x", st);
 	if (!mk_wait(answered, TIMEOUT) || reply.status != UDI_OK)
 		return mk_fail("resume: the request is not answered");
+	mk_udi_run(100);
+	mk_rtc_burst_result(&b);
+	if (b.ok != 7 || b.busy != 2)
+		return mk_fail("resume: %u of 7 more requests are answered", b.ok);
 	return ring(&new_year, irqs + 1) &&
-	       mk_pass("a request and the alarm wait for the end of a suspend");
+	       mk_pass("eight requests and the alarm wait for the end of a suspend");
 }
 
 /* The alarm is armed, and a request waits because the driver is suspended. */
@@ -343,24 +367,29 @@ static int
 unbind(void)
 {
 	mk_u64 irqs = mk_irq_count(clk->line);
+	struct mk_rtc_burst b;
 
 	if (!arm(&eve, &new_year, 3))
 		return 0;
 	if (clock_power(clk->driver, 0) != UDI_OK || mk_rtc_start(MK_RTC_GET, 0) != 0)
 		return mk_fail("unbind: no request");
-	mk_udi_run(100);
+	if (!crowd())
+		return 0;
 	if (answered())
 		return mk_fail("unbind: the request does not wait");
 	if (!mk_unbind(clk->driver, TIMEOUT) || mk_bound(clk->driver) || mk_bound("rtcmap"))
 		return mk_fail("unbind: not finished");
 	if (!answered() || reply.status != UDI_STAT_TERMINATED)
 		return mk_fail("unbind: request status %x", reply.status);
+	mk_rtc_burst_result(&b);
+	if (b.terminated != 7 || b.busy != 2)
+		return mk_fail("unbind: %u of 7 more requests are terminated", b.terminated);
 	if (clk->enabled())
 		return mk_fail("unbind: the interrupt is on");
 	mk_udi_run(4000);
 	if (rang() || mk_irq_count(clk->line) != irqs || clk->now() < clk->alarm())
 		return mk_fail("unbind: the alarm came");
-	return mk_pass("unbind ends a request that waits and the armed alarm");
+	return mk_pass("unbind ends eight requests that wait and the armed alarm");
 }
 
 void

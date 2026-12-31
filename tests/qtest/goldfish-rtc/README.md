@@ -14,8 +14,8 @@ and little-endian on the second.
   is no alarm, and the device is armed again.
 * An armed alarm follows when the clock is set, comes at once if its time is
   past, can be taken back and does not survive an unbind.
-* If the alarm's time passes while it is being armed, it still comes. The old time
-  for this is injected.
+* If the alarm's time passes while it is being armed, it still comes, after the
+  answer to the request. The old time for this is injected.
 * An interrupt that is not the device's is refused.
 * Without alarm registers (injected) or without an interrupt there is a clock and no
   alarm. If the time is 0 as well, the driver does not bind.

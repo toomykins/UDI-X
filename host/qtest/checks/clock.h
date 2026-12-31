@@ -167,14 +167,15 @@ static void clock_alarms(void)
 static void clock_race(void (*old_time)(void))
 {
 	struct mk_rtc_time t = CLOCK_BASE_TIME;
-	struct mk_rtc_result last;
+	struct mk_rtc_result last, r;
 	unsigned events = clock_events();
 
 	clock_ask(MK_RTC_SET, &t);
 	old_time();
 	t.sec -= 5;
-	qt_check(clock_ask(MK_RTC_SET_ALARM, &t).ok && !qt_injections_left(),
-		 "an alarm is accepted just before its time");
+	r = clock_ask(MK_RTC_SET_ALARM, &t);
+	qt_check(r.ok && r.events == events && !qt_injections_left(),
+		 "an alarm is accepted just before its time, and before it is reported");
 	qt_run(10000);
 	qt_check(mk_rtc_events(&last) == events + 1 && !clock_regs.enabled(),
 		 "it has passed when the device is armed, and comes at once");

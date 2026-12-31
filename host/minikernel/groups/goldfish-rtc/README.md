@@ -18,10 +18,11 @@ device tree. It starts at 2026-07-04 17:06:05 and runs on the virtual clock.
 * An alarm that is taken back does not come.
 * With an alarm armed, the clock is set to shortly before it, which brings it
   nearer, and past it, which makes it come at once.
-* While the driver is suspended, a request waits and an alarm is not reported.
-  Both are after the resume.
-* The driver is unbound with an alarm armed and a request waiting. The request
-  is terminated, the interrupt is off and the alarm does not come.
+* While the driver is suspended, eight requests wait, two more are refused as
+  too many, and an alarm is not reported. The resume brings the answers and the
+  alarm.
+* The driver is unbound with an alarm armed and eight requests waiting. They are
+  terminated, the interrupt is off and the alarm does not come.
 
 For seven of the times, the host converts the date itself and compares it
 with the device's registers, which it reads through QEMU's monitor. The guest reads
