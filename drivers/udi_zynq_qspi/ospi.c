@@ -535,6 +535,7 @@ give_up_dma(rdata_t *rd)
 {
 	udi_debug_printf("zynqspi: no DMA from now on, a transfer failed\n");
 	rd->no_dma = TRUE;
+	rd->dma_runs = FALSE;
 	zq_script(rd);
 	WRITE(rd, R_DMA_DST + DMA_INT_DIS, DMA_INT_ALL);
 	WRITE(rd, R_IRQ_MASK, 0);
@@ -578,6 +579,7 @@ read_looked(rdata_t *rd)
 			zq_look_again(rd);
 		return;
 	}
+	rd->dma_runs = FALSE;
 	zq_script(rd);
 	WRITE(rd, R_IN, DO_DONE);
 	WRITE(rd, R_IRQ_MASK, 0);
@@ -620,6 +622,7 @@ read_by_dma(rdata_t *rd)
 	WRITE(rd, R_IRQ_MASK, IRQ_REJECTED);
 	WRITE(rd, R_DMA_DST + DMA_INT_EN, DMA_INT_DONE | DMA_INT_ERRORS);
 	WRITE(rd, R_IN, DO_START);
+	rd->dma_runs = TRUE;
 	zq_run(rd, read_started);
 }
 

@@ -223,6 +223,7 @@ struct rdata {
 	udi_boolean_t	active;		/* a request, or stopping it */
 	udi_boolean_t	stopping;	/* in kind->reset() */
 	udi_boolean_t	cancel;		/* cur is gone, stop its transfer */
+	udi_boolean_t	dma_runs;	/* but not before this ends */
 	udi_boolean_t	copying;	/* cur is in udi_buf_write() */
 	step_t		*after_copy;
 	udi_boolean_t	was_held;	/* no settings, no chip select */

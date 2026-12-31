@@ -81,7 +81,8 @@ Open questions:
 * An interrupt that gets lost is found by a timer. After six looks without an end, a
   transfer fails with `UDI_STAT_TIMEOUT`, and the controller is reset. A controller that
   reads as all ones gives `UDI_STAT_NOT_RESPONDING`.
-* Unbind returns all requests with `UDI_STAT_TERMINATED`, makes the chip selects idle,
+* Unbind returns all requests with `UDI_STAT_TERMINATED`, waits for the end of a DMA
+  transfer, makes the chip selects idle,
   switches the controller off and restores the registers that boot firmware may need.
 
 ## Tests
@@ -94,7 +95,12 @@ and `GROUP=zynq-spi-nor`, with `udi_spinor` on the chips.
 * Never run on hardware.
 * **The Versal's DMA has not been seen to deliver data.** In QEMU 8.2 the engine cannot
   read the window: a check against re-entrance stops it. The tests see it fail and the
-  processor take over. One test plays the engine, to check what the driver does. The DMA engine of the ZynqMP, which is of the same kind, works.
+  processor take over. One test plays the engine, to check what the driver does. The DMA
+  engine of the ZynqMP, which is of the same kind, works.
+* No way to stop a DMA engine is known to us. When a client leaves, the driver lets the
+  transfer end first. After a transfer that never ends, the engine may still hold its
+  address and count, and only a reset of the whole block, which the driver has no access
+  to, would clear them.
 * One data line only.
 * One chip select on the Zynq-7000's Quad-SPI. A second chip shares its pin with the first and is
   chosen by a bit that QEMU has in another register than Linux, so it could not be tested.

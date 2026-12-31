@@ -22,7 +22,7 @@ each chip select and speaks the chips' protocol.
 | `*-refused` | | Impossible requests are refused, 10 to 20 for each controller. A held chip select takes no other settings, and requests for other chips wait for the end of the hold |
 | `*-errors` | | With injected register values: a slow, a hanging and an absent controller, lost data and DMA errors are reported within a time limit, and the next request works. A lost interrupt costs time only. Interrupts of another device are not claimed |
 | `*-probe` | | Wrong board descriptions, an absent and another controller are refused and nothing is changed. What a boot loader left behind does no harm |
-| `*-unbind` | | A hold and 16 queued requests of two clients end, more than the queues take are refused, and a transfer under way is stopped. 12 more unbinds come after 0 to 11 passes of the main loop. Bound again it works |
+| `*-unbind` | | A hold and 16 queued requests of two clients end, more than the queues take are refused, and a transfer under way is stopped. A DMA engine may finish first. 12 more unbinds come after 0 to 11 passes of the main loop. Bound again it works |
 
 `make check-qtest-faults GROUP=zynq-spi` changes a bit of the images or of a page on its
 way to the chip, and withholds the interrupts. Each run must fail.

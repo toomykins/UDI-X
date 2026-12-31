@@ -141,11 +141,12 @@ static udi_pio_trans_t window_list[] = {
 };
 
 /* What comes after a trans list, a sync, a copy or a wait. A request whose
- * client has gone is stopped here. */
+ * client has gone is stopped here. A DMA engine cannot be stopped: it would
+ * keep its address and count, and put the next data there. So wait for it. */
 static void
 go_on(rdata_t *rd, step_t *then)
 {
-	if (rd->active && rd->cancel && !rd->stopping)
+	if (rd->active && rd->cancel && !rd->stopping && !rd->dma_runs)
 		zq_fail(rd, UDI_STAT_TERMINATED, NULL);
 	else
 		then(rd);
@@ -441,6 +442,7 @@ zq_fail(rdata_t *rd, udi_status_t st, const char *why)
 		udi_debug_printf("zynqspi: chip select %u: %s\n",
 				 (unsigned)rd->cur_cs, why);
 	stop_timer(rd);
+	rd->dma_runs = FALSE;
 	rd->result = st;
 	rd->stopping = TRUE;
 	rd->final = FALSE;
@@ -647,7 +649,7 @@ drop(rdata_t *rd)
 		return;
 	rd->active = rd->cancel = TRUE;
 	/* What runs now sees it when it is done. */
-	if (!rd->busy && !rd->stopping)
+	if (!rd->busy && !rd->stopping && !rd->dma_runs)
 		zq_fail(rd, UDI_STAT_TERMINATED, NULL);
 }
 

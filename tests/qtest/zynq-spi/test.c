@@ -912,6 +912,23 @@ static void unbind(void)
 	qt_unbind("zynqspi");
 	qt_check(mk_gio_done(0, 0, &status, NULL) && (status == UDI_STAT_TERMINATED || ctl()->kind == QSPI) && restored(),
 		 "unbind stops it: status %u", status);
+	if (ctl()->kind == GQSPI || ctl()->kind == OSPI) {
+		uint32_t dma = ctl()->kind == GQSPI ? 0x814 : 0x1814;
+
+		/* A DMA engine keeps its address if it is not left to finish. */
+		qt_rescan();
+		ready();
+		long_request(0, 0, data[0][0], 4096);
+		qt_run(300);
+		n = mk_gio_done(0, 0, &status, NULL);
+		qt_inject(ctl()->kind == GQSPI ? "gqspi" : "ospi", 0, dma, 0, 3);
+		if (ctl()->kind == OSPI)
+			qt_inject_also("ospi", 0, 0x1014, 0, 3);
+		qt_unbind("zynqspi");
+		qt_check(!n && mk_gio_done(0, 0, &status, NULL) && status == UDI_STAT_TERMINATED && !qt_injections_left() &&
+			 restored(), "unbind waits for the DMA engine, %u looks left", qt_injections_left());
+		qt_inject(ctl()->kind == GQSPI ? "gqspi" : "ospi", 0, dma, 0, 0);
+	}
 	qt_hold_interrupts(false);
 
 	/* At many moments */

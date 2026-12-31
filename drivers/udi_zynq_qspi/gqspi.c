@@ -166,9 +166,10 @@ looked(rdata_t *rd)
 		zq_look_again(rd);
 		return;
 	}
-	if (rd->by_dma)
+	if (rd->by_dma) {
+		rd->dma_runs = FALSE;
 		zq_sync(rd, synced);
-	else if (rd->receive && rd->part != 0) {
+	} else if (rd->receive && rd->part != 0) {
 		zq_script(rd);
 		zq_do(rd, DO_FIFO_IN | R_RXD, 1);
 		zq_run(rd, received);
@@ -264,6 +265,7 @@ next_part(rdata_t *rd)
 		WRITE(rd, R_DMA + DMA_INT_EN, DMA_INT_DONE | DMA_INT_ERRORS);
 	else
 		WRITE(rd, R_IER, INT_IDLE);
+	rd->dma_runs = rd->by_dma;
 	zq_run(rd, started);
 }
 
