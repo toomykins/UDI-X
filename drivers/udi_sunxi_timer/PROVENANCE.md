@@ -35,13 +35,15 @@ of them, so two clients cannot share a device without a multiplexer.
   smallest prescaler with which it fits, as that rounds least.
 * Each request is one PIO transaction in the scratch space of its control block.
 * Each timer has its own interrupt line, which it may share. The preprocessing clears only
-  the flag of its timer.
+  the flag of its timer. If a timer expires while its last interrupt is still on the way to
+  the region, the preprocessing turns its interrupt off and leaves the flag. The bridge arms
+  it again, so one more expiry is counted late, and any after that are missed.
 * A START waits 11 us between stopping the timer and starting it, as the manual asks for
   two ticks.
 * Bind and unbind stop the offered timers and turn off the interrupts of all timers of the
   model. The A10's watchdog has bit 8 in the same register, which is kept.
-* The count of expiries needs an environment that delivers an interrupt to the region before
-  the completion of a later register access. This one does.
+* The count of expiries needs an environment that delivers interrupts and the completions of
+  register accesses to the region in the order in which they happened. This one does.
 
 ## Limits
 

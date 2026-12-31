@@ -15,6 +15,7 @@
 #include "boards/bpim2u.h"
 #include "boards/cubieboard.h"
 #include "boards/orangepi-pc.h"
+#include "osdep/host.h"
 #include "mk_gio.h"
 
 #define US	1000ull			/* ns */
@@ -245,6 +246,16 @@ static bool repeats(unsigned t, uint64_t ns, unsigned times)
 	return ok && events() == before;
 }
 
+/* Periods of 1 ms in which interrupts arrive and the driver's region does not
+ * run. */
+static void outrun(unsigned periods)
+{
+	while (periods--) {
+		qt_clock_step(MS + 10 * US);
+		qt_run_isrs();
+	}
+}
+
 /* ---- timers: cases -------------------------------------------------------------------- */
 
 static void every_timer(void)
@@ -315,6 +326,24 @@ static void every_timer(void)
 	n += events() == code && look(0).expired == 0 && look(0).mode == TIMER_GIO_ONCE;
 	qt_check(n == 3, "a start forgets the expiry of the run before");
 
+	/* Interrupts that follow each other while the region does not run. The
+	 * driver has room for one. The next waits in the hardware, and the one
+	 * after that is missed. It must go on in any case. */
+	start(1, TIMER_GIO_REPEAT, MS);
+	stop(0);
+	code = events();
+	interrupts = qt_interrupts(NULL);
+	outrun(3);
+	n = qt_interrupts(NULL) - interrupts == 2 && !(reg(EN) & 2) && reg(STA) & 2;
+	qt_run(100);
+	s = look(1);
+	n += s.expired == 2 && events() == code + 2;
+	qt_run(10 * MS / US);
+	s = look(1);
+	n += s.expired == 12 && events() == code + 12;
+	qt_check(n == 3, "interrupts outrun the region, and the timer goes on: %u expiries, %u events", s.expired,
+		 events() - code);
+
 	/* What is running stops with the client. */
 	for (t = 0; t < timers(); t++) {
 		start(t, TIMER_GIO_REPEAT, MS);
@@ -322,6 +351,7 @@ static void every_timer(void)
 	}
 	for (t = n = 0; t < timers(); t++)
 		n += before[t];
+	outrun(3);		/* the bridge arms what it held back while they unbind */
 	qt_unbind("sxitimer");
 	qt_check(n == timers() && all_off(), "unbinding stops all %u timers", n);
 	qt_run(3000);

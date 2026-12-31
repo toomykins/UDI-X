@@ -14,10 +14,15 @@
  * preprocessing has handles of its own. It only clears the flag of its timer,
  * and the region counts.
  *
- * The environment hands an interrupt to the region before the completion of a
- * register access that came after it. The count relies on that: it starts at 0
- * when a START completes, as every interrupt before that is of an earlier run,
- * and at the end of a READ only what the hardware still flags is not counted.
+ * A timer does not wait for the region. If it expires while its last interrupt
+ * is still on the way, the preprocessing turns its interrupt off and leaves the
+ * flag. The bridge arms the interrupt again when the region has caught up.
+ *
+ * The environment hands interrupts and the completions of register accesses to
+ * the region in the order in which they happened. The count relies on that: it
+ * starts at 0 when a START completes, as every interrupt before that is of an
+ * earlier run, and at the end of a READ only what the hardware still flags is
+ * not counted.
  */
 
 #define UDI_VERSION		0x101
@@ -175,20 +180,27 @@ static udi_pio_trans_t reg_list[] = {
 };
 
 /* Interrupt preprocessing for the line of timer n, which other devices may
- * share. The result is its number for the client. */
-#define INTR_LIST(n, number) { \
-	IMM(R0, UDI_INTR_NO_EVENT), IMM(R1, 0),			/* 0: arming */ \
+ * share. The result is its number for the client. Label 0 arms, 1 is an
+ * interrupt, and 2 and 3 are one without a control block to spare. */
+#define ANSWER(flags) \
+	IMM(R0, flags), IMM(R1, 0), \
 	{ UDI_PIO_STORE + UDI_PIO_SCRATCH + R1, UDI_PIO_1BYTE, R0 }, \
-	ENDI(0), \
-	LABEL(1), LABEL(2), LABEL(3), \
+	ENDI(0)
+/* R0 <- the timer's bit, if it is its interrupt */
+#define CLAIM(n) \
 	IN(R0, TMR_IRQ_STA), SKIPNNEG(R0), BR(9), \
-	IN(R1, TMR_IRQ_EN), AND(R0, R1), ANDI(R0, 1 << (n)), SKIPNZ(R0), BR(9), \
-	OUT(R0, TMR_IRQ_STA), \
+	IN(R1, TMR_IRQ_EN), AND(R0, R1), ANDI(R0, 1 << (n)), SKIPNZ(R0), BR(9)
+#define INTR_LIST(n, number) { \
+	IN(R1, TMR_IRQ_EN), ORI(R1, 1 << (n)), OUT(R1, TMR_IRQ_EN), \
+	ANSWER(UDI_INTR_NO_EVENT), \
+	LABEL(1), \
+	CLAIM(n), OUT(R0, TMR_IRQ_STA), \
 	ENDI(number), \
+	LABEL(2), LABEL(3), \
+	CLAIM(n), IN(R1, TMR_IRQ_EN), ANDI(R1, 0xFFFF & ~(1 << (n))), OUT(R1, TMR_IRQ_EN), \
+	ANSWER(UDI_INTR_NO_EVENT), \
 	LABEL(9), \
-	IMM(R0, UDI_INTR_UNCLAIMED), IMM(R1, 0), \
-	{ UDI_PIO_STORE + UDI_PIO_SCRATCH + R1, UDI_PIO_1BYTE, R0 }, \
-	ENDI(0) \
+	ANSWER(UDI_INTR_UNCLAIMED) \
 }
 static udi_pio_trans_t intr0[] = INTR_LIST(0, 0);
 static udi_pio_trans_t intr1[] = INTR_LIST(1, 1);
@@ -891,6 +903,15 @@ bus_unbind_ack(udi_bus_bind_cb_t *cb)
 }
 
 static void
+quiet_again(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
+{
+	(void)buf;
+	(void)st;
+	(void)result;
+	udi_bus_unbind_req(UDI_MCB(gcb, udi_bus_bind_cb_t));
+}
+
+static void
 got_detach_cb(udi_cb_t *gcb, udi_cb_t *new_cb)
 {
 	rdata_t *rd = gcb->context;
@@ -904,8 +925,10 @@ got_detach_cb(udi_cb_t *gcb, udi_cb_t *new_cb)
 static void
 detach_next(rdata_t *rd)
 {
-	if (rd->attached == 0)
+	if (rd->attached == 0 && UDI_HANDLE_IS_NULL(rd->regs, udi_pio_handle_t))
 		udi_bus_unbind_req(rd->bus_cb);
+	else if (rd->attached == 0)	/* the bridge may have armed them since */
+		udi_pio_trans(quiet_again, UDI_GCB(rd->bus_cb), rd->regs, rd->model->off, NULL, NULL);
 	else
 		udi_cb_alloc(got_detach_cb, UDI_GCB(rd->bus_cb), CB_INTR_DETACH,
 			     UDI_GCB(rd->bus_cb)->channel);
