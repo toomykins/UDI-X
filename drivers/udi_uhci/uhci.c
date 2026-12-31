@@ -2601,6 +2601,8 @@ ctrl_sched(uhci_rdata_t *rd)
 		rd->cop = C_STOP;
 		rd->cstep = 1;
 		stop_step(rd, UDI_OK);		/* already stopped */
+	} else if (rd->dmgmt_cb != NULL || rd->detach_mgmt != NULL) {
+		return;		/* UNBIND frees what a script would use */
 	} else if (rd->want_init) {
 		rd->want_init = FALSE;
 		ctrl_start(rd, C_INIT);
@@ -3520,6 +3522,12 @@ uhci_bus_unbind_ack(udi_bus_bind_cb_t *cb)
 	udi_cb_free(UDI_GCB(cb));
 	udi_channel_close(rd->intr_channel);
 	rd->intr_channel = UDI_NULL_CHANNEL;
+	/* left over if the child's bind failed */
+	for (i = 0; i < UHCI_NEV; i++)
+		if (rd->ev_cb[i] != NULL && !rd->ev_busy[i]) {
+			udi_cb_free(UDI_GCB(rd->ev_cb[i]));
+			rd->ev_cb[i] = NULL;
+		}
 	for (i = 0; i < UHCI_NPAGE; i++)
 		udi_dma_free(rd->pg[i].dmah);
 	udi_dma_constraints_free(rd->constraints);

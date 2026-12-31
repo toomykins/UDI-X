@@ -5442,6 +5442,12 @@ free_all(ehci_rdata_t *rd)
 	if (!UDI_HANDLE_IS_NULL(rd->intr_channel, udi_channel_t))
 		udi_channel_close(rd->intr_channel);
 	rd->intr_channel = UDI_NULL_CHANNEL;
+	/* left over if the child's bind failed */
+	for (i = 0; i < EHCI_NEV; i++)
+		if (rd->ev_cb[i] != NULL && !rd->ev_busy[i]) {
+			udi_cb_free(UDI_GCB(rd->ev_cb[i]));
+			rd->ev_cb[i] = NULL;
+		}
 	for (i = 0; i < EHCI_NPAGE; i++)
 		if (rd->pg[i].va != NULL) {
 			udi_dma_free(rd->pg[i].dmah);
