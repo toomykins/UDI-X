@@ -39,9 +39,10 @@
  * transmitter by CTS, and drops RTS when the receive FIFO fills up, which
  * happens when the driver stops reading. There are no other modem lines.
  *
- * Bits 31:25 of the FIFO status register read as zero. If any is set
- * the device has gone: the driver stops touching the registers, fails
- * requests with UDI_STAT_NOT_RESPONDING and sends UDI_X_SERIAL_RX_GONE.
+ * Bits 31:25 of the FIFO status register read as zero. If any is set, or
+ * the environment reports a failed register access, the device has gone: the
+ * driver stops touching the registers, fails requests with
+ * UDI_STAT_NOT_RESPONDING and sends UDI_X_SERIAL_RX_GONE.
  */
 
 #define UDI_VERSION		0x101
@@ -1541,12 +1542,16 @@ trans_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st,
 	su_rdata_t *rd = gcb->context;
 	int was = rd->eng;
 
-	(void)buf; (void)st; (void)result;
+	(void)buf; (void)result;
 	rd->eng = E_IDLE;
 	if (was == E_PROBE) {
+		if (st != UDI_OK)
+			mset(rd, M_P_FSTAT, ~(udi_ubit32_t)0);
 		bind_probe_done(rd);
 		return;
 	}
+	if (st != UDI_OK)
+		gone_now(rd);
 	ctrl_next(rd);
 	eng_kick(rd);
 }
@@ -1558,8 +1563,10 @@ svc_trans_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st,
 {
 	su_rdata_t *rd = gcb->context;
 
-	(void)buf; (void)st; (void)result;
+	(void)buf; (void)result;
 	rd->eng = E_IDLE;
+	if (st != UDI_OK)
+		mset(rd, M_GONE, 1);	/* the rest is an old service's */
 	service_done(rd);
 	ctrl_next(rd);
 	eng_kick(rd);
