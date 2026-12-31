@@ -703,11 +703,13 @@ bus_bind_ack(udi_bus_bind_cb_t *cb, udi_dma_constraints_t constraints,
 	rdata_t *rd = UDI_GCB(cb)->context;
 
 	(void)endianness;		/* memory is bytes, see swap_words() */
-	udi_dma_constraints_free(constraints);
 	if (st != UDI_OK) {
+		/* bus_cb stays NULL, so nothing else would free it */
+		udi_cb_free(UDI_GCB(cb));
 		bind_done(rd, st);
 		return;
 	}
+	udi_dma_constraints_free(constraints);
 	rd->bus_cb = cb;
 	udi_buf_path_alloc(got_path, UDI_GCB(cb));
 }
