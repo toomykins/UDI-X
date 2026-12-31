@@ -17,6 +17,10 @@
 	.intercept = { "/machine/soc/spi0", "sysbus-irq" }, .prepare = spi_flash_image, .run = spi_##function, \
 	.args = QT_LIST(FLASH) }
 
+/* The model gives the PWM's outputs to its interrupt lines. */
+#define PWM(case_, n, function, ...) { .name = case_, .board = &sifive_u, .run = function, \
+	.devices = QT_DEVICES(__VA_ARGS__), .intercept = { "/machine/soc/pwm" #n, "sysbus-irq" } }
+
 const struct qt_case qt_cases[] = {
 	{ .name = "u-uart0", .board = &sifive_u, .devices = QT_DEVICES(&fu540_uart0), .links = { "line" },
 	  .args = QT_LIST(SERIAL0), .run = uart_run },
@@ -41,5 +45,8 @@ const struct qt_case qt_cases[] = {
 	{ .name = "u-flash", .board = &sifive_u, .devices = QT_DEVICES(&fu540_qspi0), .prepare = spi_flash_image,
 	  .args = QT_LIST(FLASH), .run = spi_flash_chip },
 	ALONE(refused, &spi_flash), ALONE(errors, &spi_flash), ALONE(probe, &spi_probed), ALONE(unbind, &spi_flash),
+	PWM("u-pwm0", 0, pwm_run, &fu540_pwm0), PWM("u-pwm1", 1, pwm_run, &fu540_pwm1),
+	PWM("pwm-errors", 0, pwm_errors, &fu540_pwm0),
+	PWM("pwm-choice", 0, pwm_choice, &pwm_cut, &pwm_slow, &pwm_fast, &fu540_pwm0),
 	{0}
 };

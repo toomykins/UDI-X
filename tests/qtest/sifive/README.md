@@ -68,3 +68,20 @@ of `sifive_u` that have a device. The test speaks the devices' protocols.
   Unbind puts back the settings of the firmware.
 * `spi-unbind`: with a stuck transfer and 8 more waiting, and at 12 moments of one that
   works, each request ends and the chip is let go.
+
+## PWM
+
+[`udi_sifive_pwm`](../../../drivers/udi_sifive_pwm/PROVENANCE.md) on both PWMs of
+`sifive_u`. The model has no output pins. Its interrupt lines rise when the outputs do, and
+the test reads those.
+
+* The outputs of a single period and of a repeating wave rise when they should, to
+  2 us, or never. The end of a single period is noticed.
+* 10 periods take the right time. A changed high time does not disturb the period.
+* 8 periods from 6 ns to 4.3 s give the right scale and comparators.
+* Impossible requests change no register. A period that never ends, a device that is
+  gone and comparators that are too narrow give errors.
+* A repeating wave survives unbind and bind. Unbind ends a single period.
+
+The lines of the model fall only at the next write to its configuration, so the falling
+edges are untested. The driver uses no interrupts.

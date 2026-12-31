@@ -23,4 +23,8 @@ void spi_card_image(void), spi_flash_image(void);
 void spi_card(void), spi_flash_chip(void), spi_refused(void), spi_errors(void), spi_probe(void), spi_unbind(void);
 extern const struct qt_device spi_flash;
 extern struct qt_device spi_probed;
+
+/* pwm.c */
+void pwm_run(void), pwm_errors(void), pwm_choice(void);
+extern const struct qt_device pwm_cut, pwm_slow, pwm_fast;
 #endif
