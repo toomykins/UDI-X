@@ -145,9 +145,14 @@ static udi_pio_trans_t list[] = {
 	PUT(R_COMMAND, M_COMMAND),
 	ENDI(0),
 
+	/* Leave ST_DONE to the next look as long as the engine is busy: looked()
+	 * does not count it yet. */
 	LABEL(L_LOOK),
 	GET(M_STATUS, R_STATUS),
+	ANDI(R1, ST_BUSY), SKIPZ(R1), BR(8),
+	LOAD(R1, M_STATUS),
 	ANDI(R1, ST_DONE), SKIPZ(R1), OUT(R1, R_STATUS),
+	LABEL(8),
 	ENDI(0)
 };
 
@@ -566,7 +571,7 @@ look_at_running(rdata_t *rd, udi_boolean_t busy, udi_boolean_t done)
 	}
 }
 
-/* The timer has read the status. It also cleared ST_DONE. */
+/* The timer has read the status. It also cleared ST_DONE, unless busy. */
 static void
 looked(rdata_t *rd, udi_status_t st)
 {
