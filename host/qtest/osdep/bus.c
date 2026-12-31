@@ -24,7 +24,7 @@ static struct {
 	const struct qt_child *child;
 	unsigned regset, count, skip;
 	uint32_t offset, value;
-} injections[4];
+} injections[8];
 static unsigned latest;				/* the injection that was added last */
 #define N_INJECTIONS (sizeof injections / sizeof *injections)
 
