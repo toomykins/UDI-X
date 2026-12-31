@@ -54,6 +54,7 @@
 
 /* MAC registers, behind MAC_CMD and MAC_DATA */
 #define MAC_CR		1
+#define  CR_RCVOWN	0x00800000UL	/* do not receive what we send; half duplex */
 #define  CR_FDPX	0x00100000UL
 #define  CR_MCPAS	0x00080000UL	/* all multicasts */
 #define  CR_PRMS	0x00040000UL

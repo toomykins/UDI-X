@@ -582,7 +582,7 @@ set_filter(rdata_t *rd)
 static udi_ubit32_t
 mac_cr(rdata_t *rd)
 {
-	return CR_TXEN | CR_HPFILT | (rd->link_fd ? CR_FDPX : 0) |
+	return CR_TXEN | CR_HPFILT | (rd->link_fd ? CR_FDPX : CR_RCVOWN) |
 	       (rd->promisc ? CR_PRMS : 0) | (rd->allmulti ? CR_MCPAS : 0);
 }
 

@@ -260,8 +260,10 @@ static void link_changes(void)
 	inject(MAC_DATA, BMSR_LINK | BMSR_ANEGDONE | CR_TXEN, 7);
 	qt_check(QT_WAIT(!qt_injections_left() && !(mac_reg(MAC_CR) & CR_FDPX), 2000), "10 Mbit/s, half duplex");
 	qt_check(!qt_nic_info(0, &info, false) && info.link_mbps == 10 && !info.is_full_duplex, "it is reported");
+	qt_check(mac_reg(MAC_CR) & CR_RCVOWN, "the MAC does not receive its own frames");
 	qt_check(passes(610), "frames pass");
-	qt_check(QT_WAIT(mac_reg(MAC_CR) & CR_FDPX, 2000) && passes(620), "and at 100 Mbit/s again");
+	qt_check(QT_WAIT(mac_reg(MAC_CR) & CR_FDPX, 2000) && !(mac_reg(MAC_CR) & CR_RCVOWN) && passes(620),
+		 "and at 100 Mbit/s, full duplex, again");
 }
 
 /* ---- errors --------------------------------------------------------------------- */
