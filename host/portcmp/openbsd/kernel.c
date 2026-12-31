@@ -68,7 +68,22 @@ void *k_malloc(size_t n) { return calloc(1, n); }
 void k_free(void *p) { free(p); }
 int k_copyout(const void *from, void *to, size_t n) { memcpy(to, from, n); return 0; }
 void k_delay(uint64_t us) { pc_delay(us * 1000); }
-int loadfirmware(const char *name, u_char **data, size_t *size) { (void)name; *data = NULL; *size = 0; return ENXIO; }
+
+uint8_t shim_firmware[65536];
+unsigned shim_firmware_size;
+int loadfirmware(const char *name, u_char **data, size_t *size)
+{
+	(void)name;
+	*data = NULL;
+	*size = 0;
+	if (!shim_firmware_size)
+		return ENXIO;
+	*data = k_malloc(shim_firmware_size);
+	*size = shim_firmware_size;
+	memcpy(*data, shim_firmware, *size);
+	return 0;
+}
+
 int usbd_ratecheck(struct timeval *last) { (void)last; return 1; }
 
 static struct timeout *timeouts;
@@ -332,6 +347,20 @@ void usb_rem_task(struct usbd_device *d, struct usb_task *t)
 		TAILQ_REMOVE(&tasks, t, next);
 	t->state &= ~USB_TASK_STATE_ONQ;
 }
+
+/* There is one thread, so what is awaited runs here. */
+void usb_wait_task(struct usbd_device *d, struct usb_task *t)
+{
+	if (t->state & USB_TASK_STATE_ONQ) {
+		usb_rem_task(d, t);
+		t->fun(t->arg);
+	}
+}
+
+void usb_rem_wait_task(struct usbd_device *d, struct usb_task *t) { usb_rem_task(d, t); }
+void usbd_ref_incr(struct usbd_device *d) { (void)d; }
+void usbd_ref_decr(struct usbd_device *d) { (void)d; }
+void usbd_ref_wait(struct usbd_device *d) { (void)d; }
 
 /* One finished transfer. */
 static int transfers(void)

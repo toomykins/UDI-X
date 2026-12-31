@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# The client of a wireless driver under comparison: it passes on what the script
+# says, see wlanctl.h.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/UDI-X
+message 3 Scripted wireless client
+supplier 1
+contact 2
+name 3
+shortname wlanctl
+release 1 0.1
+requires udi 0x101
+requires udi_x_wlan 0x091
+module wlanctl
+region 0
+meta 1 udi_x_wlan
+parent_bind_ops 1 0 1 1
+message 101 Radio
+device 101 1
+source_files wlanctl.c wlanctl.h

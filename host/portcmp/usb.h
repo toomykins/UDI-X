@@ -22,8 +22,11 @@ int pc_usb_in(unsigned endpoint, uint8_t *data, unsigned size, unsigned timeout,
 void pc_usb_clear_halt(unsigned endpoint);
 
 /* The driver's description. How a vendor request reaches registers: returns 0 if
- * this request is none, and it is logged as it is. enabled: see pc_write. */
-struct pc_usb_register { int space, quiet; uint32_t address; uint64_t enabled; };
+ * this request is none, and it is logged as it is. enabled: see pc_write. size:
+ * not 0 for a write whose value is in the request itself. */
+struct pc_usb_register { int space, quiet; uint32_t address; uint64_t enabled; unsigned size; uint8_t value[4]; };
 int pc_usb_decode(const uint8_t setup[8], const uint8_t *data, struct pc_usb_register *r);
+/* Optional: the device has got an OUT transfer. */
+void pc_usb_sent(unsigned endpoint, const uint8_t *data, unsigned size) __attribute__((weak));
 
 #endif

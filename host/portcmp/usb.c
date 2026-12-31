@@ -87,7 +87,11 @@ int pc_usb_control(const uint8_t setup[8], uint8_t *data, unsigned timeout, unsi
 	limit(0, timeout);
 	result = fails(0);
 	if (!result && pc_usb_decode(setup, data, &r)) {
-		result = register_fails(&r, length, !in);
+		result = register_fails(&r, r.size ? r.size : length, !in);
+		if (!result && r.size) {
+			pc_write(r.space, r.address, r.value, r.size, r.enabled, r.quiet);
+			return PC_USB_OK;
+		}
 		if (result)
 			return result;
 		if (in)
@@ -117,6 +121,8 @@ int pc_usb_out(unsigned endpoint, const uint8_t *data, unsigned size, unsigned t
 		halted[endpoint] = 1;
 	snprintf(what, sizeof what, "OUT %02x", endpoint);
 	pc_log_bytes(what, data, size, ending(result));
+	if (!result && pc_usb_sent)
+		pc_usb_sent(endpoint, data, size);
 	return result;
 }
 

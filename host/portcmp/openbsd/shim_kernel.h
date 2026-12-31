@@ -33,6 +33,11 @@ struct task { int unused; };
 #define __unused		__attribute__((unused))
 #define nitems(a)		(sizeof(a) / sizeof((a)[0]))
 #define roundup(x, y)		((((x) + ((y) - 1)) / (y)) * (y))
+#define howmany(x, y)		(((x) + ((y) - 1)) / (y))
+#define NBBY			8
+#define MIN(a, b)		((a) < (b) ? (a) : (b))
+#define __predict_false(x)	(x)
+#define __predict_true(x)	(x)
 #define KASSERT(x)		((x) ? (void)0 : panic("KASSERT %s", #x))
 /* As in the GENERIC kernel, but bpf(4) only copies frames. */
 #define NBPFILTER		0
@@ -40,6 +45,7 @@ struct task { int unused; };
 #define _KERNEL			1
 
 /* libkern, printf */
+void *memmove(void *, const void *, size_t);
 void *memcpy(void *, const void *, size_t);
 void *memset(void *, int, size_t);
 int memcmp(const void *, const void *, size_t);
@@ -54,6 +60,8 @@ void k_printf(const char *, ...);
 void panic(const char *, ...) __attribute__((noreturn));
 #define EIO 5
 #define ENXIO 6
+#define ENOMEM 12
+#define EBUSY 16
 #define EINVAL 22
 #define ENOTTY 25
 #define EAGAIN 35
@@ -80,6 +88,7 @@ int k_copyout(const void *, void *, size_t);
 #define swap32(x)		((uint32_t)__builtin_bswap32(x))
 
 /* time */
+typedef int64_t time_t;
 struct timeval { long tv_sec, tv_usec; };
 void k_delay(uint64_t us);
 #define delay(us)		k_delay(us)
@@ -148,9 +157,19 @@ struct mbuf {
 	struct mbuf *m_nextpkt;
 	char *m_data;
 	int m_len, m_flags;
-	struct { int len; int csum_flags; uint16_t ether_vtag; } m_pkthdr;
+	struct { int len; int csum_flags; uint16_t ether_vtag; void *ph_cookie; } m_pkthdr;
 };
+#define M_EXT			0x0001
+#define MCLBYTES		2048
+#define MHLEN			200
+#define mtod(m, type)		((type)(m)->m_data)
+struct mbuf *k_mget(void);
+#define MGETHDR(m, how, type)	((m) = k_mget())
+#define MCLGET(m, how)		((void)((m)->m_flags |= M_EXT))
 struct mbuf_list { struct mbuf *head, *tail; };
+struct mbuf_queue { struct mbuf_list list; };
+#define mq_enqueue(q, m)	ml_enqueue(&(q)->list, (m))
+#define mq_dequeue(q)		ml_dequeue(&(q)->list)
 #define MBUF_LIST_INITIALIZER()	{ NULL, NULL }
 #define M_IPV4_CSUM_OUT		0x0001
 #define M_TCP_CSUM_OUT		0x0002
@@ -163,6 +182,7 @@ struct mbuf *m_devget(char *, int, int);
 void m_freem(struct mbuf *);
 void m_copydata(struct mbuf *, int, int, void *);
 void ml_enqueue(struct mbuf_list *, struct mbuf *);
+struct mbuf *ml_dequeue(struct mbuf_list *);
 
 /* interfaces */
 #define IFNAMSIZ		16
@@ -204,12 +224,21 @@ struct ifnet {
 	void (*if_watchdog)(struct ifnet *);
 	struct ifqueue if_snd;
 	caddr_t if_bpf;
+	uint8_t if_sadl[8];
 };
+struct rtentry;
+struct sockaddr;
+#define LLADDR(a)		((caddr_t)(a))
+/* The numbers of requests only have to differ. */
+#define _IOW(group, number, type)	((unsigned long)(group) << 8 | (number))
+#define _IOR			_IOW
+#define _IOWR			_IOW
 struct ifreq { uint64_t ifr_media; };
 struct ifmediareq { uint64_t ifm_current, ifm_mask, ifm_status, ifm_active, *ifm_ulist; int ifm_count; };
 struct mbuf *ifq_deq_begin(struct ifqueue *);
 void ifq_deq_commit(struct ifqueue *, struct mbuf *);
 #define ifq_deq_rollback(q, m)	((void)(q), (void)(m))
+#define ifq_dequeue(q)		ml_dequeue(&(q)->list)
 #define ifq_is_oactive(q)	((q)->oactive)
 #define ifq_set_oactive(q)	((void)((q)->oactive = 1))
 #define ifq_clr_oactive(q)	((void)((q)->oactive = 0))

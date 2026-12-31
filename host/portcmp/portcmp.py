@@ -39,6 +39,7 @@ def load(name, path):
     return module
 
 
+states = load("states", HERE / "states.py")
 qtest = load("qtest_run", ROOT / "host/qtest/run.py")
 fail, Failure = qtest.fail, qtest.Failure
 OUT = ROOT / "build/portcmp"
@@ -78,6 +79,15 @@ class Originals:
 
 
 # ---- building ---------------------------------------------------------------------
+
+def props_name(port):
+    """The driver may have more than one build, each with its own list of sources."""
+    return getattr(port, "BUILD", "udiprops.txt")
+
+
+def compares_states(port):
+    return getattr(port, "COMPARE", "events") == "states"
+
 
 FLAGS = ["-g", "-O0", "-fno-common", "-fno-omit-frame-pointer", "-fno-optimize-sibling-calls"]
 SHARED = ["device.c", "usb.c"]
@@ -141,7 +151,7 @@ def build_original(port, originals):
     kernel = [*qtest.freestanding(), f"-I{HERE / 'openbsd'}", f"-I{sys_dir}", f"-I{out / 'include'}"]
     objects = [qtest.compile_object(out / f"{Path(s).stem}.o", HERE / s, [*own, "-std=gnu11"]) for s in SHARED]
     objects.append(qtest.compile_object(out / "decode.o", port.DIRECTORY / port.DECODE, [*own, "-std=gnu11"]))
-    for source in (HERE / "openbsd/kernel.c", HERE / f"openbsd/{port.CLASS}.c", port.DIRECTORY / "original.c"):
+    for source in (*(HERE / "openbsd" / f"{s}.c" for s in ("kernel", "net", port.CLASS)), port.DIRECTORY / "original.c"):
         objects.append(qtest.compile_object(out / f"shim_{source.stem}.o", source,
                                             [*own, "-Wno-missing-field-initializers", "-Wno-sign-compare",
                                              "-Wno-unused-parameter", *kernel]))
@@ -163,9 +173,10 @@ def build_ported(port, name="ported", package=None):
     out, common = OUT / port.NAME / name, OUT / "common"
     metas = qtest.meta_table()
     strict = [*qtest.COMMON, "-fno-optimize-sibling-calls"]
-    driver = qtest.Props(package / "udiprops.txt")
+    driver = qtest.Props(package / props_name(port))
     clients = [qtest.Props(HERE / "udi" / f"{port.BUS}dev.txt")]
-    clients += [qtest.Props(ROOT / "host" / c) for c in {"nic": ["qtest/mapper/netctl.txt"]}[port.CLASS]]
+    clients += [qtest.Props(ROOT / "host" / c) for c in {"nic": ["qtest/mapper/netctl.txt"],
+                                                             "wlan": ["portcmp/udi/wlanctl.txt"]}[port.CLASS]]
     wanted = ["udi_bridge"]
     for props in (driver, *clients):
         wanted += [m for m in props.requires if m in metas and m not in wanted]
@@ -364,10 +375,13 @@ def compare_events(where, original, ported):
     return differences
 
 
-def compare_logs(name, original, ported, rules, used):
+def compare_logs(name, original, ported, rules, used, port=None):
+    """port: only for one that compares states and not the order of events."""
     a, b = read_log(original), read_log(ported)
     if [s[0] for s in a] != [s[0] for s in b]:
         fail(f"{name}: the logs have other operations")
+    if port:
+        return states.compare(name, a, b, rules, used, port)
     differences, compared = [], 0
     for (operation, bus_a, user_a, wanted), (_, bus_b, user_b, _) in zip(a, b):
         if not wanted:
@@ -438,7 +452,7 @@ class Tables:
             words = line.split()
             if len(words) == 4 and words[2] in "rRdD":
                 self.symbols.append((int(words[0], 16), int(words[1], 16), words[3]))
-        driver = qtest.Props(package / "udiprops.txt")
+        driver = qtest.Props(package / props_name(port))
         text = qtest.run_tool([qtest.CC, "-E", *qtest.freestanding(), qtest.UDI, *qtest.METAS, *driver.options,
                                *driver.includes, port.DIRECTORY / "ported.c"])
         self.entries, name, depth, line, file = {}, None, 0, 0, ""
@@ -513,7 +527,7 @@ def compare_all(port, side, scripts, rules, errors):
             differences.append(Difference(name, "crash", errors[name]))
             continue
         logs = [runs / s / name.replace(" ", "_") / "log" for s in ("original", side)]
-        found, count = compare_logs(name, *logs, rules, used)
+        found, count = compare_logs(name, *logs, rules, used, port if compares_states(port) else None)
         differences += found
         compared += count
     return differences, used, compared
@@ -524,7 +538,7 @@ def show(difference, lines, count=1):
     if difference.text:
         print(f"    {difference.text}")
     for side, events, where in (("original", difference.original, lines[0]), ("port", difference.ported, lines[1])):
-        if not events and difference.kind not in ("crash", "table"):
+        if not events and difference.kind not in ("crash", "table", "state"):
             print(f"    {side}: nothing")
         for event in events[:12]:
             value = f" = {event.value}" if event.value else ""
@@ -611,8 +625,11 @@ def compare_constants(port, originals, package):
 
 def compare_ids(port, originals, package):
     import bus_usb
+    if not port.DEVICE_TABLE:
+        print("device IDs: not compared, the port is for one adapter")
+        return 0
     theirs = bus_usb.original_ids(originals, port.DEVICE_TABLE)
-    ours = bus_usb.ported_ids(package / "udiprops.txt")
+    ours = bus_usb.ported_ids(package / props_name(port))
     missing = {i: n for i, n in theirs.items() if i not in ours}
     bad = [f"device {i} ({n}) is missing in the port" for i, n in missing.items() if n not in port.IDS_LEFT_OUT]
     bad += [f"device {i} is not in the original" for i in ours - set(theirs)]
@@ -676,11 +693,15 @@ def main():
     parser.add_argument("name", metavar="NAME")
     parser.add_argument("--mutants", action="store_true")
     parser.add_argument("--fetch", action="store_true")
+    parser.add_argument("--listed", action="store_true", help="print the listed differences, with their reasons")
     parser.add_argument("--only", default="", metavar="TEXT")
     parser.add_argument("-j", type=int, default=4, metavar="N", help="runs at a time (default 4)")
     options = parser.parse_args()
     sys.path.insert(0, str(HERE))
     port = load("port", ROOT / "tests/portcmp" / options.name / "port.py")
+    if options.listed:
+        states.print_listed(port)
+        return 0
     originals = Originals(port)
     if options.fetch:
         originals.fetch()
@@ -690,7 +711,8 @@ def main():
     scenarios = load("scenarios", HERE / f"{port.CLASS}.py")
     scripts = {n: s.text() for n, s in scenarios.scenarios(port) if options.only in n}
     refused = [r for r in scenarios.refusals(port) if options.only in r[0]]
-    rules, package = Rules(port), ROOT / "drivers" / port.NAME
+    rules = states.Rules(port, fail) if compares_states(port) else Rules(port)
+    package = ROOT / "drivers" / port.NAME
     original, ported = build_original(port, originals), build_ported(port)
     for old in (OUT / port.NAME).glob("[op]*/*.gcda"):
         old.unlink()

@@ -56,6 +56,29 @@ that only the original drives (`REFUSED`) must be refused without a write.
 Repeated reads of one register are one poll, whatever their number. The time at
 which something happens is not compared, only the waits.
 
+### Drivers that only end in the same state
+
+With `COMPARE = "states"` in `port.py` the order of accesses is not compared, for
+a driver that is no straight port of its original. `states.py` then compares, by
+name and value:
+
+- at each `mark` of the script, every register that a driver has written so far.
+  One that only one of them writes is a difference too
+- each frame sent, taken apart by the port's `sent()`
+- what the user was told, commands to the chip's processor, time limits, aborts
+  and CLEAR_HALT
+- which registers are touched while frames go in or out, or nothing happens
+
+An entry of `INTENDED` then has a pattern for the `key` (such as `REG 1404`) and
+for both values. Where the port has an unsolved fault, an entry can have a `rank`
+and what `to check` on the device. `--listed` prints them in that order.
+[`udi_rt3070usb`](../../tests/portcmp/udi_rt3070usb/port.py) is the example. This
+finds no wrong order and no missing wait.
+
+`wlan.py` writes the scripts for wireless stations whose MAC layer is in
+software. net80211 is not there: the script gives both drivers its states and
+complete 802.11 frames.
+
 ## Differences that are meant
 
 `INTENDED` in `port.py` lists them. Each has a `name`, a reason (`why`),
@@ -106,8 +129,14 @@ What there is and what a port may need besides:
 |---|---|---|
 | `device.c`, `portcmp.py` | log, registers, script, comparison | nothing |
 | `usb.c`, `bus_usb.py`, `udi/usbdev.c` | USB | PCI: registers, interrupts and DMA memory |
-| `openbsd/` | what USB network drivers of OpenBSD use | more of its kernel, or another system |
+| `openbsd/` | what USB network and wireless drivers of OpenBSD use | more of its kernel, or another system |
 | `nic.py`, `*/nic.c` | network | disks, sound and others: operations and scenarios |
+| `wlan.py`, `*/wlan.c`, `udi/wlanctl.*` | wireless stations, 2.4 GHz, legacy rates | access points, 802.11n and later |
+
+A device that does more than answer, such as one that leads to other chips
+through two registers, gets C code in `registers.c`: see `pc_device_access` in
+`device.h` and `pc_usb_sent` in `usb.h`. `BUILD` names the file with the list of
+sources if it is not `udiprops.txt`.
 
 The replay of recordings (usbmon, mmiotrace) is not written.
 

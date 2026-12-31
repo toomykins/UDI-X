@@ -40,6 +40,12 @@ int pc_space(const char *name);
 const char *pc_space_name(int space);
 void pc_read(int space, uint32_t address, uint8_t *bytes, unsigned n, int quiet);
 void pc_write(int space, uint32_t address, const uint8_t *bytes, unsigned n, uint64_t enabled, int quiet);
+uint8_t *pc_bytes(int space);		/* the contents, without an event */
+/* A device that does more than the rules of the script can say defines this. It
+ * may change the bytes, and may call pc_read and pc_write for what lies behind
+ * the register. */
+enum pc_when { PC_BEFORE_READ, PC_AFTER_READ, PC_AFTER_WRITE };
+void pc_device_access(int space, uint32_t address, unsigned n, enum pc_when when) __attribute__((weak));
 
 /* What differs between the two programs and between classes of device. */
 struct pc_side {

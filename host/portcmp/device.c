@@ -131,6 +131,7 @@ int pc_space(const char *name)
 }
 
 const char *pc_space_name(int space) { return spaces[space].name; }
+uint8_t *pc_bytes(int space) { return spaces[space].byte; }
 
 static void check(int space, uint32_t address, unsigned n)
 {
@@ -198,8 +199,12 @@ void pc_read(int space, uint32_t address, uint8_t *bytes, unsigned n, int quiet)
 {
 	check(space, address, n);
 	settle();
+	if (pc_device_access)
+		pc_device_access(space, address, n, PC_BEFORE_READ);
 	memcpy(bytes, spaces[space].byte + address, n);
 	pc_log("%s %s %04x.%u = %s", quiet ? "r" : "R", spaces[space].name, address, n, hex(bytes, n));
+	if (pc_device_access)
+		pc_device_access(space, address, n, PC_AFTER_READ);
 }
 
 void pc_write(int space, uint32_t address, const uint8_t *bytes, unsigned n, uint64_t enabled, int quiet)
@@ -234,10 +239,12 @@ void pc_write(int space, uint32_t address, const uint8_t *bytes, unsigned n, uin
 		if ((v & w->mask) == w->value)
 			change_later(&rules[k].then, rules[k].after);
 	}
+	if (pc_device_access)
+		pc_device_access(space, address + from, to - from, PC_AFTER_WRITE);
 }
 
-/* What the driver leaves behind, for the bytes that it has written. */
-static void final_state(void)
+/* The bytes that the driver has written so far. letter: F at the end, S at a mark. */
+static void written_state(char letter)
 {
 	unsigned s;
 	uint32_t a, end;
@@ -250,7 +257,7 @@ static void final_state(void)
 				end++;
 			if (end == a)
 				continue;
-			sprintf(what, "F %s %04x.%u", spaces[s].name, a, end - a);
+			sprintf(what, "%c %s %04x.%u", letter, spaces[s].name, a, end - a);
 			pc_log("%s %s", what, hex(spaces[s].byte + a, end - a));
 			end--;
 		}
@@ -323,6 +330,8 @@ static int register_operation(int n, char **word)
 		rules[n_rules++].then = field(word + 7);
 	} else if (!strcmp(word[0], "note")) {
 		;			/* for the comparison */
+	} else if (!strcmp(word[0], "mark")) {
+		written_state('S');
 	} else if (!strcmp(word[0], "reset") && n == 1) {
 		memcpy(spaces, first, sizeof first);	/* as before the first operation */
 		n_changes = 0;
@@ -373,7 +382,7 @@ void pc_run(const struct pc_side *side)
 			side->state();
 	}
 	pc_log("= end");
-	final_state();
+	written_state('F');
 	fclose(out);
 	fclose(script);
 }

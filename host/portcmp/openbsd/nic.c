@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 the UDI-X port authors. */
 
 /* The original as a network interface: what the script asks of it, and what it
- * tells its user. Here are also the parts of the kernel that only NICs use. */
+ * tells its user. Here are also the parts of the kernel that only wired ones use. */
 #include <sys/param.h>
 #include <net/if.h>
 #include <dev/usb/usb.h>
@@ -14,53 +14,8 @@
 int atoi(const char *);
 int snprintf(char *, size_t, const char *, ...);
 
-/* ---- mbufs, queues ---------------------------------------------------------------- */
-
-struct mbuf *m_devget(char *data, int n, int align)
-{
-	struct mbuf *m;
-
-	if (n <= 0)			/* as m_devget(9) does it */
-		return NULL;
-	m = k_malloc(sizeof *m + (size_t)n);
-	(void)align;
-	m->m_data = (char *)(m + 1);
-	memcpy(m->m_data, data, (size_t)n);
-	m->m_len = m->m_pkthdr.len = n;
-	return m;
-}
-
-void m_freem(struct mbuf *m) { k_free(m); }
-void m_copydata(struct mbuf *m, int off, int n, void *to) { memcpy(to, m->m_data + off, (size_t)n); }
-
-void ml_enqueue(struct mbuf_list *l, struct mbuf *m)
-{
-	m->m_nextpkt = NULL;
-	if (l->tail)
-		l->tail->m_nextpkt = m;
-	else
-		l->head = m;
-	l->tail = m;
-}
-
-struct mbuf *ifq_deq_begin(struct ifqueue *q) { return q->list.head; }
-
-void ifq_deq_commit(struct ifqueue *q, struct mbuf *m)
-{
-	q->list.head = m->m_nextpkt;
-	if (!q->list.head)
-		q->list.tail = NULL;
-}
-
-void ifq_restart(struct ifqueue *q)
-{
-	q->oactive = 0;
-	q->ifp->if_start(q->ifp);
-}
-
 /* ---- the interface ------------------------------------------------------------------ */
 
-void if_attach(struct ifnet *ifp) { ifp->if_snd.ifp = ifp; }
 void ether_ifattach(struct ifnet *ifp) { ifp->if_mtu = ETHERMTU; }
 void if_link_state_change(struct ifnet *ifp) { (void)ifp; }
 
@@ -80,8 +35,6 @@ void if_input(struct ifnet *ifp, struct mbuf_list *l)
 	}
 	l->tail = NULL;
 }
-
-char *ether_sprintf(u_char *a) { (void)a; return "-"; }
 
 /* The CRC of IEEE 802.3, most significant bit first. */
 uint32_t ether_crc32_be(const uint8_t *p, size_t n)

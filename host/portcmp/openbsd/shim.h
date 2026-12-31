@@ -10,8 +10,13 @@ extern struct usbd_interface shim_interface;
 void shim_usb_start(void);		/* after the script's description */
 void shim_run(uint64_t ns);
 
+/* What loadfirmware(9) finds. The class file sets it. */
+extern uint8_t shim_firmware[65536];
+extern unsigned shim_firmware_size;
+
 /* The driver's original.c defines these. */
 extern struct cfdata shim_driver, shim_children[];
 struct ifnet *shim_ifnet(struct device *softc);
+struct ieee80211com *shim_wlan(struct device *softc);	/* only wlan.c calls it */
 
 #endif
