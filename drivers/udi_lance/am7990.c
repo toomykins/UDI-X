@@ -233,7 +233,7 @@ typedef struct {
 	udi_dma_constraints_t constraints;
 	udi_boolean_t	have_constraints;
 	udi_pio_handle_t regs, dma;
-	udi_pio_handle_t intr_regs;	/* until the bridge takes it over */
+	udi_pio_handle_t intr_regs;	/* until the interrupt is attached */
 	udi_ubit8_t	n;		/* the attribute being read */
 	pio_mem_t	*mem;
 	udi_buf_path_t	path;
@@ -1111,7 +1111,6 @@ got_attach(udi_cb_t *gcb, udi_cb_t *new_cb)
 	a->interrupt_idx = 0;
 	a->min_event_pend = EVENT_CBS;
 	a->preprocessing_handle = rd->intr_regs;
-	rd->intr_regs = UDI_NULL_PIO_HANDLE;
 	udi_intr_attach_req(a);
 }
 
@@ -1167,6 +1166,7 @@ intr_attach_ack(udi_intr_attach_cb_t *cb, udi_status_t st)
 		return;
 	}
 	rd->intr_attached = TRUE;
+	rd->intr_regs = UDI_NULL_PIO_HANDLE;	/* the bridge's from now on */
 	udi_cb_alloc(got_event_cb, rd->bus_gcb, CB_INTR_EVENT, rd->intr_channel);
 }
 

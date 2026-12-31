@@ -565,6 +565,7 @@ static void recovery(void)
 static void refused(void)
 {
 	const struct qt_attr address = ss5_changing.attrs[0];
+	const struct qt_irq irq = ss5_changing.irqs[0];
 	const struct qt_attr bad[] = {
 		{ 0 },
 		QT_BYTES("local-mac-address", 0x09, 0, 0x20, 1, 2, 3),
@@ -588,6 +589,10 @@ static void refused(void)
 	qt_rescan();
 	qt_check(!qt_bound("udi_lance"), "and one without a DMA2");
 	ss5_changing.regs[1].size = DMA_SIZE;
+	memset(&ss5_changing.irqs[0], 0, sizeof irq);
+	qt_rescan();
+	qt_check(!qt_bound("udi_lance"), "and one without an interrupt");
+	ss5_changing.irqs[0] = irq;
 	qt_inject("le", 1, DMA_CSR, 0x80000000, 1);
 	qt_rescan();
 	qt_check(!qt_bound("udi_lance") && !qt_injections_left(), "and one with another DMA controller");
