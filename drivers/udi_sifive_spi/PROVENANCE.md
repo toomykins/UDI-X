@@ -7,7 +7,7 @@ FU540 and FU740 as a `udi_gio` provider with the shared operations of
 
 ## Sources
 
-- SiFive, "FU540-C000 Manual" v1.0, chapter 19, and "FE310-G000 Manual", chapter 19.
+- SiFive, "FU540-C000 Manual" v1.0, chapter 16, and "FE310-G000 Manual", chapter 18.
 - Linux's binding `spi-sifive.yaml`, for the names, and `drivers/spi/spi-sifive.c`, for
   facts: which controllers show flash as memory, and the watermarks. No code was
   taken from it.
