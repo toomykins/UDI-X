@@ -5,7 +5,8 @@ Original UDI-X code under BSD-3-Clause.
 The hardware facts are from the reference manual
 [RM0090 Rev 23](https://www.st.com/resource/en/reference_manual/dm00031020.pdf)
 (STM32F405 to F439), chapter 30: the registers, how each flag is set and
-cleared, the frame formats and BRR. Linux 6.17
+cleared, the frame formats and BRR. That a write to DR clears PE is also in the
+errata sheet ES0182 Rev 19, 2.11.2. Linux 6.17
 (`Documentation/devicetree/bindings/serial/st,stm32-uart.yaml` and
 `drivers/tty/serial/stm32-usart.h`, `stm32f429.dtsi`) told which registers belong
 to which `compatible` name. QEMU's `hw/char/stm32f2xx_usart.c` was read to learn
@@ -54,4 +55,7 @@ as `plat_clock_frequency`.
 8.2.2 on three boards. Its [README](../../tests/qtest/stm32-usart/README.md) lists
 the checks and what the model leaves out.
 
-Untested: real hardware, `udi_channel_op_abort`, SUSPEND and RESUME.
+`udi_channel_op_abort` of a DRAIN and a SET_LINE, SUSPEND, RESUME and an unbind
+while suspended were tried once by hand on `netduinoplus2`. No test repeats that.
+
+Untested: real hardware.
