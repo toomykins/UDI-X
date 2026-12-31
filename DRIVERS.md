@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **159 driver packages** and 13 additional property files.
-The public suite runs code from **150 packages**. The scope ranges from
+This tree has **160 driver packages** and 13 additional property files.
+The public suite runs code from **151 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 61 |
 | QEMU on x86-64 only | 11 |
 | QEMU on other architectures | 8 |
-| QEMU device model without a guest CPU (qtest) | 60 |
+| QEMU device model without a guest CPU (qtest) | 61 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -135,6 +135,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_igb`](drivers/udi_igb/udiprops.txt) · [notes](drivers/udi_igb/PROVENANCE.md)<br>Intel 82576 Gigabit Ethernet driver | **QEMU × 3** | QEMU frame exchange, filters and hang recovery | — | — |
 | [`udi_lan9118`](drivers/udi_lan9118/udiprops.txt) · [notes](drivers/udi_lan9118/PROVENANCE.md)<br>SMSC LAN9118 Ethernet driver | **QEMU qtest** | — | — | — |
 | [`udi_lance`](drivers/udi_lance/udiprops.txt) · [notes](drivers/udi_lance/PROVENANCE.md)<br>Sun LANCE Ethernet driver | **QEMU qtest** | — | — | — |
+| [`udi_npcm_emc`](drivers/udi_npcm_emc/udiprops.txt) · [notes](drivers/udi_npcm_emc/PROVENANCE.md)<br>Nuvoton NPCM7xx EMC Ethernet driver | **QEMU qtest** | — | — | — |
 | [`udi_pcnet`](drivers/udi_pcnet/udiprops.txt) · [notes](drivers/udi_pcnet/PROVENANCE.md)<br>AMD PCnet-PCI Ethernet driver | **QEMU × 3** | QEMU raw frames both ways, filters, overrun, restarts | — | — |
 | [`udi_rocker`](drivers/udi_rocker/udiprops.txt) · [notes](drivers/udi_rocker/PROVENANCE.md)<br>Rocker switch driver | **QEMU × 3** | QEMU frames on several ports, filters, link, resets | — | — |
 | [`udi_rt2800`](drivers/udi_rt2800/udiprops.txt) · [notes](drivers/udi_rt2800/PROVENANCE.md)<br>Ralink RT2860 family wireless LAN driver | **Compile only** | Model TX/RX without radio | — | `udi_x_wlan` |
@@ -410,6 +411,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`mcf-sdramc`](tests/qtest/mcf-sdramc/README.md) | mcf5208evb | `udi_mcf_sdramc` |
 | [`mcf-timer`](tests/qtest/mcf-timer/README.md) | mcf5208evb, an5206 | `udi_mcf_timer` |
 | [`mcf-uart`](tests/qtest/mcf-uart/README.md) | mcf5208evb, an5206 | `udi_mcf_uart` |
+| [`npcm-emc`](tests/qtest/npcm-emc/README.md) | npcm750-evb, quanta-gsj | `udi_npcm_emc` |
 | [`ohci-platform`](tests/qtest/ohci-platform/README.md) | orangepi-pc, spitz, r2d | `udi_ohci` |
 | [`open-eth`](tests/qtest/open-eth/README.md) | kc705, kc705-nommu, lx60, lx60-nommu, lx200, lx200-nommu, ml605, or1k-sim | `udi_ethoc` |
 | [`parport`](tests/qtest/parport/README.md) | B160L | `udi_parport` |
