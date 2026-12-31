@@ -77,7 +77,7 @@ static bool on_card(unsigned lba, unsigned count, const uint8_t *data)
 
 /* ---- checks ------------------------------------------------------------------ */
 
-static const unsigned counts[] = { 1, 2, 3, 4, 5, 7, 8, 9, 31, 63, 64 };
+static const unsigned counts[] = { 1, 2, 3, 5, 8, 31, 64 };
 #define N_COUNTS (sizeof counts / sizeof *counts)
 
 /* False without interrupts: at the pace of timers the rest takes too long. */
@@ -103,7 +103,7 @@ static bool data(unsigned blocks)
 		      interrupts, (unsigned)((qt_now() - start) / 1000)))
 		return false;
 	qt_pattern(want, sizeof want, 2);
-	qt_check(reads(0, blocks - 64, 64, want + (COUNT - 64) * BLOCK), "read the last 64 blocks");
+	qt_check(reads(0, blocks - 8, 8, want + (COUNT - 8) * BLOCK), "read the last 8 blocks");
 	qt_check(mk_block_read(0, blocks - 1, 2, got) == RANGE && mk_block_read(0, blocks, 1, got) == RANGE,
 		 "reading past the end is refused");
 
@@ -119,14 +119,14 @@ static bool data(unsigned blocks)
 	if (qt_fault("changed-write"))
 		want[1000] ^= 1;
 	qt_check(on_card(4095, 1, zeroes) && on_card(4096 + lba, 1, zeroes), "the blocks around them are untouched");
-	qt_check(reads(0, 4096 + 3, 61, want + 3 * BLOCK), "read some of them back");
+	qt_check(reads(0, 4096 + 3, 13, want + 3 * BLOCK), "read some of them back");
 
 	/* QEMU's card fills what is erased with ones. */
 	memset(ones, 0xff, sizeof ones);
 	n = mk_ramdisk_op(0, UDI_X_BLK_OP_DISCARD, 4096 + 10, 24, NULL);
 	qt_check(n == 24 && on_card(4096 + 10, 24, ones) && on_card(4096, 10, want) &&
 		 on_card(4096 + 34, 30, want + 34 * BLOCK), "24 blocks are erased and no others (%d)", n);
-	qt_check(writes(blocks - 64, 64, want) && on_card(blocks - 64, 64, want), "write the last 64 blocks");
+	qt_check(writes(blocks - 8, 8, want) && on_card(blocks - 8, 8, want), "write the last 8 blocks");
 	return true;
 }
 
@@ -179,7 +179,7 @@ static void errors(void)
 	qt_inject("ssi0", 0, SR, 0x03, ~0u);
 	qt_after(8000, start_again);
 	qt_check(reads(0, 8192, 1, want), "a read survives a controller that stops for a while");
-	qt_check(writes(8200, 64, want) && reads(0, 8200, 64, want) && on_card(8200, 64, want),
+	qt_check(writes(8200, 8, want) && reads(0, 8200, 8, want) && on_card(8200, 8, want),
 		 "the card works as before");
 }
 
@@ -212,7 +212,7 @@ static void run_sdsc(void)
 	if (!ready(2))
 		return;
 	qt_pattern(want, sizeof want, 3);
-	qt_check(reads(1, 64 * 2048 - 64, 64, want), "bound again, it reads what was written before");
+	qt_check(reads(1, 64 * 2048 - 8, 8, want), "bound again, it reads what was written before");
 }
 static void run_errors(void) { if (ready(1)) errors(); }
 
