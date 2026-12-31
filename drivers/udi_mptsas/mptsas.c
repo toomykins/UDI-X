@@ -1737,6 +1737,7 @@ bus_channel_event_ind(udi_channel_event_cb_t *cb)
 	}
 	rd->bound_cb = cb;
 	rd->regs = rd->intr_regs = UDI_NULL_PIO_HANDLE;
+	rd->intr_channel = UDI_NULL_CHANNEL;
 	udi_bus_bind_req(UDI_MCB(cb->params.parent_bound.bind_cb, udi_bus_bind_cb_t));
 }
 
@@ -1865,6 +1866,7 @@ bus_bind_ack(udi_bus_bind_cb_t *cb, udi_dma_constraints_t constraints,
 
 	(void)endianness;
 	if (st != UDI_OK) {
+		udi_cb_free(UDI_GCB(cb));
 		bind_done(rd, "no bus", st);
 		return;
 	}
@@ -1884,7 +1886,6 @@ got_attach(udi_cb_t *gcb, udi_cb_t *new_cb)
 	a->interrupt_idx = 0;
 	a->min_event_pend = EVENT_CBS;
 	a->preprocessing_handle = rd->intr_regs;
-	rd->intr_regs = UDI_NULL_PIO_HANDLE;
 	udi_intr_attach_req(a);
 }
 
@@ -1932,6 +1933,7 @@ intr_attach_ack(udi_intr_attach_cb_t *cb, udi_status_t st)
 		return;
 	}
 	rd->intr_attached = TRUE;
+	rd->intr_regs = UDI_NULL_PIO_HANDLE;	/* the bridge's now */
 	udi_cb_alloc(got_event_cb, rd->bus_gcb, CB_INTR_EVENT, rd->intr_channel);
 }
 
@@ -1977,7 +1979,6 @@ intr_detach_ack(udi_intr_detach_cb_t *cb)
 
 	udi_cb_free(UDI_GCB(cb));
 	rd->intr_attached = FALSE;
-	udi_channel_close(rd->intr_channel);
 	leave_bus(rd);
 }
 
@@ -1995,6 +1996,9 @@ bus_unbind_ack(udi_bus_bind_cb_t *cb)
 			udi_dma_free(rd->pg[--rd->n_pg].dmah);
 	if (rd->have_path)
 		udi_buf_path_free(rd->path);
+	/* A region's end destroys its bind channels only. */
+	if (rd->intr_channel != UDI_NULL_CHANNEL)
+		udi_channel_close(rd->intr_channel);
 	udi_pio_unmap(rd->regs);
 	udi_pio_unmap(rd->intr_regs);
 	if (rd->mem != NULL)
