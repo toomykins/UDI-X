@@ -45,7 +45,10 @@ static const struct qt_device no_refresh = { .name = "no-refresh", .compatible =
 
 #define BOARD(id, ...) static const struct qt_board id = { .name = "sbsa-ref", .qemu = "aarch64", \
 	.machine = "sbsa-ref", .intercept = { .path = "/machine/unattached/device[4]" }, __VA_ARGS__ }
+/* Only the enable bit has a defined state after a power-on. */
+static void leftover(void) { qt_write(CONTROL + WOR, 4, QT_LITTLE, 1); }
 BOARD(sbsa_ref, .setup = NULL);
+BOARD(sbsa_ref_leftover, .setup = leftover);
 
 /* ---- helpers --------------------------------------------------------------- */
 
@@ -264,6 +267,12 @@ static void run_requests(void)
 	qt_check(mk_wdt_info(0, &i) && i.min_ms == 1 && i.max_ms == ~0u && i.step_ms == 1 && i.max_req == 8 &&
 		 !i.flags && i.boot_status == UDI_X_WDT_BOOT_UNKNOWN && i.caps == ALL_CAPS && i.timeout_ms == 0,
 		 "it is stopped, %u to %u ms, none set", i.min_ms, i.max_ms);
+	qt_check(offset() == 1, "the offset register holds one tick from before");
+	r = ask(UDI_X_WDT_PING, 0);
+	qt_check(answered(&r, 0, 0), "which is no timeout");
+	qt_check(mk_wdt_power(0, 0) == UDI_OK && mk_wdt_power(0, 1) == UDI_OK, "SUSPEND and RESUME");
+	r = ask(UDI_X_WDT_STOP, 0);
+	qt_check(answered(&r, 0, 0), "nor after them");
 	r = ask(UDI_X_WDT_START, 0);
 	qt_check(answered(&r, 1, 60000), "START without a timeout, when none is set, takes a minute");
 	ask(UDI_X_WDT_STOP, 0);
@@ -541,7 +550,7 @@ static void run_lacking(void)
 #define STEP	5000
 
 const struct qt_case qt_cases[] = {
-	{ .name = "requests", .max_step_us = STEP, .board = &sbsa_ref, .devices = QT_DEVICES(&gwdt), .run = run_requests },
+	{ .name = "requests", .max_step_us = STEP, .board = &sbsa_ref_leftover, .devices = QT_DEVICES(&gwdt), .run = run_requests },
 	{ .name = "long", .max_step_us = 1000000000, .board = &sbsa_ref, .devices = QT_DEVICES(&gwdt), .run = run_long },
 	{ .name = "revision0", .max_step_us = STEP, .board = &sbsa_ref, .devices = QT_DEVICES(&gwdt_ghz), .run = run_revision0 },
 	{ .name = "writes", .max_step_us = STEP, .board = &sbsa_ref, .devices = QT_DEVICES(&gwdt), .run = run_writes,

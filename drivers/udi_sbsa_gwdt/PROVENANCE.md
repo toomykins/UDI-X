@@ -31,7 +31,9 @@ set 1 the refresh frame.
   131 MHz, and 6.5 days at 1 GHz. With one of 32 bits (revision 0) it is 137 s at
   62.5 MHz, and 8.5 s at 1 GHz.
 * `START` without a timeout, when none was ever set, takes a minute, or the
-  longest timeout if that is shorter.
+  longest timeout if that is shorter. A power-on does not clear the offset
+  register (DEN0029B, A.2 and A.4.1), so the timeout of a watchdog that is off at
+  bind is reported as not known.
 * A running watchdog gets a new timeout without being stopped. Each write starts
   a count, so the upper half of the offset is at its largest while the lower
   half changes.

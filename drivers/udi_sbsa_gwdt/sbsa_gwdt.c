@@ -174,6 +174,7 @@ typedef struct {
 	/* the hardware, as last read */
 	udi_ubit32_t	wcs;
 	wide_t		offset;
+	udi_boolean_t	known;		/* somebody has set that offset */
 
 	int		work;		/* W_* */
 	udi_index_t	label;		/* L_*, of that work */
@@ -248,7 +249,7 @@ offset_of(const rdata_t *rd, udi_ubit32_t ms)
 }
 
 /* The timeout of an offset of up to 48 bits. offset_of(ms) gives ms again. An
- * offset of 0, as after a cold reset, gives 0, which means "not known". */
+ * offset of 0 gives 0, which means "not known". */
 static udi_ubit32_t
 ms_of(const rdata_t *rd, wide_t offset)
 {
@@ -272,13 +273,21 @@ counting(const rdata_t *rd)
 	return (rd->wcs & (WCS_EN | WCS_WS1)) == WCS_EN;
 }
 
+/* 0: not known. A power-on clears the enable bit but not the offset, so what a
+ * watchdog that is off holds at bind can be anything. */
+static udi_ubit32_t
+timeout(const rdata_t *rd)
+{
+	return rd->known ? ms_of(rd, rd->offset) : 0;
+}
+
 static void
 fill_ack(const rdata_t *rd, udi_x_wdt_ctrl_cb_t *cb)
 {
 	cb->flags = counting(rd) ? UDI_X_WDT_F_RUNNING : 0;
 	cb->boot_status = rd->boot_status;
 	cb->reserved = 0;
-	cb->timeout_ms = ms_of(rd, rd->offset);
+	cb->timeout_ms = timeout(rd);
 	cb->time_left_ms = 0;
 }
 
@@ -381,6 +390,9 @@ trans_done(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result)
 				 (unsigned)rd->wcs, (unsigned)rd->offset.high,
 				 (unsigned)rd->offset.low);
 	}
+	/* RESUME writes back what was there, known or not. */
+	if ((rd->wcs & WCS_EN) || (st == UDI_OK && work == W_REQUEST && rd->label == L_SET))
+		rd->known = TRUE;
 	switch (work) {
 	case W_BIND:
 		bind_step(rd, st);
@@ -432,7 +444,7 @@ request(rdata_t *rd, const udi_x_wdt_ctrl_cb_t *cb)
 
 	switch (cb->op) {
 	case UDI_X_WDT_START:
-		if (ms == 0 && ms_of(rd, offset) == 0)
+		if (ms == 0 && timeout(rd) == 0)
 			ms = rd->max_ms < DEFAULT_MS ? rd->max_ms : DEFAULT_MS;
 		if (ms != 0)
 			offset = offset_of(rd, ms);
@@ -537,7 +549,7 @@ wdt_bind_req(udi_x_wdt_bind_cb_t *cb)
 	cb->min_timeout_ms = MIN_MS;
 	cb->max_timeout_ms = rd->max_ms;
 	cb->step_ms = 1;
-	cb->timeout_ms = ms_of(rd, rd->offset);
+	cb->timeout_ms = timeout(rd);
 	udi_x_wdt_bind_ack(cb, UDI_OK);
 }
 
