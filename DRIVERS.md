@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **73 driver packages** and 11 additional property files.
-The public suite runs code from **63 packages**. The scope ranges from
+This tree has **75 driver packages** and 11 additional property files.
+The public suite runs code from **65 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 31 |
 | QEMU on x86-64 only | 5 |
 | QEMU on other architectures | 1 |
-| QEMU device model without a guest CPU (qtest) | 16 |
+| QEMU device model without a guest CPU (qtest) | 18 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -155,6 +155,7 @@ Draft interfaces can change. Each package remains experimental.
 
 | Package and function | Public suite | Earlier run | Earlier hardware | Draft interfaces |
 |---|---|---|---|---|
+| [`udi_aspeed_wdt`](drivers/udi_aspeed_wdt/udiprops.txt) · [notes](drivers/udi_aspeed_wdt/PROVENANCE.md)<br>ASPEED watchdog timer driver | **QEMU qtest** | — | — | `udi_x_wdt` |
 | [`udi_bcm2835_aux`](drivers/udi_bcm2835_aux/udiprops.txt) · [notes](drivers/udi_bcm2835_aux/PROVENANCE.md)<br>BCM2835 mini UART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_bcm2835_rng`](drivers/udi_bcm2835_rng/udiprops.txt) · [notes](drivers/udi_bcm2835_rng/PROVENANCE.md)<br>BCM2835 hardware random number generator driver | **QEMU qtest** | QEMU Raspberry Pi entropy reads | — | — |
 | [`udi_bcm2835_wdt`](drivers/udi_bcm2835_wdt/udiprops.txt) · [notes](drivers/udi_bcm2835_wdt/PROVENANCE.md)<br>BCM2835 watchdog, reset and power-off driver | **QEMU qtest** | QEMU Raspberry Pi watchdog | — | — |
@@ -162,6 +163,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_ec`](drivers/udi_ec/udiprops.txt)<br>ACPI Embedded Controller transport | **Compile only** | Model ownership and timeouts | 901 temperature and hotkey queries | `udi_x_ec` |
 | [`udi_edu`](drivers/udi_edu/udiprops.txt) · [notes](drivers/udi_edu/PROVENANCE.md)<br>QEMU edu teaching device driver | **QEMU × 3** | QEMU factorials and DMA | — | — |
 | [`udi_i801`](drivers/udi_i801/udiprops.txt) · [notes](drivers/udi_i801/PROVENANCE.md)<br>Intel PIIX4 and ICH9 SMBus controller driver | **QEMU x86-64** | QEMU SMBus EEPROM, BMC and I2C echo | — | — |
+| [`udi_imx2_wdt`](drivers/udi_imx2_wdt/udiprops.txt) · [notes](drivers/udi_imx2_wdt/PROVENANCE.md)<br>NXP i.MX watchdog timer driver | **QEMU qtest** | — | — | `udi_x_wdt` |
 | [`udi_imx_uart`](drivers/udi_imx_uart/udiprops.txt) · [notes](drivers/udi_imx_uart/PROVENANCE.md)<br>Freescale/NXP i.MX UART | **QEMU qtest** | — | — | `udi_x_serial` |
 | [`udi_itco`](drivers/udi_itco/udiprops.txt) · [notes](drivers/udi_itco/PROVENANCE.md)<br>Intel ICH9 TCO watchdog | **QEMU x86-64** | QEMU q35 watchdog expiry and reset | — | `udi_x_wdt` |
 | [`udi_mv64xxx_i2c`](drivers/udi_mv64xxx_i2c/udiprops.txt) · [notes](drivers/udi_mv64xxx_i2c/PROVENANCE.md)<br>Allwinner I2C controller driver | **QEMU qtest** | — | — | — |
@@ -219,6 +221,7 @@ Run it with `make check-qtest GROUP=NAME`.
 
 | Test | QEMU machines | Packages |
 |---|---|---|
+| [`aspeed-wdt`](tests/qtest/aspeed-wdt/README.md) | palmetto-bmc, ast2500-evb, ast2600-evb, ast1030-evb | `udi_aspeed_wdt` |
 | [`bcm2835-aux`](tests/qtest/bcm2835-aux/README.md) | raspi0, raspi2b | `udi_bcm2835_aux` |
 | [`bcm2835-fb`](tests/qtest/bcm2835-fb/README.md) | raspi0, raspi2b | `udi_bcm2835_fb` |
 | [`bcm2835-rng`](tests/qtest/bcm2835-rng/README.md) | raspi0 | `udi_bcm2835_rng` |
@@ -230,6 +233,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`fec`](tests/qtest/fec/README.md) | sabrelite, mcimx6ul-evk, mcimx7d-sabre, imx25-pdk, mcf5208evb | `udi_fec` |
 | [`ftgmac100`](tests/qtest/ftgmac100/README.md) | palmetto-bmc, ast2500-evb, ast2600-evb | `udi_ftgmac100` |
 | [`imx-uart`](tests/qtest/imx-uart/README.md) | sabrelite, mcimx7d-sabre, mcimx6ul-evk, kzm, imx25-pdk | `udi_imx_uart` |
+| [`imx-wdt`](tests/qtest/imx-wdt/README.md) | imx25-pdk, kzm, sabrelite, mcimx6ul-evk, mcimx7d-sabre | `udi_imx2_wdt` |
 | [`pci-hosts`](tests/qtest/pci-hosts/README.md) | virt, sun4u, g3beige, pc | `udi_em` |
 | [`pl011`](tests/qtest/pl011/README.md) | virt, raspi0 | `udi_pl011` |
 | [`sun8i-emac`](tests/qtest/sun8i-emac/README.md) | orangepi-pc, bpim2u | `udi_sun8i_emac` |
