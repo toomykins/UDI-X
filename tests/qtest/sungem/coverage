@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    mac99
+package   udi_gem
+category  Networking and radio
