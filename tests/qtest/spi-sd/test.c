@@ -80,7 +80,8 @@ static bool on_card(unsigned lba, unsigned count, const uint8_t *data)
 static const unsigned counts[] = { 1, 2, 3, 4, 5, 7, 8, 9, 31, 63, 64 };
 #define N_COUNTS (sizeof counts / sizeof *counts)
 
-static void data(unsigned blocks)
+/* False without interrupts: at the pace of timers the rest takes too long. */
+static bool data(unsigned blocks)
 {
 	static uint8_t zeroes[BLOCK], ones[24 * BLOCK];
 	unsigned long interrupts = qt_interrupts(NULL);
@@ -98,8 +99,9 @@ static void data(unsigned blocks)
 	}
 	/* Neither driver may depend on its timer. */
 	interrupts = qt_interrupts(NULL) - interrupts;
-	qt_check(interrupts >= lba * BLOCK / 8 && qt_now() - start < 50000000, "%lu interrupts, in %u us", interrupts,
-		 (unsigned)((qt_now() - start) / 1000));
+	if (!qt_check(interrupts >= lba * BLOCK / 8 && qt_now() - start < 50000000, "%lu interrupts, in %u us",
+		      interrupts, (unsigned)((qt_now() - start) / 1000)))
+		return false;
 	qt_pattern(want, sizeof want, 2);
 	qt_check(reads(0, blocks - 64, 64, want + (COUNT - 64) * BLOCK), "read the last 64 blocks");
 	qt_check(mk_block_read(0, blocks - 1, 2, got) == RANGE && mk_block_read(0, blocks, 1, got) == RANGE,
@@ -125,6 +127,7 @@ static void data(unsigned blocks)
 	qt_check(n == 24 && on_card(4096 + 10, 24, ones) && on_card(4096, 10, want) &&
 		 on_card(4096 + 34, 30, want + 34 * BLOCK), "24 blocks are erased and no others (%d)", n);
 	qt_check(writes(blocks - 64, 64, want) && on_card(blocks - 64, 64, want), "write the last 64 blocks");
+	return true;
 }
 
 /* What a read or write of one block looks like in bytes: a command with a gap
@@ -202,9 +205,8 @@ static void unbind_busy(void)
 
 static void run_sdsc(void)
 {
-	if (!ready(1))
+	if (!ready(1) || !data(64 * 2048))
 		return;
-	data(64 * 2048);
 	unbind_busy();
 	qt_rescan();
 	if (!ready(2))
@@ -219,9 +221,8 @@ static void run_2g(void) { if (ready(1)) data(2048u * 2048); }
 static void run_v1(void) { if (ready(1)) data(64 * 2048); }
 static void run_sdhc(void)
 {
-	if (!ready(1))
+	if (!ready(1) || !data(4096u * 2048))
 		return;
-	data(4096u * 2048);
 	unbind_busy();
 }
 
