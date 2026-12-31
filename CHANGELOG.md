@@ -63,9 +63,19 @@ tested on real hardware.
 - `udi_hda` keeps its place in a stream across STOP and START.
 - The reference DEC 21143 driver and the Acess2 NE2000 driver check received
   frames and leave the bus at unbind. Both run in the minikernel.
+- `udi_ure` sets up the MAC again after each link change, reports a chip that does
+  not get ready, and waits as long as its original. Not tried on an adapter.
+- `udi_rt3070usb` goes on after a single failed USB transfer instead of ending the
+  link, and has other corrections from the comparison below. None was tried on the
+  adapter, and [why the link is lost](drivers/udi_rt3070usb/PROVENANCE.md#which-cause)
+  after 1 to 2 minutes is still unknown.
 
 ### Tools
 
+- [portcmp](host/portcmp/README.md) runs a ported driver and its unmodified original
+  on the same scripted device and compares what they do. `make check-portcmp` does
+  so for `udi_ure` and `udi_rt3070usb`. The originals have to be downloaded: they are
+  not in the tree. [A match does not mean that a driver works](CONTRIBUTING.md#port-a-driver-without-a-qemu-model).
 - `make demo` names the full source where a document refers to a file that the
   archive leaves out. It and `make source` list all broken links at once.
 - `make check-short`, also with `-rv64`, `-arm64` or `-qtest`, runs a short

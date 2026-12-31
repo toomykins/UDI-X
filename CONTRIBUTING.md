@@ -19,6 +19,7 @@ The `check-pc` and `check-ata` targets run on x86-64 only.
 | Runtime, storage, network or minikernel | `make check`, `make check-rv64` and `make check-arm64` |
 | Driver with a [drop-in test group](host/minikernel/groups/README.md) | `make check-group GROUP=NAME`, also with `-rv64` and `-arm64` |
 | Driver with a [qtest test](host/qtest/README.md), or its host | `make check-qtest GROUP=NAME`, or `make check-qtest`, and `make check-qtest-faults` |
+| Driver that is [compared with its original](#port-a-driver-without-a-qemu-model) | `make check-portcmp`, with the originals in place |
 | Virtio driver or transport | `make check-virtio` |
 | Virtio SCSI fault handling | `make check-vioscsi-errors` |
 | Display | `make check-display` |
@@ -85,6 +86,25 @@ check.
    exercises it. Record earlier runs and board observations separately,
    including the profile and limits of each result.
    Run `make inventory` and include the generated [driver list](DRIVERS.md).
+
+### Port a driver without a QEMU model
+
+If you port a driver and QEMU does not emulate its device, use the original as
+the reference. [portcmp](host/portcmp/README.md) runs the unmodified original
+and your port on the same scripted device and shows where they treat it
+differently. Correct the port, or list the difference with its reason. So far
+it covers USB network and wireless drivers from OpenBSD.
+
+- `make check-portcmp` compares all ports. The originals are not in this tree.
+  Without them it says so, skips the comparison and still succeeds.
+- "Matches the original" means that the scenarios showed no difference apart
+  from the listed ones. Lines of the original that no scenario reached were not
+  compared, and the run lists them.
+- It does not mean that the driver works. Both can share a mistake, the scripted
+  device is not the real one, and timing races are not found. Only a run on the
+  hardware shows that.
+
+### Add a draft interface
 
 For a new draft interface, document its version, control-block ownership
 and completion rules. Check the [catalogue](META_CATALOGUE.md) and update
