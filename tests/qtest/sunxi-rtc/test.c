@@ -43,6 +43,7 @@ static void clock(void)
 		{ { 2027, 1, 1, 0, 0, 0, 5 }, 57, 0x00000101, 0x80000000 },
 		{ { 2028, 2, 29, 12, 34, 56, 2 }, 58, 0x0040021d, 0x200c2238 },
 		{ { 2033, 12, 31, 23, 59, 59, 6 }, 63, 0x00000c1f, 0xa0173b3b },
+		{ { 2073, 12, 31, 23, 59, 59, 0 }, 103, 0x00000c1f, 0xc0173b3b },	/* A10 only */
 	};
 	struct mk_rtc_time bad[] = {
 		{ 2027, 2, 29, 0, 0, 0, 1 }, { 2027, 13, 1, 0, 0, 0, 1 }, { 2027, 1, 1, 24, 0, 0, 5 },
@@ -55,7 +56,7 @@ static void clock(void)
 
 	qt_check(qt_bound("sxirtc") == 1 && mk_rtc_ready(), "the driver and its client are bound");
 	qt_check(reads(start), "the time is the one QEMU started with");
-	for (i = 0; i < 3; i++) {
+	for (i = 0; i < 3u + a10(); i++) {
 		r = request(MK_RTC_SET, &set[i].t);
 		ymd = set[i].ymd | years(set[i].year);
 		qt_check(r.ok && qt_read(YMD, 4, QT_LITTLE) == ymd && qt_read(HMS, 4, QT_LITTLE) == set[i].hms,
