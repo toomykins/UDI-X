@@ -94,6 +94,7 @@ static udi_pio_trans_t timer_list[] = {
 #define L_ON		2
 #define L_PROBE		3
 #define L_POLL		4
+#define L_DEAD		5
 /* write the two bits and compare */
 #define SET(bits)	IN(R0, 0), AND(R0, PORT_OTHERS), OR(R0, bits), OUT(R0, 0), \
 			IN(R0, 0), AND(R0, PORT_ON), IMM(R1, bits), XOR(R0, R1)
@@ -106,7 +107,7 @@ static udi_pio_trans_t port_list[] = {
 
 	/* Does channel 2 swing if this port starts it? The speaker stays off. */
 	LABEL(L_PROBE),
-	SET(PORT_GATE), SKIPZ(R0), END(R0),
+	SET(PORT_GATE), SKIPZ(R0), BR(L_DEAD),
 	IMM(R2, PROBE_POLLS),
 	IN(R3, 0), AND(R3, PORT_OUT),
 	LABEL(L_POLL),
@@ -114,7 +115,8 @@ static udi_pio_trans_t port_list[] = {
 	IN(R0, 0), AND(R0, PORT_OUT), XOR(R0, R3),
 	SKIPZ(R0), ENDI(0),
 	ADD(R2, 0xFFFF), SKIPZ2(R2), BR(L_POLL),
-	ENDI(1)
+	LABEL(L_DEAD),				/* close the gate again */
+	SET(0), ENDI(1)
 };
 
 #define NELEM(a)	(sizeof (a) / sizeof ((a)[0]))
@@ -509,7 +511,7 @@ gio_xfer_req(udi_gio_xfer_cb_t *cb)
 	old = take_tone(rd);
 	if (rd->failed)
 		st = UDI_STAT_HW_PROBLEM;
-	else if (rd->ms != 0)
+	else if (rd->ms != 0 || rd->count != 0)	/* or it has not begun */
 		st = UDI_STAT_ABORTED;
 	rd->tone = cb;
 	rd->ms = params->offset_hi;

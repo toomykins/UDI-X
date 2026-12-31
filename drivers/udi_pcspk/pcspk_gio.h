@@ -20,7 +20,8 @@
  * A request is answered by udi_gio_xfer_ack or by udi_gio_xfer_nak with
  *   UDI_STAT_NOT_SUPPORTED   another operation
  *   UDI_STAT_NOT_UNDERSTOOD  a frequency out of range, or a data_buf
- *   UDI_STAT_ABORTED         a new request came before the time was over
+ *   UDI_STAT_ABORTED         a new request came before the time was over, or
+ *                            before the tone had started
  *   UDI_STAT_HW_PROBLEM      the timer or the speaker port does not respond
  *   UDI_STAT_TERMINATED      the client was unbound
  * After the first two nothing has changed. An unbind silences the speaker.
