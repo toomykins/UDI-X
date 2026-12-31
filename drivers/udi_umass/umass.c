@@ -658,6 +658,10 @@ io_done(umass_rdata_t *rd, int r)
 	}
 	switch (r) {
 	case R_OK:
+		/* all of READ CAPACITY(10), as after the INQUIRY */
+		if (rd->c_cdb[0] == 0x25 && rd->c_len == 8 &&
+		    rd->c_actual == 8 && rd->c_residue != 0)
+			rd->bad_residue = TRUE;
 		/* 6.7.2: the device may pad short data.  The residue tells;
 		 * one that claims there was none at all is not believed. */
 		if (rd->c_in && !rd->bad_residue &&

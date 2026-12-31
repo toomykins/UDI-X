@@ -16,6 +16,10 @@ LUNs and a CD in QEMU, and
 allowlist, which has the read-only commands of CD and DVD drives (MMC) for
 devices of that type only.
 
+The residue in the status wrapper shortens data that the device padded. If the
+residue contradicts a complete INQUIRY or READ CAPACITY(10), it is ignored from
+then on. QEMU's residues are right, so that is untested.
+
 This port introduced the read-only command allowlist (`cdb_allowed`)
 to protect the USB drive used for testing on the Eee PC.
 `writable.txt` builds the driver without it, for hosts whose disks are all
