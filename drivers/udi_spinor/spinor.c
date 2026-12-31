@@ -94,7 +94,7 @@ struct sn {
 	sn_sfdp_t	sfdp;
 	udi_ubit8_t	basic[SFDP_BASIC];
 	char		compatible[24];
-	int		woken, identified, unlocked;
+	int		woken, identified, unlocked, cleared;
 	udi_ubit8_t	sr;
 
 	/* the child */
@@ -427,6 +427,15 @@ start_end(sn_t *sn, const char *why, udi_status_t status)
 
 static void start_ready(sn_t *sn);
 
+/* The chip may still do what it was told before. */
+static udi_ubit32_t
+start_time(sn_t *sn)
+{
+	if (sn->chip.flags & CHIP_EEPROM)
+		return PROGRAM_US;
+	return erase_time(sn->chip.block_op != 0 ? sn->chip.block : sn->chip.unit);
+}
+
 static void
 start_done(sn_t *sn)
 {
@@ -540,6 +549,12 @@ start_sr(sn_t *sn)
 static void
 start_ready(sn_t *sn)
 {
+	if (sn->status == UDI_X_BLK_STAT_MEDIUM && !sn->cleared) {
+		/* The error of whoever used the chip before. It is cleared now. */
+		sn->cleared = 1;
+		wait(sn, start_time(sn), start_ready);
+		return;
+	}
 	if (sn->status != UDI_OK) {
 		start_end(sn, sn->status == UDI_STAT_TIMEOUT ? "the chip stays busy or is absent" :
 			  "the controller failed", sn->status);
@@ -559,9 +574,8 @@ start_wait(sn_t *sn)
 		start_end(sn, "the controller failed", sn->status);
 		return;
 	}
-	sn->unlocked = 0;
-	/* It may still do what it was told before. */
-	wait(sn, sn->chip.flags & CHIP_EEPROM ? PROGRAM_US : erase_time(sn->chip.unit), start_ready);
+	sn->unlocked = sn->cleared = 0;
+	wait(sn, start_time(sn), start_ready);
 }
 
 static void
