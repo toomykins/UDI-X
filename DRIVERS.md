@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **66 driver packages** and 10 additional property files.
-The public suite runs code from **55 packages**. The scope ranges from
+This tree has **67 driver packages** and 10 additional property files.
+The public suite runs code from **56 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -9,7 +9,7 @@ appears once under its most extensive public check.
 |---|---:|
 | QEMU on three architectures | 29 |
 | QEMU on x86-64 only | 3 |
-| QEMU device model without a guest CPU (qtest) | 13 |
+| QEMU device model without a guest CPU (qtest) | 14 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -110,6 +110,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_cadence_gem`](drivers/udi_cadence_gem/udiprops.txt) · [notes](drivers/udi_cadence_gem/PROVENANCE.md)<br>Cadence GEM Ethernet driver | **QEMU qtest** | — | — | — |
 | [`udi_cdce`](drivers/udi_cdce/udiprops.txt) · [notes](drivers/udi_cdce/PROVENANCE.md)<br>USB CDC Ethernet (ECM, NCM, RNDIS) | **QEMU × 3** | Model NCM and ECM traffic | — | `udi_usbdi` |
 | [`udi_em`](drivers/udi_em/udiprops.txt) · [notes](drivers/udi_em/PROVENANCE.md)<br>Intel PRO/1000 Ethernet driver | **QEMU × 3** | QEMU ARP and ICMP | — | — |
+| [`udi_fec`](drivers/udi_fec/udiprops.txt) · [notes](drivers/udi_fec/PROVENANCE.md)<br>Freescale FEC and ENET Ethernet driver | **QEMU qtest** | — | — | — |
 | [`udi_igb`](drivers/udi_igb/udiprops.txt) · [notes](drivers/udi_igb/PROVENANCE.md)<br>Intel 82576 Gigabit Ethernet driver | **QEMU × 3** | QEMU frame exchange, filters and hang recovery | — | — |
 | [`udi_rt2800`](drivers/udi_rt2800/udiprops.txt) · [notes](drivers/udi_rt2800/PROVENANCE.md)<br>Ralink RT2860 family wireless LAN driver | **Compile only** | Model TX/RX without radio | — | `udi_x_wlan` |
 | [`udi_rtl8168`](drivers/udi_rtl8168/udiprops.txt) · [notes](drivers/udi_rtl8168/PROVENANCE.md)<br>Realtek RTL8168 Ethernet driver | **Linux mock** | Model frames and interrupts | RTL8168H MAC loopback | — |
@@ -206,6 +207,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`bcm2835-wdt`](tests/qtest/bcm2835-wdt/README.md) | raspi0 | `udi_bcm2835_wdt` |
 | [`cadence-gem`](tests/qtest/cadence-gem/README.md) | xilinx-zynq-a9, xlnx-zcu102, xlnx-versal-virt, sifive_u, microchip-icicle-kit | `udi_cadence_gem` |
 | [`cadence-uart`](tests/qtest/cadence-uart/README.md) | xilinx-zynq-a9, xlnx-zcu102 | `udi_cadence_uart` |
+| [`fec`](tests/qtest/fec/README.md) | sabrelite, mcimx6ul-evk, mcimx7d-sabre, imx25-pdk, mcf5208evb | `udi_fec` |
 | [`imx-uart`](tests/qtest/imx-uart/README.md) | sabrelite, mcimx7d-sabre, mcimx6ul-evk, kzm, imx25-pdk | `udi_imx_uart` |
 | [`pci-hosts`](tests/qtest/pci-hosts/README.md) | virt, sun4u, g3beige, pc | `udi_em` |
 | [`pl011`](tests/qtest/pl011/README.md) | virt, raspi0 | `udi_pl011` |
