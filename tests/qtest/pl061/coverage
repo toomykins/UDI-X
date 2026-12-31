@@ -1,0 +1,5 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    virt lm3s6965evb
+package   udi_pl061
+category  Platform, serial and time
+history   QEMU PL061 pins, edges and power switch
