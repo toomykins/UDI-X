@@ -18,3 +18,5 @@ meta 1 udi_x_audio
 parent_bind_ops 1 0 1 1
 message 101 HD Audio function
 device 101 1 audio_bus_type ubit32 1
+message 102 Audio function on another bus
+device 102 1 audio_bus_type ubit32 0

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /* Copyright (c) 2026 the UDI-X port authors. */
 
-/* Minimal udi_x_audio playback client, serving mk_audio.h. */
+/* Minimal udi_x_audio client for playback and capture, serving mk_audio.h. */
 #define UDI_X_AUDIO_VERSION 0x091
 #include <udi_env.h>
 #include <udi_x_audio.h>
@@ -18,7 +18,8 @@
 typedef struct {
 	udi_x_audio_data_cb_t *cb;
 	int busy;			/* until the caller has seen the ack */
-	const void *data;
+	const void *data;		/* playback */
+	void *into;			/* capture */
 	unsigned long size;
 	unsigned tag;
 } audio_buffer_t;
@@ -56,6 +57,8 @@ convert(udi_status_t status)
 	case UDI_STAT_NOT_UNDERSTOOD:	return MK_AUDIO_INVALID;
 	case UDI_STAT_RESOURCE_UNAVAIL:	return MK_AUDIO_UNAVAILABLE;
 	case UDI_STAT_ABORTED:		return MK_AUDIO_ABORTED;
+	case UDI_STAT_TERMINATED:	return MK_AUDIO_TERMINATED;
+	case UDI_STAT_HW_PROBLEM:	return MK_AUDIO_HARDWARE;
 	default:			return MK_AUDIO_FAILED;
 	}
 }
@@ -172,6 +175,8 @@ control_ack(udi_x_audio_control_cb_t *cb, udi_status_t status)
 		if (cb->op == UDI_X_AUDIO_CTL_INFO) {
 			c->usage = cb->usage;
 			c->values = cb->n_values;
+			c->target_kind = cb->target_kind;
+			c->target = cb->target;
 			c->min = cb->min;
 			c->max = cb->max;
 			c->step = cb->step;
@@ -225,7 +230,7 @@ stream_ack(udi_x_audio_stream_cb_t *cb, udi_status_t status)
 	request_done(status);
 }
 
-/* ---- mk_audio.h: playback buffers ---------------------------------------- */
+/* ---- mk_audio.h: buffers ------------------------------------------------- */
 
 static audio_buffer_t *
 buffer_of(udi_cb_t *gcb)
@@ -256,8 +261,8 @@ start_data(udi_cb_t *gcb)
 	UDI_BUF_ALLOC(send_data, gcb, (void *)b->data, b->size, r->path);
 }
 
-int
-mk_audio_play(unsigned stream, unsigned tag, const void *data, unsigned long size, int last)
+static audio_buffer_t *
+free_buffer(unsigned stream, unsigned tag, unsigned long size)
 {
 	audio_buffer_t *b;
 	unsigned i;
@@ -265,17 +270,49 @@ mk_audio_play(unsigned stream, unsigned tag, const void *data, unsigned long siz
 	for (i = 0; bound != NULL && i < MK_AUDIO_BUFFERS && bound->buffers[i].busy; i++)
 		;
 	if (bound == NULL || i == MK_AUDIO_BUFFERS)
-		return -1;
+		return NULL;
 	b = &bound->buffers[i];
 	b->busy = 1;
 	b->tag = tag;
-	b->data = data;
 	b->size = size;
 	b->cb->stream = (udi_ubit16_t)stream;
-	b->cb->dir = UDI_X_AUDIO_DIR_PLAYBACK;
-	b->cb->flags = last ? UDI_X_AUDIO_DF_LAST : 0;
+	b->cb->flags = 0;
 	b->cb->frames = 0;
+	return b;
+}
+
+int
+mk_audio_play(unsigned stream, unsigned tag, const void *data, unsigned long size, int last)
+{
+	audio_buffer_t *b = free_buffer(stream, tag, size);
+
+	if (b == NULL)
+		return -1;
+	b->data = data;
+	b->cb->dir = UDI_X_AUDIO_DIR_PLAYBACK;
+	if (last)
+		b->cb->flags = UDI_X_AUDIO_DF_LAST;
 	region_callback(UDI_GCB(b->cb), start_data);
+	return 0;
+}
+
+/* A capture request needs no buffer: the ack brings one. */
+static void
+start_capture(udi_cb_t *gcb)
+{
+	send_data(gcb, NULL);
+}
+
+int
+mk_audio_record(unsigned stream, unsigned tag, void *data, unsigned long size)
+{
+	audio_buffer_t *b = free_buffer(stream, tag, size);
+
+	if (b == NULL)
+		return -1;
+	b->into = data;
+	b->cb->dir = UDI_X_AUDIO_DIR_CAPTURE;
+	region_callback(UDI_GCB(b->cb), start_capture);
 	return 0;
 }
 
@@ -292,6 +329,15 @@ data_ack(udi_x_audio_data_cb_t *cb, udi_status_t status)
 	a->discontinuity = !!(cb->flags & UDI_X_AUDIO_DF_DISCONT);
 	a->position = (unsigned long)cb->pos_hi << 32 | cb->pos_lo;
 	a->status = convert(status);
+	a->bytes = 0;
+	if (cb->dir == UDI_X_AUDIO_DIR_CAPTURE && status == UDI_OK) {
+		if (cb->buf != NULL)
+			a->bytes = cb->buf->buf_size;
+		if (a->bytes != 0 && a->bytes <= b->size)
+			udi_buf_read(cb->buf, 0, a->bytes, b->into);
+		else
+			a->status = MK_AUDIO_FAILED;	/* no data, or too much */
+	}
 	if (cb->buf != NULL)
 		udi_buf_free(cb->buf);
 	cb->buf = NULL;
@@ -303,7 +349,9 @@ mk_audio_returned(struct mk_audio_ack *ack)
 	if (ack_head == ack_tail)
 		return 0;
 	*ack = acks[ack_head % MK_AUDIO_BUFFERS];
-	acked[ack_head++ % MK_AUDIO_BUFFERS]->busy = 0;
+	if (bound != NULL)		/* else the buffers have gone with it */
+		acked[ack_head % MK_AUDIO_BUFFERS]->busy = 0;
+	ack_head++;
 	return 1;
 }
 
