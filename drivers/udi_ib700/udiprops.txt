@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# The watchdog timer of iBASE's IB700 single board computer, and QEMU's
+# -device ib700. A udi_x_wdt provider.
+#
+# The card is on the ISA bus, which UDI 1.01 has no binding for. As for the
+# other devices of the PC the bus bridge presents it with the identity below:
+# "PC" (0x5043) and a number of our own, as it has no PnP ID. Register set 0
+# is the port that stops the timer (0x441), set 1 the one that starts it
+# (0x443). Nothing can tell whether the card is there, so the host must declare
+# it only on a machine that has one.
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 IB700 watchdog timer driver
+supplier 1
+contact 2
+name 3
+shortname udi_ib700
+release 4 0.1
+message 4 0.1
+
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_wdt 0x091
+
+meta 1 udi_bridge
+meta 2 udi_x_wdt
+
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_wdt provider: one child
+
+message 101 iBASE IB700 watchdog timer
+device 101 1 bus_type string pci pci_vendor_id ubit32 0x5043 pci_device_id ubit32 0x1b70
+
+module udi_ib700
+region 0
+
+source_files ib700.c
