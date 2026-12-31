@@ -114,6 +114,7 @@ typedef char rings_fit[NTX * DESC_SIZE <= RX_RING &&
 #define S_POLL	3	/* until ([offset] & a) == b */
 #define S_EDIT	4	/* [offset] = [offset] & a | b */
 #define S_WAIT	5	/* a milliseconds */
+#define S_TRY	6	/* S_POLL, but go on if it takes too long */
 
 #define S_FIRST		16	/* bytes before the first entry; word 0 is the
 				 * offset of the next one to run */
@@ -167,6 +168,7 @@ static udi_pio_trans_t script_list[] = {
 	ADD(R0, MINUS(1)), IF_0(R0), GOTO(13),
 	ADD(R0, MINUS(1)), IF_0(R0), GOTO(14),
 	ADD(R0, MINUS(1)), IF_0(R0), GOTO(15),
+	ADD(R0, MINUS(1)), IF_0(R0), GOTO(13),	/* script_ended() goes on */
 	END(R_BAD),
 	LABEL(10),
 	END(R_DONE),
@@ -400,6 +402,7 @@ s_add(rdata_t *rd, udi_ubit32_t op, udi_ubit32_t offset, udi_ubit32_t a,
 #define WRITE(rd, offset, v)	((void)s_add(rd, S_WRITE, offset, v, 0))
 #define READ(rd, offset)	s_add(rd, S_READ, offset, 0, 0)
 #define POLL(rd, offset, m, v)	((void)s_add(rd, S_POLL, offset, m, v))
+#define TRY(rd, offset, m, v)	((void)s_add(rd, S_TRY, offset, m, v))
 #define EDIT(rd, offset, keep, v) \
 	((void)s_add(rd, S_EDIT, offset, (udi_ubit32_t)(keep), v))
 #define WAIT(rd, ms)		((void)s_add(rd, S_WAIT, 0, ms, 0))
@@ -438,8 +441,13 @@ script_ended(udi_cb_t *gcb, udi_buf_t *buf, udi_status_t st, udi_ubit16_t result
 			rd->waited_at = rd->script[0];
 			rd->waited = 0;
 		}
-		if (rd->waited++ < PATIENCE)
+		if (rd->waited++ < PATIENCE) {
 			ms = 1;
+		} else if (rd->script[rd->script[0] / 4] == S_TRY) {
+			rd->script[0] += 16;
+			script_go(gcb);
+			return;
+		}
 	}
 	if (ms != 0) {
 		t.seconds = 0;
@@ -627,7 +635,8 @@ flow_ended(rdata_t *rd)
 /*
  * Stop and reset the chip and wait until no flow uses the rings. What is not
  * reset is the PHY and its management bus, which is made ready here. The
- * next driver wants to find the station address.
+ * next driver wants to find the station address. A MAC that does not stop
+ * must not keep the reset from being tried: it is what helps then.
  */
 static void
 stop_mac(rdata_t *rd, step_t *done)
@@ -638,8 +647,8 @@ stop_mac(rdata_t *rd, step_t *done)
 	EDIT(rd, GEM_RX_CFG, ~GEM_DMA_ENABLE, 0);
 	EDIT(rd, GEM_TXMAC_CFG, ~GEM_MAC_ENABLE, 0);
 	EDIT(rd, GEM_RXMAC_CFG, ~GEM_MAC_ENABLE, 0);
-	POLL(rd, GEM_TXMAC_CFG, GEM_MAC_ENABLE, 0);
-	POLL(rd, GEM_RXMAC_CFG, GEM_MAC_ENABLE, 0);
+	TRY(rd, GEM_TXMAC_CFG, GEM_MAC_ENABLE, 0);
+	TRY(rd, GEM_RXMAC_CFG, GEM_MAC_ENABLE, 0);
 	WAIT(rd, 10);				/* the DMA takes about 4 ms */
 	WRITE(rd, GEM_RESET, GEM_RESET_BOTH);
 	POLL(rd, GEM_RESET, GEM_RESET_BOTH, 0);

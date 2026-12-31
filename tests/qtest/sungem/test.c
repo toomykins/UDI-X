@@ -552,6 +552,20 @@ static void recovery(void)
 	qt_check(info().tx_discards == i.tx_discards + 2, "two frames are lost");
 	qt_check(both_ways(80), "the next one is not");
 
+	/* A MAC that does not stop is what the reset is for: one read of its
+	 * configuration, then 51 rounds of 100. */
+	for (k = 0; k < 2; k++) {
+		const unsigned r = k ? GEM_RXMAC_CFG : GEM_TXMAC_CFG;
+
+		set_reg(GEM_JAM, 0);
+		qt_inject(NIC1, 0, r, reg(r) | GEM_MAC_ENABLE, 1 + 5100);
+		qt_check(qt_nic_ctrl(0, UDI_NIC_HW_RESET, NULL, 0, 0) == UDI_OK &&
+			 QT_WAIT(reg(GEM_JAM) == 4 || mk_nic_link(0) == 0, 1000) && mk_nic_link(0) == 1 && !qt_injections_left(),
+			 "a %s that does not stop is reset", k ? "receiver" : "transmitter");
+		qt_run(5000);
+		qt_check(both_ways(84 + 2 * k), "frames pass");
+	}
+
 	/* a reset that takes too long the first time: 51 rounds of 100 reads */
 	qt_inject(NIC1, 0, GEM_RESET, GEM_RESET_BOTH, 5200);
 	qt_check(qt_nic_ctrl(0, UDI_NIC_HW_RESET, NULL, 0, 0) == UDI_OK && QT_WAIT(mk_nic_link(0) == 0, 1000),
