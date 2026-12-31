@@ -15,6 +15,8 @@ sanitizers and the I2C bus.
   Python's `hashlib`, with the copy at the backend, and with the TPM's direct answer.
 * **requests**: bad ones, the queue, a cancelled command, a time limit, and a TPM that
   hangs and comes back.
+* **accesses** (case `traced`): in QEMU's own trace of the FIFO interface no access is
+  longer than its register, and each cancel request is taken back before the next command.
 * **wrong registers**, injected: responses with impossible lengths, or longer or shorter
   than they say, a TPM that wants more or less than the command, that is busy with
   another locality, never gets ready, reports a fatal error or is gone. After each the next

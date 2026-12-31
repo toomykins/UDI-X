@@ -498,6 +498,50 @@ static void run_crb(void)
 	qt_check(finish(0)->status == UDI_STAT_HW_PROBLEM, "stays lost");
 }
 
+/* Every access of the driver, as QEMU's model has seen it. */
+static void run_traced(void)
+{
+	unsigned reads = 0, wrong = 0, size, reg, value, cancelled = 0, cleared = 0, late = 0;
+	bool set = false;
+	char line[200];
+	FILE *f;
+
+	qt_check(RUN(HEAD, 1, 0x44, 0, 0) == 0, "startup");
+	tell("arm cancel");
+	START(0, 0, RANDOM(8));
+	wait_held();
+	qt_check(mk_gio_start(0, 2, TPM_GIO_OP_CANCEL, 0, NULL, 0) == 0 && finish(2)->status == UDI_OK &&
+		 code(finish(0)) == 0x909 && works(), "a command is cancelled, the next one is not");
+	/* It goes on when the TPM is back. */
+	tell("arm hold");
+	START(0, 100, RANDOM(8));
+	qt_check(finish(0)->status == UDI_STAT_TIMEOUT, "a TPM that hangs");
+	tell("release");
+	qt_check(works(), "works again");
+
+	f = fopen(qt_path("guest-errors.log"), "r");
+	if (!f)
+		qt_fatal("no trace");
+	while (fgets(line, sizeof line, f)) {
+		if (sscanf(line, "tpm_tis_mmio_read read.%u(%x)", &size, &reg) == 2) {
+			/* This test polls 8 and 0x10 too. The model has no size for the FIFO. */
+			reads += reg != 8 && reg != 0x10;
+			wrong += reg != 0x24 && size != (reg == 0 || reg == 0xf04 ? 1 : 4);
+		} else if (sscanf(line, "tpm_tis_mmio_write write.%u(%x) = %x", &size, &reg, &value) == 3) {
+			wrong += size != (reg == 8 || reg == 0x10 ? 4 : 1);
+			if (reg == 0x1b) {
+				set = value & 1;
+				*(set ? &cancelled : &cleared) += 1;
+			}
+			late += set && reg == 0x18 && value == 0x20;
+		}
+	}
+	fclose(f);
+	qt_check(reads > 100 && !wrong, "%u reads, and no access is longer than its register", reads);
+	qt_check(cancelled == 2 && cleared == 2 && !set && !late, "%u cancel requests, each taken back before the next command",
+		 cancelled);
+}
+
 /* Wait until the driver sends the number of a TPM register. */
 static bool selects(unsigned reg)
 {
@@ -553,6 +597,9 @@ static void run_empty(void)
 const struct qt_case qt_cases[] = {
 	{ .name = "tis", .board = &pc, .devices = QT_DEVICES(&tis), .prepare = start_tpm, .run = run_tis,
 	  .args = QT_LIST(TPM("tpm-tis,tpmdev=tpm0")) },
+	{ .name = "traced", .board = &pc, .devices = QT_DEVICES(&tis), .prepare = start_tpm, .run = run_traced,
+	  .args = QT_LIST(TPM("tpm-tis,tpmdev=tpm0"), "-trace", "tpm_tis_mmio_read", "-trace", "tpm_tis_mmio_write"),
+	  .guest_errors = "the trace is in the same file" },
 	{ .name = "crb", .board = &pc, .devices = QT_DEVICES(&crb), .prepare = start_tpm, .run = run_crb,
 	  .args = QT_LIST(TPM("tpm-crb,tpmdev=tpm0")) },
 	{ .name = "i2c", .board = &i2c_ast2600, .devices = QT_DEVICES(&on_i2c), .prepare = start_tpm, .run = run_i2c,
