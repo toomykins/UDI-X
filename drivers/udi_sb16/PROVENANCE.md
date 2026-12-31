@@ -62,7 +62,8 @@ A `udi_x_audio` 0.91 provider with one child:
 * A timer looks at the DMA count twice per ring. It keeps the stream going
   without interrupts and acknowledges an interrupt that got lost. A count that
   stands still for two seconds stops the stream. Its buffers return with
-  `UDI_STAT_HW_PROBLEM` and the client gets a stream error event.
+  `UDI_STAT_HW_PROBLEM` and the client gets a stream error event. After an
+  error the DSP is reset, as it may be in the middle of a command.
 * Stream flags, linked starts and suspend are not supported.
 
 Open questions for the interface: `bus_type` has no value for ISA, so the
@@ -81,8 +82,10 @@ See the [test](../../host/minikernel/groups/sb16/README.md).
   registers, not their effect.
 * Older Sound Blasters (DSP 1.xx to 3.xx) are refused. A card with only one DMA
   channel for both formats is not supported.
-* Never run: a DSP that stays busy, a card that refuses its line or channels, a
-  failed allocation, a request for the terminal, a volume request that starts
-  with the second channel, a linked start.
+* No test covers a DSP that stays busy, a card that refuses its line or
+  channels, or DMA memory out of reach. They were only tried once each, with
+  temporary changes to the driver that pretended them.
+* Never run: a failed allocation, a request for the terminal, a volume request
+  that starts with the second channel, a linked start.
 * MIDI, FM synthesis, the joystick port and the signal processor of some cards
   (CSP) are not supported. An interrupt from the MIDI port is not acknowledged.
