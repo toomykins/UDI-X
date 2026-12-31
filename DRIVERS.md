@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **163 driver packages** and 13 additional property files.
-The public suite runs code from **154 packages**. The scope ranges from
+This tree has **164 driver packages** and 13 additional property files.
+The public suite runs code from **155 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 61 |
 | QEMU on x86-64 only | 11 |
 | QEMU on other architectures | 8 |
-| QEMU device model without a guest CPU (qtest) | 64 |
+| QEMU device model without a guest CPU (qtest) | 65 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -145,6 +145,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_sja1000`](drivers/udi_sja1000/udiprops.txt) · [notes](drivers/udi_sja1000/PROVENANCE.md)<br>SJA1000 CAN controllers on PCI cards | **QEMU × 3** | QEMU CAN frames between two cards | — | — |
 | [`udi_smc91x`](drivers/udi_smc91x/udiprops.txt) · [notes](drivers/udi_smc91x/PROVENANCE.md)<br>SMSC LAN91C111 Ethernet driver | **QEMU qtest** | — | — | — |
 | [`udi_smsc`](drivers/udi_smsc/udiprops.txt) · [notes](drivers/udi_smsc/PROVENANCE.md)<br>SMSC LAN95xx USB Ethernet | **Compile only** | Model LAN9512 on xHCI. One EHCI unbind failed. | — | `udi_usbdi` |
+| [`udi_sun4i_emac`](drivers/udi_sun4i_emac/udiprops.txt) · [notes](drivers/udi_sun4i_emac/PROVENANCE.md)<br>Allwinner A10 EMAC Ethernet driver | **QEMU qtest** | — | — | — |
 | [`udi_sun8i_emac`](drivers/udi_sun8i_emac/udiprops.txt) · [notes](drivers/udi_sun8i_emac/PROVENANCE.md)<br>Allwinner sun8i EMAC Ethernet driver | **QEMU qtest** | QEMU Orange Pi interrupts | — | — |
 | [`udi_ubt`](drivers/udi_ubt/udiprops.txt) · [notes](drivers/udi_ubt/PROVENANCE.md)<br>Bluetooth HCI USB transport | **Compile only** | Model Bluetooth HCI and ACL echo | AC100 HCI commands and two discovery runs | `udi_usbdi`, `udi_x_bt` |
 | [`udi_ure`](drivers/udi_ure/udiprops.txt) · [notes](drivers/udi_ure/PROVENANCE.md)<br>Realtek RTL8152/RTL8153 USB Ethernet | **Compile only** | Model RTL8152 and RTL8153 | — | `udi_usbdi` |
@@ -434,6 +435,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`smc91c111`](tests/qtest/smc91c111/README.md) | versatilepb, versatileab, integratorcp, mainstone, realview-eb, realview-eb-mpcore, verdex | `udi_smc91x` |
 | [`spi-nor`](tests/qtest/spi-nor/README.md) | ast2600-evb, sabrelite | `udi_spinor` |
 | [`stm32-usart`](tests/qtest/stm32-usart/README.md) | netduinoplus2, netduino2, stm32vldiscovery | `udi_stm32_usart` |
+| [`sun4i-emac`](tests/qtest/sun4i-emac/README.md) | cubieboard, bpim2u | `udi_sun4i_emac` |
 | [`sun8i-emac`](tests/qtest/sun8i-emac/README.md) | orangepi-pc, bpim2u | `udi_sun8i_emac` |
 | [`sungem`](tests/qtest/sungem/README.md) | mac99 | `udi_gem` |
 | [`sunhme`](tests/qtest/sunhme/README.md) | sun4u, sun4v | `udi_hme` |
