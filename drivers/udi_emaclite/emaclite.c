@@ -1170,9 +1170,13 @@ rx_written(udi_cb_t *gcb, udi_buf_t *buf)
 	cb->rx_valid = 0;
 	cb->addr_match = *(udi_ubit8_t *)rd->rx_copy->data & 1 ?
 		UDI_NIC_RX_BROADCAST : UDI_NIC_RX_EXACT;
-	if (rd->unbind_cb != NULL) {
-		udi_buf_free(buf);
-		udi_cb_free(gcb);
+	if (!rd->enabled) {
+		/* The client wants no more frames. The next enable uses this
+		 * control block again, or nic_unbound() frees it. */
+		cb->chain = rd->rx_head;
+		if (rd->rx_head == NULL)
+			rd->rx_tail = cb;
+		rd->rx_head = cb;
 	} else {
 		rd->rx_packets++;
 		udi_nsr_rx_ind(cb);
