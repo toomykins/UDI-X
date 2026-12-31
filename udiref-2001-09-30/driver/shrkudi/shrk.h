@@ -632,7 +632,8 @@ typedef union {
 #define IE_TI            0x00000001     /* Transmit Interrupt enable     CSR7*/
 
 /* Enabled interrupts */
-#define INT_ENAB_LO16 	(IE_FBE|IE_RU|IE_RI|IE_TJ|IE_TI)
+/* the abnormal ones need their summary bit too */
+#define INT_ENAB_LO16 	(IE_AI|IE_FBE|IE_RU|IE_RI|IE_UN|IE_TJ|IE_TI)
 #define INT_ENAB_HI16   (IE_NI>>16)
 
 /* CSR8 - Missed Frames and Overflow Counter */

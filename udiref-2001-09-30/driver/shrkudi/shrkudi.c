@@ -989,6 +989,10 @@ static udi_pio_trans_t shrk_rx_enable_pio[] = {
 
 /*
  * shrk_intr_preproc_pio: enable and process interrupts
+ *
+ * The line may be shared.  An interrupt is ours only if a status bit that
+ * we enabled is set; otherwise nothing is touched and the answer is
+ * UDI_INTR_UNCLAIMED.
  */
 static udi_pio_trans_t shrk_intr_preproc_pio[] = {
 	/*
@@ -1001,9 +1005,8 @@ static udi_pio_trans_t shrk_intr_preproc_pio[] = {
 #endif
 
 	/* R1 = interrupt enable */
-	{ UDI_PIO_LOAD_IMM+UDI_PIO_R1, UDI_PIO_4BYTE,
-		IE_FBE|IE_RU|IE_RI|IE_TJ|IE_TI },
-	{ UDI_PIO_LOAD_IMM+UDI_PIO_R1, UDI_PIO_4BYTE, IE_NI>>16 },
+	{ UDI_PIO_LOAD_IMM+UDI_PIO_R1, UDI_PIO_4BYTE, INT_ENAB_LO16 },
+	{ UDI_PIO_LOAD_IMM+UDI_PIO_R1, UDI_PIO_4BYTE, INT_ENAB_HI16 },
 	{ UDI_PIO_OUT+UDI_PIO_DIRECT+UDI_PIO_R1, UDI_PIO_4BYTE, SHRK_CSR7 },
 	/* fall through */
 
@@ -1013,11 +1016,7 @@ static udi_pio_trans_t shrk_intr_preproc_pio[] = {
 	 */
 	{ UDI_PIO_LABEL, 0, 1 },
 
-#if defined(SHRK_PIO_DEBUG)
-	{UDI_PIO_DEBUG, UDI_PIO_1BYTE, UDI_PIO_TRACE_DEV3},
-#endif
-
-	/* R6 = 0 (entered trans list from label 0 or 1, dispatcher has cbs) */ 
+	/* R6 = 0: interrupts stay enabled */
 	{ UDI_PIO_LOAD_IMM+UDI_PIO_R6, UDI_PIO_2BYTE, 0 },
 
 	{ UDI_PIO_LABEL, 0, 10 },
@@ -1025,95 +1024,52 @@ static udi_pio_trans_t shrk_intr_preproc_pio[] = {
 	/* read status (CSR5) into R0 */
 	{ UDI_PIO_IN+UDI_PIO_DIRECT+UDI_PIO_R0, UDI_PIO_4BYTE, SHRK_CSR5 },
 
-	/* R1 = all status bits */
+	/* R2 = ~R0: all ones come from a device that is gone */
+	{ UDI_PIO_LOAD_IMM+UDI_PIO_R2, UDI_PIO_4BYTE, 0xffff },
+	{ UDI_PIO_LOAD_IMM+UDI_PIO_R2, UDI_PIO_4BYTE, 0xffff },
+	{ UDI_PIO_XOR+UDI_PIO_R2, UDI_PIO_4BYTE, UDI_PIO_R0 },
+	{ UDI_PIO_CSKIP+UDI_PIO_R2, UDI_PIO_4BYTE, UDI_PIO_NZ },
+	{ UDI_PIO_BRANCH, 0, 3 },
+
+	/* R2 = enabled bits of the status; not our interrupt if none is set */
+	{ UDI_PIO_LOAD_IMM+UDI_PIO_R2, UDI_PIO_4BYTE, INT_ENAB_LO16 },
+	{ UDI_PIO_LOAD_IMM+UDI_PIO_R2, UDI_PIO_4BYTE, INT_ENAB_HI16 },
+	{ UDI_PIO_AND+UDI_PIO_R2, UDI_PIO_4BYTE, UDI_PIO_R0 },
+	{ UDI_PIO_CSKIP+UDI_PIO_R2, UDI_PIO_4BYTE, UDI_PIO_NZ },
+	{ UDI_PIO_BRANCH, 0, 3 },
+
+	/* clear all status that we saw */
 	{ UDI_PIO_LOAD_IMM+UDI_PIO_R1, UDI_PIO_4BYTE, STAT_CLR_LO16 },
 	{ UDI_PIO_LOAD_IMM+UDI_PIO_R1, UDI_PIO_4BYTE, STAT_CLR_HI16 },
-
-	/* R0 (status) &= R1 (all bits) */
 	{ UDI_PIO_AND+UDI_PIO_R0, UDI_PIO_4BYTE, UDI_PIO_R1 },
-
-	/* not our interrupt if status bits are clear */
-	{ UDI_PIO_CSKIP+UDI_PIO_R0, UDI_PIO_4BYTE, UDI_PIO_NZ },
-	{ UDI_PIO_BRANCH, 0, 30 },
-	
-	/* clear all status */
 	{ UDI_PIO_OUT+UDI_PIO_DIRECT+UDI_PIO_R0, UDI_PIO_4BYTE, SHRK_CSR5 },
 
-	/* R1 = enabled interrupt mask */
-	{ UDI_PIO_LOAD_IMM+UDI_PIO_R1, UDI_PIO_4BYTE, INT_ENAB_LO16 },
-	{ UDI_PIO_LOAD_IMM+UDI_PIO_R1, UDI_PIO_4BYTE, INT_ENAB_HI16 },
+	/* return the status if we came from label 0 or 1 (normal case) */
+	{ UDI_PIO_CSKIP+UDI_PIO_R6, UDI_PIO_2BYTE, UDI_PIO_NZ },
+	{ UDI_PIO_END, UDI_PIO_2BYTE, UDI_PIO_R2 },
 
-	/* R0 (status) &= R1 (enabled bits) */
-	{ UDI_PIO_AND+UDI_PIO_R0, UDI_PIO_4BYTE, UDI_PIO_R1 },
-
-	/* return status if we were called from label 0 or 1 (normal case) */
-	{ UDI_PIO_CSKIP+UDI_PIO_R6, UDI_PIO_4BYTE, UDI_PIO_NZ },
-	{ UDI_PIO_END, UDI_PIO_2BYTE, UDI_PIO_R0 },
-
-	/* disable interrupts if we were called from label 2 */
-	{ UDI_PIO_CSKIP+UDI_PIO_R7, UDI_PIO_4BYTE, UDI_PIO_NZ },
-	{ UDI_PIO_BRANCH, 0, 20 },
-
-	/* our interrupt, called from label 3: return NO_EVENT */
-	{ UDI_PIO_LOAD_IMM+UDI_PIO_R6, UDI_PIO_2BYTE, UDI_INTR_NO_EVENT },
-	{ UDI_PIO_BRANCH, 0, 40 },
+	/* label 2: disable all interrupts, then return the status */
+	{ UDI_PIO_LOAD_IMM+UDI_PIO_R4, UDI_PIO_2BYTE, 0 },
+	{ UDI_PIO_OUT+UDI_PIO_DIRECT+UDI_PIO_R4, UDI_PIO_4BYTE, SHRK_CSR7 },
+	{ UDI_PIO_END, UDI_PIO_2BYTE, UDI_PIO_R2 },
 
 	/*
 	 * LABEL 2 entry point
 	 * interrupts enabled, dispatcher has only 1 cb
 	 */
 	{ UDI_PIO_LABEL, 0, 2 },
-
-#if defined(SHRK_PIO_DEBUG)
-	{UDI_PIO_DEBUG, UDI_PIO_1BYTE, UDI_PIO_TRACE_DEV3},
-#endif
-
-	/* R6 = 1 (entered trans list from label 2 or 3) */ 
 	{ UDI_PIO_LOAD_IMM+UDI_PIO_R6, UDI_PIO_2BYTE, 1 },
-	/* R7 = 0 (entered trans list from label 2 */
-	{ UDI_PIO_LOAD_IMM+UDI_PIO_R7, UDI_PIO_2BYTE, 0 },
-
-	/* process interrupt */
 	{ UDI_PIO_BRANCH, 0, 10 },
-
-	/* return here from common processing */
-	{ UDI_PIO_LABEL, 0, 20 },
-	/* disable all interrupts */
-	{ UDI_PIO_LOAD_IMM+UDI_PIO_R4, UDI_PIO_2BYTE, 0 },
-	{ UDI_PIO_OUT+UDI_PIO_DIRECT+UDI_PIO_R4, UDI_PIO_4BYTE, SHRK_CSR7 },
-
-	/* return status */
-	{ UDI_PIO_END, UDI_PIO_2BYTE, UDI_PIO_R0 },
 
 	/*
 	 * LABEL 3 entry point
-	 * interrupt overflow condition - not our device;
-	 * could verify our device didn't generate the interrupt
+	 * no cb left: label 2 disabled our interrupts (or they were never
+	 * enabled), so another device on the line caused this one.  Status
+	 * bits that are set now must stay for label 0 to find.
 	 */
 	{ UDI_PIO_LABEL, 0, 3 },
-
-#if defined(SHRK_PIO_DEBUG)
-	{UDI_PIO_DEBUG, UDI_PIO_1BYTE, UDI_PIO_TRACE_DEV3},
-#endif
-	/* R6 = 1 (entered trans list from label 2 or 3) */ 
-	{ UDI_PIO_LOAD_IMM+UDI_PIO_R6, UDI_PIO_2BYTE, 1 },
-	/* R7 = 1 (entered trans list from label 3) */
-	{ UDI_PIO_LOAD_IMM+UDI_PIO_R7, UDI_PIO_2BYTE, 0 },
-
-	/* process interrupt; returns either UNCLAIMED or NO_EVENT */
-	{ UDI_PIO_BRANCH, 0, 10 },
-
-
-	/* UNCLAIMED (from any label) */
-	{ UDI_PIO_LABEL, 0, 30 },
-	/* R6 = interrupt unclaimed */
 	{ UDI_PIO_LOAD_IMM+UDI_PIO_R6, UDI_PIO_2BYTE, UDI_INTR_UNCLAIMED },
-
-	/* NO_EVENT returns here */
-	{ UDI_PIO_LABEL, 0, 40 },
-	/* R7 = 0 (scratch offset) */ 
 	{ UDI_PIO_LOAD_IMM+UDI_PIO_R7, UDI_PIO_2BYTE, 0 },
-	/* store result in scratch */
 	{ UDI_PIO_STORE+UDI_PIO_SCRATCH+UDI_PIO_R7, UDI_PIO_1BYTE, UDI_PIO_R6 },
 	{ UDI_PIO_END_IMM, UDI_PIO_2BYTE, 0 },
 };
@@ -2964,11 +2920,6 @@ shrkrx_intr_event_ind(udi_intr_event_cb_t *cb, udi_ubit8_t flags)
 		cb, flags, status));
 
 	if (status & ST_RI) {
-		shrkrx_rx(rxdv);
-	}
-	if (status & ST_ERI) {
-		DEBUG13(("shrkrx_intr_event_ind: tx ERI\n"));
-		udi_assert(!(status & ST_RI)); /* nic clears ERI on RI */
 		shrkrx_rx(rxdv);
 	}
 	if (status & ST_TI) {
