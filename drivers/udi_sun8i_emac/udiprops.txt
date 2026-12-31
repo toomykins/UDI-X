@@ -3,12 +3,15 @@
 # network driver: a udi_bridge child on the platform bus (udi_x_platform
 # 0.9 draft: register set 0 = reg[0], the MAC; interrupt 0 = "macirq")
 # and a udi_nic provider.  Ported from OpenBSD's if_dwxe.c (ISC); see
-# PROVENANCE.md.  Tested on QEMU's orangepi-pc (allwinner-sun8i-emac)
-# only.
+# PROVENANCE.md.  Tested on QEMU's orangepi-pc and bpim2u
+# (allwinner-sun8i-emac) only.
 #
-# Not listed: allwinner,sun50i-a64-emac, allwinner,sun50i-h6-emac and
-# allwinner,sun8i-r40-gmac (same register set; untested, and their
-# syscon/PHY setup differs), allwinner,sun8i-v3s-emac.
+# allwinner,sun8i-r40-gmac runs at 10/100 Mbit/s and relies on firmware
+# for the setup of the interface to its external PHY.
+#
+# Not listed: allwinner,sun50i-a64-emac and allwinner,sun50i-h6-emac (same
+# register set; untested, and their syscon/PHY setup differs),
+# allwinner,sun8i-v3s-emac.
 #
 # Copyright (c) 2026 the UDI-X port authors.  BSD 2-clause.
 #
@@ -36,6 +39,9 @@ child_bind_ops 2 0 2	# NIC control (Tx and Rx are spawned from it)
 
 message 101 Allwinner H3/H5 EMAC (allwinner,sun8i-h3-emac)
 device 101 1 bus_type string platform compatible string allwinner,sun8i-h3-emac
+
+message 102 Allwinner R40 GMAC, 10/100 Mbit/s (allwinner,sun8i-r40-gmac)
+device 102 1 bus_type string platform compatible string allwinner,sun8i-r40-gmac
 
 module sxiemac
 region 0

@@ -65,7 +65,12 @@
  *   pinmux   none for the internal PHY (external RGMII PHYs: PD pins)
  *   MAC      in the EMAC address registers (U-Boot writes them from the
  *            SID); else a fixed locally administered fallback is used
- * QEMU's orangepi-pc needs none of these (no CCU gating, no syscon use).
+ * The R40's GMAC is the same block without the internal PHY.  Its bus
+ * clock is CLK_BUS_GMAC (64), its reset RST_BUS_GMAC (40), and instead of
+ * the syscon the CCU's GMAC clock register (0x164) selects the interface to
+ * the PHY, its clock and its delays, which firmware must have set up.
+ * QEMU's orangepi-pc and bpim2u need none of these (no CCU gating, no
+ * syscon use).
  *
  * Structure
  *   Register access goes through the register-script interpreter of
@@ -418,6 +423,7 @@ typedef struct sx_rdata {
 	udi_ubit8_t	phy_addr;	/* 0xFF: none found */
 	udi_ubit8_t	phy_try;	/* PHY scan position */
 	udi_ubit32_t	phy_id;
+	udi_ubit8_t	phy_giga;	/* it can do 1000BASE-T */
 	udi_ubit8_t	mac[6];
 	udi_boolean_t	mac_fallback;
 
@@ -745,6 +751,7 @@ probe_phy_try(sx_rdata_t *rd)
 	rd->e_tmp[0] = s_mdio_r(rd, e, a, MII_PHYID1);
 	rd->e_tmp[1] = s_mdio_r(rd, e, a, MII_PHYID2);
 	rd->e_tmp[2] = a;
+	rd->e_tmp[3] = s_mdio_r(rd, e, a, MII_BMSR);
 	eng_run(e, rd->vm, 20, ctrl_step);
 }
 
@@ -802,6 +809,8 @@ probe_step(sx_rdata_t *rd, udi_status_t st)
 		    !(id2 == 0xFFFF && id1 == 0xFFFF)) {
 			rd->phy_addr = (udi_ubit8_t)rd->e_tmp[2];
 			rd->phy_id = (id1 << 16) | id2;
+			rd->phy_giga = (s_val(e, rd->e_tmp[3]) &
+					BMSR_ESTATEN) != 0;
 			udi_debug_printf("sxiemac: PHY %08x at MDIO address "
 					 "%d\n", (unsigned)rd->phy_id,
 					 (int)rd->phy_addr);
@@ -932,6 +941,10 @@ s_bringup(sx_rdata_t *rd, sx_eng_t *e)
 		s_mdio_w(rd, e, MII_BMCR, BMCR_RESET);
 		WAIT(e, 5);
 		s_mdio_w(rd, e, MII_ANAR, anar_value());
+		/* This driver does 10/100: a gigabit PHY (R40 boards) must
+		 * not agree on 1000 with its partner. */
+		if (rd->phy_giga)
+			s_mdio_w(rd, e, MII_CTRL1000, 0);
 		s_mdio_w(rd, e, MII_BMCR, BMCR_ANEN | BMCR_ANRESTART);
 	}
 	W32(e, SX_TX_CTL1, SX_TX_CTL1_TX_MD | SX_TX_CTL1_NEXT_FRM |

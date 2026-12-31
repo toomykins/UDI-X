@@ -1,7 +1,8 @@
 # sun8i-emac
 
-[`udi_sun8i_emac`](../../../drivers/udi_sun8i_emac/PROVENANCE.md) on `orangepi-pc`, with
-the test at the other end of the wire. It uses the common NIC checks in
+[`udi_sun8i_emac`](../../../drivers/udi_sun8i_emac/PROVENANCE.md) on `orangepi-pc`
+(case `ethernet`) and as the R40's GMAC on `bpim2u` (`r40`), with the test at the
+other end of the wire. It uses the common NIC checks in
 [`checks/nic.h`](../../../host/qtest/checks/nic.h).
 
     make check-qtest GROUP=sun8i-emac

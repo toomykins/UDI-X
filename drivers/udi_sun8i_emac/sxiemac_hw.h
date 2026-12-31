@@ -194,6 +194,7 @@
 #define MII_BMSR		0x01
 #define  BMSR_ACOMP			0x0020
 #define  BMSR_LINK			0x0004
+#define  BMSR_ESTATEN			0x0100	/* register 15, and so 9, exist */
 #define MII_PHYID1		0x02
 #define MII_PHYID2		0x03
 #define MII_ANAR		0x04
@@ -204,5 +205,6 @@
 #define  ANAR_TX			0x0080
 #define  ANAR_TX_FD			0x0100
 #define  ANAR_PAUSE			0x0400
+#define MII_CTRL1000		0x09
 
 #endif /* SXIEMAC_HW_H */
