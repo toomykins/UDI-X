@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **119 driver packages** and 12 additional property files.
-The public suite runs code from **109 packages**. The scope ranges from
+This tree has **120 driver packages** and 12 additional property files.
+The public suite runs code from **110 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 51 |
 | QEMU on x86-64 only | 10 |
 | QEMU on other architectures | 4 |
-| QEMU device model without a guest CPU (qtest) | 34 |
+| QEMU device model without a guest CPU (qtest) | 35 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -124,6 +124,7 @@ Draft interfaces can change. Each package remains experimental.
 | [`udi_em`](drivers/udi_em/udiprops.txt) · [notes](drivers/udi_em/PROVENANCE.md)<br>Intel PRO/1000 Ethernet driver | **QEMU × 3** | QEMU ARP and ICMP | — | — |
 | [`udi_fec`](drivers/udi_fec/udiprops.txt) · [notes](drivers/udi_fec/PROVENANCE.md)<br>Freescale FEC and ENET Ethernet driver | **QEMU qtest** | — | — | — |
 | [`udi_ftgmac100`](drivers/udi_ftgmac100/udiprops.txt) · [notes](drivers/udi_ftgmac100/PROVENANCE.md)<br>Aspeed FTGMAC100 Ethernet driver | **QEMU qtest** | — | — | — |
+| [`udi_hme`](drivers/udi_hme/udiprops.txt) · [notes](drivers/udi_hme/PROVENANCE.md)<br>Sun Happy Meal Ethernet driver | **QEMU qtest** | — | — | — |
 | [`udi_i8255x`](drivers/udi_i8255x/udiprops.txt) · [notes](drivers/udi_i8255x/PROVENANCE.md)<br>Intel 8255x (PRO/100) Ethernet driver | **QEMU × 3** | QEMU frames, filters and faults | — | — |
 | [`udi_igb`](drivers/udi_igb/udiprops.txt) · [notes](drivers/udi_igb/PROVENANCE.md)<br>Intel 82576 Gigabit Ethernet driver | **QEMU × 3** | QEMU frame exchange, filters and hang recovery | — | — |
 | [`udi_lan9118`](drivers/udi_lan9118/udiprops.txt) · [notes](drivers/udi_lan9118/PROVENANCE.md)<br>SMSC LAN9118 Ethernet driver | **QEMU qtest** | — | — | — |
@@ -344,6 +345,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`pl181-slot`](tests/qtest/pl181-slot/README.md) | versatilepb | `udi_pl181` |
 | [`sdhci-platform`](tests/qtest/sdhci-platform/README.md) | raspi2b, sabrelite, mcimx6ul-evk, mcimx7d-sabre, smdkc210, npcm750-evb, palmetto-bmc, ast2500-evb, ast2600-evb, microchip-icicle-kit | `udi_sdhci` |
 | [`sun8i-emac`](tests/qtest/sun8i-emac/README.md) | orangepi-pc, bpim2u | `udi_sun8i_emac` |
+| [`sunhme`](tests/qtest/sunhme/README.md) | sun4u, sun4v | `udi_hme` |
 | [`sunxi-ccu`](tests/qtest/sunxi-ccu/README.md) | orangepi-pc, bpim2u, cubieboard | `udi_sun8i_ccu` |
 | [`sunxi-i2c`](tests/qtest/sunxi-i2c/README.md) | orangepi-pc, cubieboard, bpim2u | `udi_mv64xxx_i2c` |
 | [`sunxi-mmc`](tests/qtest/sunxi-mmc/README.md) | orangepi-pc, cubieboard, bpim2u | `udi_sunxi_mmc` |
