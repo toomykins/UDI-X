@@ -53,4 +53,5 @@ ring, must have been overwritten. The boot also checks
   interrupt
 
 Both boots end with an unbind while all engines run and a drain waits. All
-buffers come back and the engines are off.
+buffers come back and the engines are off. In the capture boot the idle card
+is unbound next and must not release more memory than the busy one did.

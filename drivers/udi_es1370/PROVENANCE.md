@@ -73,8 +73,8 @@ inputs the board connects, so it lists them all as present.
   a volume, mute or input selection has the intended effect.
 * Periods are at least 512 frames, because QEMU raises at most one interrupt
   per 10 ms of sound.
-* Never run: a codec that stays busy, an implausible position register, a
-  failed allocation. A failed bind was seen once, with the card's I/O region
+* Never run: a codec that stays busy, a failed allocation, a copy of captured
+  frames that has to wait for memory. A failed bind was seen once, with the card's I/O region
   disabled. The minikernel stops when a driver fails to bind, so the group
   does not repeat this.
 * The microphone's supply voltage, the MIDI port, the joystick port and
