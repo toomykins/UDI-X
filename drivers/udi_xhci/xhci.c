@@ -576,7 +576,7 @@ typedef struct {
 
 typedef struct {
 	void		*va;
-	udi_ubit32_t	bus;
+	udi_ubit32_t	bus, bus_hi;	/* a page: offsets never carry */
 	udi_dma_handle_t dmah;
 } xhci_page_t;
 
@@ -884,10 +884,10 @@ s_op(xhci_eng_t *e, udi_ubit32_t op, udi_ubit32_t off, udi_ubit32_t a,
 
 /* a 64-bit register: low dword first, then high (§5.1) */
 static void
-W64(xhci_eng_t *e, udi_ubit32_t off, udi_ubit32_t lo)
+W64(xhci_eng_t *e, udi_ubit32_t off, udi_ubit32_t lo, udi_ubit32_t hi)
 {
 	W32(e, off, lo);
-	W32(e, off + 4, 0);
+	W32(e, off + 4, hi);
 }
 
 /* value a read entry stored */
@@ -1023,6 +1023,33 @@ pg_bar(xhci_rdata_t *rd, unsigned p)
 	udi_dma_mem_barrier(rd->pg[p].dmah);
 }
 
+/* A page from udi_dma_mem_alloc, or FALSE: not what the rings need. */
+static udi_boolean_t
+page_got(xhci_page_t *g, udi_dma_handle_t h, void *mem, udi_boolean_t single,
+	 udi_scgth_t *sg)
+{
+	udi_ubit32_t lo, hi, len;
+
+	if (mem == NULL || !single || sg->scgth_num_elements != 1)
+		return FALSE;
+	if (sg->scgth_format & UDI_SCGTH_64) {
+		lo = sg->scgth_elements.el64p[0].block_busaddr.first_32;
+		hi = sg->scgth_elements.el64p[0].block_busaddr.second_32;
+		len = sg->scgth_elements.el64p[0].block_length;
+	} else {
+		lo = sg->scgth_elements.el32p[0].block_busaddr;
+		hi = 0;
+		len = sg->scgth_elements.el32p[0].block_length;
+	}
+	if (len < XHCI_PAGE || (lo & (XHCI_PAGE - 1)) != 0)
+		return FALSE;
+	g->va = mem;
+	g->dmah = h;
+	g->bus = lo;
+	g->bus_hi = hi;
+	return TRUE;
+}
+
 /* ---- descriptor blocks and bounce pages ---------------------------------- */
 
 #define MAP_BIT(i)	((udi_ubit32_t)1 << ((i) % 32))
@@ -1039,6 +1066,12 @@ blk_bus(xhci_rdata_t *rd, udi_ubit16_t b)
 {
 	return rd->pg[XHCI_PG_DESC + b / XHCI_BLKS_PER_PAGE].bus +
 	       (udi_ubit32_t)(b % XHCI_BLKS_PER_PAGE) * XHCI_BLK;
+}
+
+static udi_ubit32_t
+blk_hi(xhci_rdata_t *rd, udi_ubit16_t b)
+{
+	return rd->pg[XHCI_PG_DESC + b / XHCI_BLKS_PER_PAGE].bus_hi;
 }
 
 static void
@@ -1090,6 +1123,12 @@ static udi_ubit32_t
 bb_bus(xhci_rdata_t *rd, udi_ubit8_t b)
 {
 	return rd->pg[XHCI_PG_BB + b].bus;
+}
+
+static udi_ubit32_t
+bb_hi(xhci_rdata_t *rd, udi_ubit8_t b)
+{
+	return rd->pg[XHCI_PG_BB + b].bus_hi;
 }
 
 /* n bounce pages anywhere */
@@ -1213,7 +1252,7 @@ ring_init(xhci_rdata_t *rd, xhci_ep_t *ep)
 	ep->cycle = 1;
 	l = trb_va(rd, ep, (udi_ubit16_t)(ep->ntrb - 1));
 	wr32(l + 0, blk_bus(rd, ep->ring));
-	wr32(l + 4, 0);
+	wr32(l + 4, blk_hi(rd, ep->ring));
 	wr32(l + 8, 0);
 	wr32(l + 12, TRB_TYPE(T_LINK) | TRB_TC);	/* cycle 0: not ours */
 	blk_bar(rd, ep->ring);
@@ -1263,11 +1302,12 @@ ring_commit(xhci_rdata_t *rd, xhci_ep_t *ep, udi_ubit16_t first)
 
 /* ring index of a TRB bus address, or 0xFFFF */
 static udi_ubit16_t
-ring_idx(xhci_rdata_t *rd, xhci_ep_t *ep, udi_ubit32_t bus)
+ring_idx(xhci_rdata_t *rd, xhci_ep_t *ep, udi_ubit32_t bus,
+	 udi_ubit32_t hi)
 {
 	udi_ubit32_t b = blk_bus(rd, ep->ring);
 
-	if (bus < b || bus >= b + (udi_ubit32_t)ep->ntrb * TRB_SIZE ||
+	if (hi != blk_hi(rd, ep->ring) || bus < b || bus >= b + (udi_ubit32_t)ep->ntrb * TRB_SIZE ||
 	    (bus & (TRB_SIZE - 1)) != 0)
 		return 0xFFFF;
 	return (udi_ubit16_t)((bus - b) / TRB_SIZE);
@@ -1310,7 +1350,8 @@ db_kick(xhci_rdata_t *rd)
 	if (rd->erdp_dirty) {
 		rd->erdp_dirty = FALSE;
 		W64(e, rt + IR_ERDP, (rd->pg[XHCI_PG_EVT].bus +
-			(udi_ubit32_t)rd->evt_deq * TRB_SIZE) | ERDP_EHB);
+			(udi_ubit32_t)rd->evt_deq * TRB_SIZE) | ERDP_EHB,
+		    rd->pg[XHCI_PG_EVT].bus_hi);
 	}
 	if (rd->hc_running && !rd->dead)
 		for (i = 0; i < rd->db_n; i++)
@@ -1355,7 +1396,7 @@ ep_doorbell(xhci_rdata_t *rd, xhci_ep_t *ep)
 
 /* issue one command; the completion event continues the running job */
 static void
-cmd_issue(xhci_rdata_t *rd, udi_ubit32_t p0, udi_ubit32_t st,
+cmd_issue(xhci_rdata_t *rd, udi_ubit32_t p0, udi_ubit32_t p1,
 	  udi_ubit32_t ctl)
 {
 	udi_ubit8_t *ring = rd->pg[XHCI_PG_CMD].va, *t, *l;
@@ -1363,15 +1404,15 @@ cmd_issue(xhci_rdata_t *rd, udi_ubit32_t p0, udi_ubit32_t st,
 	udi_assert(!rd->cmd_busy);
 	t = ring + (udi_ubit32_t)rd->cmd_enq * TRB_SIZE;
 	wr32(t + 0, p0);
-	wr32(t + 4, 0);
-	wr32(t + 8, st);
+	wr32(t + 4, p1);
+	wr32(t + 8, 0);
 	wr32(t + 12, (ctl & ~TRB_C) | (rd->cmd_cycle ? TRB_C : 0));
 	rd->cmd_bus = rd->pg[XHCI_PG_CMD].bus +
 		(udi_ubit32_t)rd->cmd_enq * TRB_SIZE;
 	if (++rd->cmd_enq == XHCI_CMD_TRBS - 1) {
 		l = ring + (udi_ubit32_t)rd->cmd_enq * TRB_SIZE;
 		wr32(l + 0, rd->pg[XHCI_PG_CMD].bus);
-		wr32(l + 4, 0);
+		wr32(l + 4, rd->pg[XHCI_PG_CMD].bus_hi);
 		wr32(l + 8, 0);
 		wr32(l + 12, TRB_TYPE(T_LINK) | TRB_TC |
 		     (rd->cmd_cycle ? TRB_C : 0));
@@ -1405,7 +1446,7 @@ evt_ring_init(xhci_rdata_t *rd)
 
 	udi_memset(rd->pg[XHCI_PG_EVT].va, 0, XHCI_PAGE);
 	wr32(erst + 0, rd->pg[XHCI_PG_EVT].bus);
-	wr32(erst + 4, 0);
+	wr32(erst + 4, rd->pg[XHCI_PG_EVT].bus_hi);
 	wr32(erst + 8, XHCI_EVT_TRBS);
 	wr32(erst + 12, 0);
 	rd->evt_deq = 0;
@@ -1551,7 +1592,8 @@ chunk_start(xhci_rdata_t *rd, xhci_xfer_t *x)
 			ctl |= TRB_CH;
 		else if (!ctlx)
 			ctl |= TRB_IOC;
-		i = ring_put(rd, ep, nbb > 0 ? bb_bus(rd, x->c_bb[k]) : 0, 0,
+		i = ring_put(rd, ep, nbb > 0 ? bb_bus(rd, x->c_bb[k]) : 0,
+			     nbb > 0 ? bb_hi(rd, x->c_bb[k]) : 0,
 			     TRB_LEN(l) | TRB_TDSIZE(k + 1 < nbb ?
 					 td_size(left, ep->mps) : 0),
 			     ctl, first == 0xFFFF);
@@ -1859,7 +1901,7 @@ ep_halted(xhci_rdata_t *rd, udi_ubit8_t ei)
  */
 static void
 xfer_event(xhci_rdata_t *rd, udi_ubit8_t ei, udi_ubit32_t ptr,
-	   udi_ubit8_t cc, udi_ubit32_t res)
+	   udi_ubit32_t hi, udi_ubit8_t cc, udi_ubit32_t res)
 {
 	xhci_ep_t *ep = &rd->ep[ei];
 	xhci_xfer_t *x;
@@ -1869,7 +1911,7 @@ xfer_event(xhci_rdata_t *rd, udi_ubit8_t ei, udi_ubit32_t ptr,
 	int d = -1;
 
 	if (ep->type == UDI_USB_EP_ISOC) {
-		iso_event(rd, ei, ring_idx(rd, ep, ptr), cc, res);
+		iso_event(rd, ei, ring_idx(rd, ep, ptr, hi), cc, res);
 		return;
 	}
 	if (cc == CC_STOPPED || cc == CC_STOPPED_LEN ||
@@ -1880,7 +1922,7 @@ xfer_event(xhci_rdata_t *rd, udi_ubit8_t ei, udi_ubit32_t ptr,
 	x = &rd->xf[ep->qhead];
 	if (x->state != XS_ACTIVE)
 		return;
-	idx = ring_idx(rd, ep, ptr);
+	idx = ring_idx(rd, ep, ptr, hi);
 	if (idx == 0xFFFF)
 		return;
 	for (k = 0; k < x->c_ndata; k++) {
@@ -2043,7 +2085,7 @@ ep_ctx_fill(xhci_rdata_t *rd, udi_ubit8_t *c, xhci_ep_t *ep)
 	wr32(c + 4, EC1_CERR(ep->type == UDI_USB_EP_ISOC ? 0 : 3) |
 	     EC1_TYPE(ep->xtype) | EC1_BURST(ep->burst) | EC1_MPS(ep->mps));
 	wr32(c + 8, ring_deq(rd, ep));
-	wr32(c + 12, 0);
+	wr32(c + 12, blk_hi(rd, ep->ring));
 	wr32(c + 16, EC4_AVG(avg) | EC4_ESIT_LO(ep->esit));
 }
 
@@ -2192,8 +2234,8 @@ static void
 cmd_ctx(xhci_rdata_t *rd, udi_ubit32_t type, udi_ubit8_t s,
 	udi_ubit32_t extra)
 {
-	cmd_issue(rd, rd->pg[XHCI_PG_IN].bus, 0, TRB_TYPE(type) |
-		  TRB_SLOT(s) | extra);
+	cmd_issue(rd, rd->pg[XHCI_PG_IN].bus, rd->pg[XHCI_PG_IN].bus_hi,
+		  TRB_TYPE(type) | TRB_SLOT(s) | extra);
 }
 
 /*
@@ -2234,8 +2276,9 @@ ep_settle(xhci_rdata_t *rd, xhci_ep_t *ep)
 	}
 	if (hs == ES_STOPPED || hs == ES_ERROR) {
 		rd->jstep |= 4;
-		cmd_issue(rd, ring_deq(rd, ep), 0, TRB_TYPE(T_SET_TR_DEQ) |
-			  TRB_SLOT(ep->slot) | TRB_EP(ep->dci));
+		cmd_issue(rd, ring_deq(rd, ep), blk_hi(rd, ep->ring),
+			  TRB_TYPE(T_SET_TR_DEQ) | TRB_SLOT(ep->slot) |
+			  TRB_EP(ep->dci));
 		return TRUE;
 	}
 	return FALSE;
@@ -2344,7 +2387,8 @@ open_dev(xhci_rdata_t *rd, udi_usbhc_ep_cb_t *cb)
 		ep->slot = s;
 		wr32((udi_ubit8_t *)rd->pg[XHCI_PG_MISC].va + 8 * s,
 		     blk_bus(rd, sl->ctx));
-		wr32((udi_ubit8_t *)rd->pg[XHCI_PG_MISC].va + 8 * s + 4, 0);
+		wr32((udi_ubit8_t *)rd->pg[XHCI_PG_MISC].va + 8 * s + 4,
+		     blk_hi(rd, sl->ctx));
 		pg_bar(rd, XHCI_PG_MISC);
 		blk_bar(rd, sl->ctx);
 		/* a LS/FS device behind a high-speed hub: that hub's TT */
@@ -2983,6 +3027,12 @@ pk_bus(xhci_iso_t *iso, udi_ubit8_t k)
 	       (udi_ubit32_t)(k % iso->spp) * iso->slot_size;
 }
 
+static udi_ubit32_t
+pk_hi(xhci_iso_t *iso, udi_ubit8_t k)
+{
+	return iso->pg[k / iso->spp].bus_hi;
+}
+
 /* length of packet i of an isochronous transfer (its record) */
 static udi_ubit16_t
 iso_plen(udi_usbhc_xfer_cb_t *cb, udi_ubit32_t i)
@@ -3028,9 +3078,7 @@ iso_alloc_pg(udi_cb_t *gcb, udi_dma_handle_t h, void *mem, udi_size_t gap,
 	xhci_iso_t *iso = rd->ep[rd->j_ei].iso;
 
 	(void)gap; (void)must_swap;
-	if (mem == NULL || !single || sg->scgth_num_elements != 1 ||
-	    !(sg->scgth_format & UDI_SCGTH_32) ||
-	    sg->scgth_elements.el32p[0].block_length < XHCI_PAGE) {
+	if (!page_got(&iso->pg[iso->npg], h, mem, single, sg)) {
 		if (mem != NULL)
 			udi_dma_free(h);
 		/* what we have so far will do, if anything */
@@ -3040,9 +3088,6 @@ iso_alloc_pg(udi_cb_t *gcb, udi_dma_handle_t h, void *mem, udi_size_t gap,
 		job_run(rd);
 		return;
 	}
-	iso->pg[iso->npg].va = mem;
-	iso->pg[iso->npg].dmah = h;
-	iso->pg[iso->npg].bus = sg->scgth_elements.el32p[0].block_busaddr;
 	iso->npg++;
 	iso_alloc_next(rd);
 }
@@ -3136,8 +3181,8 @@ iso_run(xhci_rdata_t *rd, udi_ubit8_t ei)
 				ctl |= TRB_FRAME(cb->frame >> 3);
 			else
 				ctl |= TRB_SIA;
-			i = ring_put(rd, ep, pk_bus(iso, k), 0, TRB_LEN(len),
-				     ctl, TRUE);
+			i = ring_put(rd, ep, pk_bus(iso, k), pk_hi(iso, k),
+				     TRB_LEN(len), ctl, TRUE);
 			ring_commit(rd, ep, i);
 			pk->state = PK_RING;
 			pk->xi = xi;
@@ -3571,7 +3616,7 @@ static void
 events(xhci_rdata_t *rd)
 {
 	udi_ubit8_t *ring = rd->pg[XHCI_PG_EVT].va, *t;
-	udi_ubit32_t p0, st, ctl;
+	udi_ubit32_t p0, p1, st, ctl;
 	udi_ubit8_t s, d, ei;
 	unsigned n = 0;
 
@@ -3585,6 +3630,7 @@ events(xhci_rdata_t *rd)
 		if ((ctl & TRB_C) != (udi_ubit32_t)rd->evt_cycle)
 			break;
 		p0 = rd32(t + 0);
+		p1 = rd32(t + 4);
 		st = rd32(t + 8);
 		if (++rd->evt_deq == XHCI_EVT_TRBS) {
 			rd->evt_deq = 0;
@@ -3601,11 +3647,12 @@ events(xhci_rdata_t *rd)
 			ei = rd->tb->slot[s].ep[d];
 			if (ei == XHCI_NONE || rd->ep[ei].state == EP_FREE)
 				break;
-			xfer_event(rd, ei, p0, (udi_ubit8_t)EV_CC(st),
+			xfer_event(rd, ei, p0, p1, (udi_ubit8_t)EV_CC(st),
 				   EV_LEN(st));
 			break;
 		case T_EV_COMMAND:
-			if (rd->cmd_busy && p0 == rd->cmd_bus) {
+			if (rd->cmd_busy && p0 == rd->cmd_bus &&
+			    p1 == rd->pg[XHCI_PG_CMD].bus_hi) {
 				rd->cmd_busy = FALSE;
 				rd->cmd_cc = (udi_ubit8_t)EV_CC(st);
 				rd->cmd_slot = (udi_ubit8_t)TRB_GET_SLOT(ctl);
@@ -3709,22 +3756,27 @@ init_step(xhci_rdata_t *rd, udi_status_t st)
 			for (i = 0; i < rd->nsp; i++) {
 				wr32(misc + XHCI_SPA_OFF + 8 * i,
 				     rd->tb->sp[i].bus);
-				wr32(misc + XHCI_SPA_OFF + 8 * i + 4, 0);
+				wr32(misc + XHCI_SPA_OFF + 8 * i + 4,
+				     rd->tb->sp[i].bus_hi);
 			}
 			wr32(misc + 0, rd->pg[XHCI_PG_MISC].bus +
 			     XHCI_SPA_OFF);
+			wr32(misc + 4, rd->pg[XHCI_PG_MISC].bus_hi);
 		}
 		pg_bar(rd, XHCI_PG_MISC);
 		s_begin(e);
 		W32(e, op + XHCI_CONFIG, rd->nslots);
 		W32(e, op + XHCI_DNCTRL, 0);
-		W64(e, op + XHCI_DCBAAP, rd->pg[XHCI_PG_MISC].bus);
-		W64(e, op + XHCI_CRCR, rd->pg[XHCI_PG_CMD].bus | CRCR_RCS);
+		W64(e, op + XHCI_DCBAAP, rd->pg[XHCI_PG_MISC].bus,
+		    rd->pg[XHCI_PG_MISC].bus_hi);
+		W64(e, op + XHCI_CRCR, rd->pg[XHCI_PG_CMD].bus | CRCR_RCS,
+		    rd->pg[XHCI_PG_CMD].bus_hi);
 		W32(e, rt + IR_IMOD, XHCI_IMOD_1MS);
 		W32(e, rt + IR_ERSTSZ, 1);
-		W64(e, rt + IR_ERDP, rd->pg[XHCI_PG_EVT].bus);
+		W64(e, rt + IR_ERDP, rd->pg[XHCI_PG_EVT].bus,
+		    rd->pg[XHCI_PG_EVT].bus_hi);
 		W64(e, rt + IR_ERSTBA, rd->pg[XHCI_PG_MISC].bus +
-		    XHCI_ERST_OFF);
+		    XHCI_ERST_OFF, rd->pg[XHCI_PG_MISC].bus_hi);
 		W32(e, rt + IR_IMAN, IMAN_IP | IMAN_IE);
 		W32(e, op + XHCI_USBSTS, STS_W1C);
 		W32(e, op + XHCI_USBCMD, CMD_RS | CMD_INTE | CMD_HSEE);
@@ -5115,14 +5167,11 @@ bind_dma_got(udi_cb_t *gcb, udi_dma_handle_t h, void *mem, udi_size_t gap,
 	     udi_boolean_t single, udi_scgth_t *sg, udi_boolean_t must_swap)
 {
 	xhci_rdata_t *rd = gcb->context;
-	xhci_page_t *g;
+	xhci_page_t *g = rd->init_i < XHCI_NPAGE ? &rd->pg[rd->init_i] :
+		&rd->tb->sp[rd->init_i - XHCI_NPAGE];
 
 	(void)gap; (void)must_swap;
-	if (mem == NULL || !single || sg->scgth_num_elements != 1 ||
-	    !(sg->scgth_format & UDI_SCGTH_32) ||
-	    sg->scgth_elements.el32p[0].block_length < XHCI_PAGE ||
-	    (sg->scgth_elements.el32p[0].block_busaddr &
-	     (XHCI_PAGE - 1)) != 0) {
+	if (!page_got(g, h, mem, single, sg)) {
 		udi_debug_printf("xhci: DMA page %d unusable\n",
 				 (int)rd->init_i);
 		if (mem != NULL)
@@ -5130,11 +5179,6 @@ bind_dma_got(udi_cb_t *gcb, udi_dma_handle_t h, void *mem, udi_size_t gap,
 		bind_fail(rd, UDI_STAT_RESOURCE_UNAVAIL);
 		return;
 	}
-	g = rd->init_i < XHCI_NPAGE ? &rd->pg[rd->init_i] :
-		&rd->tb->sp[rd->init_i - XHCI_NPAGE];
-	g->va = mem;
-	g->dmah = h;
-	g->bus = sg->scgth_elements.el32p[0].block_busaddr;
 	udi_memset(mem, 0, XHCI_PAGE);
 	if (++rd->init_i < XHCI_NPAGE + rd->nsp) {
 		udi_dma_mem_alloc(bind_dma_got, gcb, rd->constraints,
