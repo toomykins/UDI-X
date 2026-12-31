@@ -191,6 +191,10 @@ BLOCKS = {"REG": [("firmware", 0x3000, 0x4000), ("pair keys", 0x4000, 0x6000), (
 # Ways to something else, where the last access is no state: RF, fuses, BBP and the mailbox.
 NO_STATE = {("REG", a) for a in (0x500, 0x580, 0x101C, 0x404, 0x7010, 0x7014, 0x701C, 0x7024, 0x7028)}
 
+QUEUE = [
+    ("0214", "00002273", "00002373"), ("0218", "00002344", "00002444"), ("021c", "000034aa", "00003aaa"),
+    ("0224", "00300060", "00300000"), *((register, "-", "000a4300") for register in ("1300", "1304", "1308", "130c")),
+]
 INTENDED = [
     # Ranked by how well each explains the link that is lost after one or two minutes. None is proven: that takes the
     # adapter. "to check" is for the AC100, see "Which cause" in the driver's PROVENANCE.md.
@@ -200,6 +204,9 @@ INTENDED = [
             "client hears of 0 or 1 repeats, and not how many.",
      "check": "the rates and outcomes in the log before the link goes, and whether 'no reports on sent frames' is there",
      "key": "registers", "original": r"-|R REG 170c\.12( fails)?", "ported": r"-|R REG 1718\.4( fails)?"},
+    # With number 0 there is no report either, so each of the 400 has to have one.
+    {"name": "number of each of 400 frames", "rank": 3, "must": True, "where": "^400 frames: tx ", "why": "see the next one",
+     "key": r"frame \d+ number", "original": "no", "ported": "yes"},
     {"name": "number of a sent frame", "rank": 3, "why": "What 1718 names the frame by. The original leaves it 0 and gets no reports.",
      "key": r"frame \d+ number", "original": "no", "ported": "yes"},
     {"name": "queue", "rank": 4,
@@ -207,9 +214,9 @@ INTENDED = [
             "does. It gives queue 2 the values that the original has for queue 0, in 0214 to 0224 and in 1308.",
      "check": "0438 and the counters of 1700 to 1714: whether frames wait in the chip when the link goes",
      "key": r"frame \d+ endpoint", "original": "1", "ported": "3"},
-    {"name": "values of the queue", "rank": 4, "why": "see above. The original leaves 1300 to 130c alone as long as there is no WMM.",
-     "key": r"REG (130[048c]|021[48c]|0224)", "original": "-|00002273|00002344|000034aa|00300060",
-     "ported": "000a4300|00002373|00002444|00003aaa|00300000"},
+    *({"name": f"values of the queue, {register}", "rank": 4, "must": True, "where": ": mark ", "key": f"REG {register}",
+       "why": "see above. The original leaves 1300 to 130c alone as long as there is no WMM.",
+       "original": original, "ported": ported} for register, original, ported in QUEUE),
     {"name": "antenna", "rank": 5,
      "why": "The original selects the main antenna of a device with one chain, by command 73 and in 0228. The port leaves it as it "
             "is. Not changed without the adapter: it decides what is radiated.",
@@ -293,7 +300,42 @@ INTENDED = [
 
 SHARED_CODE = []
 ACCESSORS = r"run_(read|write|read_region_1|write_region_1|write_2|set_region_4|bbp_read|bbp_write|rt3070_rf_\w+)"
-MUTANTS = []
+RADIO, QUEUES, STATION, FILTER, FRAMES = (f"udi_rt3070usb/{f}" for f in
+                                          ("radio.c", "queues.h", "station.h", "filter.h", "frames.h"))
+MUTANTS = [
+    ("wrong value at the start", STATION, "{0x1344, 0x92b20}", "{0x1344, 0x92b00}"),
+    ("missing value at the start", STATION, "{0x1380, 0x2400ca}, ", ""),
+    ("wrong receive filter", STATION, "queue_reg(b, 0x1400, 0x17f97);\n	queue_reg(b, 0x1004, 4);",
+     "queue_reg(b, 0x1400, 0x17f93);\n	queue_reg(b, 0x1004, 4);"),
+    ("transmitter left off", STATION, "queue_reg(b, 0x1004, 12);", "queue_reg(b, 0x1004, 8);"),
+    ("BSSID in the wrong order", STATION, "addr[4] + addr[5]*256u", "addr[5] + addr[4]*256u"),
+    ("slot times swapped", STATION, "(flags & 1) ? 0x209 : 0x214", "(flags & 1) ? 0x214 : 0x209"),
+    ("bit 1 of 1404 lost", STATION, "(flags & 2) ? 0x13 : 3", "(flags & 2) ? 0x11 : 1"),
+    ("queue with the values of video", STATION, "{0x214, 0x2373}", "{0x214, 0x2273}"),
+    ("power of the next channel", STATION, "b->eeprom[82 + (val-2412)/5]", "b->eeprom[83 + (val-2412)/5]"),
+    ("wrong frequency", FILTER, "case 1: return b->freq % 10;", "case 1: return b->freq % 10 + 1;"),
+    ("wrong frequency offset", FILTER, "case 4: return b->eeprom[58];", "case 4: return b->eeprom[58] ^ 1;"),
+    ("wrong mixer gain", FILTER, "v = (v & ~7u) | (b->eeprom[72] & 7);", "v = (v & ~7u) | (b->eeprom[72] & 3);"),
+    ("wrong rate", FRAMES, "p[6] = i < 4 ? i : i - 4;", "p[6] = i < 4 ? i : i - 3;"),
+    ("no answer asked for", FRAMES, "p[8] = !!ack;", "p[8] = ack && 0;"),
+    ("wrong length", FRAMES, "p[10] = n & 255;", "p[10] = (n + 4) & 255;"),
+    ("bad checksum passed on", FRAMES, "(p[body+5] & 0x8f)", "(p[body+5] & 0x8e)"),
+    ("padding left in", FRAMES, "			p[20+i] = p[22+i];", "			p[20+i] = p[20+i];"),
+    ("number of a frame out of range", QUEUES, "r->number % 15 + 1", "r->number % 16 + 1"),
+    ("time limit", RADIO, "#define USB_LIMIT 5000", "#define USB_LIMIT 1000"),
+    # What shows only after some time or after a failure.
+    ("receiver stops after 300 frames", QUEUES, "		if (n) ++r->heard;", "		if (n && ++r->heard == 300) r->halted = 1;"),
+    ("sender stops after 200 frames", QUEUES, "	++r->sent;", "	if (++r->sent == 200) r->halted = 2;"),
+    ("receiver stops at a bad frame", QUEUES, "	if (!n || r->gone || r->closing || r->switching) {\n		resume_io(r);",
+     "	if (!n || r->gone || r->closing || r->switching) {\n		if (n || r->switching || r->closing || r->aborting) resume_io(r);"),
+    ("a failed bulk IN is the end", QUEUES, "#define BAD_IN 32", "#define BAD_IN 0"),
+    ("a failed bulk OUT is the end", QUEUES, "#define BAD_OUT 8", "#define BAD_OUT 0"),
+    ("a stall is not cleared", QUEUES, "	if (x->result == UDI_USB_STALL) {", "	if (x->result == UDI_USB_BABBLE) {"),
+    ("the wrong endpoint is cleared", QUEUES, "r->pipe->ep_addr = r->halted & 1 ? r->in : r->out;",
+     "r->pipe->ep_addr = r->halted & 1 ? r->out : r->in;"),
+    ("nothing is sent after a stall", QUEUES, "		r->halted &= ~r->healing;\n", "		r->halted &= ~(r->healing & 1);\n"),
+    ("a failed report is the end", RADIO, "else if (!ok && !lost(x, st)) {", "else if (!ok && 0 && !lost(x, st)) {"),
+]
 NOT_PORTED = {
     **dict.fromkeys(["run_rt3593_get_txpower", "run_rt3572_set_chan", "run_rt3593_set_chan", "run_rt5390_set_chan",
                      "run_rt5592_set_chan", "run_iq_calib", "run_rt5390_bbp_init", "run_rt3593_rf_init", "run_rt5390_rf_init",

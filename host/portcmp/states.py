@@ -14,7 +14,8 @@ with a value for either side:
   - in operations that send, receive or only wait, which registers were touched
 The port lists its differences in INTENDED: name, why, key, where, original and
 ported (regular expressions, the last three optional), and if the port looks for the
-cause of a fault: rank and check.
+cause of a fault: rank and check. With must it is a difference if one of them is not
+there, for a value that belongs to another listed one.
 """
 import hashlib
 import re
@@ -44,7 +45,7 @@ def shorten(value):
 
 
 class Rules:
-    KNOWN = {"name", "why", "key", "where", "original", "ported", "rank", "check"}
+    KNOWN = {"name", "why", "key", "where", "original", "ported", "rank", "check", "must"}
 
     def __init__(self, port, fail):
         self.rules = []
@@ -53,6 +54,7 @@ class Rules:
                 fail(f"cannot read the intended difference {rule}")
             self.rules.append((rule["name"], *(re.compile(rule.get(k, ".*"), re.S)
                                                for k in ("key", "original", "ported", "where"))))
+        self.must = [(rule["name"], re.compile(rule.get("where", ""))) for rule in port.INTENDED if rule.get("must")]
 
     def name(self, difference):
         for name, key, original, ported, where in self.rules:
@@ -60,6 +62,9 @@ class Rules:
                     and ported.fullmatch(difference.values[1]) and where.search(difference.where)):
                 return name
         return None
+
+    def required(self, where):
+        return {name for name, place in self.must if place.search(where)}
 
 
 def registers(events, port):
@@ -146,17 +151,21 @@ def compare(name, original, ported, rules, used, port):
         facts = [side_facts(s, port, w) for s, w in zip((a, b), writers)]
         if not a[3]:
             continue
+        where, applied = f"{name}: {a[0][:60]}", set()
         for key in sorted(facts[0].keys() | facts[1].keys()):
             compared += 1
             (value_a, event_a), (value_b, event_b) = (f.get(key, (NOTHING, None)) for f in facts)
             if value_a == value_b:
                 continue
-            difference = Difference(f"{name}: {a[0][:60]}", key, (value_a, value_b), (event_a, event_b))
+            difference = Difference(where, key, (value_a, value_b), (event_a, event_b))
             listed = rules.name(difference)
             if listed:
-                used.add(listed)
+                applied.add(listed)
             else:
                 differences.append(difference)
+        used |= applied
+        for missing in sorted(rules.required(where) - applied):
+            differences.append(Difference(where, f"the listed difference {missing!r}", ("there", "not there"), (None, None)))
     return differences, compared
 
 

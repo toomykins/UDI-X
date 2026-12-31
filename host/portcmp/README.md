@@ -70,7 +70,7 @@ name and value:
 - which registers are touched while frames go in or out, or nothing happens
 
 An entry of `INTENDED` then has a pattern for the `key` (such as `REG 1404`) and
-for both values. Where the port has an unsolved fault, an entry can have a `rank`
+for both values, and `must` as below. Where the port has an unsolved fault, an entry can have a `rank`
 and what `to check` on the device. `--listed` prints them in that order.
 [`udi_rt3070usb`](../../tests/portcmp/udi_rt3070usb/port.py) is the example. This
 finds no wrong order and no missing wait.
