@@ -14,10 +14,11 @@ It uses the common NIC checks in [`checks/nic.h`](../../../host/qtest/checks/nic
 | `halt` | 192 frames before the driver looks all arrive. 262 are too many: those that arrive are whole and in order, and the driver lifts the halt once. Sending goes on. Unbind, and a new bind after a reset of the machine |
 | `long` | 1518 bytes are received. 13 lengths from 1519 to 9000 are dropped and counted, ten times, and the next frame arrives each time |
 | `errors` | The driver starts the controller again after a bus error, an underrun, and when it was switched off behind its back. It goes on after collisions and a lost frame |
-| `control` | Multicast hash, promiscuous mode, station address, reset, disable and enable, by the contents of the registers |
+| `control` | Multicast hash, promiscuous mode, station address, reset, disable and enable, also both while a reset runs, by the contents of the registers |
 | `second` | Two controllers at once, each on its own wire, the second at 100 Mbit/s |
 | `no-address` | A local address if there is none, and the one that firmware set, at 10 Mbit/s |
 | `no-link` | No bind if the node has neither a PHY nor a fixed link |
+| `no-interrupt` | No bind if the bus refuses the third interrupt, and nothing is left behind |
 
 The interrupts are those of the board's interrupt controller, except the error
 interrupt in `errors`. The model never raises it, so the test does, and injects

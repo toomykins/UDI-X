@@ -37,6 +37,13 @@ the first, or on one with a node of its own. UDI-X has no interface between two
 drivers for that. Such a controller needs `etsec_fixed_link_mbps`, and does not
 see its link go down. Common names for these attributes are open as well.
 
+With `etsec_phy_addr` the driver expects the management registers at 0x520 of
+register set 0, where QEMU has them. Linux's device trees for `fsl,etsec2` chips
+name another block for them (0x24000, with the queue group at 0xb0000) and only
+TBIPA beside the group. Whether chips also have them in the group is not known
+here. If not, the PHY cannot be reached there, and the node needs
+`etsec_fixed_link_mbps`.
+
 ## What is different in QEMU 8.2.2
 
 * **A receive ring that overflows is the end of receiving.** The model keeps the
@@ -76,3 +83,5 @@ machine of `qemu-system-ppc` and `qemu-system-ppc64`. The
 * Untested, as the model lacks it: that the filter filters, damaged and collided
   frames, promiscuous mode, SGMII, negotiation with a partner, DMA that is not
   coherent. Error events are only injected.
+* Untested, as the test host cannot cause it: a bus that refuses the bind, and a
+  disable while a received frame is being copied.
