@@ -1699,7 +1699,8 @@ nd_ctrl_req(udi_nic_ctrl_cb_t *cb)
 		st = UDI_STAT_NOT_SUPPORTED;
 	}
 	udi_nsr_ctrl_ack(cb, st);
-	if (st == UDI_OK && rd->up) {
+	if (st == UDI_OK) {
+		/* Also if not `up': start() may have read the old settings. */
 		rd->want_filter = TRUE;
 		control(rd);
 	}
