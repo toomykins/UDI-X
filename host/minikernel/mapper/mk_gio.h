@@ -9,7 +9,7 @@
 #ifndef MK_GIO_H
 #define MK_GIO_H
 
-#define MK_GIO_UNITS	4	/* providers bound at the same time */
+#define MK_GIO_UNITS	8	/* providers bound at the same time */
 #define MK_GIO_SLOTS	12	/* requests in flight on each */
 
 int	mk_gio_units(void);		/* bound now; units are 0, 1, ... */
