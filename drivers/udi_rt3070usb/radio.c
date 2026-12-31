@@ -53,6 +53,9 @@ struct radio {
 	 * request for that is under way, and change() waits for it; failed
 	 * transfers in a row. */
 	unsigned halted, healing, postponed, bad_in, bad_out;
+	/* A start or stop failed half way, so the MAC may be on; how often the
+	 * end of the client has tried to stop it. */
+	unsigned half, stops;
 	/* Only with RT_WATCH: a look at the chip is under way. */
 	unsigned looking;
 #ifdef RT_WATCH
@@ -167,10 +170,19 @@ static void close_client(udi_x_wlan_bind_cb_t *cb)
 	if (r->healing || r->looking)
 		return;
 #endif
+#ifndef RT_LISTEN
+	if ((r->online || r->half) && !r->gone && r->stops < 2) {
+		++r->stops;
+		change(r);
+		return;
+	}
+	r->stops = r->half = 0;
+#else
 	if (r->online && !r->gone) {
 		change(r);
 		return;
 	}
+#endif
 	if (r->reading)
 		return;
 	udi_cb_free(UDI_GCB(r->rx));
@@ -262,6 +274,10 @@ static void answer(struct radio *r, udi_status_t st)
 #endif
 #ifdef RT_STATION
 	if (r->switching || r->closing) {
+#ifndef RT_LISTEN
+		if (r->switching)
+			r->half = st != UDI_OK;
+#endif
 		r->switching = 0;
 		r->online = st == UDI_OK && !r->gone && r->b->running == 1;
 		if (!r->tuning) {

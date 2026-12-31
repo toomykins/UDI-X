@@ -214,7 +214,7 @@ static int commit_regs(struct rt_boot *);
 #include "station.h"
 #endif
 
-int rt_complete(struct rt_boot *b, int ok, unsigned actual)
+static int next_step(struct rt_boot *b, int ok, unsigned actual)
 {
 	unsigned i, phase = b->phase, v = 0;
 	b->phase = STOPPED;
@@ -560,4 +560,20 @@ int rt_complete(struct rt_boot *b, int ok, unsigned actual)
 		break;
 	}
 	return RT_FAILED;
+}
+
+int rt_complete(struct rt_boot *b, int ok, unsigned actual)
+{
+#ifdef RT_STATION
+	unsigned log = b->phase == COUNTERS;
+	int result;
+#ifdef RT_WATCH
+	log = !b->looking && (log || (b->phase >= PORT_IDLE && b->phase <= PORT_RECHECK && b->step >= LOOK_GAIN));
+#endif
+	result = next_step(b, ok, actual);
+	/* What is read for the log must not keep the radio from stopping. */
+	return result == RT_FAILED && log ? commit_regs(b) : result;
+#else
+	return next_step(b, ok, actual);
+#endif
 }

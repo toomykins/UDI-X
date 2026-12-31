@@ -13,6 +13,15 @@ for cc in gcc clang; do
         -fsanitize=address,undefined -DRT_STATION -DRT_WATCH \
         drivers/udi_rt3070usb/look_test.c -o "build/components/rtlook-$cc"
     "build/components/rtlook-$cc"
+    for build in "" -DRT_WATCH; do
+        # shellcheck disable=SC2046,SC2086
+        "$cc" -std=c99 -Wall -Wextra -Wno-unused-parameter -Werror -no-pie -O1 -g \
+            -fsanitize=address,undefined -fno-sanitize-recover=all \
+            -DUDI_VERSION=0x101 -DRT_STATION $build -Iudiref-2001-09-30/pub_include \
+            $(printf -- '-I%s ' udiref-2001-09-30/meta/*/) \
+            drivers/udi_rt3070usb/recovery_test.c -o "build/components/rtrecovery-$cc"
+        "build/components/rtrecovery-$cc" 2000
+    done
     "$cc" -std=c99 -pedantic -Wall -Wextra -Werror -no-pie \
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         drivers/udi_uhid/test.c -o "build/components/hidmouse-$cc"

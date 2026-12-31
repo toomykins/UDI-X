@@ -515,7 +515,7 @@ static void change(struct radio *r)
 		return;
 	}
 #ifndef RT_LISTEN
-	if (r->fault) {
+	if (r->fault || r->half) {
 		/* Both ends of each pipe start over, then the MAC. */
 		if (r->clearing < 2) {
 			r->aborting = 1;
@@ -577,6 +577,9 @@ static void pipe_ack(udi_usbdi_pipe_cb_t *cb, udi_status_t st)
 	}
 #endif
 	if (st != UDI_OK || cb->result || r->reading || r->gone) {
+#ifndef RT_LISTEN
+		r->half |= r->online;
+#endif
 		r->online = 0;
 		r->fault = 1;
 		answer(r,UDI_STAT_NOT_RESPONDING);
