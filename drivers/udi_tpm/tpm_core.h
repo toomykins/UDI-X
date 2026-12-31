@@ -51,6 +51,7 @@ typedef struct {
 	udi_ubit32_t	room;		/* FIFO: left of the last burst count */
 	udi_ubit8_t	giving_up;
 	udi_boolean_t	expired, cancel;
+	udi_boolean_t	uncancel;	/* FIFO: the cancel request is set */
 	udi_boolean_t	event, interrupted, intr_works;
 	udi_boolean_t	relied;		/* slept long, for the interrupt */
 	udi_status_t	result;

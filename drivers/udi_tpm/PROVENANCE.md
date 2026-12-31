@@ -46,6 +46,8 @@ filter.
   request, and 2 seconds later a FIFO's abort. A TPM 1.2 has only the abort, which
   gives no response. If the TPM ignores that for 2 seconds too, this request and all
   that wait fail. The next one tries again.
+* A cancel request is taken back when the command has ended. The profile warns that a TPM
+  may otherwise cancel the next command too.
 * Burst counts may be dynamic or static. The length in a response is checked before
   it is used.
 * Unbind returns all requests with `UDI_STAT_TERMINATED`, cancels the running

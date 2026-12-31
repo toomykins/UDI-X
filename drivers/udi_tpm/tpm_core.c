@@ -328,11 +328,13 @@ exec_wait(tpm_core_t *t)
 		t->relied = FALSE;
 		if (t->tpm2) {
 			t->giving_up = 1;
-			if (t->crb)
+			if (t->crb) {
 				put(t, S_CANCELLING, C_CANCEL, 4, 1);
-			else
-				put(t, S_CANCELLING, t->r_sts + STS_CONTROL, 1,
-				    CONTROL_CANCEL);
+				return;
+			}
+			t->uncancel = TRUE;
+			put(t, S_CANCELLING, t->r_sts + STS_CONTROL, 1,
+			    CONTROL_CANCEL);
 			return;
 		}
 	} else if (patience(t, T_REPLY))
@@ -394,6 +396,19 @@ burst(tpm_core_t *t)
 	if (n > t->room)
 		t->room = n;
 	return t->room;
+}
+
+/* The command has ended: take a cancel request back, or a TPM may cancel the
+ * next one too. TRUE: that is on its way, and then the status is read again. */
+static udi_boolean_t
+uncancel(tpm_core_t *t)
+{
+	if (!t->uncancel)
+		return FALSE;
+	t->uncancel = FALSE;
+	t->napping = TRUE;
+	put(t, t->state, t->r_sts + STS_CONTROL, 1, 0);
+	return TRUE;
 }
 
 static void
@@ -474,6 +489,8 @@ fifo(tpm_core_t *t)
 			return;
 		}
 		if (v & STS_READY) {
+			if (uncancel(t))	/* of a TPM that did hang */
+				return;
 			if (t->job == JOB_PROBE)
 				look(t, S_ID, t->r_id);
 			else
@@ -546,12 +563,16 @@ fifo(tpm_core_t *t)
 			return;
 		}
 		if ((v & (STS_VALID | STS_DATA)) == (STS_VALID | STS_DATA)) {
+			if (uncancel(t))
+				return;
 			if (executed(t))
 				t->state = S_DRAIN;
 			t->room = 0;
 			return;
 		}
 		if (t->giving_up == 2 && (v & STS_READY)) {
+			if (uncancel(t))
+				return;
 			finish(t, t->expired ? UDI_STAT_TIMEOUT : UDI_STAT_ABORTED);
 			return;
 		}
