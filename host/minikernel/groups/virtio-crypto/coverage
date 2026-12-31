@@ -1,0 +1,7 @@
+# The format is in groups/README.md.
+archs     x86_64 rv64 arm64
+variants  stuck broken corrupt
+targets   check-virtio
+package   udi_viocrypto
+category  Platform, serial and time
+history   QEMU AES-CBC against NIST and OpenSSL
