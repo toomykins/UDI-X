@@ -16,7 +16,8 @@ The six cases `ast*` bind four buses each, always with the last one, and check
   packets with the new ones,
 * **counted reads** of 1, 31 and 32 bytes. Counts of 0, 33 and 255 are errors, and
   the bus works after them,
-* **four buses**: the speed that each timing register gives, a scan that finds
+* **four buses**: the speed that each timing register gives, with clocks that lead to
+  the largest divisors of the new registers, a scan that finds
   exactly the slaves of the bus, and transfers on all at once,
 * **a temperature** that the test sets through QEMU's monitor, the clock and TMP423
   of the Palmetto and the TMP105 of the other boards,
@@ -33,12 +34,18 @@ The others:
   request on the bus and two in the queue. After each error the bus must be free
   and the next transfer good. A bus in reset is refused. One that was left in the
   middle of a transfer is bound and works.
+* `commands-old`, `commands-new`: the commands that reach the controller, from
+  QEMU's trace, for six short transfers. The last byte of a read must not be
+  acknowledged, also when the slave gives the count or a wrong one. The slaves in
+  QEMU would not notice. `commands-old` also checks that the driver keeps the
+  firmware's times for START and STOP.
 * `modes`: a bus described as in Linux's device tree is refused with the new
-  registers and works with the old ones. The driver does not change the mode.
+  registers and works with the old ones. New registers with old clocks are refused,
+  and the reverse. The driver does not change the mode.
 
 `make check-qtest-faults GROUP=aspeed-i2c` changes a bit in the file, in what is
-written to it and in the temperature, withholds the interrupts, and leaves the
-controller with its old registers. Each run must fail.
+written to it and in the temperature, makes a block one byte longer, withholds the
+interrupts, and leaves the controller with its old registers. Each run must fail.
 
 In the cases with several buses at once the interrupts of the AST2400 and AST2500
 come from the controller's status register, not from the line, which the model

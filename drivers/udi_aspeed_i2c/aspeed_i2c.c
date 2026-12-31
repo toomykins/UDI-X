@@ -1270,13 +1270,14 @@ got_global(rdata_t *rd)
 {
 	udi_ubit32_t ctrl = rd->mem->w[M_OUT];
 
-	if (!(ctrl & G_NEW_REGS)) {
-		map_regs(rd);
+	if (!(ctrl & G_NEW_REGS) != !(ctrl & G_NEW_CLOCK)) {
+		/* Nobody describes the timing register for this case. */
+		bind_fail(rd, "only one of new registers and new clocks",
+			  UDI_STAT_CANNOT_BIND);
 		return;
 	}
-	if (!(ctrl & G_NEW_CLOCK)) {
-		/* Nobody describes the timing register for this case. */
-		bind_fail(rd, "new registers without new clocks", UDI_STAT_CANNOT_BIND);
+	if (!(ctrl & G_NEW_REGS)) {
+		map_regs(rd);
 		return;
 	}
 	rd->packets = TRUE;

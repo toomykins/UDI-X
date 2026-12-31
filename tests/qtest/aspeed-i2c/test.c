@@ -8,6 +8,7 @@
  * QEMU's monitor, an I/O expander that refuses bytes, and the slaves that the
  * boards have.
  */
+#include <stdio.h>
 #include <string.h>
 #include <udi.h>
 #include "../common/i2c/i2c_gio.h"
@@ -205,8 +206,10 @@ static void prepare_rom(void)
 	for (i = 0; i < 6; i++)
 		rom[blocks[i].at] = (uint8_t)blocks[i].count;
 	rom[0x7ff] ^= qt_fault("changed-image");
+	rom[0x100] += qt_fault("other-count");
 	qt_save("rom.img", rom, sizeof rom);
 	rom[0x7ff] ^= qt_fault("changed-image");
+	rom[0x100] -= qt_fault("other-count");
 }
 
 static bool rom_reads(int unit, unsigned at, unsigned size)
@@ -638,6 +641,91 @@ static void errors(const struct chip *c)
 static void errors_2500(void) { errors(&c2500); }
 static void errors_2600(void) { errors(&c2600_new); }
 
+/* ---- the commands ------------------------------------------------------------- */
+
+/*
+ * The model's slaves do not care whether the last byte of a read is
+ * acknowledged. A real one would then drive SDA for another byte, and the STOP
+ * would fail. So compare the commands that arrive, which QEMU traces.
+ */
+#define MOST 12
+struct sequence { const char *what; const char *out; unsigned n_out, n_in; unsigned cmd[MOST]; };
+
+static unsigned traced(unsigned skip, unsigned *cmd)
+{
+	FILE *f = fopen(qt_path("guest-errors.log"), "r");
+	char line[256], *at;
+	unsigned n = 0, value;
+
+	if (!f)
+		qt_fatal("there is no trace");
+	while (fgets(line, sizeof line, f))
+		if (strstr(line, "aspeed_i2c_bus_cmd") && (at = strstr(line, "cmd=")) && sscanf(at + 4, "%x", &value) == 1) {
+			if (n >= skip && n - skip < MOST)
+				cmd[n - skip] = value;
+			n++;
+		}
+	fclose(f);
+	return n - skip;
+}
+
+static void commands(const struct chip *c)
+{
+	/* START 1, a byte out 2, a byte in 8, the last one 0x10, STOP 0x20. */
+	static const struct sequence old[] = {
+		{ "Quick Command", "", 0, 0, { 0x03, 0x20 } },
+		{ "write 3", "\x0c\x00\x55", 3, 0, { 0x03, 2, 2, 2, 0x20 } },
+		{ "read 1", "", 0, 1, { 0x03, 0x18, 0x20 } },
+		{ "write 2, read 3", "\x01\x00", 2, 3, { 0x03, 2, 2, 0x03, 8, 8, 0x18, 0x20 } },
+		{ "a counted 1", "\x01\x00", 2, 1 + I2C_GIO_BLOCK_MAX, { 0x03, 2, 2, 0x03, 8, 0x18, 0x20 } },
+		{ "a counted 0", "\x04\x00", 2, 1 + I2C_GIO_BLOCK_MAX, { 0x03, 2, 2, 0x03, 8, 0x18, 0x20 } }, {0},
+	}, new[] = {		/* and packet 0x10000, buffer 0x40 or 0x80, address */
+		{ "Quick Command", "", 0, 0, { 0x50010021 } },
+		{ "write 3", "\x0c\x00\x55", 3, 0, { 0x50010063 } },
+		{ "read 1", "", 0, 1, { 0x500100b9 } },
+		{ "write 2, read 33", "\x01\x00", 2, 33, { 0x50010043, 0x50010089, 0x500100b8 } },
+		{ "a counted 1", "\x01\x00", 2, 1 + I2C_GIO_BLOCK_MAX, { 0x50010043, 0x50010089, 0x500100b8 } },
+		{ "a counted 0", "\x04\x00", 2, 1 + I2C_GIO_BLOCK_MAX, { 0x50010043, 0x50010089, 0x500100b8 } }, {0},
+	};
+	const struct sequence *s;
+	unsigned before, n, i, wrong, want;
+	int unit = unit_of(c->rom_bus);
+
+	for (s = c->packets ? new : old; s->what; s++) {
+		unsigned cmd[MOST] = { 0 };
+		bool counted = !strncmp(s->what, "a counted", 9);
+
+		qt_qemu_finish();
+		before = traced(0, cmd);
+		transfer(unit, ROM | (counted ? I2C_GIO_COUNTED : 0), s->out, s->n_out, s->n_in);
+		qt_qemu_finish();
+		memset(cmd, 0, sizeof cmd);
+		n = traced(before, cmd);
+		for (i = want = wrong = 0; i < MOST; i++) {
+			want += s->cmd[i] != 0;
+			/* The old register has state in its upper half. */
+			wrong += (c->packets ? cmd[i] : cmd[i] & 0xffff) != s->cmd[i];
+		}
+		qt_check(n == want && !wrong, "%s: %u commands, as expected", s->what, n);
+		for (i = 0; wrong && i < n && i < MOST; i++)
+			qt_log("command %u is 0x%x", i, cmd[i]);
+	}
+}
+
+static void commands_old(void)
+{
+	unsigned timing = (unsigned)qt_read(c2500.base + 4, 4, QT_LITTLE);
+
+	commands(&c2500);
+	/* The times around START and STOP are the firmware's. */
+	qt_unbind("aspeed_i2c");
+	qt_write(c2500.base + 4, 4, QT_LITTLE, 0x05a11002);
+	qt_rescan();
+	qt_check(qt_read(c2500.base + 4, 4, QT_LITTLE) == (0x05a00000 | (timing & 0xfffff)),
+		 "the driver sets the speed and keeps the other times");
+}
+static void commands_new(void) { commands(&c2600_new); }
+
 /* ---- which registers ------------------------------------------------------------------- */
 
 static void modes(void)
@@ -651,6 +739,11 @@ static void modes(void)
 	qt_write(G4_I2C + 0x0c, 4, QT_LITTLE, 0x04);
 	qt_rescan();
 	qt_check(mk_gio_units() == 0, "none is bound with new registers and old clocks");
+	qt_write(G4_I2C + 0x0c, 4, QT_LITTLE, 0x02);
+	qt_rescan();
+	qt_check(mk_gio_units() == 1 && quick(0, ROM) == UDI_STAT_NOT_RESPONDING,
+		 "nor with old registers and new clocks, if the driver can see them");
+	qt_unbind("aspeed_i2c");
 
 	qt_write(G4_I2C + 0x0c, 4, QT_LITTLE, 0);
 	qt_rescan();
@@ -664,6 +757,7 @@ static void modes(void)
 	"-device", "at24c-eeprom,bus=aspeed.i2c.bus." bus ",address=0x50,rom-size=4096,drive=rom", \
 	"-device", "tmp105,bus=aspeed.i2c.bus." bus ",address=0x48,id=sensor", \
 	"-device", "max7310,bus=aspeed.i2c.bus." bus ",address=0x20"
+#define TRACE "-trace", "aspeed_i2c_bus_cmd"
 const struct qt_case qt_cases[] = {
 	{ .name = "ast2400", .board = &palmetto, .devices = QT_DEVICES(&a2400_0, &a2400_2, &a2400_7, &a2400_13),
 	  .prepare = prepare_rom, .run = ast2400,
@@ -684,6 +778,10 @@ const struct qt_case qt_cases[] = {
 	  .run = errors_2500, .args = QT_LIST(SLAVES("13")) },
 	{ .name = "errors-new", .board = &evb2600_new, .devices = QT_DEVICES(&a2600_15), .prepare = prepare_rom,
 	  .run = errors_2600, .args = QT_LIST(SLAVES("15")) },
+	{ .name = "commands-old", .board = &evb2500, .devices = QT_DEVICES(&a2500_13), .prepare = prepare_rom,
+	  .run = commands_old, .args = QT_LIST(SLAVES("13"), TRACE), .guest_errors = "the trace of commands" },
+	{ .name = "commands-new", .board = &evb2600_new, .devices = QT_DEVICES(&a2600_15), .prepare = prepare_rom,
+	  .run = commands_new, .args = QT_LIST(SLAVES("15"), TRACE), .guest_errors = "the trace of commands" },
 	{ .name = "modes", .board = &evb2600_new, .devices = QT_DEVICES(&a2600_15, &bare_14), .prepare = prepare_rom,
 	  .run = modes, .args = QT_LIST(SLAVES("15")) },
 	{0}

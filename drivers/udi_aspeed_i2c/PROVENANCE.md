@@ -16,6 +16,9 @@ The code is original. Its frame, from bind to unbind, comes from
   2026), for the new registers, their clocks, and how they are switched on,
 * QEMU 8.2.2's `hw/i2c/aspeed_i2c.c`, for the buffer and what the models do.
 
+The new registers were compared with ASPEED's own drivers as well: `i2c-ast2600.c`
+of its Linux 6.6 and `i2c_aspeed.c` of its Zephyr 3.7, read in December 2026.
+
 ASPEED's datasheets were not at hand. No Linux, U-Boot or QEMU
 code was copied.
 
@@ -53,8 +56,9 @@ Open questions:
   packet of START, address, up to 32 bytes and STOP.
 * The switch between the two is one bit for all buses. The driver never changes it
   and works with what it finds. It refuses to bind if the new registers are on and
-  sets 1 and 2 are not described, or if they are on with the old clock divider,
-  which none of the sources explains.
+  sets 1 and 2 are not described. It also refuses new registers with the old clock
+  divider and, if set 2 is described, old registers with the new one. None of the
+  sources explains the timing register for these.
 * The bus runs at the wanted speed or just below, up to 400 kHz.
 * Without an interrupt for 53 to 106 ms at 100 kHz, longer on a slower bus, a
   transfer ends with `UDI_STAT_TIMEOUT`. After a timeout and any error except a
@@ -75,6 +79,8 @@ Open questions:
 * A packet with a refused byte ends without a STOP status if the command had
   none. The driver then resets the bus. According to Linux's and U-Boot's drivers
   the chips send the STOP by themselves.
+* The slaves do not care whether the last byte of a read is acknowledged. The test
+  therefore looks at the commands in QEMU's trace.
 
 ## Tests
 
@@ -88,6 +94,9 @@ the `aspeed.i2c.bus` devices on each. See the
 
 * Never run on hardware. That a STOP is needed before a reset, and the state
   bits that say so in the new registers, are known from the model only.
+* A packet may fill the whole buffer of 32 bytes. That works in the model, and the
+  size fields allow it. ASPEED's Linux driver uses 16 bytes for each direction, and
+  its Zephyr driver a quarter of what the device tree describes.
 * No DMA, no slave mode, no 10-bit addresses, no PEC, no bus speeds above
   400 kHz.
 * A slave that holds SDA low is not clocked free, although the chips have a
@@ -95,5 +104,6 @@ the `aspeed.i2c.bus` devices on each. See the
 * Arbitration loss, bus errors and wrong byte counts are only tested by injected
   register values. Nothing is retried.
 * Not tested: a platform bus that refuses the bind or the interrupt, failed
-  mappings, and an interrupt that comes just as the timer expires.
+  mappings, and an interrupt that comes just as the timer expires. The pause of 1 ms
+  after a reset, for an interrupt still on its way, makes no difference in QEMU.
 * The AST2700 has other addresses and is not in QEMU 8.2.2. Not supported.
