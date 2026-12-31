@@ -607,6 +607,10 @@ prepare_flash(rdata_t *rd, udi_gio_rw_params_t *params, udi_size_t len)
 		return UDI_OK;
 	}
 	rd->ctrl = bits | MODE_USER;
+	/* Not needed for commands made here, but QEMU's idea of the length of
+	 * an address comes from this bit, like the other kinds' from R_ADDR4. */
+	if (four && (rd->kind->flags & K_SMALL))
+		rd->ctrl |= CTRL_ADDR4;
 	n = 0;
 	rd->header[n++] = (udi_ubit8_t)SPI_FLASH_COMMAND(how);
 	if (four)

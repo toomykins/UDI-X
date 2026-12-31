@@ -41,6 +41,7 @@ static const struct chip small = { "w25q80bl", 1 * MIB, { 0xef, 0x40, 0x14 } };
 static const struct chip medium = { "w25q256", 32 * MIB, { 0xef, 0x40, 0x19 } };
 static const struct chip micron = { "n25q256a", 32 * MIB, { 0x20, 0xba, 0x19 } };
 static const struct chip large = { "mx66u51235f", 64 * MIB, { 0xc2, 0x25, 0x3a } };
+static const struct chip huge = { "mx66l1g45g", 128 * MIB, { 0xc2, 0x20, 0x1b } };
 
 /* ---- the controllers --------------------------------------------------------- */
 
@@ -82,7 +83,7 @@ NODE(sp21030, "ast1030-spi", 0x7e640000, 0xc4, 0xb0000000, 256 * MIB, 200 * MHZ,
 #define S2600	833333
 static const struct controller controllers[] = {
 	{ "ast2400-fmc", { &medium, &small, NULL, &micron }, { 64, 32, 32, 32 }, 0x20000000, S2400, true, false },
-	{ "ast2400-spi1", { &large }, { 64 }, 0x30000000, S2400, false, true },
+	{ "ast2400-spi1", { &huge }, { 64 }, 0x30000000, S2400, false, true },
 	{ "ast2500-fmc", { &large, &medium, &small }, { 128, 32, 32 }, 0x20000000, S2500, true, false },
 	{ "ast2500-spi1", { &large, &medium }, { 32, 96 }, 0x30000000, S2500, false, false },
 	{ "ast2500-spi2", { &medium, &small }, { 32, 96 }, 0x38000000, S2500, false, false },
@@ -773,13 +774,14 @@ static void unreachable(void)
 #define MEDIUM	"w25q256"
 #define MICRON	"n25q256a"
 #define LARGE	"mx66u51235f"
+#define HUGE	"mx66l1g45g"
 #define CASE(title, b, device, function, ...) { .name = title, .board = &b, .devices = QT_DEVICES(&device), \
 	.prepare = images, .run = function, .args = QT_LIST(__VA_ARGS__) }
 #define ON2600	CHIP(0, MEDIUM, "0"), CHIP(1, LARGE, "0"), CHIP(2, SMALL, "0")
 
 const struct qt_case qt_cases[] = {
 	CASE("ast2400-fmc", palmetto, fmc2400, every, CHIP(0, MEDIUM, "0"), CHIP(1, SMALL, "0"), CHIP(3, MICRON, "0")),
-	CASE("ast2400-spi1", palmetto, spi2400, every, CHIP(0, LARGE, "1")),
+	CASE("ast2400-spi1", palmetto, spi2400, every, CHIP(0, HUGE, "1")),
 	CASE("ast2500-fmc", evb2500, fmc2500, every, CHIP(0, LARGE, "0"), CHIP(1, MEDIUM, "0"), CHIP(2, SMALL, "0")),
 	CASE("ast2500-spi1", evb2500, spi2500, every, CHIP(0, LARGE, "1"), CHIP(1, MEDIUM, "1")),
 	CASE("ast2500-spi2", evb2500, sp22500, every, CHIP(0, MEDIUM, "2"), CHIP(1, SMALL, "2")),
