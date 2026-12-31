@@ -1,7 +1,7 @@
 # UDI-X driver coverage
 
-This tree has **86 driver packages** and 11 additional property files.
-The public suite runs code from **76 packages**. The scope ranges from
+This tree has **87 driver packages** and 12 additional property files.
+The public suite runs code from **77 packages**. The scope ranges from
 a single component to a driver running in a guest kernel. Each package
 appears once under its most extensive public check.
 
@@ -10,7 +10,7 @@ appears once under its most extensive public check.
 | QEMU on three architectures | 36 |
 | QEMU on x86-64 only | 5 |
 | QEMU on other architectures | 1 |
-| QEMU device model without a guest CPU (qtest) | 24 |
+| QEMU device model without a guest CPU (qtest) | 25 |
 | Guest software fixture on three architectures | 1 |
 | Linux NIC model | 1 |
 | AC100 UDI fixture | 5 |
@@ -133,9 +133,10 @@ Draft interfaces can change. Each package remains experimental.
 | Package and function | Public suite | Earlier run | Earlier hardware | Draft interfaces |
 |---|---|---|---|---|
 | [`udi_dwc2`](drivers/udi_dwc2/udiprops.txt) · [notes](drivers/udi_dwc2/PROVENANCE.md)<br>Synopsys DWC2 USB host controller driver | **Compile only** | QEMU Raspberry Pi USB | — | `udi_usbhc` |
-| [`udi_ehci`](drivers/udi_ehci/udiprops.txt)<br>Intel EHCI USB 2.0 host controller driver | **QEMU × 3** | QEMU Orange Pi disk and keyboard | 901 BIOS handoff and AC100 hub, camera and mouse transfers | `udi_usbhc` |
+| [`udi_ehci`](drivers/udi_ehci/udiprops.txt) · [notes](drivers/udi_ehci/PROVENANCE.md)<br>Intel EHCI USB 2.0 host controller driver | **QEMU × 3** | QEMU Orange Pi disk and keyboard | 901 BIOS handoff and AC100 hub, camera and mouse transfers | `udi_usbhc` |
+| [`udi_mxs_usbphy`](drivers/udi_mxs_usbphy/udiprops.txt) · [notes](drivers/udi_mxs_usbphy/PROVENANCE.md)<br>i.MX6 USB PHY driver | **QEMU qtest** | — | — | — |
 | [`udi_ohci`](drivers/udi_ohci/udiprops.txt) · [notes](drivers/udi_ohci/PROVENANCE.md)<br>OpenHCI USB host controller driver | **QEMU × 3** | QEMU Orange Pi interrupts and polling | — | `udi_usbhc` |
-| [`udi_uhci`](drivers/udi_uhci/udiprops.txt) · [notes](drivers/udi_uhci/PROVENANCE.md)<br>Intel UHCI USB host controller driver | **QEMU × 3** | Model hub and replug | 901 USB storage path | `udi_usbhc` |
+| [`udi_uhci`](drivers/udi_uhci/udiprops.txt) · [notes](drivers/udi_uhci/PROVENANCE.md)<br>UHCI USB host controller driver | **QEMU × 3** | Model hub and replug | 901 USB storage path | `udi_usbhc` |
 | [`udi_uhid`](drivers/udi_uhid/udiprops.txt) · [notes](drivers/udi_uhid/PROVENANCE.md)<br>USB HID boot keyboard and mouse | **QEMU × 3** | Model keyboard and mouse | AC100 mouse wheel in both directions | `udi_usbdi`, `udi_x_input` |
 | [`udi_umass`](drivers/udi_umass/udiprops.txt) · [notes](drivers/udi_umass/PROVENANCE.md)<br>USB mass storage (Bulk-Only Transport) | **QEMU × 3** | QEMU USB disk I/O | 901 USB stick and card reader reads | `udi_usbdi` |
 | [`udi_usbd`](drivers/udi_usbd/udiprops.txt) · [notes](drivers/udi_usbd/PROVENANCE.md)<br>USB bus driver | **QEMU × 3** | Model hub enumeration and detach | 901 USB storage and AC100 hub and device enumeration | `udi_usbhc`, `udi_usbdi` |
@@ -216,6 +217,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`ata-pci`](host/minikernel/groups/ata-pci/README.md) | x86-64 | `udi_ata` |
 | [`bochs-vga`](host/minikernel/groups/bochs-vga/README.md) | x86-64, RV64, AArch64 | `udi_bochs_display` |
 | [`edu`](host/minikernel/groups/edu/README.md) | x86-64, RV64, AArch64 | `udi_edu` |
+| [`ehci`](host/minikernel/groups/ehci/README.md) | x86-64, RV64, AArch64 | `udi_ehci`, `udi_uhci` |
 | [`esp`](host/minikernel/groups/esp/README.md) | x86-64, RV64, AArch64 | `udi_esp` |
 | [`hda-codecs`](host/minikernel/groups/hda-codecs/README.md) | x86-64, RV64, AArch64 | `udi_hda` |
 | [`ich9-tco`](host/minikernel/groups/ich9-tco/README.md) | x86-64 | `udi_itco` |
@@ -232,6 +234,7 @@ the checks. Run it with `make check-NAME`, or `-rv64` or `-arm64` appended.
 | [`smbus-pc-timeout`](host/minikernel/groups/smbus-pc-timeout/README.md) | x86-64 | `udi_i801` |
 | [`sr`](host/minikernel/groups/sr/README.md) | x86-64, RV64, AArch64 | `udi_sr`, `udi_vioscsi` |
 | [`uart16550-multi`](host/minikernel/groups/uart16550-multi/README.md) | x86-64, RV64, AArch64 | `udi_uart16550` |
+| [`uhci`](host/minikernel/groups/uhci/README.md) | x86-64, RV64, AArch64 | `udi_uhci` |
 | [`viogpu-vga`](host/minikernel/groups/viogpu-vga/README.md) | x86-64, RV64 | `udi_viogpu` |
 | [`virtio-mmio`](host/minikernel/groups/virtio-mmio/README.md) | RV64, AArch64 | `udi_vioblk`, `udi_vionet`, `udi_viorng` |
 | [`vmxnet3`](host/minikernel/groups/vmxnet3/README.md) | x86-64, RV64, AArch64 | `udi_vmxnet3` |
@@ -253,11 +256,13 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`bcm2835-wdt`](tests/qtest/bcm2835-wdt/README.md) | raspi0 | `udi_bcm2835_wdt` |
 | [`cadence-gem`](tests/qtest/cadence-gem/README.md) | xilinx-zynq-a9, xlnx-zcu102, xlnx-versal-virt, sifive_u, microchip-icicle-kit | `udi_cadence_gem` |
 | [`cadence-uart`](tests/qtest/cadence-uart/README.md) | xilinx-zynq-a9, xlnx-zcu102 | `udi_cadence_uart` |
+| [`ehci-platform`](tests/qtest/ehci-platform/README.md) | orangepi-pc, cubieboard, smdkc210, npcm750-evb, sam460ex, sabrelite, mcimx6ul-evk, mcimx7d-sabre, imx25-pdk, xilinx-zynq-a9 | `udi_ehci`, `udi_mxs_usbphy`, `udi_ohci` |
 | [`exynos-uart`](tests/qtest/exynos-uart/README.md) | smdkc210, nuri | `udi_samsung_uart` |
 | [`fec`](tests/qtest/fec/README.md) | sabrelite, mcimx6ul-evk, mcimx7d-sabre, imx25-pdk, mcf5208evb | `udi_fec` |
 | [`ftgmac100`](tests/qtest/ftgmac100/README.md) | palmetto-bmc, ast2500-evb, ast2600-evb | `udi_ftgmac100` |
 | [`imx-uart`](tests/qtest/imx-uart/README.md) | sabrelite, mcimx7d-sabre, mcimx6ul-evk, kzm, imx25-pdk | `udi_imx_uart` |
 | [`imx-wdt`](tests/qtest/imx-wdt/README.md) | imx25-pdk, kzm, sabrelite, mcimx6ul-evk, mcimx7d-sabre | `udi_imx2_wdt` |
+| [`ohci-platform`](tests/qtest/ohci-platform/README.md) | orangepi-pc, spitz, r2d | `udi_ohci` |
 | [`pci-hosts`](tests/qtest/pci-hosts/README.md) | virt, sun4u, g3beige, pc | `udi_em` |
 | [`pl011`](tests/qtest/pl011/README.md) | virt, raspi0 | `udi_pl011` |
 | [`pl022`](tests/qtest/pl022/README.md) | lm3s6965evb, highbank | `udi_pl022` |
@@ -272,6 +277,7 @@ Run it with `make check-qtest GROUP=NAME`.
 | [`sunxi-mmc`](tests/qtest/sunxi-mmc/README.md) | orangepi-pc, cubieboard, bpim2u | `udi_sunxi_mmc` |
 | [`sunxi-rtc`](tests/qtest/sunxi-rtc/README.md) | orangepi-pc, cubieboard | `udi_sunxi_rtc` |
 | [`sunxi-wdt`](tests/qtest/sunxi-wdt/README.md) | orangepi-pc, cubieboard | `udi_sunxi_wdt` |
+| [`via-uhci`](tests/qtest/via-uhci/README.md) | amigaone | `udi_uhci` |
 
 ## Alternative manifests
 
@@ -288,6 +294,7 @@ establish support for the others.
 * [`udi_tegra_i2c/normal.txt`](drivers/udi_tegra_i2c/normal.txt)
 * [`udi_uart16550/pci-multi.txt`](drivers/udi_uart16550/pci-multi.txt)
 * [`udi_uart16550/pci.txt`](drivers/udi_uart16550/pci.txt)
+* [`udi_umass/writable.txt`](drivers/udi_umass/writable.txt)
 * [`udi_uvc/tegra.txt`](drivers/udi_uvc/tegra.txt)
 
 ## Additional NIC drivers
