@@ -322,13 +322,14 @@ pll_p_rate(h3_rdata_t *rd, udi_ubit32_t v, udi_ubit32_t div)
 }
 
 /* the A10's PLL1, PLL5 and PLL6: N is the field itself, and no output is
- * more than hosc * 31 * 4 */
+ * more than hosc * 31 * 4.  PLL1 has no bypass: the manual leaves its bit
+ * 30 out. */
 static udi_ubit32_t
 pll_a10_rate(h3_rdata_t *rd, udi_ubit32_t v, udi_ubit8_t divs)
 {
 	udi_ubit32_t r;
 
-	if (v & 0x40000000u)		/* bypass */
+	if ((v & 0x40000000u) && !(divs & A10_NO_BYPASS))
 		return rd->hosc;
 	r = rd->hosc * ((v >> 8) & 0x1F) * (((v >> 4) & 3) + 1);
 	if (divs & A10_DIV_M)

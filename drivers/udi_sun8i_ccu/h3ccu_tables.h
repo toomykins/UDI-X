@@ -140,6 +140,7 @@ static const udi_ubit16_t h3_regs[S_N] = {
 #define A10_DIV_M	1	/* by the M field, 1:0 */
 #define A10_DIV_P	2	/* by 2^P, 17:16 */
 #define A10_DIV_2	4
+#define A10_NO_BYPASS	8	/* bit 30 is not a bypass */
 
 typedef struct {
 	udi_ubit8_t	id;

@@ -111,9 +111,10 @@ static const struct soc socs[] = {
 		     { 25, 60 * MHZ, 0x58, 0x01010004 }, { 88, 60 * MHZ, 0x58, 0x01010004 },
 		     { 98, 100 * MHZ, 0x88, 0x82010002 }, { 101, 100 * MHZ, 0x8c, 0x81000005 },
 		     { 107, 3 * MHZ, 0x94, 0x00020001 }, { 34, 168 * MHZ }, { 74, 84 * MHZ }, { 125, 24 * MHZ } } },
-	/* The CPU takes PLL6 / 3. PLL5 is bypassed. */
-	{ .regs = { { 0x20, 0xc0011912 }, { 0x54, 0x00030000 } },
-	  .rates = { { 12, 24 * MHZ }, { 13, 24 * MHZ }, { 20, 200 * MHZ }, { 21, 200 * MHZ }, { 23, 200 * MHZ },
+	/* The CPU takes PLL6 / 3. PLL5 is bypassed. In PLL1 that bit has no such
+	 * meaning. */
+	{ .regs = { { 0x20, 0xc0011912 }, { 0x54, 0x00030000 }, { 0x00, 0xc0001510 } },
+	  .rates = { { 2, 1008 * MHZ }, { 12, 24 * MHZ }, { 13, 24 * MHZ }, { 20, 200 * MHZ }, { 21, 200 * MHZ }, { 23, 200 * MHZ },
 		     { 24, 100 * MHZ }, { 25, 32768, 0x58, 0x02000000 } } },
 	/* A factor N of 0 stops PLL1. */
 	{ .regs = { { 0x00, 0x80000010 }, { 0x54, 0x00020000 } },
@@ -547,6 +548,7 @@ static void run(void)
 	refusals();
 	rate_of_sd();
 	unbind();
+	trace();
 	qt_check(!others, "no complaint of the model");
 }
 

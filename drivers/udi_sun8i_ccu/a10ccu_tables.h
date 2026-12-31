@@ -72,7 +72,8 @@ static const h3_clk_t a10_clks[] = {
 	{ A10_CLK_HOSC, K_HOSC, 0, 0, 0 },
 	{ H3_CLK_LOSC, K_LOSC, 0, 0, 0 },
 	/* hosc*N*K, with N = 0 for no output; the last field: what divides it */
-	{ A10_CLK_PLL_CORE, K_A10_PLL, S_PLL_CPUX, 31, A10_DIV_M | A10_DIV_P },
+	{ A10_CLK_PLL_CORE, K_A10_PLL, S_PLL_CPUX, 31,
+	  A10_DIV_M | A10_DIV_P | A10_NO_BYPASS },
 	{ A10_CLK_PLL_DDR, K_A10_PLL, S_PLL_DDR, 31, A10_DIV_M },
 	{ A10_CLK_PLL_DDR_OTHER, K_A10_PLL, S_PLL_DDR, 31, A10_DIV_P },
 	{ A10_CLK_PLL_PERIPH_BASE, K_A10_PLL, S_PLL_PERIPH0, 31, 0 },
