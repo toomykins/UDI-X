@@ -8,6 +8,7 @@
 #define PINS	{ "/machine/nrf51", "unnamed-gpio-out" }
 
 #define FLASH	"-device", "loader,file={dir}/flash.bin,addr=0,force-raw=on"
+#define LINE	"-chardev", "socket,id=line,fd={link:line}", "-serial", "chardev:line"
 
 const struct qt_case qt_cases[] = {
 	{ .name = "gpio", .board = &microbit, .devices = QT_DEVICES(&microbit_gpio), .intercept = PINS, .run = gpio_pins },
@@ -40,5 +41,13 @@ const struct qt_case qt_cases[] = {
 	  .run = nvm_errors, .args = QT_LIST(FLASH) },
 	{ .name = "nvm-choice", .board = &microbit, .devices = QT_DEVICES(&nvm_bare, &nvm_half, &nvm_short),
 	  .run = nvm_choice },
+	{ .name = "uart", .board = &microbit, .devices = QT_DEVICES(&microbit_uart), .links = { "line" }, .run = uart_run,
+	  .args = QT_LIST(LINE) },
+	{ .name = "uart-polled", .board = &microbit, .devices = QT_DEVICES(&uart_deaf), .links = { "line" },
+	  .run = uart_polled, .args = QT_LIST(LINE) },
+	{ .name = "uart-choice", .board = &microbit, .devices = QT_DEVICES(&uart_fickle), .links = { "line" },
+	  .run = uart_choice, .args = QT_LIST(LINE) },
+	{ .name = "uart-line", .board = &uart_firmware_board, .devices = QT_DEVICES(&uart_soft), .run = uart_line,
+	  .max_step_us = 40 },
 	{0}
 };

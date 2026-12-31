@@ -43,7 +43,13 @@ static bool is_set(uint64_t base, unsigned mode, uint32_t ticks, unsigned diviso
 	       reg(base + CC0) == ticks;
 }
 static uint32_t counter(uint32_t ticks, uint32_t after) { (void)ticks; return after; }
-static void restart(uint64_t base) { qt_write(base + START, 4, QT_LITTLE, 1); }
+/* After a single expiry the shortcut to STOP is still set, and with it a start
+ * ends by itself. */
+static void restart(uint64_t base)
+{
+	qt_write(base + SHORTS, 4, QT_LITTLE, 0);
+	qt_write(base + START, 4, QT_LITTLE, 1);
+}
 
 static const struct timer_hw hw = {
 	.driver = "nrf51timer", .timers = 1, .hz = CLOCK, .divisors = { 1, 2, 4, 8, 16, 32, 64, 128, 256, 512 },

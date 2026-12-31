@@ -31,4 +31,10 @@ extern const struct qt_board twi_reset_board;
 void nvm_image(void);
 void nvm_run(void), nvm_errors(void), nvm_choice(void);
 extern const struct qt_device nvm_bare, nvm_half, nvm_short;
+
+/* uart.c */
+void uart_run(void), uart_polled(void), uart_choice(void), uart_line(void);
+extern const struct qt_device uart_deaf, uart_soft;
+extern struct qt_device uart_fickle;
+extern const struct qt_board uart_firmware_board;
 #endif
