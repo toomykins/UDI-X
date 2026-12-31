@@ -60,6 +60,16 @@ static const struct qt_board mcimx7d_sabre = {
 	.name = "mcimx7d-sabre", .qemu = "arm", .machine = "mcimx7d-sabre", .args = QT_LIST("-m", "128M"),
 	.ram_base = 0x80000000, .ram_size = 128 << 20, .intercept = { .path = "/machine/soc/a7mpcore/gic" },
 };
+/* What Linux leaves behind. */
+static void after_linux(void)
+{
+	qt_write(0x30be0000 + R_RACC, 4, QT_LITTLE, RACC_SHIFT16);
+}
+static const struct qt_board mcimx7d_after_linux = {
+	.name = "mcimx7d-sabre", .qemu = "arm", .machine = "mcimx7d-sabre", .args = QT_LIST("-m", "128M"),
+	.ram_base = 0x80000000, .ram_size = 128 << 20, .intercept = { .path = "/machine/soc/a7mpcore/gic" },
+	.setup = after_linux,
+};
 static const struct qt_board imx25_pdk = {
 	.name = "imx25-pdk", .qemu = "arm", .machine = "imx25-pdk", .args = QT_LIST("-m", "128M"),
 	.ram_base = 0x80000000, .ram_size = 128 << 20, .intercept = { .path = "/machine/soc/avic" },
@@ -367,7 +377,7 @@ const struct qt_case qt_cases[] = {
 	  .args = QT_LIST(WIRE, OTHER), .run = run_ul_enet1 },
 	{ .name = "imx6ul-enet2", .board = &mcimx6ul_evk, .devices = QT_DEVICES(&ul_enet2), .links = { "wire", "other" },
 	  .args = QT_LIST(OTHER, WIRE), .run = run_ul_enet2 },
-	{ .name = "imx7-enet1", .board = &mcimx7d_sabre, .devices = QT_DEVICES(&mx7_enet1), .links = { "wire", "other" },
+	{ .name = "imx7-enet1", .board = &mcimx7d_after_linux, .devices = QT_DEVICES(&mx7_enet1), .links = { "wire", "other" },
 	  .args = QT_LIST(WIRE, OTHER), .run = run_mx7_enet1 },
 	{ .name = "imx7-enet2", .board = &mcimx7d_sabre, .devices = QT_DEVICES(&mx7_enet2), .links = { "wire", "other" },
 	  .args = QT_LIST(OTHER, WIRE), .run = run_mx7_enet2 },

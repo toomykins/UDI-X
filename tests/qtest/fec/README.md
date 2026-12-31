@@ -33,6 +33,7 @@ Some cases:
 * `sabrelite`, `imx25`, `imx6ul-enet2`, `imx7-enet1`: the link goes down and up, and
   a frame waits for it.
 * `imx7-enet1`: the PHY changes to half duplex.
+* `imx7-enet1`: starts with the shift of received frames that Linux leaves switched on.
 
 `make check-qtest-faults GROUP=fec` changes a bit on the wire in each direction,
 withholds the interrupts, sends legal frames where long ones are expected, and

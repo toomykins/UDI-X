@@ -660,6 +660,10 @@ op_start(rdata_t *rd)
 	if (rd->variant & V_ENET) {
 		op_write(rd, R_TFWR, TFWR_STRFWD);
 		op_write(rd, R_FTRL, MAX_RX);
+		/* The i.MX7 is not reset. An earlier user may have left the
+		 * shift of received frames by two bytes switched on. */
+		op_write(rd, R_TACC, 0);
+		op_write(rd, R_RACC, 0);
 	}
 	op_filter(rd);
 	op_write(rd, R_TCR, rd->full ? TCR_FDEN : 0);

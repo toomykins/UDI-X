@@ -58,6 +58,9 @@
 #define R_TDSR		0x184	/* transmit ring */
 #define R_MRBR		0x188	/* receive buffer size, bits 10:4 */
 #define R_FTRL		0x1b0	/* ENET: longer frames are cut off here */
+#define R_TACC		0x1c0	/* ENET: checksums and shift when sending */
+#define R_RACC		0x1c4	/* ENET: the same when receiving */
+#define  RACC_SHIFT16	0x00000080UL	/* two bytes before each frame */
 #define R_MIIGSK_CFGR	0x300	/* i.MX25: between the MII and the pins */
 #define  GSK_RMII	0x00000001UL
 #define  GSK_10T	0x00000040UL
