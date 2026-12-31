@@ -61,7 +61,7 @@ and `raspi0`. See the [test](../../tests/qtest/bcm2835-gpio/README.md).
 * The model has no input lines, so the level of an input is only tested with
   injected values.
 * Not tested: an unbind while a transaction runs, as the test host completes
-  each at once, a transaction that fails, and a platform bus that refuses the
-  bind.
+  each at once, a transaction that fails, a second client, which is refused, and
+  a platform bus that refuses the bind.
 * The BCM2711 (Raspberry Pi 4) has 58 pins and other pull registers and is not
   matched.
