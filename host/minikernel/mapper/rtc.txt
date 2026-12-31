@@ -20,3 +20,4 @@ message 101 Real-time clock
 device 101 1 identifier string mc146818
 device 101 1 identifier string pl031
 device 101 1 identifier string goldfish-rtc
+device 101 1 identifier string zynqmp-rtc
