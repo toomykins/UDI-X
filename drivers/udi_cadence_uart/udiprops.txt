@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# drivers/udi_cadence_uart/udiprops.txt -- Cadence UART of the Xilinx
+# Zynq-7000 (r1p8) and Zynq UltraScale+ (r1p12), on the platform bus
+# (meta/platform/udi_x_platform.h: register set 0, interrupt 0, the UART
+# reference clock from plat_clock_frequency). A udi_x_serial provider.
+#
+# Messages 200-299 are the driver's log strings. Every argument is a
+# udi_ubit32_t.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Cadence UART
+supplier 1
+contact 2
+name 3
+shortname cdnsuart
+release 4 0.1
+message 4 0.1
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_serial 0x091
+meta 1 udi_bridge
+meta 2 udi_x_serial
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_serial provider: one child
+message 101 Cadence UART r1p8 (Zynq-7000)
+message 102 Cadence UART r1p12 (Zynq UltraScale+)
+device 101 1 bus_type string platform compatible string cdns,uart-r1p8
+device 102 1 bus_type string platform compatible string cdns,uart-r1p12
+message 200 cadence_uart: r1p%u, %u-entry FIFOs, reference clock %u Hz
+message 201 cadence_uart: no UART answers (SR 0x%08X, BRGR read back 0x%X, BDIV 0x%X)
+message 202 cadence_uart: register window of %u bytes, access width %u: 76 bytes and 4 needed
+message 203 cadence_uart: reference clock (plat_clock_frequency) of %u Hz cannot be used
+message 204 cadence_uart: %u baud becomes %u (CD %u, BDIV %u)
+message 205 cadence_uart: %u baud cannot be made from a %u Hz reference clock
+message 206 cadence_uart: the UART reads as all ones; it has gone away
+message 207 cadence_uart: interrupt attach failed (status %u); polling every %u ms
+module udi_cadence_uart
+region 0
+source_files cadence_uart.c
