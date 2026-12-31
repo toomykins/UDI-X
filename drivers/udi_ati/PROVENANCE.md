@@ -71,6 +71,9 @@ also rewrites that register with its old value.
 * Event and flip times are 0 and marked as estimated. The frame number counts
   the interrupts that the driver saw, not the chip's frames.
 * Only the first 128 bytes of the EDID. No hardware cursor.
+* While the client wants events, a blank just before a flip can be delivered to the
+  driver just after it. The flip is then answered up to one frame early. The
+  minikernel, with its single thread, cannot show this.
 * Suspend and resume are acknowledged without saving anything.
 * Not tested: a monitor that holds the clock or keeps the data line low, a
   register that does not read back, an EDID that changes while bound, a monitor
