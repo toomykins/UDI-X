@@ -212,6 +212,7 @@ struct rdata {
 	udi_boolean_t	started;	/* the hardware knows the memory */
 	udi_boolean_t	armed;		/* interrupts have a handler */
 	udi_boolean_t	failed;
+	udi_boolean_t	queue_error;	/* VT-d: it has stopped at a command */
 	udi_boolean_t	bypass;
 	domain_t	domain[MAX_DOMAINS];
 	udi_mgmt_cb_t	*unbind;

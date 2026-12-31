@@ -300,6 +300,7 @@ command(rdata_t *rd, udi_ubit32_t w0, udi_ubit32_t w1, udi_ubit32_t w2, udi_ubit
 }
 
 static void tick(udi_cb_t *gcb);
+static void read_faults(rdata_t *rd);
 
 static udi_ubit32_t
 tick_ms(const rdata_t *rd)
@@ -372,9 +373,10 @@ tick(udi_cb_t *gcb)
 	look(rd);
 	if (!rd->waiting || rd->ticking)
 		return;
-	if (rd->waited >= LIMIT_MS)
+	if (rd->waited >= LIMIT_MS) {
 		fail(rd, UDI_STAT_TIMEOUT);
-	else
+		read_faults(rd);	/* why, if no interrupt has said it */
+	} else
 		start_tick(rd);
 }
 
@@ -490,8 +492,6 @@ answer_fault(rdata_t *rd)
 	}
 	gio_events_reply(rd, rd->answer, VIOMMU_FAULT_SIZE, rd->d.path);
 }
-
-static void read_faults(rdata_t *rd);
 
 static void
 faults_read(rdata_t *rd, udi_status_t st)

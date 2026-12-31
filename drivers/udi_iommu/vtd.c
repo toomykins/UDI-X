@@ -39,7 +39,8 @@
 #define R_FEDATA	0x3C
 #define R_FEADDR	0x40
 #define R_FEUADDR	0x44
-#define R_IQT		0x88	/* 64 bits, as is the next */
+#define R_IQH		0x80	/* 64 bits, as are the next two */
+#define R_IQT		0x88
 #define R_IQA		0x90
 #define R_ICS		0x9C
 #define R_IECTL		0xA0
@@ -159,13 +160,32 @@ global(rdata_t *rd, job_t *j, udi_ubit32_t bit, udi_boolean_t on)
 	(void)step_poll(j, R_GSTS, bit, on ? bit : 0);
 }
 
+#define Q_WAIT		0x5	/* a command, see below */
+#define Q_STATUS	0x20
+
 static void
 stop(rdata_t *rd, job_t *j)
 {
+	int i;
+
 	(void)step_write(j, R_FECTL, MASKED);
 	(void)step_write(j, R_IECTL, MASKED);
 	if (rd->control & G_TE)
 		global(rd, j, G_TE, FALSE);
+	if (rd->queue_error) {
+		/* The queue can only be switched off when it is empty. It has
+		 * stopped, so its commands can be replaced by harmless ones.
+		 * It goes on once the error is cleared. QEMU's model also
+		 * wants a write of the tail, which is the same as before after
+		 * a round through the ring. */
+		for (i = 0; i < RING_SLOTS; i++)
+			command(rd, Q_WAIT | Q_STATUS, rd->number, rd->shared.bus + DONE_AT, 0);
+		udi_dma_mem_barrier(rd->shared.dmah);
+		(void)step_write(j, R_FSTS, FSTS_ERRORS);
+		(void)step_write(j, R_IQT, (udi_ubit32_t)rd->tail * 16);
+		(void)step_write(j, R_IQT + 4, 0);
+		(void)step_poll(j, R_IQH, 0xFFFFFFFFUL, (udi_ubit32_t)rd->tail * 16);
+	}
 	if (rd->control & G_QIE)
 		global(rd, j, G_QIE, FALSE);
 }
@@ -205,13 +225,11 @@ enable(rdata_t *rd, job_t *j)
 
 #define Q_CONTEXT	0x1	/* type */
 #define Q_IOTLB		0x2
-#define Q_WAIT		0x5
 #define Q_ALL		0x10	/* granularity, of the first two */
 #define Q_DOMAIN	0x20
 #define Q_FUNCTION	0x30
 #define Q_DRAIN		0xC0	/* IOTLB: reads and writes that run */
-#define Q_INTERRUPT	0x10	/* wait */
-#define Q_STATUS	0x20
+#define Q_INTERRUPT	0x10	/* wait, as is Q_STATUS */
 
 static void
 forget_all(rdata_t *rd)
@@ -442,6 +460,7 @@ next_faults(rdata_t *rd, job_t *j)
 	if (rd->fault_left == 0) {		/* the status */
 		status = r->value;
 		if (status & FSTS_ERRORS) {
+			rd->queue_error = TRUE;
 			broken(rd, "VT-d fault status", status);
 			rd->fault_step = -1;
 			return;
