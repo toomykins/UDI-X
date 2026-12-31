@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    highbank midway
+package   udi_highbank_regs
+category  Platform, serial and time
