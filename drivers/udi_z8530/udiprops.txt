@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 the UDI-X port authors.
+#
+# drivers/udi_z8530/udiprops.txt -- Zilog Z8530 (SCC), Z85C30 and Z85230
+# (ESCC) on the platform bus: register set 0 with both channels, one or two
+# interrupts, PCLK from plat_clock_frequency or else the board's usual one.
+# Channel A is child 0. The boolean attribute "keyboard", a property of Sun's
+# PROM, makes the children a udi_x_input keyboard and mouse, and without it
+# both are udi_x_serial ports.
+#
+# The names select the layout of the registers. Only "zs" and "escc" come
+# from firmware: a Sun PROM's node name, and "compatible" on a Power Macintosh.
+#
+properties_version 0x101
+message 1 UDI-X
+message 2 https://github.com/toomykins/udi-x
+message 3 Zilog Z8530 serial controller
+supplier 1
+contact 2
+name 3
+shortname z8530
+release 4 0.1
+message 4 0.1
+requires udi 0x101
+requires udi_physio 0x101
+requires udi_bridge 0x101
+requires udi_x_serial 0x091
+requires udi_x_input 0x091
+meta 1 udi_bridge
+meta 2 udi_x_serial
+meta 3 udi_x_input
+parent_bind_ops 1 0 1 1	# bridge: region 0, ops 1, bind cb 1
+child_bind_ops 2 0 2	# udi_x_serial provider
+child_bind_ops 3 0 4	# udi_x_input provider
+message 101 Sun zs
+message 102 Power Macintosh ESCC
+message 103 Macintosh Quadra SCC
+message 104 NeXT SCC
+device 101 1 bus_type string platform compatible string zs
+device 102 1 bus_type string platform compatible string escc
+device 103 1 bus_type string platform compatible string apple,quadra-scc
+device 104 1 bus_type string platform compatible string next,scc
+module udi_z8530
+region 0
+source_files z8530.c sun_input.c sun_input.h
