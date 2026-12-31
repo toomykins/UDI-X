@@ -394,13 +394,20 @@ submitted(rdata_t *rd, udi_status_t st)
 		start_tick(rd);
 }
 
-/* Have the hardware carry out the commands in the ring. */
+/* Have the hardware carry out the commands in the ring. It must see the changed
+ * tables before it forgets the old entries. */
 static void
 submit(rdata_t *rd, then_t *after)
 {
+	int i;
+
 	rd->number++;
 	rd->after = after;
 	rd->hw->write_done(rd);
+	for (i = 0; i < rd->n_chunks; i++)
+		udi_dma_mem_barrier(rd->chunk[i].mem.dmah);
+	if (rd->table.va != NULL)
+		udi_dma_mem_barrier(rd->table.dmah);
 	udi_dma_mem_barrier(rd->shared.dmah);
 	rd->hw->doorbell(rd, &rd->op);
 	run(rd, &rd->op, submitted);

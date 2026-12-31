@@ -260,6 +260,7 @@ u64_t size_mask(int level);		/* the size of a page - 1 */
 udi_ubit32_t page_alloc(rdata_t *rd);
 void page_stale(rdata_t *rd, udi_ubit32_t bus);
 udi_ubit32_t *page_va(rdata_t *rd, udi_ubit32_t bus);
+udi_dma_handle_t page_handle(rdata_t *rd, udi_ubit32_t bus);
 void pages_forgotten(rdata_t *rd);	/* stale ones become free */
 
 /* Write a table entry of 64 bits that the hardware may read at any time. */

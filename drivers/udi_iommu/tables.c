@@ -110,6 +110,14 @@ page_va(rdata_t *rd, udi_ubit32_t bus)
 	return (udi_ubit32_t *)((udi_ubit8_t *)c->mem.va + (udi_ubit32_t)page * PAGE);
 }
 
+udi_dma_handle_t
+page_handle(rdata_t *rd, udi_ubit32_t bus)
+{
+	int page;
+
+	return chunk_of(rd, bus, &page)->mem.dmah;
+}
+
 udi_ubit32_t
 page_alloc(rdata_t *rd)
 {
@@ -124,6 +132,7 @@ page_alloc(rdata_t *rd)
 			page++;
 		c->free &= ~(1UL << page);
 		udi_memset((udi_ubit8_t *)c->mem.va + (udi_ubit32_t)page * PAGE, 0, PAGE);
+		udi_dma_mem_barrier(c->mem.dmah);	/* before a link to it */
 		return c->mem.bus + (udi_ubit32_t)page * PAGE;
 	}
 	return 0;
@@ -175,14 +184,6 @@ static udi_ubit32_t
 low_half(const udi_ubit32_t *table, int i)
 {
 	return from_le32(table[2 * i]);
-}
-
-static udi_dma_handle_t
-handle_of(rdata_t *rd, udi_ubit32_t bus)
-{
-	int page;
-
-	return chunk_of(rd, bus, &page)->mem.dmah;
 }
 
 /* ---- ranges ---------------------------------------------------------------------- */
@@ -253,7 +254,7 @@ map(rdata_t *rd, udi_ubit32_t bus, int level, u64_t start, u64_t end, u64_t phys
 		if (level <= rd->leaf_level && aligned(start, mask) &&
 		    aligned(after(last), mask) && aligned(phys, mask)) {
 			rd->hw->leaf(e, phys, flags, level);
-			entry_set(table + 2 * i, e[0], e[1], handle_of(rd, bus));
+			entry_set(table + 2 * i, e[0], e[1], page_handle(rd, bus));
 		} else {
 			next = low_half(table, i) & ~0xFFFUL;
 			if (next == 0) {
@@ -261,7 +262,7 @@ map(rdata_t *rd, udi_ubit32_t bus, int level, u64_t start, u64_t end, u64_t phys
 				if (next == 0)
 					return FALSE;
 				rd->hw->link(e, next, level - 1);
-				entry_set(table + 2 * i, e[0], e[1], handle_of(rd, bus));
+				entry_set(table + 2 * i, e[0], e[1], page_handle(rd, bus));
 			}
 			if (!map(rd, next, level - 1, start, last, phys, flags))
 				return FALSE;

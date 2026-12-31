@@ -170,12 +170,6 @@ stop(rdata_t *rd, job_t *j)
 		global(rd, j, G_QIE, FALSE);
 }
 
-static udi_dma_handle_t
-handle(rdata_t *rd)
-{
-	return rd->chunk[0].mem.dmah;	/* any of our memory will do for a barrier */
-}
-
 static void
 start(rdata_t *rd, job_t *j)
 {
@@ -260,13 +254,17 @@ doorbell(rdata_t *rd, job_t *j)
 #define C_PRESENT	0x1
 #define C_BYPASS	0x8	/* translation type 2 */
 
+static udi_ubit32_t
+context_table(rdata_t *rd, udi_ubit32_t ep)
+{
+	return from_le32(rd->root[4 * (ep >> 8)]) & ~0xFFFUL;
+}
+
 /* The entry of an endpoint, or the one that it shares with other buses. */
 static udi_ubit32_t *
 context(rdata_t *rd, udi_ubit32_t ep)
 {
-	udi_ubit32_t table = from_le32(rd->root[4 * (ep >> 8)]) & ~0xFFFUL;
-
-	return page_va(rd, table) + 4 * (ep & 0xFF);
+	return page_va(rd, context_table(rd, ep)) + 4 * (ep & 0xFF);
 }
 
 static udi_boolean_t
@@ -274,14 +272,15 @@ own_entry(rdata_t *rd, udi_ubit32_t ep)
 {
 	udi_ubit32_t *root = rd->root + 4 * (ep >> 8), table;
 
-	if ((from_le32(root[0]) & ~0xFFFUL) != rd->others_bus)
+	if (context_table(rd, ep) != rd->others_bus)
 		return TRUE;
 	table = page_alloc(rd);
 	if (table == 0)
 		return FALSE;
 	udi_memcpy(page_va(rd, table), rd->others, PAGE);
+	udi_dma_mem_barrier(page_handle(rd, table));
 	/* Both have the same entries, so nothing has to be forgotten. */
-	entry_set(root, table | C_PRESENT, 0, handle(rd));
+	entry_set(root, table | C_PRESENT, 0, page_handle(rd, rd->root_bus));
 	return TRUE;
 }
 
@@ -300,37 +299,40 @@ block(rdata_t *rd, udi_ubit32_t ep)
 }
 
 static void
-write_context(rdata_t *rd, udi_ubit32_t *e, udi_ubit32_t lo, udi_ubit32_t width,
-	      udi_ubit32_t did)
+write_context(rdata_t *rd, udi_ubit32_t table, udi_ubit32_t ep, udi_ubit32_t lo,
+	      udi_ubit32_t width, udi_ubit32_t did)
 {
+	udi_ubit32_t *e = page_va(rd, table) + 4 * (ep & 0xFF);
 	volatile udi_ubit32_t *v = e;
 
 	v[2] = to_le32(width | did << 8);
-	entry_set(e, lo, 0, handle(rd));
+	entry_set(e, lo, 0, page_handle(rd, table));
 }
 
 static void
 attach(rdata_t *rd, udi_ubit32_t ep, const domain_t *dom)
 {
+	udi_ubit32_t table = context_table(rd, ep);
+
 	if (dom->bypass)
-		write_context(rd, context(rd, ep), C_PRESENT | C_BYPASS, rd->top_width,
+		write_context(rd, table, ep, C_PRESENT | C_BYPASS, rd->top_width,
 			      DID(rd, dom));
 	else
-		write_context(rd, context(rd, ep), C_PRESENT | dom->root,
+		write_context(rd, table, ep, C_PRESENT | dom->root,
 			      (udi_ubit32_t)rd->levels - 2, DID(rd, dom));
 }
 
 static void
-write_other(rdata_t *rd, udi_ubit32_t *e)
+write_other(rdata_t *rd, udi_ubit32_t table, udi_ubit32_t ep)
 {
-	write_context(rd, e, rd->bypass ? C_PRESENT | C_BYPASS : 0, rd->top_width,
+	write_context(rd, table, ep, rd->bypass ? C_PRESENT | C_BYPASS : 0, rd->top_width,
 		      DID_BYPASS);
 }
 
 static void
 release(rdata_t *rd, udi_ubit32_t ep)
 {
-	write_other(rd, context(rd, ep));
+	write_other(rd, context_table(rd, ep), ep);
 }
 
 static void
@@ -339,9 +341,9 @@ unattached(rdata_t *rd)
 	udi_ubit32_t ep;
 
 	for (ep = 0; ep < 256; ep++)
-		write_other(rd, rd->others + 4 * ep);
+		write_other(rd, rd->others_bus, ep);
 	for (ep = 0; ep < 0x10000; ep++) {
-		if ((from_le32(rd->root[4 * (ep >> 8)]) & ~0xFFFUL) == rd->others_bus)
+		if (context_table(rd, ep) == rd->others_bus)
 			ep |= 0xFF;		/* on to the next bus */
 		else if (get_did(rd, ep) < DID_FIRST)
 			release(rd, ep);
@@ -360,7 +362,7 @@ init(rdata_t *rd)
 	rd->others = page_va(rd, others);
 	rd->others_bus = others;
 	for (bus = 0; bus < 256; bus++)
-		entry_set(rd->root + 4 * bus, others | 1, 0, handle(rd));
+		entry_set(rd->root + 4 * bus, others | C_PRESENT, 0, page_handle(rd, root));
 	unattached(rd);
 }
 
