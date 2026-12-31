@@ -6,7 +6,7 @@ mapper, on x86-64, RV64 and AArch64. They share an interrupt line. One is on
 QEMU's user network. The other ends at `drive.py`, which makes every frame it
 receives and compares every frame it sends.
 
-`make check-group GROUP=rtl8139` boots three times. The first boot has 18
+`make check-group GROUP=rtl8139` boots three times. The first boot has 19
 checks:
 
 * Both cards bind with their own address and get a link.
@@ -23,6 +23,8 @@ checks:
   groups, promiscuous, and back.
 * Link loss by `set_link`. Five frames sent meanwhile arrive after it.
 * Frames move by the driver's timer while INTx is disabled.
+* While register scripts take 50 ms, the answer to a filter request comes when
+  the chip has the filter, and the answer to `HW_RESET` after the restart.
 * The transmitter is switched off behind the driver's back. The driver
   resets the card and returns all 16 transmit blocks.
 * Five damaged receive headers, written into the ring before the driver sees

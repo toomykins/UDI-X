@@ -39,6 +39,11 @@ the programming guide that writing ones does. The driver reads, then writes.
 * `ADD_MULTI`, `DEL_MULTI`, all-multicast, promiscuous mode, reading the
   address and `HW_RESET` work. Setting another address returns
   `UDI_STAT_NOT_SUPPORTED`.
+* The answer to a filter request comes when the chip has the filter, and the
+  answer to `HW_RESET` when the chip runs again. A change of promiscuous mode
+  stops the receiver for a moment, and frames are lost meanwhile. Without a
+  link or while the interface is down the answer comes at once, and the filter
+  is set later.
 * A card that does not leave reset, or has no unicast address, is refused.
 * If the chip does not stop on unbind, its DMA memory is given up, not freed.
 

@@ -400,7 +400,6 @@ filtered(const char *mode, unsigned want)
 {
 	unsigned got = 0, n;
 
-	mk_udi_run(5);
 	if (!mk_host("addresses", 0, 0))
 		return 0;
 	do {
@@ -445,6 +444,38 @@ filter(void)
 	       filtered("normal again", 0x25) &&
 	       control(UDI_NIC_SET_CURR_MAC, wire_mac, UDI_STAT_NOT_SUPPORTED) &&
 	       mk_pass("wire: receive filter in six states");
+}
+
+/* An answer means that the chip has the new setting. Slow register scripts
+ * show an answer that comes before. */
+static int
+answers(void)
+{
+	unsigned ms = late_ms;
+	int ok;
+
+	late_ms = 50;
+	ok = control(UDI_NIC_PROMISC_ON, 0, UDI_OK) &&
+	     (((CARD32(0x44) & 1) && (CARD8(0x37) & RE_TE) == RE_TE) ||
+	      mk_fail("answers: promiscuous, RCR %x", CARD32(0x44))) &&
+	     control(UDI_NIC_PROMISC_OFF, 0, UDI_OK) &&
+	     ((!(CARD32(0x44) & 1) && (CARD8(0x37) & RE_TE) == RE_TE) ||
+	      mk_fail("answers: not promiscuous, RCR %x", CARD32(0x44))) &&
+	     control(UDI_NIC_ADD_MULTI, group1, UDI_OK) &&
+	     (CARD32(8) || CARD32(12) || mk_fail("answers: no group in the filter")) &&
+	     control(UDI_NIC_DEL_MULTI, 0, UDI_OK) &&
+	     ((!CARD32(8) && !CARD32(12)) || mk_fail("answers: a group in the filter"));
+	if (ok) {
+		CARD16(0x3C) = 0;		/* only a restart sets this again */
+		ok = control(UDI_NIC_HW_RESET, 0, UDI_OK) &&
+		     ((CARD16(0x3C) && (CARD8(0x37) & RE_TE) == RE_TE) ||
+		      mk_fail("answers: reset, command %02x, interrupt mask %04x",
+			      CARD8(0x37), CARD16(0x3C)));
+	}
+	late_ms = ms;
+	return ok && (mk_wait(wire_up, MS) || mk_fail("answers: no link")) &&
+	       exchange("answers") &&
+	       mk_pass("wire: filter and reset requests answered when the chip has them");
 }
 
 static int
@@ -814,7 +845,7 @@ test(void)
 	regs = mk_mmio_map(wire_pci->bar[1].base, 0x100);
 	(void)(binding() && user_net() && lengths() && odd_lengths() && overflow() &&
 	       duplex() && filter() && link_loss() && no_interrupt() &&
-	       stalled_transmitter() && bad_headers() && reset() && down_and_up() &&
+	       answers() && stalled_transmitter() && bad_headers() && reset() && down_and_up() &&
 	       down_and_up_at_once() && reload() && broken_card() && unbind());
 }
 

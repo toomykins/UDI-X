@@ -54,6 +54,7 @@
 #define CB_NIC_STATUS	5
 #define CB_NIC_TX	6
 #define CB_GCB		7
+#define CB_NIC_CTRL	8
 
 /* ---- sizes ---------------------------------------------------------------- */
 
@@ -239,6 +240,7 @@ typedef struct rdata {
 	udi_ubit8_t	n_tx_cbs;
 	udi_boolean_t	nic_bound, enabled;
 	udi_nic_cb_t	*enable_cb, *nic_unbind;
+	udi_nic_ctrl_cb_t *ctrl_wait;	/* not answered, oldest first */
 	udi_boolean_t	status_busy, link_told;
 	udi_boolean_t	promisc, allmulti, mc_all;
 	udi_ubit32_t	mar[2];
@@ -261,6 +263,7 @@ typedef struct rdata {
 	udi_boolean_t	rx_used;	/* frames taken since CAPR was written */
 	udi_boolean_t	rx_ovw;		/* may have to be told to go on */
 	udi_boolean_t	rx_partial;	/* the next frame is not complete */
+	udi_boolean_t	rx_filter;	/* the script sets the filter */
 	udi_ubit8_t	rx_stall;
 	udi_ubit32_t	rx_cur, rx_avail;	/* bytes */
 	udi_ubit32_t	rx_len, rx_first;	/* the frame being copied */
@@ -275,6 +278,7 @@ typedef struct rdata {
 typedef char rdata_fits[sizeof (rdata_t) <= 4000 ? 1 : -1];
 
 static void ctrl_sched(rdata_t *rd);
+static void ctrl_answer(rdata_t *rd);
 static void probed(rdata_t *rd, udi_status_t st);
 static void link_report(rdata_t *rd);
 static void rx_kick(rdata_t *rd);
@@ -499,12 +503,14 @@ op_done(rdata_t *rd, udi_status_t st)
 			rd->started = TRUE;	/* DMA may go on: see teardown */
 		}
 		tx_drop(rd);
+		ctrl_answer(rd);
 		break;
 	case OP_START:
 		if (st != UDI_OK) {
 			udi_debug_printf("udi_rtl8139: start failed\n");
 			rd->dead = TRUE;
 			tx_drop(rd);
+			ctrl_answer(rd);
 			break;
 		}
 		cb = rd->enable_cb;
@@ -513,6 +519,7 @@ op_done(rdata_t *rd, udi_status_t st)
 		link_eval(rd, e);
 		if (cb != NULL)
 			udi_nsr_enable_ack(cb, UDI_OK);
+		ctrl_answer(rd);
 		if (rd->enabled && (tx = rd->tx_free) != NULL) {
 			rd->tx_free = NULL;
 			udi_nsr_tx_rdy(tx);
@@ -523,6 +530,7 @@ op_done(rdata_t *rd, udi_status_t st)
 			rd->restart = TRUE;
 		else if (rd->up)
 			link_eval(rd, e);
+		ctrl_answer(rd);
 		break;
 	default:
 		break;
@@ -547,6 +555,29 @@ end_enable(rdata_t *rd, udi_status_t st)
 	rd->enable_cb = NULL;
 	if (cb != NULL)
 		udi_nsr_enable_ack(cb, st);
+	ctrl_answer(rd);
+}
+
+/*
+ * Answer the control requests that wait for the chip once it has the filter
+ * and any reset asked for is over. A chip that is off or has failed gets the
+ * filter when it is started. Without a link no frame comes, and the filter is
+ * set when the link is back.
+ */
+static void
+ctrl_answer(rdata_t *rd)
+{
+	udi_nic_ctrl_cb_t *cb;
+
+	if (rd->enabled && !rd->dead &&
+	    (!rd->up || rd->restart ||
+	     (rd->link_up && (rd->mar_dirty || rd->rcr_dirty || rd->rx_filter))))
+		return;
+	while ((cb = rd->ctrl_wait) != NULL) {
+		rd->ctrl_wait = *(udi_nic_ctrl_cb_t **)UDI_GCB(cb)->scratch;
+		udi_nsr_ctrl_ack(cb, rd->dead && cb->command == UDI_NIC_HW_RESET ?
+				 UDI_STAT_HW_PROBLEM : UDI_OK);
+	}
 }
 
 /*
@@ -770,11 +801,13 @@ rx_polled(rdata_t *rd, udi_status_t st)
 {
 	const eng_t *e = &rd->eng[ENG_RX];
 
+	rd->rx_filter = FALSE;
 	if (st != UDI_OK) {
 		rd->restart = TRUE;
 		rx_end(rd);
 		return;
 	}
+	ctrl_answer(rd);
 	rd->rx_avail = (s_val(e, rd->val[5]) & CR_BUFE) ? 0 :
 		       (s_val(e, rd->val[6]) - rd->rx_cur) & (RX_RING - 1);
 	/* Not empty, but nothing new: the chip has lost count. */
@@ -790,6 +823,7 @@ rx_poll(rdata_t *rd)
 	eng_t *e = &rd->eng[ENG_RX];
 
 	rd->rx_again = FALSE;
+	rd->rx_filter = rd->mar_dirty || rd->rcr_dirty;
 	if (rd->mar_dirty) {
 		rd->mar_dirty = FALSE;
 		s_mar(rd, e);
@@ -1588,6 +1622,7 @@ static void
 nd_ctrl_req(udi_nic_ctrl_cb_t *cb)
 {
 	rdata_t *rd = UDI_GCB(cb)->context;
+	udi_nic_ctrl_cb_t **last = &rd->ctrl_wait;
 	udi_status_t st = UDI_OK;
 	udi_ubit32_t was = rcr(rd);
 
@@ -1611,19 +1646,28 @@ nd_ctrl_req(udi_nic_ctrl_cb_t *cb)
 			rd->restart = TRUE;
 			rd->dead = FALSE;	/* try again */
 		}
-		udi_nsr_ctrl_ack(cb, UDI_OK);
-		ctrl_sched(rd);
-		return;
+		break;
 	default:
 		st = UDI_STAT_NOT_SUPPORTED;
 		break;
 	}
-	udi_nsr_ctrl_ack(cb, st);
-	if (st != UDI_OK)
+	if (st != UDI_OK) {
+		udi_nsr_ctrl_ack(cb, st);
 		return;
+	}
+	while (*last != NULL)
+		last = UDI_GCB(*last)->scratch;
+	*last = cb;
+	*(udi_nic_ctrl_cb_t **)UDI_GCB(cb)->scratch = NULL;
+	if (cb->command == UDI_NIC_HW_RESET) {
+		ctrl_answer(rd);		/* if there is nothing to do */
+		ctrl_sched(rd);
+		return;
+	}
 	rd->mar_dirty = TRUE;
 	if (rcr(rd) != was)
 		rd->rcr_dirty = TRUE;
+	ctrl_answer(rd);
 	rx_kick(rd);
 }
 
@@ -1787,6 +1831,8 @@ static udi_cb_init_t cb_init_list[] = {
 	{ CB_INTR_DETACH, META_BUS, UDI_BUS_INTR_DETACH_CB_NUM, 0, 0, NULL },
 	{ CB_NIC_STATUS, META_NIC, UDI_NIC_STATUS_CB_NUM, 0, 0, NULL },
 	{ CB_NIC_TX, META_NIC, UDI_NIC_TX_CB_NUM, 0, 0, NULL },
+	/* a list link, see nd_ctrl_req() */
+	{ CB_NIC_CTRL, META_NIC, UDI_NIC_CTRL_CB_NUM, sizeof (udi_nic_ctrl_cb_t *), 0, NULL },
 	{ 0 }
 };
 static udi_gcb_init_t gcb_init_list[] = {
