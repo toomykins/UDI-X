@@ -109,7 +109,8 @@ def duplex(guest, ports, *streams):
         ours.append((port, data, guest.pattern(seed, 0, size)))
     guest.answer()
     if guest.variant == "corrupt":
-        for port, data, _ in ours:
+        # Port 1 last: the guest stops at the wrong byte.
+        for port, data, _ in sorted(ours, key=lambda one: one[0] == 1):
             ports.sock[port].send(data[:4096])
         guest.wait_for(r"FAIL: port 1: received byte 1000 .*")
         return
