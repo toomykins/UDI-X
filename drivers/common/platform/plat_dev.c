@@ -151,7 +151,7 @@ bus_bind_ack(udi_bus_bind_cb_t *cb, udi_dma_constraints_t constraints,
 		end_bind(d, st);
 		return;
 	}
-	udi_dma_constraints_free(constraints);	/* no DMA */
+	d->constraints = constraints;
 	d->bus_cb = cb;
 	udi_instance_attr_get(got_compatible, UDI_GCB(cb), UDI_X_PLAT_A_COMPATIBLE, 0,
 			      d->compatible, sizeof d->compatible);
@@ -307,6 +307,7 @@ bus_unbind_ack(udi_bus_bind_cb_t *cb)
 	if (d->have_path)
 		udi_buf_path_free(d->path);
 	d->have_path = FALSE;
+	udi_dma_constraints_free(d->constraints);
 	udi_cb_free(UDI_GCB(cb));
 	d->bus_cb = NULL;
 	d->unbind = NULL;

@@ -48,6 +48,7 @@ typedef struct {
 	/* and from plat_dev_ready() on */
 	void		*mem;
 	udi_buf_path_t	path;
+	udi_dma_constraints_t constraints;	/* of the bus, for a driver that does DMA */
 	udi_boolean_t	busy;		/* registers are accessed, or a wait runs */
 	udi_ubit32_t	interrupts;
 
