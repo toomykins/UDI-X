@@ -1,0 +1,4 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    r2d
+package   udi_r2d_fpga
+category  Platform, serial and time
