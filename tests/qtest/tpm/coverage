@@ -1,0 +1,6 @@
+# Read by tools/driver_matrix.py. The format is in host/qtest/README.md.
+boards    pc ast2600-evb
+package   udi_tpm
+package   udi_tpm_i2c
+category  Platform, serial and time
+history   QEMU tpm-tis-i2c with swtpm
