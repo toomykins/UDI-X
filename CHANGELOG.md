@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (experimental)
 
 The collection grows from 57 to 256 driver packages. The public suite now
 runs code from 247 of them, 237 against QEMU's device models. Nothing new was
@@ -94,7 +94,7 @@ tested on real hardware.
 - `make check-short`, also with `-rv64`, `-arm64`, `-qtest` or `-kit`, runs a short
   selection, and `PART=K/N` one part of a whole check. GitHub now runs the
   short selection for each change and [everything](CONTRIBUTING.md#what-github-runs)
-  only when started by hand. The new workflow has not run on GitHub yet.
+  only when started by hand.
 
 ### Known limitations
 
